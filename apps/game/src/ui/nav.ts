@@ -1,3 +1,4 @@
+import { settingsButton } from './settings';
 /**
  * The persistent chrome: the side rail (wide) with the team's name, record, place and date and the menu; the top bar with the sim
  * buttons as the phase allows and a progress bar while a sim runs; the bottom bar on a phone. Hash routes: #/home, #/standings[/division|wildcard|league],
@@ -5,7 +6,7 @@
  * #/trades, #/tactics, #/stats, #/playoffs, #/contracts, #/free-agents, #/saves.
  */
 import type { SimStop } from '@hockey/league';
-import { monthDay, ord, record, splitClub } from '../format';
+import { addDays, monthDay, ord, record, splitClub } from '../format';
 import type { Summary, TickersView } from '../protocol';
 import { barClock, draftLinkAttrs, railSync } from './draft-clock';
 import { clubName, clubTag, h, shortName } from './dom';
@@ -71,7 +72,7 @@ function whereText(s: Summary): string {
   return `${s.record.gp > 0 ? `${ord(s.divisionRank)} ${division} · ` : ''}${date}`;
 }
 
-export type TopBar = { el: HTMLElement; rail: HTMLElement; bbar: HTMLElement; update(s: Summary | null, route: string): void; setTickers(v: TickersView | null): void; stop(): void; progress(done: number, total: number | null): void; setBusy(b: boolean): void };
+export type TopBar = { el: HTMLElement; rail: HTMLElement; bbar: HTMLElement; placeSocial(host: HTMLElement | null): void; update(s: Summary | null, route: string): void; setTickers(v: TickersView | null): void; stop(): void; progress(done: number, total: number | null): void; setBusy(b: boolean): void };
 
 /** The team's name, record and place/date: drawn in the rail (wide) and in the top bar (narrow); CSS shows one. */
 function idBlock(): { el: HTMLElement; set(s: Summary | null): void } {
@@ -110,13 +111,36 @@ export function topBar(onSim: (stop: SimStop) => void, onStart: () => void): Top
   const fill = h('div', { class: 'fill' });
   const bar = h('div', { class: 'progress', role: 'progressbar', 'aria-label': 'Simulating', 'aria-valuemin': 0, 'aria-valuemax': 100, hidden: true }, fill);
   const tk = tickers();
+  const links = h('nav', { class: 'mast', 'aria-label': 'Shortcuts' });
+  const advance = h('details', { class: 'advance' }, h('summary', null, 'Advance ›'), h('div', { class: 'advance-body' }, sims));
+  const controls = h('div', { class: 'sim-controls' }, advance);
+  advance.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { advance.open = false; advance.querySelector('summary')?.focus(); }
+  });
+  advance.addEventListener('focusout', e => {
+    if (e.relatedTarget instanceof Node && !advance.contains(e.relatedTarget)) advance.open = false;
+  });
+  sims.addEventListener('click', () => { advance.open = false; });
+  const toggle = h('button', { type: 'button', class: 'ticker-toggle', 'aria-expanded': 'false',
+    'aria-controls': 'ticker-panel', title: 'Calendar and social posts' }, 'Tickers');
+  const panel = h('div', { id: 'ticker-panel' }, barId.el, tk.cal, tk.band, tk.chips);
+  const showPanel = (open: boolean) => {
+    toggle.setAttribute('aria-expanded', String(open));
+    panel.classList.toggle('expanded', open);
+  };
+  toggle.addEventListener('click', () => showPanel(!panel.classList.contains('expanded')));
+  panel.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      showPanel(false);
+      toggle.focus();
+    }
+  });
   const el = h('header', { class: 'topbar' },
-    h('div', { class: 'bar' }, barId.el, tk.cal, tk.chips, sims),
-    tk.band,
+    h('div', { class: 'bar' }, links, toggle, controls), panel,
     bar,
   );
   const railNav = h('nav', { class: 'nav rail-nav', 'aria-label': 'Pages' });
-  const rail = h('div', { class: 'rail' }, railId.el, railNav);
+  const rail = h('div', { class: 'rail' }, railId.el, railNav, settingsButton());
   const bbar = h('nav', { class: 'bbar', 'aria-label': 'Main' });
   const folded = loadFolded();
   let last: { s: Summary | null; route: string } = { s: null, route: '' };
@@ -155,6 +179,7 @@ export function topBar(onSim: (stop: SimStop) => void, onStart: () => void): Top
       tk.setSummary(s);
       barId.set(s);
       railId.set(s);
+      controls.replaceChildren(advance);
       sims.replaceChildren();
       buttons = [];
       if (s !== null) {
@@ -176,18 +201,49 @@ export function topBar(onSim: (stop: SimStop) => void, onStart: () => void): Top
           }
         }
         for (const b of s.stops) {
-          const btn = h('button', { type: 'button', class: b.stop === 'nextUserGame' ? 'primary' : '', 'data-stop': b.stop, onclick: () => onSim(b.stop) }, b.label);
+          if (b.stop === 'seasonEnd' && s.phase === 'regular' && s.trade?.open && s.trade.daysLeft !== null && s.trade.daysLeft > 0) {
+            // Use the same date stop as Calendar so pending decisions still interrupt the sim.
+            const date = addDays(s.date, s.trade.daysLeft);
+            const deadline = h('button', { type: 'button', 'data-stop': 'deadline', onclick: () => onSim({ date }) }, 'Sim to deadline');
+            buttons.push(deadline);
+            sims.append(deadline);
+          }
+          const play = b.stop === 'nextUserGame';
+          const btn = h('button', {
+            type: 'button', class: play ? 'primary' : '', 'data-stop': b.stop, 'aria-label': b.label,
+            onclick: () => { advance.open = false; onSim(b.stop); },
+          }, play ? ['Play', h('span', null, ' next game')] : b.label);
           buttons.push(btn);
-          sims.append(btn);
+          if (play) controls.prepend(h('div', { class: 'sim quick-play' }, btn));
+          else sims.append(btn);
         }
       }
+      if (s && sims.childElementCount) {
+        const deadline = s.trade?.deadline ? ' · Deadline ' + s.trade.deadline +
+          (s.trade.daysLeft === null ? '' : ' · ' + leftWord(s.trade.daysLeft)) : '';
+        sims.prepend(h('span', { class: 'advance-note' }, shortName(s.userClub), ' · ', whereText(s), deadline));
+      }
+      advance.hidden = !sims.childElementCount;
+      advance.open = false;
+      toggle.hidden = !s;
+      // Team, Lines and Tactics share the Lineup shortcut. The rail still has individual entries.
+      const shortcut = route === 'roster' || route === 'tactics' ? 'lines' : route;
+      const here = TABS.some((t) => t.route === shortcut) ? shortcut : s === null ? '' : 'menu';
+      const desktop = shortcut === 'talk' ? 'talk' : here;
+      links.replaceChildren(h('a', { class: 'wordmark', href: s ? '#/home' : '#/menu' }, 'HGM'),
+        ...(s ? [...TABS.slice(0, 4), { route: 'talk', label: 'Talk' }, ...TABS.slice(4)] : TABS.slice(4))
+          .map(t => h('a', { href: '#/' + t.route, 'aria-current': desktop === t.route ? 'page' : null }, t.label)),
+        s ? h('a', { class: 'inbox', href: '#/talk' }, 'Inbox  ' + String(s.unread).padStart(2, '0')) : '');
       drawRail();
-      // Menu is current on the Menu page and on any page the other three do not hold.
-      const here = TABS.some((t) => t.route === route) ? route : s === null ? '' : 'menu';
       bbar.replaceChildren(...TABS.map((t) => (s === null && t.route !== 'menu'
         ? h('span', { class: 'bbar-tab rail-off', 'aria-disabled': 'true', title: 'Start a game first' }, t.label)
         : h('a', { class: 'bbar-tab', href: `#/${t.route}`, 'aria-current': t.route === here ? 'page' : null }, t.label,
           t.route === 'menu' && s !== null && s.unread > 0 ? h('span', { class: 'unread-dot', 'aria-label': 'Unread messages' }) : null))));
+    },
+    placeSocial(host) {
+      // One live band keeps its post index and controls when moving between Home and the header.
+      el.classList.toggle('at-home', host !== null);
+      tk.moveBand(host ?? panel);
     },
     setTickers: (v) => tk.setView(v),
     stop: () => tk.stop(),

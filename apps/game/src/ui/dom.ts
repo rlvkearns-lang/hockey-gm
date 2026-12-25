@@ -1,7 +1,18 @@
 /** A small DOM helper: h(tag, attrs, ...children). No framework. */
 import { inkOn, splitClub } from '../format';
-import type { ClubTag } from '../protocol';
+import type { ClubTag, Summary } from '../protocol';
 import { logoMark } from './logos';
+
+export function teamDate(date: string, title?: string): HTMLElement {
+  return h('time', { datetime: date, title }, new Date(date + 'T00:00:00Z').toLocaleDateString('en-GB',
+    { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }));
+}
+
+export function teamHeading(title: string, summary: Summary | null): HTMLElement {
+  return h('div', { class: 'page-head page-team-heading' }, h('h1', null, title),
+    summary?.date ? h('div', { class: 'page-team-date' }, logoMark(summary.userClub, 'm'),
+      teamDate(summary.date)) : null);
+}
 
 export type Child = Node | string | number | null | undefined | false;
 type Attrs = Record<string, string | number | boolean | null | undefined | EventListener>;
@@ -41,6 +52,12 @@ export function setClubTags(list: ClubTag[]): void {
 export const clubTag = (id: string): ClubTag | undefined => tags.get(id);
 export const clubName = (id: string): string => tags.get(id)?.name ?? id;
 
+// Keep historical names intact. Only an exact team name gets a current crest.
+export function teamMarkByName(name: string): HTMLElement {
+  const team = [...tags.values()].find(t => t.name === name);
+  return h('span', { class: 'history-team' }, team ? logoMark(team.id, 'm') : null, name);
+}
+
 /**
  * The club as a headline or a table row names it: its city ("Edmonton"), or its nickname ("Oilers") with `nick`; the
  * two New York clubs, which share a city, always go by nickname ("NY Rangers" as a city form).
@@ -74,6 +91,15 @@ export function link(href: string, ...children: Child[]): HTMLAnchorElement {
   return h('a', { href }, ...children);
 }
 
+export function bannerColour(banner: HTMLElement, team: string): void {
+  const colour = clubTag(team)?.colour;
+  if (colour) {
+    banner.dataset.bannerTeam = team;
+    banner.style.setProperty('--club', colour);
+    if (inkOn(colour) === '#111') banner.style.setProperty('--club-weight', '40%');
+  }
+}
+
 export function section(title: string, ...children: (Child | Child[])[]): HTMLElement {
   return h('section', { class: 'panel' }, h('h2', null, title), ...children);
 }
@@ -102,7 +128,7 @@ export function clubLink(id: string, withName = false, size: 's' | 'm' | 'l' = '
 /** The Team / Lines / Tactics tabs for the user club's pages. */
 export function teamTabs(current: 'roster' | 'lines' | 'tactics'): HTMLElement {
   const tab = (r: string, label: string) => h('a', { href: `#/${r}`, 'aria-current': r === current ? 'page' : null }, label);
-  return h('nav', { class: 'tabs', 'aria-label': 'Team pages' }, tab('roster', 'Team'), tab('lines', 'Lines'), tab('tactics', 'Tactics'));
+  return h('nav', { class: 'tabs team-tabs', 'aria-label': 'Team pages' }, tab('roster', 'Team'), tab('lines', 'Lines'), tab('tactics', 'Tactics'));
 }
 
 /** A star count in words: "3½", "½", "1". */

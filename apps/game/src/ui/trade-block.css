@@ -1,0 +1,143 @@
+/* The checkbox remains the native control. The rest of the card expands its hit area. */
+.tr-add-list .tr-add-row:has(input:enabled) {cursor:pointer}
+.tr-add-list .tr-add-row:has(input:enabled):hover {background:var(--hover)}
+.tr-add-list .tr-add-row:has(input:checked:enabled):hover {background:color-mix(in srgb,var(--accent) 16%,transparent)}
+.tr-portrait {display:grid;place-items:center;flex:none;width:36px;aspect-ratio:1;overflow:hidden;border-radius:50%;background:var(--raised)}
+.tr-portrait > img {grid-area:1/1;width:100%;height:100%;object-fit:contain}
+.tr-portrait > .logo {width:95%;height:85%}
+.tr-portrait > .logo + img {opacity:0}
+/* Give spare space to the row. The inline link only covers each line of text. */
+.tr-add-name .tr-add-title {font:700 clamp(15px,1.2vw,18px)/1.25 var(--sans)}
+.tr-add-name .tr-portrait {width:clamp(36px,4vw,44px)}
+.tr-add-name:has(.tr-portrait) .tr-add-title {min-width:72px;flex:1;overflow-wrap:anywhere}
+.tr-others .tr-block-tools :is(button,select,input), .tr-block-row button.mini {min-height:44px;min-width:44px}
+.tr-others .tr-block-tools select {flex:1 1 135px}
+.tr-others,.tr-block {container-type:inline-size;container-name:block-list}
+.tr-others .tr-content,.tr-block .tr-block-row,.tr-market-head {
+  display:grid;align-items:center;gap:8px;grid-template-columns:minmax(0,1fr) 110px;padding:12px 4px
+}
+.tr-others .tr-content > .badge {justify-self:start;white-space:normal;overflow-wrap:anywhere;max-width:100%;font-size:11px}
+.tr-block .tr-block-row button {justify-self:end}
+.tr-market-player {min-width:0;display:grid;align-items:center;column-gap:12px;grid-template-columns:50px minmax(0,1fr) minmax(160px,25%);row-gap:6px}
+.tr-market-player .tr-portrait {width:100%}
+.tr-market-player .tr-row-main b {font:700 18px/1.25 var(--sans)}
+.tr-market-player .tr-code .logo {width:30px;height:22px}
+/* The crest beside the team name is only needed once a headshot loads. */
+.tr-market-player .tr-portrait:has(> .logo) + .tr-row-main .tr-code .logo {display:none}
+.tr-market-player .tr-code .tc-name {line-height:1.25}
+.tr-market-stats,.tr-market-sub {grid-column:2/-1;display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;font-size:14px}
+.tr-market-stats > * {white-space:nowrap}
+.tr-market-contract,.tr-market-points {display:inline-flex;gap:10px}
+.tr-market-stats .stars {font-size:16px}
+.tr-market-stats small {font:500 12px var(--sans);color:var(--muted)}
+.tr-market-stats strong {color:var(--accent)}
+.tr-market-player .tr-add-value {gap:5px;font-size:14px}
+.tr-market-player .tr-vbar {max-width:none;flex:0 0 calc(100% - 4.4em)}
+.tr-market-table {overflow:auto;scrollbar-gutter:stable}
+.tr-market-head {display:none}
+@container block-list (min-width:1090px) {
+  .tr-others .tr-content,.tr-block .tr-block-row,.tr-market-head {
+    grid-template-columns:50px minmax(164px,1fr) minmax(140px,.8fr) 74px 46px 48px 100px 74px 50px 40px 40px 48px 110px;
+    justify-items:center;gap:6px
+  }
+  .tr-market-player,.tr-market-stats,.tr-market-contract,.tr-market-points {display:contents}
+  .tr-market-player .tr-row-main,.tr-market-player .tr-add-value {justify-self:stretch}
+  .tr-market-player .tr-market-sub {grid-column:4/13}
+  .tr-market-stats small {display:none}
+  .tr-market-head {display:grid;position:sticky;top:0;background:var(--bg);z-index:2;border-bottom:1px solid var(--line);padding-block:0}
+  .tr-market-head > * {
+    display:flex;align-items:center;justify-content:center;position:relative;width:100%;min-height:44px;
+    background:none;border:0;padding:0;font:700 12px var(--sans);color:var(--muted);text-transform:uppercase
+  }
+  .tr-market-head > :first-child {grid-column:1/3}
+  .tr-market-head > :is(:first-child,:nth-child(2),:nth-child(12)) {justify-content:start}
+  .tr-market-head button:is(:hover,:focus-visible,[aria-pressed=true]) {color:var(--accent);background:var(--hover)}
+  .tr-market-head button[aria-pressed=true]::after {content:"";position:absolute;inset:auto 0 0;height:2px;background:currentColor}
+}
+@container block-list (width < 620px) {
+  .tr-others .tr-content,.tr-block .tr-block-row {grid-template-columns:minmax(0,1fr) 90px;gap:6px 8px}
+  .tr-market-stats {gap:3px 10px;font-size:13px}
+  .tr-market-player {grid-column:1/-1;grid-row:1;grid-template-columns:44px minmax(0,1fr);gap:8px 10px}
+  .tr-market-player .tr-add-value {grid-column:1/-1;grid-row:3;margin-right:98px;min-height:32px}
+  .tr-market-player .tr-market-stats,.tr-market-player .tr-market-sub {grid-column:1/-1;grid-row:2}
+  .tr-others .tr-content > .badge,.tr-block .tr-block-row button {grid-column:2;grid-row:1;align-self:end;justify-self:end}
+  .tr-others .tr-content > .badge {text-align:center;line-height:1.2;margin-bottom:6px}
+  .tr-block .tr-add-value {min-height:44px}
+  .tr-block .tr-block-row button {position:relative}
+}
+@container block-list (width < 490px) {
+  .tr-market-stats {display:grid;grid-template-columns:auto auto auto 1fr;align-items:center;gap:6px 8px}
+  .tr-market-stats > :nth-child(4),.tr-market-points {justify-self:end}
+  .tr-market-contract {grid-column:1/3}
+  .tr-market-points {grid-column:3/5}
+}
+.tr-others .tr-block-tools {display:grid;grid-template-columns:minmax(0,2fr) minmax(130px,1fr) 44px}
+@container block-list (width < 520px) {
+  .tr-others .tr-block-tools {grid-template-columns:minmax(0,1fr) 44px}
+  .tr-others .tr-block-tools input {grid-column:1/-1}
+}
+
+/* Keep the search field and the asset list still as the package grows. */
+.tr-selection {display:grid;grid-template-columns:minmax(240px,30%) minmax(0,1fr);gap:12px;align-items:center;clear:both;margin:8px 0}
+.page-trades .tr-selection input[type=search] {margin:0;min-height:44px}
+.tr-selection .tr-package {
+  display:flex;align-items:center;gap:6px;flex-wrap:nowrap;min-width:0;height:56px;margin:0;
+  overflow-x:auto;scrollbar-width:thin;scroll-snap-type:x proximity
+}
+.tr-selection .tr-package:empty::before {content:"Selected  —";color:var(--muted);font:600 13px var(--sans)}
+.tr-selection .tr-package button.mini {flex:none;scroll-snap-align:start;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:700px){
+  .tr-selection {grid-template-columns:minmax(0,1fr);gap:2px;margin-bottom:2px}
+}
+@media(min-width:701px){
+  .tr-add-top .tr-add-done {min-width:100px;min-height:44px}
+  .tr-addpage.block .tr-add-top .tr-add-done {min-width:160px}
+}
+
+/* The team selector and Find share a single row above the asset list. */
+.tr-find-team {float:left;display:flex;align-items:center;gap:12px;width:min(440px,100% - 110px);font-weight:600}
+.tr-find-team select {min-height:44px;min-width:0;flex:1;font:inherit}
+.tr-find .panel-head {justify-content:flex-end;margin-bottom:8px}
+.tr-find .panel-head .primary,.tr-find .tr-package button.mini,.tr-addpage .tr-package button.mini {min-height:44px}
+.tr-asset-tools {display:none}
+.tr-block .panel-head,.tr-others .panel-head {align-items:center;margin:0}
+:is(.tr-block,.tr-others) .panel-head h2 {font:700 18px var(--serif);text-transform:none;letter-spacing:normal}
+.tr-block .panel-head .link {display:flex;align-items:center;justify-content:flex-end;min-height:44px;min-width:60px;font:700 16px var(--sans);text-transform:none}
+.tr-others .panel-head select {min-height:44px;max-width:50%}
+.tr-block.panel {margin-bottom:0;border-bottom:1px solid var(--line);padding-bottom:8px}
+.tr-others .tr-scroll {max-height:65vh}
+.tr-add-headrow .tr-col {min-height:32px}
+/* The twelve desktop columns need 912px with their normal gutters. */
+@container trade-assets (900px <= width < 912px){
+  .tr-add-row {column-gap:8px}
+}
+@media(max-width:960px){
+  .tr-find-team {gap:6px;font-size:14px}
+  .tr-find-team > span {display:none}
+  .tr-find-team .logo {width:36px;height:32px;object-fit:contain}
+  :is(.tr-find,.tr-addpage) input[type=search] {min-height:44px;margin-bottom:8px}
+  .tr-asset-tools {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:8px;margin-bottom:12px}
+  .tr-asset-tools button {min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 10px;color:var(--text);font:600 14px var(--sans)}
+  .tr-asset-tools button span {color:var(--muted);font-size:12px}
+  .tr-asset-tools [aria-expanded=true] {border-color:var(--accent);background:var(--raised)}
+  .tr-asset-tools:not(:has([data-act=asset-filter][aria-expanded=true])) + .tr-chips,
+  .tr-asset-tools:not(:has([data-act=asset-sort][aria-expanded=true])) ~ .tr-add-group .tr-add-headrow {display:none}
+  .tr-chips .tr-chip,.tr-add-headrow .tr-col {min-width:44px;min-height:44px}
+  .tr-add-headrow {display:flex;flex-wrap:wrap;gap:4px}
+  .tr-add-headrow .tr-tick-head {display:none}
+  .tr-add-headrow .tr-col {padding-inline:8px;border:1px solid var(--line-strong);border-radius:6px;text-align:center}
+  .tr-add-headrow .tr-col[aria-sort] {background:var(--accent);color:var(--accent-ink)}
+  .tr-add-group h2 {margin-bottom:4px}
+  .tr-add-row input[type=checkbox] {width:18px;height:18px;margin:0 auto}
+  .tr-add-list .tr-add-row {column-gap:6px;min-height:56px}
+  .tr-add-list .tr-add-row .tr-add-meta {line-height:1.4}
+}
+@media(max-width:365px){
+  .tr-asset-tools button {padding-inline:6px;font-size:13px}
+  /* Leave room for the full team name and the native dropdown arrow. */
+  .tr-find-team {width:calc(100% - 88px)}
+  .tr-find-team select {padding-inline:7px}
+  .tr-find-team .logo {width:28px}
+  .tr-find .panel-head .primary {width:80px;min-width:80px;padding-inline:5px}
+  :is(.tr-block,.tr-others) .panel-head h2 {font-size:16px}
+}

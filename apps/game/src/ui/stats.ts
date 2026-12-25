@@ -3,11 +3,12 @@
  * filtered by club and position, sorted by any column. The worker filters, sorts and pages (fifty rows a page), so a
  * click never sends the whole league. Rate stats (P/GP, S%, TOI/GP, FO%, SV%, GAA) rank only men with enough games.
  */
+import { positionLabel } from '../positions';
 import type { GoalieTotal, SkaterTotal } from '@hockey/league';
 import { decimal, pct3, signed, toi } from '../format';
 import { PAGE_SIZE, type ClubTag, type StatsQuery, type StatsView } from '../protocol';
 import type { App } from './app';
-import { clubLink, h, playerLink } from './dom';
+import { clubLink, h, playerLink, teamHeading } from './dom';
 import { sortableTable, type Column } from './table';
 
 /** The last query of each tab, so coming back to Stats keeps the view; the club and season filters are shared. */
@@ -20,13 +21,21 @@ export function presetStats(q: { who: 'skaters' | 'goalies'; club?: string; sort
   last.playoffs = playoffs;
 }
 
+const compactViews = new WeakMap<App, boolean>();
+const essentials = new Set(['name', 'club', 'gp', 'g', 'a', 'p', 'w', 'savePct', 'gaa']);
+
+function statsColumns<R>(columns: Column<R>[], sort: string): Column<R>[] {
+  return columns.map(c => essentials.has(c.key) || c.key === sort ? c :
+    { ...c, class: [c.class, 'st-extra'].filter(Boolean).join(' ') });
+}
+
 const pct1 = (x: number) => decimal(100 * x, 1);
 
 function skaterColumns(): Column<SkaterTotal>[] {
   return [
     { key: 'name', label: 'Player', value: (r) => r.name, align: 'left', render: (r) => playerLink(r.id, r.name), stick: 170, class: 'stick-name' },
     { key: 'club', label: 'Team', value: (r) => r.club, align: 'left', render: (r) => clubLink(r.club) },
-    { key: 'position', label: 'Pos', value: (r) => r.position, align: 'left' },
+    { key: 'position', label: 'Pos', value: (r) => r.position, render: positionLabel, align: 'left' },
     { key: 'gp', label: 'GP', title: 'Games played', value: (r) => r.gp },
     { key: 'g', label: 'G', title: 'Goals', value: (r) => r.g },
     { key: 'a', label: 'A', title: 'Assists', value: (r) => r.a },
@@ -104,15 +113,28 @@ export async function statsPage(app: App, root: HTMLElement, args: string[]): Pr
     h('label', { class: 'check' }, rookies, h('span', null, 'Rookies')));
   const note = h('p', { class: 'muted small', id: 'st-min-note' });
   const out = h('div', { class: 'stats-out' });
+  let compact = compactViews.get(app) ?? (window.matchMedia?.('(max-width: 700px)').matches ?? false);
+  const toggle = h('button', { type: 'button', class: 'switch st-compact', 'aria-pressed': String(compact),
+    onclick: () => {
+      compact = !compact;
+      compactViews.set(app, compact);
+      toggle.setAttribute('aria-pressed', String(compact));
+      out.classList.toggle('st-short', compact);
+      const wrap = out.querySelector('.table-wrap');
+      if (wrap) wrap.scrollLeft = 0;
+    },
+  }, 'Key stats');
+  out.classList.toggle('st-short', compact);
+  filters.append(toggle);
   const pager = h('div', { class: 'pager' });
-  root.append(h('div', { class: 'page-head' }, h('h1', null, 'Stats'), tabs), filters, note, out, pager);
+  root.append(teamHeading('Stats', app.summary), h('div', { class: 'league-views' }, tabs), filters, note, out, pager);
 
   // Replies can land out of order (two quick clicks): only the newest request's reply is drawn.
   let asked = 0;
   async function load(focusKey?: string): Promise<void> {
     last[who] = q; last.club = q.club; last.playoffs = q.playoffs;
     const n = ++asked;
-    const v: StatsView = await app.client.get({ kind: 'stats', query: q });
+    const v: StatsView = await app.client.get({ kind: 'stats', query: { ...q, includeSecondary: who === 'skaters' } });
     if (n !== asked) return;
     q = { ...v.query, minGp: q.minGp };
     if (q.minGp === undefined) minGp.placeholder = String(v.query.minGp);
@@ -121,8 +143,8 @@ export async function statsPage(app: App, root: HTMLElement, args: string[]): Pr
     const onSort = (key: string, desc: boolean) => { q = { ...q, sort: key, desc, page: 0 }; void load(key); };
     const me = app.summary?.userClub;
     const table = who === 'goalies'
-      ? sortableTable(goalieColumns(), v.rows as GoalieTotal[], { sort: { key: v.query.sort, desc: v.query.desc }, onSort, rowClass: (r) => (r.club === me ? 'mine' : ''), class: 'compact stats', scroll: true, empty: 'No games yet.' })
-      : sortableTable(skaterColumns(), v.rows as SkaterTotal[], { sort: { key: v.query.sort, desc: v.query.desc }, onSort, rowClass: (r) => (r.club === me ? 'mine' : ''), class: 'compact stats', scroll: true, empty: 'No games yet.' });
+      ? sortableTable(statsColumns(goalieColumns(), v.query.sort), v.rows as GoalieTotal[], { sort: { key: v.query.sort, desc: v.query.desc }, onSort, rowClass: (r) => (r.club === me ? 'mine' : ''), class: 'compact stats', scroll: true, empty: 'No games yet.' })
+      : sortableTable(statsColumns(skaterColumns(), v.query.sort), v.rows as SkaterTotal[], { sort: { key: v.query.sort, desc: v.query.desc }, onSort, rowClass: (r) => (r.club === me ? 'mine' : ''), class: 'compact stats', scroll: true, empty: 'No games yet.' });
     // A rank column: the row's place in this sort (in the whole league when a club is picked).
     const first = v.query.page * PAGE_SIZE;
     table.querySelectorAll('tbody tr').forEach((tr, i) => tr.prepend(h('td', { class: 'num muted rank' }, v.ranks[i] ?? first + i + 1)));

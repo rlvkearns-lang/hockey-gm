@@ -56,9 +56,10 @@ export async function boxScorePage(app: App, root: HTMLElement, args: string[]):
   const back = h('p', { class: 'back' }, h('a', { href: '#/home' }, '‹ Home'));
   const dec = v.decisions.length === 0 ? null : h('p', { class: 'decisions' }, ...v.decisions.map((d) => h('span', { class: 'dec' },
     h('b', null, `${d.decision === 'OTL' ? (v.decidedIn === 'shootout' ? 'SOL' : 'OTL') : d.decision}: `), clubLink(d.club), ' ', playerLink(d.id, d.name))));
-  root.append(h('h1', { class: 'sr-only' }, `${clubName(v.away)} at ${clubName(v.home)}`), back, head, dec ?? '', section('Line score', lineScore));
+  root.append(h('h1', { class: 'sr-only' }, `${clubName(v.away)} at ${clubName(v.home)}`), back, head, dec ?? '',
+    h('div', { class: 'box-grid box-highlights' }, section('Line score', lineScore), stars));
   if (v.trimmed) {
-    root.append(h('div', { class: 'box-grid' }, scoring, stars),
+    root.append(scoring,
       h('p', { class: 'note' }, 'Summary only'));
     return;
   }
@@ -72,11 +73,20 @@ export async function boxScorePage(app: App, root: HTMLElement, args: string[]):
       x.ejected ? h('span', { class: 'tag bad' }, 'ejected') : null,
       h('span', { class: 'num run' }, x.minutes))))))));
   const so = v.shootout.length === 0 ? null : section('Shootout', h('ol', { class: 'goals' }, ...v.shootout.map((x) => h('li', null, chip(x.club), h('span', null, playerLink(x.shooterId, x.shooter)), h('span', { class: x.goal ? 'tag good' : 'muted' }, x.goal ? 'Goal' : 'No goal')))));
+  function comparison(r: BoxView['team'][number]): HTMLElement | null {
+    // Keep fractions, missing totals and zero attempts as text alone.
+    const numeric = /^\d+(?:\.\d+)?%?$/;
+    if (!numeric.test(r.away) || !numeric.test(r.home) || r.away.endsWith('%') !== r.home.endsWith('%')) return null;
+    const away = parseFloat(r.away), home = parseFloat(r.home);
+    if (away + home === 0) return null;
+    return h('span', { class: 'bh-share', 'aria-hidden': 'true' },
+      h('span', { style: `width:${100 * away / (away + home)}%` }));
+  }
   const team = section('Team totals', sortableTable([
-    { key: 'label', label: '', value: (r) => r.label, align: 'left', sortable: false },
-    { key: 'away', label: v.away, value: (r) => r.away, align: 'right', sortable: false },
+    { key: 'away', label: v.away, value: (r) => r.away, align: 'left', sortable: false },
+    { key: 'label', label: '', value: (r) => r.label, render: (r) => h('span', { class: 'bh-stat' }, r.label, comparison(r)), sortable: false },
     { key: 'home', label: v.home, value: (r) => r.home, align: 'right', sortable: false },
-  ], v.team, { class: 'compact' }));
+  ], v.team, { class: 'compact bh-totals' }));
 
   const skaterTable = (rows: BoxSkater[]) => sortableTable<BoxSkater>([
     { key: 'num', label: '#', value: (r) => r.number, render: (r) => (r.number > 0 ? String(r.number) : '') },
@@ -109,5 +119,6 @@ export async function boxScorePage(app: App, root: HTMLElement, args: string[]):
   const players = (['away', 'home'] as const).map((side) => h('section', { class: 'panel' },
     h('h2', null, clubLink(v[side], true, 'm')),
     skaterTable(v.skaters[side]), goalieTable(v.goalies[side])));
-  root.append(h('div', { class: 'box-grid' }, scoring, h('div', { class: 'col' }, stars, team)), h('div', { class: 'box-grid' }, pens, so ?? h('div')), ...players);
+  root.append(h('div', { class: 'box-grid' },
+    h('div', { class: 'col' }, scoring, so), h('div', { class: 'col' }, team, pens)), ...players);
 }

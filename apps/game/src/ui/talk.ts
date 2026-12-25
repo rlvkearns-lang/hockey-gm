@@ -8,7 +8,8 @@ import { askScout, failed, flying, isRefused, isWriting, sampleOf, setRefused, s
 import type { CardView, TalkLine } from '../protocol';
 import { autosave } from '../store';
 import type { App } from './app';
-import { h } from './dom';
+import { h, teamHeading } from './dom';
+import { logoMark } from './logos';
 import { carryDeal, isGone, tradeCard } from './trade-card';
 import { hasMark, waitMark } from './voice-wait';
 
@@ -24,16 +25,41 @@ export const askAbout = (app: App, prospect: string): (() => Promise<string | nu
   return null;
 };
 
+function portrait(who: string, name: string): HTMLElement {
+  const parts = name.trim().split(/\s+/);
+  const initials = (parts[0]?.[0] ?? '') + (parts.length > 1 ? parts.at(-1)?.[0] ?? '' : '');
+  return h('span', { class: 'talk-portrait', 'aria-hidden': 'true' },
+    who.startsWith('gm:') ? logoMark(who.slice(3), 'm') ?? initials : initials);
+}
+
+// The inbox and the sidebar share a view preference, never part of the save.
+type Filter = 'All' | 'Scouts' | 'GMs';
+const filters = new WeakMap<App, Filter>();
+
 async function listPage(app: App, root: HTMLElement): Promise<void> {
   const v = await app.client.get({ kind: 'talkList' });
-  root.append(h('h1', null, 'Talk'));
+  root.append(root.tagName === 'ASIDE' ? h('h2', null, 'Talk') : teamHeading('Talk', v.threads.length ? app.summary : null));
   if (v.threads.length === 0) { root.append(h('div', { class: 'empty' }, 'No messages')); return; }
-  root.append(h('ul', { class: 'talk-list' }, v.threads.map((t) => h('li', null,
-    h('a', { class: `talk-row${t.unread > 0 ? ' unread' : ''}`, href: `#/talk/${encodeURIComponent(t.who)}`, 'data-who': t.who },
+  const rows = v.threads.map((t) => h('li', null,
+    h('a', { class: `talk-row${t.waiting ? ' waiting' : ''}${t.unread > 0 ? ' unread' : ''}`, href: `#/talk/${encodeURIComponent(t.who)}`, 'data-who': t.who, ...(t.waiting ? { 'aria-description': 'Awaiting reply', title: 'Awaiting reply' } : {}) },
+      portrait(t.who, t.name),
       h('span', { class: 'talk-who' }, h('span', { class: 'talk-name' }, t.name), t.job === '' ? null : h('span', { class: 'talk-job' }, t.job)),
       h('span', { class: 'talk-date' }, t.date),
       t.unread > 0 ? h('span', { class: 'talk-count', 'aria-label': `${t.unread} unread` }, String(t.unread)) : null,
-      h('span', { class: 'talk-last' }, t.last))))));
+      h('span', { class: 'talk-last', title: t.last }, t.last))));
+  const groups = v.threads.map((t) => t.who.startsWith('gm:') ? 'GMs' : 'Scouts');
+  if (new Set(groups).size > 1) {
+    const options: Filter[] = ['All', 'Scouts', 'GMs'];
+    const choose = (filter: Filter): void => {
+      filters.set(app, filter);
+      buttons.forEach((button, i) => button.setAttribute('aria-pressed', String(options[i] === filter)));
+      rows.forEach((row, i) => { row.hidden = filter !== 'All' && groups[i] !== filter; });
+    };
+    const buttons = options.map((filter) => h('button', { type: 'button', onclick: () => choose(filter) }, filter));
+    choose(filters.get(app) ?? 'All');
+    root.append(h('div', { class: 'talk-filters', role: 'group', 'aria-label': 'Filter conversations' }, buttons));
+  }
+  root.append(h('ul', { class: 'talk-list' }, rows));
 }
 
 const msgKey = (l: { id: number; ai: { k: string } | null }): string => `msg|${l.id}|${l.ai?.k ?? ''}`;
@@ -93,12 +119,17 @@ export async function askLines<L extends { id: number; text: string; ai: TalkLin
   for (const l of want) { if (l.ai !== null && !flying.has(msgKey(l))) { stopClock(msgKey(l)); settle(l); } }
 }
 
-async function threadPage(app: App, root: HTMLElement, who: string): Promise<void> {
+async function threadPage(app: App, root: HTMLElement, who: string, refreshList: () => void): Promise<void> {
   // His way back, as the page was asked for (the draw that follows moves on): the page he opened the thread from, else the list.
   const back = app.back ?? { hash: '#/talk', label: 'Talk' };
   let v = await app.client.get({ kind: 'talkThread', who });
-  const body = h('div', { class: 'thread' });
-  root.append(h('p', { class: 'back' }, h('a', { href: back.hash }, '\u2039 ', back.label)), h('div', { class: 'thread-head' }, h('h1', null, v.name), v.job === '' ? null : h('div', { class: 'thread-job' }, v.job)), body);
+  const body = h('div', { class: 'thread', 'data-open-at-end': true });
+  root.append(h('div', { class: 'talk-head' },
+    h('p', { class: 'back' }, h('a', { href: back.hash }, '‹ ', back.label)),
+    h('div', { class: 'thread-head' }, portrait(who, v.name),
+      h('div', null, h('h1', null, who.startsWith('gm:') ? h('a', { href: '#/trades/' + encodeURIComponent(who.slice(3)) }, v.name) : v.name),
+        v.job === '' ? null : h('div', { class: 'thread-job' }, v.job)))),
+    body);
 
   const toEnd = (): void => { try { (body.lastElementChild as HTMLElement | null)?.scrollIntoView({ block: 'end' }); } catch { /* no layout */ } };
   /** The offers this page has learned are gone (their man has moved on): their cards read lapsed whatever the worker still lists. */
@@ -124,6 +155,7 @@ async function threadPage(app: App, root: HTMLElement, who: string): Promise<voi
       busy = false;
       v = await app.client.get({ kind: 'talkThread', who });
       draw();
+      refreshList();
       toEnd();
       void askLines(app, root, v.lines);
     };
@@ -135,7 +167,10 @@ async function threadPage(app: App, root: HTMLElement, who: string): Promise<voi
       : loadable ? { load } : {}, { state, busy, status: offer && (state === 'open' || said.has(c.offer!)) ? status : null });
   };
   const draw = (): void => {
+    let day = '';
     body.replaceChildren(...v.lines.map((l) => {
+      const showDay = !!l.date && day !== l.date;
+      if (l.date) day = l.date;
       const status = h('span', { class: 'tl-status muted', role: 'status' });
       // A GM's line carries its own buttons on its cards; a scout's letter has its choices.
       const choices = l.kind !== undefined || l.picked !== null || l.choices.length === 0 ? null : h('div', { class: 'tl-choices' },
@@ -148,11 +183,12 @@ async function threadPage(app: App, root: HTMLElement, who: string): Promise<voi
           },
         }, c.label)), status);
       return h('div', { class: `tl ${l.mine ? 'tl-me' : 'tl-them'}`, 'data-msg': l.id },
-        h('div', { class: 'tl-meta' }, h('span', { class: 'tl-date' }, l.date),
-          l.prospect === null ? null : l.prospect.id === null ? h('span', { class: 'tl-man' }, l.prospect.name) : h('a', { class: 'plink tl-man', href: href(l.prospect.id) }, l.prospect.name)),
+        h('span', { class: showDay ? 'tl-date' : 'tl-date repeated' }, l.date),
         h('div', { class: 'tl-said' },
           l.yes === undefined ? null : h('span', { class: `tr-mark ${l.yes ? 'yes' : 'no'}`, role: 'img', 'aria-label': l.yes ? 'Yes' : 'No' }, l.yes ? '\u2713' : '\u2715'),
           h('div', { class: 'tl-text' }, wordsOf(l))),
+        l.prospect === null ? null : h('div', { class: 'tl-meta' },
+          l.prospect.id === null ? h('span', { class: 'tl-man' }, l.prospect.name) : h('a', { class: 'plink tl-man', href: href(l.prospect.id) }, l.prospect.name)),
         l.cards === undefined || l.cards.length === 0 ? null : h('div', { class: 'tl-cards' }, ...l.cards.map((c) => cardOf(l, c))),
         l.men === undefined || l.men.length === 0 ? null : h('ul', { class: 'tl-men' }, ...l.men.map((m) => h('li', null, h('b', null, m.name), h('span', { class: 'badge' }, m.wants)))),
         choices);
@@ -167,6 +203,7 @@ async function threadPage(app: App, root: HTMLElement, who: string): Promise<voi
       if (app.summary !== null) void autosave(app.summary);
       v = await app.client.get({ kind: 'talkThread', who });
       draw();
+      refreshList();
       toEnd();
       void askLines(app, root, v.lines);
     } catch { status.textContent = 'Not done'; }
@@ -177,13 +214,35 @@ async function threadPage(app: App, root: HTMLElement, who: string): Promise<voi
   {
     try { const r = await app.client.talkRead(who); app.setSummary(r.summary); if (app.summary !== null) void autosave(app.summary); } catch { /* it stays unread */ }
   }
-  // The page opens at the newest line: after the page has drawn (a new page starts at the top), and only when it is still at the top (a step back keeps its own place).
-  setTimeout(() => { if (root.isConnected && window.scrollY < 1) toEnd(); }, 0);
   void askLines(app, root, v.lines);
 }
 
 export async function talkPage(app: App, root: HTMLElement, args: string[]): Promise<void> {
   const who = decodeURIComponent(args[0] ?? '');
   if (who === '') return listPage(app, root);
-  return threadPage(app, root, who);
+  const conversation = h('div', { class: 'talk-conversation' });
+  const sidebar = h('aside', { class: 'talk-sidebar', 'aria-label': 'Conversations' });
+  root.append(h('div', { class: 'talk-layout' }, sidebar, conversation));
+  let revision = 0;
+  const refreshList = async () => {
+    const request = ++revision;
+    const next = h('aside');
+    try { await listPage(app, next); } catch { return; }
+    if (request !== revision) return;
+    for (const link of next.querySelectorAll<HTMLElement>('[data-who]')) {
+      if (link.dataset.who === who) link.setAttribute('aria-current', 'page');
+    }
+    sidebar.replaceChildren(...next.childNodes);
+    // Only scroll the list. Scrolling the whole page would move the reader off the latest line.
+    window.requestAnimationFrame?.(() => {
+      if (!sidebar.isConnected || request !== revision) return;
+      const list = sidebar.querySelector<HTMLElement>('.talk-list');
+      const current = list?.querySelector<HTMLElement>('[aria-current]');
+      if (list && current?.offsetHeight) {
+        list.scrollTop = Math.max(0, current.offsetTop + current.offsetHeight - list.clientHeight);
+      }
+    });
+  };
+  await threadPage(app, conversation, who, refreshList);
+  await refreshList();
 }

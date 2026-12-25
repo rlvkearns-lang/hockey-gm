@@ -1,0 +1,846 @@
+// Run after build:single with Playwright installed: node apps/game/scripts/check-layout.mjs
+// Exercise the real controls in disposable, offline games. Compare document coordinates
+// so scrolling a control into view is not mistaken for a change to the layout.
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const game = new URL('../dist-single/index.html', import.meta.url).href;
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
+
+async function positions(page, selector) {
+  return page.evaluate(async selector => {
+    await document.fonts.ready;
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    if (document.documentElement.scrollWidth > document.documentElement.clientWidth + 1) {
+      throw new Error('Horizontal page overflow at ' + location.hash);
+    }
+    return Array.from(document.querySelectorAll(selector), node => {
+      const { left, top, width, height } = node.getBoundingClientRect();
+      return [left + scrollX, top + scrollY, width, height].map(Math.round);
+    });
+  }, selector);
+}
+
+function layoutCheck(page, width) {
+  return async (selector, action) => {
+    const before = await positions(page, selector);
+    assert(before.length && before.every(rect => rect[2] && rect[3]), 'Missing controls: ' + selector);
+    await action();
+    const after = await positions(page, selector);
+    assert.equal(after.length, before.length, selector);
+    for (const [index, rect] of before.entries()) {
+      assert(rect.every((v, i) => Math.abs(v - after[index][i]) <= 1),
+        width + 'px ' + selector + ' [' + index + '] moved from ' + rect + ' to ' + after[index]);
+    }
+  };
+}
+
+// Exercise late-season digit counts without changing the game or its save.
+async function checkSkaterTotals(page, width) {
+  const totals = page.locator('.even-board .slot-body .line-totals:not([aria-hidden])');
+  assert(await totals.count(), 'Expected skater stats');
+  const errors = await totals.evaluateAll(rows => {
+    const samples = rows.map(row => {
+      const values = [...row.querySelectorAll('strong')];
+      return { row, height: row.offsetHeight, values, original: values.map(v => v.textContent) };
+    });
+    const fill = ({ values }, stats) => values.forEach((v, i) => { v.textContent = stats[i]; });
+    try {
+      for (const sample of samples) fill(sample, ['82', '58', '108', '166']);
+      return samples.filter(({ row, height, values }) =>
+        values.length !== 4 || row.offsetHeight !== height || values.some(v => {
+          const number = v.getBoundingClientRect();
+          const cell = v.parentElement.getBoundingClientRect();
+          return number.height > parseFloat(getComputedStyle(v).lineHeight) + 1 ||
+            number.left < cell.left - 1 || number.right > cell.right + 1;
+        })
+      ).map(({ row }) => row.closest('.chip').getAttribute('aria-label'));
+    } finally {
+      for (const sample of samples) fill(sample, sample.original);
+    }
+  });
+  assert.deepEqual(errors, [], width + 'px skater totals wrapped or overflowed');
+}
+
+async function checkAdvance(page, width) {
+  const summary = page.locator('.advance summary');
+  await summary.click();
+  const fits = await page.locator('.advance .sim').evaluate(menu => {
+    const inbox = document.querySelector('.mast .inbox').getBoundingClientRect();
+    const tabs = document.querySelector('.bbar').getBoundingClientRect();
+    const rect = menu.getBoundingClientRect();
+    const actions = [...menu.querySelectorAll('button, a')];
+    return rect.top >= inbox.bottom && rect.left >= 0 && rect.right <= innerWidth &&
+      rect.bottom <= (tabs.height ? tabs.top : innerHeight) && actions.length > 0 &&
+      actions.every(action => {
+        const r = action.getBoundingClientRect();
+        return r.height >= 44 && action.contains(document.elementFromPoint(r.right - 4, r.bottom - 4));
+      });
+  });
+  assert(fits, width + 'px Advance options clipped, covered or too small');
+  await page.locator('.advance .sim :is(button, a)').last().press('Escape');
+  assert.equal(await page.locator('.advance[open]').count(), 0);
+  assert(await summary.evaluate(node => node === document.activeElement));
+}
+
+// Focus the score at either end, as a keyboard user would. Only the games
+// should scroll horizontally, with the date and calendar link still in reach.
+async function checkFinals(page, width) {
+  const strip = page.locator('.ticker');
+  const games = strip.locator('.tk-game');
+  assert(await games.count() > 0, 'Expected final scores after one week');
+  await strip.evaluate(el => el.scrollIntoView({ block: 'center' }));
+  const fixed = layoutCheck(page, width);
+  for (const game of [games.last(), games.first()]) {
+    await fixed('.tk-label, .tk-all', async () => {
+      await game.focus();
+      const fits = await game.evaluate(link => {
+        const viewport = link.parentElement.getBoundingClientRect();
+        const r = link.getBoundingClientRect();
+        const all = document.querySelector('.tk-all');
+        const target = all.getBoundingClientRect();
+        return r.left >= viewport.left - 1 && r.right <= viewport.right + 1 &&
+          r.height >= 44 && link.scrollWidth <= link.clientWidth + 1 &&
+          link.contains(document.elementFromPoint(r.left + 4, r.bottom - 4)) &&
+          target.height >= 44 && all.contains(document.elementFromPoint(target.right - 4, target.top + 4));
+      });
+      assert(fits, width + 'px final score or All scores is clipped or covered');
+    });
+  }
+  await page.evaluate(() => window.scrollTo(0, 0));
+}
+
+async function checkResults(page, width) {
+  const fixed = layoutCheck(page, width);
+  // Start from a fresh opening day. Advancing by a week can skip the
+  // completed game state, when today's result joins the opponent and date.
+  await page.goto(game);
+  await page.locator('#seed').fill('5');
+  await page.locator('#start').click();
+  await page.locator('.week').waitFor();
+  const homeNav = width > 900 ? '.mast' : '.bbar';
+  const header = '.mast .wordmark, .mast .inbox, .ticker-toggle, .advance summary';
+  await fixed(header + ', .quick-play button', () => checkAdvance(page, width));
+  const strip = '.week .wd, .week .dn, .next-game, .lineup-link, .division-toggle, ' + homeBoards;
+  for (let i = 0; i < 2; i++) {
+    await fixed(strip, async () => {
+      await page.locator('.quick-play button').click();
+      await page.locator('.box-head').waitFor();
+      await page.locator(homeNav + ' a[href="#/home"]:not(.wordmark)').click();
+      await page.locator('.wd.today .res').waitFor();
+    });
+    const fits = await page.locator('.wd.today').evaluate(day => {
+      const tile = day.getBoundingClientRect();
+      const opponent = day.querySelector('b[aria-label]').getBoundingClientRect();
+      const score = day.querySelector('.res').getBoundingClientRect();
+      return score.top >= opponent.bottom - 1 && score.bottom <= tile.bottom &&
+        score.left >= tile.left && score.right <= tile.right && day.scrollWidth <= day.clientWidth;
+    });
+    assert(fits, width + 'px result overlaps or escapes today');
+    // A final adds a score inside today's card. The card itself can stay put
+    // while the date and crest jump above the rest of the week.
+    for (const selector of ['.week .dn', '.week .wd > b', '.week .wd .logo']) {
+      const rows = await positions(page, selector);
+      assert(rows.length && rows.every(r => Math.abs(r[1] - rows[0][1]) <= 1 && r[3] === rows[0][3]),
+        width + 'px uneven ' + selector + ' after Play');
+    }
+    const last = page.locator('.next-game .lastline');
+    await last.evaluate(link => link.scrollIntoView({ block: 'center' }));
+    const readable = await last.evaluate(link => {
+      const [us, them] = [...link.querySelectorAll('.last-goals')].map(n => n.getBoundingClientRect());
+      const venue = link.querySelector('.venue').getBoundingClientRect();
+      const row = link.getBoundingClientRect();
+      return row.height >= 44 && link.scrollWidth <= link.clientWidth + 1 &&
+        us.top === them.top && Math.abs(us.right - them.left) <= 1 && them.right < venue.left &&
+        link.contains(document.elementFromPoint(row.left + 3, row.top + row.height / 2));
+    });
+    assert(readable, width + 'px split or clipped Last game result');
+    if (i === 0) {
+      const game = await last.getAttribute('href');
+      const date = last.locator('time');
+      if (width < 1000) await date.tap();
+      else await date.click();
+      await page.locator('.box-head').waitFor();
+      assert.equal(new URL(page.url()).hash, game);
+      await page.locator(homeNav + ' a[href="#/home"]:not(.wordmark)').click();
+      await last.waitFor();
+    }
+  }
+
+  // On this seed Vancouver misses the playoffs. Losing Play should not move
+  // Advance, Inbox or the other controls on the short landscape screen.
+  if (width === 568) {
+    for (const [stop, next] of [['seasonEnd', '[data-stop=end]'], ['end', '[data-step=lottery]']]) {
+      await fixed(header, async () => {
+        await page.locator('.advance summary').click();
+        await page.locator('.advance [data-stop=' + stop + ']').click();
+        await page.locator('.topbar:not(.busy) .advance ' + next).waitFor({ state: 'attached', timeout: 90000 });
+        await checkAdvance(page, width);
+      });
+    }
+    assert.equal(await page.locator('.quick-play button').count(), 0);
+  }
+}
+
+// New scorers, results and social posts must not shift the controls below
+// the tables when the first games finish or the GM returns from a box score.
+const homeBoards = '.form-five > :not(:first-child), .scoring-views, ' +
+  '.home-grid [aria-label="Games counted"] button, .club-rates summary, .home-jumps > a';
+
+async function check(page, width) {
+  const fixed = layoutCheck(page, width);
+  const cycle = async (selector, watch = selector) => {
+    const buttons = await page.locator(selector).all();
+    assert(buttons.length, 'No buttons for ' + selector);
+    for (const button of buttons) {
+      await fixed(watch, () => button.click());
+    }
+  };
+
+  await page.goto(game);
+  await page.locator('#start').click();
+  await page.locator('.home-grid:not(.more-home)').waitFor();
+  const matchup = '.week-wrap, .advance summary, .next-game, .form-five, .last-game, .lineup-link, .division-toggle';
+  assert.equal(await page.locator('.form-five a, .lastline').count(), 0);
+  await fixed(matchup + ', ' + homeBoards, async () => {
+    await page.locator('.advance summary').click();
+    await page.locator('.advance button[data-stop="week"]').click();
+    await page.locator('.status-home.has-status').waitFor();
+    await page.locator('.home-grid:not(.more-home)').waitFor();
+  });
+  await checkFinals(page, width);
+  const scoring = '.home-grid [aria-label="Games counted"] button';
+  const homeControls = scoring + ', .form-five a, .lastline, .lineup-link, .club-rates summary, .home-jumps > a';
+  const dashboard = '.club-title, .week-wrap > time, .week .wd, .next-game, ' + homeControls;
+  const days = page.locator('.week button.wd');
+  const simTo = page.locator('.week-act button');
+  assert.equal(await days.count(), 6);
+  const checkDays = async () => {
+    const overflowing = await page.locator('.week .wd b').evaluateAll(labels =>
+      labels.filter(label => label.getBoundingClientRect().width > label.parentElement.clientWidth)
+        .map(label => label.innerText));
+    assert.deepEqual(overflowing, [], width + 'px clipped opponents: ' + overflowing.join(', '));
+  };
+  await checkDays();
+  await cycle('.week button.wd', dashboard);
+  const target = days.last();
+  assert.equal(await target.getAttribute('aria-pressed'), 'true');
+  await fixed(dashboard, async () => {
+    await target.press('Tab');
+    assert(await simTo.evaluate(el => document.activeElement === el));
+    await simTo.press('Escape');
+    assert(await target.evaluate(el => document.activeElement === el));
+    assert.equal(await simTo.count(), 0);
+  });
+  await fixed(dashboard, () => target.click());
+  await fixed(dashboard, () => target.click());
+  assert.equal(await simTo.count(), 0);
+  const results = page.locator('.form-five a');
+  for (const [, , w, h] of await positions(page, '.form-five a')) {
+    assert(w >= 35 && h >= 44, width + 'px recent result target too small');
+  }
+  const hrefs = links => links.evaluateAll(items => items.map(a => a.getAttribute('href')));
+  assert(await results.count(), 'Expected completed games after advancing a week');
+  await cycle(scoring, homeControls);
+  const scores = page.locator('.home-grid .l5-sc:visible');
+  assert.deepEqual(await hrefs(scores.locator('..')), await hrefs(results));
+  await fixed(homeControls, () => page.locator(scoring).first().click());
+  const division = page.locator('.division-toggle');
+  const standings = page.locator('a.r-div:visible');
+  const home = dashboard + ', .division-toggle';
+  assert.equal(await standings.count(), 5);
+  await fixed(home, () => division.click());
+  assert.equal(await standings.count(), 8);
+  for (const team of await standings.all()) await team.click({ trial: true });
+  await fixed(home, () => division.click());
+  assert.equal(await standings.count(), 5);
+  await fixed(home, () => division.click());
+  await standings.last().focus();
+  await fixed(home, () => standings.last().press('Escape'));
+  assert(await division.evaluate(el => document.activeElement === el));
+  assert.equal(await standings.count(), 5);
+  await fixed(home, () => division.click());
+  await cycle(scoring, home);
+  await fixed(home, () => page.locator(scoring).first().click());
+  assert.equal(await standings.count(), 8);
+  await fixed(home, () => division.click());
+  assert.equal(await standings.count(), 5);
+  const date = await target.getAttribute('data-date');
+  await fixed(dashboard, () => target.click());
+  await simTo.click();
+  await page.locator('.week .today time[datetime="' + date + '"]').waitFor();
+  assert.equal(await simTo.count(), 0);
+  await checkDays();
+
+  const nav = width > 900 ? '.mast' : '.bbar';
+  const header = '.mast .wordmark, .mast .inbox, .quick-play button, .advance summary' +
+    (width > 900 ? ', .mast a:not(.wordmark,.inbox)' : '');
+  const [brand, advance] = await positions(page, '.mast .wordmark, .advance summary');
+  assert(advance[1] + advance[3] <= brand[1] + brand[3] + 1, width + 'px Advance wrapped below navigation');
+  // Home moves the feed below the dashboard. Both the header and the
+  // shortcuts should hold still even when the post changes or disappears.
+  const feed = page.locator('.home-jumps .tkr-social');
+  const second = feed.locator('.tkr-dot').nth(1);
+  const homeLayout = header + ', ' + dashboard + ', .home-jumps, .more-home';
+  const atTop = () => page.evaluate(() => window.scrollTo(0, 0));
+  await atTop();
+  const rates = page.locator('.club-rates summary');
+  const totals = page.locator('.club-rates .rate-detail > span');
+  const ratesLayout = homeLayout + ', .club-rates summary > span, .ticker';
+  await fixed(ratesLayout, () => rates.press('Enter'));
+  assert.equal(await totals.count(), 4);
+  // Supplemental numbers must fit below their own percentage or total,
+  // even when the four cards wrap into two rows.
+  const fits = await totals.evaluateAll(items => {
+    const cards = document.querySelectorAll('.club-rates summary > span');
+    return items.every((item, i) => {
+      const card = cards[i].getBoundingClientRect();
+      const main = cards[i].querySelector('strong').getBoundingClientRect();
+      const detail = item.getBoundingClientRect();
+      return detail.top >= main.bottom && detail.bottom <= card.bottom + 1 &&
+        detail.left >= card.left - 1 && detail.right <= card.right + 1 &&
+        item.scrollWidth <= item.clientWidth &&
+        item.firstElementChild.getBoundingClientRect().right <= item.lastElementChild.getBoundingClientRect().left;
+    });
+  });
+  assert(fits, width + 'px team stats overlap or overflow');
+  await fixed(ratesLayout, () => rates.press('Space'));
+  assert(!await totals.first().isVisible());
+  // Exercise each card, including the area occupied by the extra numbers.
+  for (const card of await rates.locator(':scope > span').all()) {
+    const { width: w, height: h } = await card.boundingBox();
+    const position = { x: w - 19, y: h - 14 };
+    const press = () => width < 1000 ? card.tap({ position }) : card.click({ position });
+    await fixed(ratesLayout, press);
+    assert(await totals.first().isVisible());
+    await fixed(ratesLayout, press);
+    assert(!await totals.first().isVisible());
+  }
+  await atTop();
+  await fixed(homeLayout, async () => {
+    await second.press('Enter');
+    await feed.locator('.tkr-sliding').waitFor({ state: 'hidden' });
+    await atTop();
+  });
+  const hide = feed.locator('.tkr-min');
+  const restore = page.locator('.home-jumps [data-show=social]');
+  for (const [from, to] of [[hide, restore], [restore, hide]]) {
+    await fixed(homeLayout, async () => {
+      await from.press('Enter');
+      assert(await to.evaluate(el => document.activeElement === el));
+      await atTop();
+    });
+  }
+  assert.equal(await second.getAttribute('aria-current'), 'true');
+  const visit = async (route, ready) => {
+    await fixed(header, async () => {
+      // Click the padding, well outside the text.
+      await page.locator(nav + ' a[href="#/' + route + '"]:not(.wordmark)').click({ position: { x: 3, y: 6 } });
+      await page.locator(ready).first().waitFor();
+    });
+  };
+  await visit('schedule', '.month-nav');
+  await visit('home', '.home-grid:not(.more-home)');
+  await visit('lines', '.even-board .slots-forwards');
+  const toolbar = '.lineup-head button';
+  // With both tickers hidden the panel must still be reachable.
+  const toggle = page.locator('.ticker-toggle');
+  const panel = page.locator('#ticker-panel');
+  const mainRow = header + ', .ticker-toggle';
+  await fixed(toolbar, async () => {
+    await fixed(mainRow, () => toggle.click());
+    for (const kind of ['cal', 'social']) {
+      await fixed(mainRow, () => panel.locator('.tkr-' + kind + ' .tkr-min').click());
+    }
+    await panel.locator('[data-show=social]').press('Escape');
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+    assert(await toggle.evaluate(el => document.activeElement === el));
+    await fixed(mainRow, () => toggle.click());
+    for (const kind of ['calendar', 'social']) {
+      await fixed(mainRow, () => panel.locator('[data-show=' + kind + ']').click());
+    }
+    assert.equal(await panel.locator('.tkr-min:visible').count(), 2);
+    await fixed(mainRow, () => toggle.click());
+  });
+  const cards = '.even-board .slot-body .chip, .even-board .goalie-chip:not(.rotate), ' +
+    '.even-board :is(.slot-body,.goalies) .chip-meta strong';
+  const units = '.lines-bar .profile-nav button';
+  const clipped = await page.locator(units).evaluateAll(buttons =>
+    buttons.filter(b => b.scrollWidth > b.clientWidth + 1).map(b => b.getAttribute('aria-label')));
+  assert.deepEqual(clipped, [], width + 'px clipped lineup tabs: ' + clipped.join(', '));
+  await cycle(units, toolbar);
+  for (const name of ['Power play', 'Penalty kill', 'Overtime']) {
+    await page.locator(units + '[aria-label="' + name + '"]').click();
+    const slots = '.unit-view > :not([hidden]) .slots';
+    const rows = page.locator(slots + ' .unit');
+    assert(await rows.count() > 0);
+    for (const row of await rows.all()) {
+      const boxes = await row.locator('.slot-body').evaluateAll(cards => cards.map(el => {
+        const { x, y, width, height } = el.getBoundingClientRect();
+        return { x, y, width, height };
+      }));
+      assert(boxes.length > 1);
+      for (const [i, box] of boxes.entries()) {
+        assert(Math.abs(box.width - boxes[0].width) <= 1 && Math.abs(box.height - boxes[0].height) <= 1,
+          width + 'px ' + name + ' has uneven cards');
+        if (i === 0) continue;
+        const prev = boxes[i - 1];
+        if (width >= 1200) assert(box.y === prev.y && box.x >= prev.x + prev.width);
+        if (width <= 720) assert(box.x === prev.x && box.y >= prev.y + prev.height);
+      }
+    }
+    await cycle('.chips-switch button', toolbar + ', ' + slots + ' .slot-body, ' + slots + ' .chip-meta strong');
+    await page.locator('.chips-switch button').first().click();
+    const first = page.locator(slots + ' .chip').first();
+    const player = await first.getAttribute('data-player');
+    await first.locator('.chip-name').click();
+    await page.locator('.page-player .back a').click();
+    await page.locator(units + '[aria-label="' + name + '"][aria-pressed=true]').waitFor();
+    assert.equal(await first.getAttribute('data-player'), player);
+  }
+  await page.locator(units).first().click();
+  assert.equal(new URL(page.url()).hash, '#/lines');
+  const details = page.locator('.line-details');
+  for (const expanded of [false, true]) {
+    if (expanded) await fixed(toolbar, () => details.click());
+    await cycle('.chips-switch button', toolbar + ', ' + cards);
+    await page.locator('.chips-switch button').first().click();
+    await checkSkaterTotals(page, width);
+    // Team-Colours p. 3 puts LD above RD, including when Details is open.
+    // Small screens can stack whole pairs but must keep partners together.
+    const defence = await positions(page, '.even-board .slots-defence .slot-body');
+    assert.equal(defence.length, 6);
+    for (let i = 0; i < defence.length; i += 2) {
+      const [x, y, w, h] = defence[i];
+      const [rx, ry, rw] = defence[i + 1];
+      assert(rx === x && rw === w && ry >= y + h, width + 'px split defence pair ' + (1 + i / 2));
+      if (i && width >= (expanded ? 760 : 360)) {
+        const [prevX, , prevW] = defence[i - 2];
+        assert(x >= prevX + prevW && y === defence[0][1] && ry === defence[1][1],
+          width + 'px uneven defence columns');
+      }
+    }
+    if (!expanded) {
+      // The starting skaters fit a common height at each tested size.
+      // Other rosters may need more space to keep long names readable.
+      const rows = await positions(page, '.even-board .slot-body');
+      const heights = rows.map(rect => rect[3]);
+      assert.equal(heights.length, 18);
+      assert(Math.min(...heights) >= 66 && Math.max(...heights) - Math.min(...heights) <= 1,
+        width + 'px inconsistent skater heights: ' + heights);
+    }
+    // Use the padding away from the checkbox and text. Switching control
+    // hides the locks but must leave the cards and ratings in their tracks.
+    const edge = async (target, right) => {
+      const { width: w, height: h } = await target.boundingBox();
+      assert(w >= 44 && h >= 44, width + 'px small lineup target ' + w + ' × ' + h);
+      const position = { x: right ? w - 4 : 4, y: right ? h - 4 : 4 };
+      if (width < 1000) await target.tap({ position });
+      else await target.click({ position });
+    };
+    for (const group of ['forwards', 'defence']) {
+      const section = '.even-board [data-group="' + group + '"]';
+      const coach = page.locator(section + ' .coach-toggle');
+      for (const enabled of [false, true]) {
+        await fixed(toolbar + ', ' + cards + ', .even-board .coach-toggle', async () => {
+          await edge(coach, enabled);
+          await page.locator(section + ' button.lock').first().waitFor({ state: enabled ? 'visible' : 'detached' });
+          assert.equal(await coach.locator('input').isChecked(), enabled);
+        });
+      }
+    }
+    for (const section of await page.locator('.even-board .group:has(.line-bench)').all()) {
+      const bench = section.locator('.line-bench summary');
+      const tray = section.locator('.line-bench[open] .chip').first();
+      if (width >= 1000) {
+        const coach = await section.locator('.coach-toggle').boundingBox();
+        const button = await bench.boundingBox();
+        assert(Math.abs(coach.y - button.y) <= 1 && coach.x + coach.width <= button.x,
+          width + 'px Bench should sit beside Coach decides');
+      }
+      // Opening the forward bench moves the pairs down. The goalies and
+      // their actions should stay in place on the two-column board.
+      const stable = width >= 1000 && !expanded ? toolbar + ', .even-board .goalies button' : toolbar;
+      await fixed(stable, async () => {
+        await edge(bench, true);
+        await tray.waitFor();
+      });
+      if (width >= 1000) {
+        const button = await bench.boundingBox();
+        const first = await tray.boundingBox();
+        const gap = first.y - button.y - button.height;
+        assert(gap >= 0 && gap <= 16, width + 'px bench opened away from its button');
+      }
+      await cycle('.chips-switch button', toolbar + ', .line-bench[open] .chip, .line-bench[open] .chip-meta strong');
+      await page.locator('.chips-switch button').first().click();
+      await fixed(stable, async () => {
+        await bench.click();
+        await tray.waitFor({ state: 'hidden' });
+      });
+    }
+    const lock = page.locator('.slots-forwards button.lock').first();
+    for (const pressed of [true, false]) {
+      await fixed(toolbar + ', ' + cards, async () => {
+        await lock.click();
+        await page.waitForSelector('.slots-forwards button.lock[data-lock-unit="0"][data-lock-slot="0"][aria-pressed="' + pressed + '"]');
+      });
+    }
+  }
+  // Names and bios may wrap. A different salary or tier must not shift the columns.
+  let columns, profile, checkedLog = false;
+  const tabPositions = new Map();
+  const forwards = page.locator('.slots-forwards .chip');
+  const starter = () => page.locator('.even-board .goalie-chip[aria-pressed="true"]').getAttribute('data-goalie');
+  const originalStarter = await starter();
+  const activate = control => width < 1000 ? control.tap() : control.click();
+  const players = [
+    forwards.nth(1), forwards.nth(2), forwards.nth(5),
+    page.locator('.slots-defence .chip').first(),
+    page.locator('.even-board .goalie-chip:not(.rotate)').first(),
+    forwards.first(),
+  ];
+  for (const player of players) {
+    const ovr = await player.locator('.chip-meta strong').innerText();
+    await activate(player.locator('.chip-name'));
+    assert.equal(parseInt(await page.locator('.pl-metrics .big-ovr strong').innerText(), 10), Number(ovr));
+    const values = await positions(page, '.pl-metrics strong');
+    assert.equal(values.length, 4);
+    const tracks = values.map(([x, y, w, h]) => [x, y - values[0][1], w, h]);
+    columns ??= tracks;
+    assert.deepEqual(tracks, columns, width + 'px profile columns moved between players');
+    // A long surname or the optional Awards tab must not push down the OVR,
+    // Trade button or season stats. Check their absolute positions as well.
+    const anchors = await positions(page, '.pl-metrics, .pl-profile .profile-nav, .pl-profile .trade-man, .pl-strip');
+    assert.equal(anchors.length, 4);
+    // Goalies have fewer stats. Compare the start of the strip, allowing its height to vary.
+    const alignment = [...anchors.slice(0, 3), anchors[3].slice(0, 3)];
+    profile ??= alignment;
+    assert.deepEqual(alignment, profile, width + 'px profile moved between players');
+    const views = '.pl-profile .profile-nav button';
+    const buttons = await positions(page, views);
+    const names = await page.locator(views).allTextContents();
+    for (const [i, name] of names.entries()) {
+      if (!tabPositions.has(name)) tabPositions.set(name, buttons[i]);
+      assert.deepEqual(buttons[i], tabPositions.get(name), width + 'px ' + name + ' moved between players');
+    }
+    const rows = new Set(buttons.map(rect => rect[1]));
+    assert.equal(rows.size, width >= 720 ? 1 : width >= 380 ? 2 : 3, width + 'px profile tab rows');
+    const clippedViews = await page.locator(views).evaluateAll(buttons =>
+      buttons.filter(b => b.scrollWidth > b.clientWidth + 1).map(b => b.textContent));
+    assert.deepEqual(clippedViews, [], width + 'px clipped profile tabs');
+    const address = page.url();
+    assert(await page.locator(views + '[data-view="Overview"][aria-pressed=true]').count());
+    const links = await positions(page, '.pl-facts a');
+    assert(links.length && links.every(([, , w, h]) => w >= 44 && h >= 44), width + 'px small Team links');
+    if (player === players[0]) {
+      const origin = await page.locator('.page-player .back a').getAttribute('href');
+      for (const selector of ['.pl-mate .plink', '.pl-facts .clink']) {
+        const link = page.locator(selector).first();
+        const old = await link.elementHandle();
+        const destination = await link.getAttribute('href');
+        const edge = { position: { x: 6, y: 5 } };
+        if (width < 1000) await link.tap(edge);
+        else await link.click(edge);
+        await page.waitForURL(url => url.hash === destination);
+        await old.waitForElementState('hidden');
+        await page.goBack();
+        await page.locator(views + '[data-view="Overview"][aria-pressed=true]').waitFor();
+        // The restored page slides in. Measure the next press from its resting position.
+        await page.locator('.page-player').evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+        assert.equal(page.url(), address);
+        assert.equal(await page.locator('.page-player .back a').getAttribute('href'), origin);
+      }
+    }
+    if (!checkedLog && await page.locator('.player-log th[data-key=p]').count()) {
+      const back = await page.locator('.page-player .back a').getAttribute('href');
+      const log = '.player-log';
+      const tabs = '.pl-metrics strong, ' + views;
+      await fixed(tabs, () => activate(page.locator(views + '[data-view="Game log"]')));
+      assert.equal(page.url(), address + '/game-log');
+      const points = page.locator(log + ' th[data-key=p]');
+      assert(await points.evaluate(th => th.getBoundingClientRect().right <= th.closest('.table-wrap').getBoundingClientRect().right + 1),
+        width + 'px points cut off in the game log');
+      // Back from Team can leave the header behind the bottom bar. Scroll
+      // vertically so Playwright won't centre the table sideways before touch.
+      await points.evaluate(th => window.scrollBy(0, th.getBoundingClientRect().top - innerHeight / 2));
+      assert.equal(await points.evaluate(th => th.closest('.table-wrap').scrollLeft), 0);
+      for (const direction of ['descending', 'ascending']) {
+        await fixed(log + ' thead button', () => activate(points.locator('button')));
+        assert.equal(await points.getAttribute('aria-sort'), direction);
+      }
+      const pinned = await page.locator(log).evaluate(table => {
+        const date = table.querySelector('td');
+        const left = date.getBoundingClientRect().left;
+        const wrap = table.closest('.table-wrap');
+        wrap.scrollLeft = wrap.scrollWidth;
+        const delta = date.getBoundingClientRect().left - left;
+        wrap.scrollLeft = 0;
+        return Math.abs(delta) <= 1;
+      });
+      assert(pinned, width + 'px game log lost date while scrolling');
+      await activate(page.locator(log + ' a.res').first());
+      await page.locator('.box-head').waitFor();
+      await page.goBack();
+      await page.locator(views + '[data-view="Game log"][aria-pressed=true]').waitFor();
+      assert.equal(await page.locator('.page-player .back a').getAttribute('href'), back);
+      await activate(page.locator(views + '[data-view="Overview"]'));
+      assert.equal(page.url(), address);
+      checkedLog = true;
+    }
+    if (player !== players.at(-1)) {
+      await page.locator('.page-player .back a').click();
+      await page.locator('.even-board .slots-forwards').waitFor();
+      assert.equal(await starter(), originalStarter, 'Inspecting a player changed the starter');
+    }
+  }
+  assert(checkedLog, 'Expected at least one skater with games played');
+  const profileButtons = '.pl-profile .profile-nav button';
+  const profileControls = '.pl-metrics strong, ' + profileButtons;
+  await cycle(profileButtons + '[data-view]', profileControls);
+  // Trade navigates away. Check the selected player and measure every
+  // control again on return, once the profile is back on screen.
+  const profileUrl = page.url();
+  const playerId = decodeURIComponent(new URL(profileUrl).hash.split('/')[2]);
+  await fixed(profileControls, async () => {
+    await activate(page.locator(profileButtons + '[data-act=trade]'));
+    await page.locator('.tr-tabs').waitFor();
+    assert.equal(await page.locator('.tr-box.mine .tr-asset').getAttribute('data-key'), 'p:' + playerId);
+    await page.goBack();
+    await page.locator(profileButtons + '[aria-pressed=true]').waitFor();
+    assert.equal(page.url(), profileUrl);
+    await page.locator('.page-player').evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+  });
+  await visit('lines', '.even-board .slots-forwards');
+  assert.equal(await details.getAttribute('aria-pressed'), 'true');
+  // Selecting from the card still works after inspecting a goalie by name.
+  // Restore the original selection before advancing the disposable season.
+  const goalies = page.locator('.even-board .goalie-chip');
+  const selectedGoalie = goalies.and(page.locator('[aria-pressed="true"]'));
+  const nextGoalie = goalies.and(page.locator(':not(.rotate)[aria-pressed="false"]')).first();
+  const nextId = await nextGoalie.getAttribute('data-goalie');
+  assert(nextId && nextId !== originalStarter);
+  // On phones the header scrolls with the document. Elsewhere it sticks to the viewport.
+  const advancePosition = () => page.locator('.advance summary').evaluate(button => {
+    const { x, y, width, height } = button.getBoundingClientRect();
+    return [x, y + (matchMedia('(max-width: 700px)').matches ? scrollY : 0), width, height];
+  });
+  const pinned = await advancePosition();
+  const goalieControls = '.even-board .goalies :is(.chip-name,.line-readout,.goalie-scratch,.rotate)';
+  for (const expanded of [false, true]) {
+    await fixed(toolbar, () => activate(details));
+    assert.equal(await details.getAttribute('aria-pressed'), String(expanded));
+    for (const id of [nextId, originalStarter]) {
+      const card = goalies.and(page.locator('[data-goalie="' + id + '"]'));
+      await fixed([toolbar, cards, goalieControls].join(', '), async () => {
+        await activate(card.locator(id ? '.chip-meta' : '.chip-name'));
+        await selectedGoalie.and(card).waitFor();
+        assert.equal(await starter(), id);
+        assert.deepEqual(await advancePosition(), pinned, 'Advance moved while choosing a goalie');
+      });
+    }
+  }
+  // Advance from the goalie group. Losing the status row during redraw can
+  // change the scroll limit and move the cards under a pinned header.
+  await fixed(header + ', ' + toolbar, async () => {
+    const previous = await details.elementHandle();
+    await page.locator('.advance summary').click();
+    await page.locator('.advance button[data-stop="week"]').click();
+    await previous.waitForElementState('hidden');
+    await page.locator('.even-board .slots-forwards').waitFor();
+    assert.equal(await details.getAttribute('aria-pressed'), 'true');
+  });
+
+  for (const [route, label] of [['schedule', 'Calendar'], ['standings', 'Standings'], ['stats', 'Stats']]) {
+    await page.goto(game + '#/' + route);
+    const links = 'nav[aria-label="' + label + ' views"] a';
+    await page.locator(links + '[aria-current="page"]').waitFor();
+    const targets = await page.locator(links).evaluateAll(items => items.map(a => a.getAttribute('href')));
+    assert(targets.length > 1, 'Missing views for ' + label);
+    if (route === 'schedule') {
+      const phone = width <= 700;
+      const games = page.locator(phone ? '.cal-list button.row' : '.cal-grid .cell:has(.game) button.cover');
+      const other = phone ? games.nth(1) : page.locator('.cal-grid .cell:not(:has(.game)) button.cover').first();
+      const controls = links + ', .month-nav a, .cal-match .btn, .kd-panel, ' +
+        (phone ? '.cal-list button.row' : '.cal-grid button.cover');
+      if (phone) {
+        const month = controls + ', .cal-grid .cell, .cal-pick input';
+        const cells = await positions(page, '.cal-grid .cell');
+        assert.equal(cells.filter(rect => rect[1] === cells[0][1]).length, 7);
+        const off = page.locator('.cal-grid .cell:not(.out):not(:has(.game)) button.cover').first();
+        const date = await games.first().getAttribute('data-pick');
+        const gameDay = page.locator('.cal-grid button[data-pick="' + date + '"]');
+        const field = page.locator('.cal-pick input');
+        await field.fill(date);
+        await fixed(month, () => off.tap());
+        assert.equal(await off.getAttribute('aria-pressed'), 'true');
+        assert(await page.locator('.cal-match .muted-head').isVisible());
+        const sim = page.locator('.cal-match .sim-to button');
+        assert(await sim.evaluate(button => {
+          const r = button.getBoundingClientRect();
+          return button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        }), 'Calendar confirmation obscured at ' + width);
+        await fixed(month, () => sim.press('Escape'));
+        assert(await off.evaluate(el => document.activeElement === el));
+        assert.equal(await field.inputValue(), date);
+        await fixed(month, () => gameDay.tap({ position: { x: 8, y: 32 } }));
+        assert.equal(await games.first().getAttribute('aria-pressed'), 'true');
+        await fixed(month, () => games.first().tap());
+        assert.equal(await gameDay.getAttribute('aria-pressed'), 'false');
+        assert.equal(await sim.count(), 0);
+      }
+      await fixed(controls, () => games.first().click());
+      const confirm = phone ? '.cal-list .sim-to button' : '.cal-side .sim-to button';
+      assert(await page.locator(confirm).isVisible());
+      await fixed(phone ? controls : controls + ', ' + confirm, () => other.click());
+      assert.equal(await other.getAttribute('aria-pressed'), 'true');
+      assert.equal(await page.locator(confirm).count(), 1);
+      await fixed(controls, () => other.click());
+      assert.equal(await page.locator(confirm).count(), 0);
+    }
+    if (route === 'standings') {
+      const more = '.league-views button.mini';
+      await cycle(more, links + ', ' + more);
+      await cycle(more, links + ', ' + more);
+      const table = '.standings table.data';
+      const points = page.locator(table + ' th[data-key=pts]');
+      for (const direction of ['descending', 'ascending']) {
+        await fixed(table + ' th:not(.extra-stat)', () => points.locator('button').click());
+        assert.equal(await points.getAttribute('aria-sort'), direction);
+      }
+      await page.locator(more).click();
+      const wins = page.locator(table + ' th[data-key=rw]');
+      await wins.locator('button').click();
+      await page.locator(table + ' tr.mine a.clink').click();
+      await page.locator('.page-club').waitFor();
+      await page.goBack();
+      await wins.waitFor();
+      assert.equal(await wins.getAttribute('aria-sort'), 'descending');
+      assert.equal(await page.locator(more).getAttribute('aria-pressed'), 'true');
+      await page.locator(more).click();
+    }
+    for (const href of targets.slice(1).concat(targets[0])) {
+      const target = links + '[href="' + href + '"]';
+      await fixed(links, async () => {
+        await page.locator(target).click();
+        await page.locator(target + '[aria-current="page"]').waitFor();
+      });
+      if (route === 'standings') {
+        const visible = await page.locator('.standings th[data-key=pts]').evaluateAll(headers =>
+          headers.length > 0 && headers.every(th =>
+            th.getBoundingClientRect().right <= th.closest('.table-wrap').getBoundingClientRect().right + 1));
+        assert(visible, width + 'px points clipped on ' + href);
+      }
+    }
+  }
+
+  await page.goto(game + '#/trades/ANA');
+  const tabs = '.tr-tabs [data-tab]';
+  await page.locator(tabs).first().waitFor();
+  // The first crest, a long city name and the GM link must not move the picker.
+  const chooser = '.tr-box.theirs .tr-team-choice select';
+  const arrows = '.tr-box.theirs .tr-step';
+  const dealHeader = tabs + ', .tr-side-head, ' + arrows + ', ' + chooser;
+  const picker = page.locator(chooser);
+  for (const team of ['', 'PHI', 'ANA']) {
+    await fixed(dealHeader, async () => {
+      await picker.focus();
+      await picker.selectOption(team);
+      await page.locator(team ? '.theirs .tr-cap[data-team="' + team + '"]' : '.theirs .tr-add')
+        .waitFor({ state: team ? 'visible' : 'detached' });
+      assert(await picker.evaluate(e => document.activeElement === e), 'Lost team selection focus');
+    });
+  }
+  assert((await positions(page, arrows)).every(([, , w, h]) => w >= 44 && h >= 44));
+  for (const action of ['team-next', 'team-prev']) {
+    await fixed(dealHeader + ', .tr-side-head .tr-add', async () => {
+      const button = page.locator(arrows + '[data-act="' + action + '"]');
+      const old = await button.elementHandle();
+      await button.click();
+      await old.waitForElementState('hidden');
+      assert(await button.evaluate(e => document.activeElement === e), 'Lost team arrow focus');
+    });
+  }
+  assert.equal(await picker.inputValue(), 'ANA');
+  if (width <= 560) {
+    const actions = await positions(page, '.tr-deal .tr-buttons button');
+    assert(actions.length >= 3 && actions.every(([, y, w, h]) => y === actions[0][1] && w >= 44 && h >= 44),
+      width + 'px builder actions shifted or too small');
+  }
+  const needs = '.tr-caps summary';
+  const tradeControls = tabs + ', ' + needs + ', .tr-caps [data-act=retention], .tr-caps .tr-balance';
+  for (const open of [true, false]) {
+    await fixed(tradeControls, async () => {
+      await page.locator(needs).click();
+      assert.equal(await page.locator('.tr-caps .tr-columns').isVisible(), open);
+    });
+  }
+  for (const tab of await page.locator(tabs).all()) {
+    const id = await tab.getAttribute('data-tab');
+    await fixed(tabs, async () => {
+      await tab.click();
+      await page.locator('.tr-tabs [data-tab="' + id + '"][aria-current="page"]').waitFor();
+    });
+    if (id === 'blocks') {
+      const block = page.locator('.tr-others');
+      const selector = '.tr-others .tr-scroll';
+      const metric = block.locator('[data-metric=ovr]');
+      const order = block.locator('[aria-label="Sort other blocks"]');
+      await fixed(tabs + ', .tr-block-tools > *', async () => {
+        if (await metric.isVisible()) await metric.click();
+        else await order.selectOption('ovr');
+        assert.equal(await order.inputValue(), 'ovr');
+      });
+      const rails = await positions(page, selector + ' .tr-vbar');
+      assert(rails.length > 1 && rails.every(([x,,w]) => x === rails[0][0] && w === rails[0][2] && w > 0),
+        width + 'px trade value bars out of alignment');
+      assert(await page.locator(selector).evaluate(el => el.scrollWidth <= el.clientWidth + 1),
+        width + 'px trade block overflow');
+    }
+    if (id === 'find') {
+      const clipped = await page.locator('.tr-find-team select').evaluate(select => {
+        const style = getComputedStyle(select);
+        const ctx = document.createElement('canvas').getContext('2d');
+        ctx.font = style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily;
+        // Account for the native selector arrow in Chromium.
+        const room = select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 20;
+        return [...select.options].map(o => o.text).filter(name => ctx.measureText(name).width > room);
+      });
+      assert.deepEqual(clipped, [], width + 'px truncated Find team labels');
+      const first = page.locator('.tr-find li.tr-add-row:not(.locked)').first();
+      const watch = tabs + ', .tr-find-team, .tr-find [data-act=find], .tr-find input[type=search], .tr-find li.tr-add-row';
+      await fixed(watch, () => first.locator('.tr-portrait').click());
+      assert(await first.locator('input').isChecked());
+      await fixed(watch, () => page.locator('.tr-find .tr-package button').click());
+      assert(!await first.locator('input').isChecked());
+    }
+  }
+}
+
+async function runAt(run, width, height) {
+  const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 1000 });
+  try {
+    await context.route(/^https?:/, route => route.abort());
+    const page = await context.newPage();
+    page.setDefaultTimeout(10000);
+    await run(page, width);
+  } finally {
+    await context.close();
+  }
+}
+
+try {
+  const sizes = [[320, 640], [390, 844], [720, 900], [768, 1024], [1024, 720], [1440, 840]];
+  // Include a wide phone, a short landscape screen and a desktop with
+  // just enough room to put the date under the Last game label.
+  for (const [width, height] of [...sizes, [430, 932], [568, 320], [844, 390], [1350, 840]]) {
+    await runAt(checkResults, width, height);
+    console.log('Home results passed at ' + width + ' × ' + height);
+  }
+  for (const [width, height] of sizes) {
+    await runAt(check, width, height);
+    console.log('Layout passed at ' + width + ' × ' + height);
+  }
+} finally {
+  await browser.close();
+}

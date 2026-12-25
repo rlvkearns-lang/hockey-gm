@@ -42,7 +42,9 @@ export function stateMark(state: NonNullable<CardView['state']>, left?: number):
 export function tradeCard(card: CardView, acts: CardActs = {}, opts: { state?: CardView['state']; busy?: boolean; status?: HTMLElement | null } = {}): HTMLElement {
   const state = opts.state === undefined ? card.state : opts.state;
   // A line is the words of the piece at the same place in the deal; a card whose lines and pieces do not match names nobody.
-  const side = (team: string, lines: string[], pieces: Asset[]): HTMLElement => h('div', { class: 'tc-col' }, teamHead(team), h('ul', { class: 'tc-lines' }, ...(lines.length === 0 ? [h('li', { class: 'faint' }, '—')] : lines.map((l, i) => h('li', null, assetName(pieces.length === lines.length ? pieces[i] : undefined, l))))));
+  const side = (team: string, lines: string[], pieces: Asset[]): HTMLElement => h('div', { class: 'tc-col' }, teamHead(team),
+    h('div', { class: 'tc-sends' }, 'Sends'),
+    h('ul', { class: 'tc-lines', 'aria-label': shortName(team) + ' sends' }, ...(lines.length === 0 ? [h('li', { class: 'faint' }, '—')] : lines.map((l, i) => h('li', null, assetName(pieces.length === lines.length ? pieces[i] : undefined, l))))));
   const open = state === 'open';
   const btn = (act: string, label: string, run: (() => void) | undefined, primary = false): HTMLElement | null => (run === undefined ? null
     : h('button', { type: 'button', class: primary ? 'primary' : '', 'data-act': act, disabled: opts.busy === true || (act === 'accept' && card.shut === true), onclick: run }, label));

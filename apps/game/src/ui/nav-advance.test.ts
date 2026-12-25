@@ -1,0 +1,32 @@
+import { expect, it, vi } from 'vitest';
+import type { Summary } from '../protocol';
+import { topBar } from './nav';
+import { rig } from './test-rig';
+
+it('plays the next game directly and advances to the deadline while trading is open', () => {
+  const r = rig();
+  r.call({ type: 'new', club: 'VAN', seed: 7 });
+  const summary = r.call<Summary>({ type: 'get', view: { kind: 'summary' } });
+  const trade = { open: true, deadline: 'Mar 5', daysLeft: 6, offers: 0 };
+  const sim = vi.fn();
+  const bar = topBar(sim, () => {});
+  bar.update({ ...summary, date: '2027-02-27', trade }, 'home');
+  const advance = bar.el.querySelector('details')!;
+  const play = bar.el.querySelector<HTMLButtonElement>('[data-stop=nextUserGame]')!;
+  expect(advance.contains(play)).toBe(false);
+  play.click();
+  expect(sim).toHaveBeenCalledWith('nextUserGame');
+  advance.open = true;
+  const deadline = advance.querySelector<HTMLButtonElement>('[data-stop=deadline]')!;
+  bar.setBusy(true);
+  expect(play.disabled && deadline.disabled).toBe(true);
+  bar.setBusy(false);
+  deadline.click();
+  expect(advance.open).toBe(false);
+  expect(sim).toHaveBeenLastCalledWith({ date: '2027-03-05' });
+  bar.update({ ...summary, trade: { ...trade, daysLeft: 0 } }, 'lines');
+  expect(bar.el.querySelector('[data-stop=deadline]')).toBeNull();
+  bar.update({ ...summary, trade: null, stops: [] }, 'lines');
+  expect(bar.el.querySelector('[data-stop=nextUserGame]')).toBeNull();
+  bar.stop();
+});

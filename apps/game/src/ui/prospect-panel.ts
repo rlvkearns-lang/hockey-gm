@@ -232,7 +232,8 @@ export function prospectPanel(v: ProspectPanelView, opts: PanelOptions): HTMLEle
   const tab = (key: 'report' | 'games', label: string) => h('button', { type: 'button', class: 'tb', 'data-tab': key, onclick: () => { memory.tab = key; draw(); } }, label);
   tabs.append(tab('report', 'Report'), tab('games', 'Games'));
   draw();
-  const bio = [r.scouted && !v.real ? r.type ?? '?' : r.type, r.position, String(r.age), sizeText(v.bio.height, v.bio.weight), v.bio.shoots, r.team].filter((x): x is string => x !== null);
+  const type = r.scouted && !v.real ? r.type ?? '?' : r.type;
+  const bio = opts.card ? type : [type, r.position, String(r.age), sizeText(v.bio.height, v.bio.weight), v.bio.shoots, r.team].filter(x => x !== null).join(' · ');
   const root = h('div', { class: `pp${opts.card ? ' card' : ''}`, 'data-prospect': r.id },
     h('div', { class: 'pp-top' },
       h('div', { class: `pp-head mono-line${gem ? ' gem' : ''}` },
@@ -240,13 +241,13 @@ export function prospectPanel(v: ProspectPanelView, opts: PanelOptions): HTMLEle
         h('span', { class: 'pp-head-text' }, (gem ? [v.headline[0]!.replace(/^◆\s*/, ''), ...v.headline.slice(1)] : v.headline).join(' · '))),
       opts.onClose === undefined ? null : h('button', { type: 'button', class: 'tb pp-close', 'data-act': 'close', onclick: opts.onClose }, 'Close')),
     h('div', { class: 'pp-title' },
-      h('h2', { class: 'pp-name' }, opts.card ? r.name : h('a', { href: `#/prospect/${encodeURIComponent(r.id)}`, class: 'plink' }, r.name)),
+      h('h2', { class: 'pp-name' }, opts.card ? 'Scouting' : h('a', { href: `#/prospect/${encodeURIComponent(r.id)}`, class: 'plink' }, r.name)),
       v.report?.bust === true ? gemMark('bust', 22, 'Bust') : null,
       star),
     h('div', { class: 'pp-stars' },
       r.stars === null ? h('span', { class: 'pp-q', title: 'Not scouted' }, '?') : stars(r.stars, { cls: `pot pot-${r.sure ?? 'medium'}` }),
       r.role === null ? null : h('span', { class: `tg tier-${r.stars === null ? 2 : r.stars >= 5 ? 5 : r.stars >= 4 ? 4 : r.stars >= 3 ? 3 : 2}` }, r.role)),
-    h('div', { class: 'pp-bio muted' }, bio.join(' · ')),
+    bio ? h('div', { class: 'pp-bio muted' }, bio) : null,
     tabs, body,
     v.canDraft && opts.onDraft !== undefined
       ? h('div', { class: 'pp-actions' }, h('button', { type: 'button', class: 'primary big', 'data-act': 'draft-panel', onclick: opts.onDraft }, `Draft ${lastName(r.name)}`)) : null);

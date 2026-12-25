@@ -4,9 +4,12 @@
  * (position, name, potential, overall, age, clause box, a cap hit a season with the end box, the dead-money rows and a foot row of totals) with a Buy out on every row (the
  * cost first, then Confirm). Every command redraws the page from its reply; a refusal is a short label by the band, cleared by the next action.
  */
+import { positionLabel } from '../positions';
 import { capM, termsText } from '../format';
 import type { ContractRow, ContractsView, ExpiringRow, MarketReply } from '../protocol';
 import { SHORT_WORD } from '../views-market';
+import { capMeter } from './cap-meter';
+import { logoMark } from './logos';
 import type { App } from './app';
 import { chip, h, playerLink, potStars } from './dom';
 import { clauseBadge, endBadge } from './badges';
@@ -15,7 +18,7 @@ import { sortableTable, type Column } from './table';
 
 const MAX_YEARS = 7;
 /** The widths POS and NAME keep while the seasons scroll. */
-const POS_W = 58;
+const POS_W = 76;
 const NAME_W = 160;
 
 /** The band: the cap in four cells, the signed counts, and the switch (and, in the re-signing window, the way on to free agency). */
@@ -23,7 +26,8 @@ function band(v: ContractsView, act: (ask: () => Promise<MarketReply>) => void, 
   const auto = v.step === 'season' ? null
     : h('button', { type: 'button', class: 'switch', 'aria-pressed': String(v.auto), 'data-act': 'auto', onclick: () => act(() => app.client.autoContracts(!v.auto)) }, 'Auto contracts');
   return [
-    h('div', { class: 'draft-bar' },
+    h('div', { class: 'draft-bar market-summary' },
+      app.summary ? logoMark(app.summary.userClub, 'l') : null,
       h('div', { class: 'clock' },
         cell('Cap hit', capM(v.cap.hit, 1)), cell('Dead money', capM(v.cap.dead, 1)), v.cap.offers > 0 ? cell('Offers', capM(v.cap.offers, 1)) : null, heldCell(v.step, v.cap.held), spaceCell(v.cap.space), cell('Upper limit', capM(v.cap.upper, 1)),
         cell('Signed', `F ${v.counts.F} · D ${v.counts.D} · G ${v.counts.G}`),
@@ -32,6 +36,7 @@ function band(v: ContractsView, act: (ask: () => Promise<MarketReply>) => void, 
         v.step !== 'resign' ? null
           : v.day < v.days ? h('button', { type: 'button', class: 'primary', 'data-act': 'resign-next', onclick: () => act(() => app.client.marketNext()) }, 'Next day')
             : h('button', { type: 'button', class: 'primary', 'data-act': 'open-fa', onclick: () => act(() => app.client.marketNext()) }, 'Open free agency'))),
+    capMeter(v.cap.upper, v.cap.space),
     problemLabels(v.step === 'done' ? v.problems : []),
   ].filter((x): x is HTMLElement => x !== null);
 }
@@ -69,7 +74,7 @@ function expiringTable(v: ContractsView, act: (ask: () => Promise<MarketReply>) 
   const cols: Column<ExpiringRow>[] = [
     { key: 'name', label: 'Player', value: (r) => r.name, align: 'left', class: 'c-name', render: (r) => playerLink(r.id, r.name) },
     { key: 'age', label: 'Age', value: (r) => r.age },
-    { key: 'pos', label: 'Pos', value: (r) => r.position, align: 'left', class: 'muted' },
+    { key: 'pos', label: 'Pos', value: positionLabel, align: 'left', class: 'muted' },
     { key: 'ovr', label: 'OVR', title: 'Overall rating', value: (r) => r.overall, class: 'strong' },
     { key: 'last', label: 'Last', title: 'Last cap hit', value: (r) => r.lastHit ?? 0, render: (r) => (r.lastHit === null ? h('span', { class: 'faint' }, '—') : capM(r.lastHit)) },
     { key: 'status', label: 'Status', value: (r) => r.status, align: 'left', render: (r) => endBadge(r.status) },
@@ -171,7 +176,7 @@ function contractsTable(v: ContractsView, app: App, act: (ask: () => Promise<Mar
   /** The first season after his deal ends: where the box goes. */
   const endAt = (r: ContractRow): number => r.hits.filter((x) => x !== null).length;
   const cols: Column<ContractRow>[] = [
-    { key: 'pos', label: 'POS', value: (r) => r.position, align: 'left', class: 'muted', stick: POS_W },
+    { key: 'pos', label: 'POS', value: positionLabel, align: 'left', class: 'muted', stick: POS_W },
     { key: 'name', label: 'NAME', value: (r) => r.name, align: 'left', class: 'c-name stick-name', render: (r) => playerLink(r.id, r.name), stick: NAME_W },
     { key: 'pot', label: 'POT', title: 'Potential', align: 'left', value: (r) => r.potential?.stars ?? 0, render: (r) => (r.potential === null ? '' : potStars(r.potential.stars, { locked: r.potential.tone === 'locked', sure: SURE_OF[r.potential.tone] })) },
     { key: 'ovr', label: 'OVR', title: 'Overall rating', value: (r) => r.overall, class: 'strong' },

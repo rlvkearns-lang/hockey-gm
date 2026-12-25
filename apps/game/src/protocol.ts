@@ -67,12 +67,15 @@ export type ViewRequest =
   /** The Trades page: the GM's team, the other team's assets (`with`: its id; null: none chosen), the offers, the block, the league's last trades. */
   | { kind: 'trades'; with: string | null }
   /** What a deal as built comes to: the sums by the GM's staff, the cap before and after, the rule that bars it, the clauses. */
+  | { kind: 'tradeTargets'; team: string; assets: Asset[] }
   | { kind: 'dealCheck'; deal: Deal };
 
 export type StatsQuery = {
   who: 'skaters' | 'goalies';
   playoffs: boolean;
   club?: string;
+  /** Include listed secondary positions in individual position filters. */
+  includeSecondary?: boolean;
   /** F (forwards), D (defencemen), or one position. */
   pos?: string;
   /** Minimum games for a rate stat to rank (default: about a third of the most games a club has played). */
@@ -151,7 +154,7 @@ export type Request =
   | { type: 'proposeTrade'; deal: Deal }
   | { type: 'whatItTakes'; player: string }
   | { type: 'whoMoving'; team: string }
-  | { type: 'findTrade'; player: string }
+  | { type: 'findTrade'; assets: Asset[] }
   /** `offer` is the offer's id (a request's own `id` is taken by the message envelope). */
   | { type: 'answerOffer'; offer: number; accept: boolean }
   | { type: 'tradeBlock'; player: string; on: boolean }
@@ -247,6 +250,8 @@ export type HomeView = {
   news: (NewsLine & { playerName?: string; href?: string })[];
   /** The last day's scores around the league. */
   lastNight: { date: string; games: GameLine[] } | null;
+  /** Regular season, like the division table. Null when a box score is incomplete. */
+  specialTeams: { goals: number; chances: number; allowed: number; penalties: number } | null;
   division: StandingRow[];
   divisionName: string;
   leaders: { points: Leader[]; goals: Leader[]; assists: Leader[]; savePct: Leader[]; rookies: Leader[] };
@@ -364,11 +369,13 @@ export type RosterView = {
 
 /** `style`: his type, "secondary primary" ("Playmaker Sniper"), the primary alone when pure, null for a goalie or a man with none. `record`: a goalie's "W-L-OTL · .917" once he has played, else ''. */
 export type LineOption = {
-  id: string; name: string; position: string; /** Which hand: his `shoots`; a goalie's catching hand. */ shoots: 'L' | 'R'; overall: number; points: number; record: string; style: string | null; scratched: boolean; potential: Potential | null; trend: Trend;
+  id: string; name: string;
+  /** Display label, primary first (e.g. RW/LW). The actual slot has its own label. */
+  position: string; /** Which hand: his `shoots`; a goalie's catching hand. */ shoots: 'L' | 'R'; overall: number; points: number; record: string; style: string | null; scratched: boolean; potential: Potential | null; trend: Trend;
   /** This season as the Stats page counts it (0 before a game); a goalie's `gp` is his games, `wins` his wins and `svPct` his save % (".917", '' before a shot faced); skaters have wins 0 and ''. */
-  gp: number; g: number; a: number; wins: number; svPct: string;
+  gp: number; g: number; a: number; wins: number; svPct: string; gaa?: string;
   /** The same counts from this season's playoffs; null for a man with no playoff game. */
-  playoffs: { gp: number; g: number; a: number; wins: number; svPct: string } | null;
+  playoffs: { gp: number; g: number; a: number; wins: number; svPct: string; gaa?: string } | null;
   /** His age this season. */
   age: number;
   /** `yearsLeft` counts this season as 1; null: no contract on file. */
@@ -417,10 +424,17 @@ export type GameLogRow = {
   sa: number; sv: number; ga: number; decision: string | null;
 };
 /** One row of the seasons table: `kind` 'real' (the careers file), 'part' (the real part-season of the save's first year), 'sim', 'now' (this season so far) or 'total'. */
-export type CareerRow = { label: string; team: string; kind: 'real' | 'part' | 'sim' | 'now' | 'total'; cells: string[] };
+/** `split`: his line with one team in a season a trade split (the season's own row, team TOT, holds the whole of it). */
+export type CareerRow = { label: string; team: string; kind: 'real' | 'part' | 'sim' | 'now' | 'split' | 'total'; cells: string[] };
 export type PlayerView = {
+  deployment?: { label: string; members: { id: string; name: string; role: string }[] };
+  nhlId?: number;
+  signings?: { season: string; team: string; years: number; capHit: number }[];
+  moves?: { date: string; from: string; to: string }[];
   id: string; name: string; number: number; position: string; age: number; shoots: string; catches: string | null;
   heightCm: number; weightKg: number; overall: number; club: string; mine: boolean;
+  /** Same combined player type as the Lineup chip. */
+  styleLabel?: string | null;
   style: { primary: string; secondary: string | null } | null; badges: string[];
   status: RosterRow['status']; slot: string | null;
   potential: Potential | null; trend: Trend;
@@ -438,6 +452,7 @@ export type PlayerView = {
   retired?: boolean;
   /** With `retired`: he was released (an arrival pushed him out), not retired. */
   released?: boolean;
+  unsigned?: boolean;
   /** His awards in the save's closed seasons, newest first (empty when none). */
   awards: { season: string; label: string; place: 'winner' | 'finalist' | 'first team' | 'second team' | 'all-rookie' }[];
   regular: SkaterTotal | GoalieTotal | null; playoffs: SkaterTotal | GoalieTotal | null;
@@ -454,6 +469,7 @@ export type PlayerCard = {
   retired: boolean;
   /** With `retired`: released, not retired. */
   released?: boolean;
+  unsigned?: boolean;
   /** A man in the free-agent pool: `club` is '' and this carries his ask and the team he left. */
   freeAgent?: { ask: Terms; from: string | null };
   potential: Potential | null;
@@ -561,6 +577,7 @@ export type Views = {
   talkList: TalkListView;
   talkThread: TalkThreadView;
   trades: TradesView;
+  tradeTargets: { cards: CardView[]; refused?: string };
   dealCheck: DealCheck;
   buyOutCost: { hit: number; through: string; seasons: number };
 };
@@ -743,7 +760,7 @@ export type StaffPickerView = {
 };
 
 /** The Talk page. `date`: the last line's date as the page shows it ("Dec 14", "Off-season", "Draft 2027"); `last`: the start of what he said last (the AI's words when kept). */
-export type TalkListView = { threads: { who: string; name: string; job: string; last: string; date: string; unread: number }[] };
+export type TalkListView = { threads: { who: string; name: string; job: string; last: string; date: string; unread: number; waiting?: boolean }[] };
 /** One line of a thread; `prospect.id` is null when he can no longer be opened; `ai` is there only while the AI may still be asked for it (the facts it was written from still stand). */
 export type TalkLine = {
   id: number; date: string; mine: boolean; text: string; prospect: { id: string | null; name: string } | null;
@@ -763,11 +780,15 @@ export type TalkAiReply = { kept: boolean };
  * `blocked`: why this one cannot be asked for, in the rule's words ("Not for sale", "His contract is ending", "He will not waive", "Cannot go straight back").
  */
 /** `over`: the GM's own staff would pay him less than 90% of his cap hit (after any share kept); a flag, no number. */
-export type AssetRow = { asset: Asset; text: string; sub: string; value: number; blocked?: string; over?: true };
+export type AssetRow = {
+  player?: { pos: string; age: number; ovr: number; pot: string; g: number; a: number; pts: number; salary: number; years: number; photo: number | null;
+    /** His potential as the player page draws it (stars, certainty, locked); null when none is shown. His clause now, and the last season of his contract. */
+    potential: Potential | null; clause: string | null; until: string | null };
+ asset: Asset; text: string; sub: string; value: number; blocked?: string; over?: true };
 /** A piece of a deal as it stands: its value (with the share kept that is chosen for him) and the `over` flag. */
 export type RowMark = { value: number; over?: true };
 export type TradeTeam = {
-  id: string; name: string; gm: { id: string; name: string } | null; direction: string; needs: string[]; capSpace: number;
+  id: string; name: string; gm: { id: string; name: string } | null; direction: string; needs: string[]; capSpace: number; capLimit: number;
   players: AssetRow[]; prospects: AssetRow[]; picks: AssetRow[];
   block: { id: string; name: string; line: string; wants: string }[];
 };
@@ -780,9 +801,11 @@ export type OfferRow = { id: number; from: string; fromName: string; gm: string;
 export type TradesView = {
   open: boolean; deadline: string | null; daysLeft: number | null;
   mine: TradeTeam; other: TradeTeam | null; teams: { id: string; name: string }[];
-  offers: OfferRow[]; myBlock: string[]; blocks: { team: string; id: string; name: string; line: string; wants: string }[];
+  /** Every team's record (W-L-OTL) and its place in the league, by team. */
+  standing: Record<string, { record: string; rank: number }>;
+  offers: OfferRow[]; myBlock: string[]; blocks: { team: string; row: AssetRow; id: string; name: string; line: string; wants: string }[];
   /** The league's last ten trades, newest first: `date` is "Mar 5" for a trade in the season and "Draft", "Re-signing", "Free agency" or "Summer" for one in the summer. */
-  recent: { date: string; text: string }[];
+  recent: { date: string; text: string; sides?: { team: string; name: string; receives: string }[] }[];
   kept: { used: number; max: 3 };
 };
 export type DealCheck = {

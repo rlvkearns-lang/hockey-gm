@@ -3,7 +3,7 @@
  * shows, derived from them. Playoff overtime losses are plain losses (the sim already gives 'L' in the playoffs).
  */
 import type { SimResult } from '@hockey/sim';
-import type { GoalieSums, GoalieTotal, LeaguePlayer, LeagueState, SkaterSums, SkaterTotal, StatBook } from './types';
+import type { GoaliePart, GoalieSums, GoalieTotal, LeaguePlayer, LeagueState, SkaterPart, SkaterSums, SkaterTotal, StatBook } from './types';
 
 export const emptyBook = (): StatBook => ({ skaters: {}, goalies: {} });
 
@@ -80,7 +80,25 @@ export function goalieTotals(state: LeagueState, opts: { club?: string; playoffs
 /** The book with the man's row (if he has one) under `to`; the team it was under goes on the end of `teams`. A new book: the old one is untouched. */
 export function followBook(book: StatBook, id: string, to: string): StatBook {
   const s = book.skaters[id], g = book.goalies[id];
-  if (s !== undefined && s.club !== to) return { ...book, skaters: { ...book.skaters, [id]: { ...s, club: to, teams: [...(s.teams ?? []), s.club] } } };
-  if (g !== undefined && g.club !== to) return { ...book, goalies: { ...book.goalies, [id]: { ...g, club: to, teams: [...(g.teams ?? []), g.club] } } };
+  if (s !== undefined && s.club !== to) return { ...book, skaters: { ...book.skaters, [id]: { ...s, club: to, teams: [...(s.teams ?? []), s.club], ...partsAfter(s) } } };
+  if (g !== undefined && g.club !== to) return { ...book, goalies: { ...book.goalies, [id]: { ...g, club: to, teams: [...(g.teams ?? []), g.club], ...partsAfter(g) } } };
   return book;
+}
+
+/** The sums with the team he is leaving (all of it less his earlier teams' parts) on the end of `parts`; none for a save whose earlier trades kept no parts. */
+function partsAfter<S extends SkaterSums | GoalieSums>(s: S): { parts?: NonNullable<S['parts']> } {
+  if ((s.teams?.length ?? 0) !== (s.parts?.length ?? 0)) return {};
+  const before = (s.parts ?? []) as (SkaterPart | GoaliePart)[];
+  const part: Record<string, number | string> = { club: s.club };
+  for (const [k, v] of Object.entries(s)) if (typeof v === 'number') part[k] = v - before.reduce((t, p) => t + (((p as unknown as Record<string, number>)[k]) ?? 0), 0);
+  return { parts: [...before, part] as unknown as NonNullable<S['parts']> };
+}
+
+/** What he did with each team this season, earlier teams first, as sums each: none unless a trade split it (and the save kept the parts). */
+export function teamParts<S extends SkaterSums | GoalieSums>(s: S): Omit<S, 'teams' | 'parts'>[] {
+  const parts = (s.parts ?? []) as unknown as Record<string, number | string>[];
+  if (parts.length === 0 || parts.length !== (s.teams?.length ?? 0)) return [];
+  const now: Record<string, number | string> = { club: s.club };
+  for (const [k, v] of Object.entries(s)) if (typeof v === 'number') now[k] = v - parts.reduce((t, p) => t + ((p[k] as number | undefined) ?? 0), 0);
+  return [...parts, now] as unknown as Omit<S, 'teams' | 'parts'>[];
 }

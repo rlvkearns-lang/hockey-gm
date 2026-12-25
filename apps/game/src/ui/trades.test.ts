@@ -1,5 +1,5 @@
 /** The Trades page and the trade cards in Talk: jsdom, the real worker. A save of a new game (VAN, seed 7), one with an offer waiting and one past the deadline. */
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import leagueJson from '@hockey/data/league.json';
 import picksJson from '@hockey/data/picks.json';
 import prospectsJson from '@hockey/data/prospects.json';
@@ -23,7 +23,7 @@ import { playerPage } from './player';
 import { capM } from '../format';
 import { talkPage } from './talk';
 import { cardOfDeal } from '../views-trade';
-import { keepScrolls, keyOf, tradesPage } from './trades';
+import { capRoom, keepScrolls, keyOf, tradesPage } from './trades';
 import { click, flush, page, pick } from './test-rig';
 import { market } from './market-rig';
 
@@ -84,7 +84,7 @@ function open(key: string) {
       proposeTrade: (deal: Deal) => ask<TradeReply>({ type: 'proposeTrade', deal }),
       whatItTakes: (player: string) => ask<TradeReply>({ type: 'whatItTakes', player }),
       whoMoving: (team: string) => ask<TradeReply>({ type: 'whoMoving', team }),
-      findTrade: (player: string) => ask<TradeReply>({ type: 'findTrade', player }),
+      findTrade: (assets: Asset[]) => ask<TradeReply>({ type: 'findTrade', assets }),
       answerOffer: (offer: number, accept: boolean) => ask<TradeReply>({ type: 'answerOffer', offer, accept }),
       tradeBlock: (player: string, on: boolean) => ask<TradeReply>({ type: 'tradeBlock', player, on }),
       talkRead: (who: string) => ask({ type: 'talkRead', who }),
@@ -136,8 +136,179 @@ function noDeal(key: string, counter: boolean): Deal {
 }
 
 const tradesAt = async (o: O, args: string[] = []) => page(tradesPage, o.app, args);
+const rowsOf = (v: TradesView) => [...v.other!.players, ...v.other!.prospects, ...v.other!.picks];
 
 describe('the page lists', () => {
+  it('each tab is its own address and the deal is kept across them; an offer opened from Offers goes to the deal', async () => {
+    const o = open('offer');
+    const root = await tradesAt(o, ['TOR']);
+    expect($(root, '#trade-build').hidden).toBe(false);
+    expect($(root, '#trade-offers').hidden).toBe(true);
+    expect($(root, '[data-tab="build"]').getAttribute('aria-current')).toBe('page');
+    expect($$(root, '.tr-tabs a').map((a) => a.getAttribute('href'))).toEqual(['#/trades/TOR', '#/trades/offers', '#/trades/blocks', '#/trades/find', '#/trades/history']);
+    await click($(root, '[data-tab="history"]'));
+    expect(o.went.at(-1)).toBe('#/trades/history');
+    expect($(root, '#trade-build').hidden).toBe(true);
+    expect($(root, '#trade-history').hidden).toBe(false);
+    await click($(root, '[data-tab="build"]'));
+    expect(o.went.at(-1)).toBe('#/trades/TOR');
+    expect($<HTMLSelectElement>(root, '[data-act="team"]').value).toBe('TOR');
+    await click($(root, '[data-tab="offers"]'));
+    expect($(root, '#trade-offers').hidden).toBe(false);
+    await click($(root, '.tr-offer'));
+    expect($(root, '#trade-build').hidden).toBe(false);
+    expect($(root, '#trade-offers').hidden).toBe(true);
+    expect($(root, '[data-act="accept"]')).not.toBeNull();
+  });
+
+  it('a tab\'s address opens that tab with the kept deal under it', async () => {
+    const o = open('start');
+    const man = trades(o, 'TOR').other!.players.find((p) => p.blocked === undefined)!;
+    const root = await tradesAt(o, ['TOR']);
+    await click(act(root, 'add-theirs')[0]!);
+    await click(act(root, 'add-theirs').find((b) => b.dataset.id === keyOf(man.asset))!);
+    await click(act(root, 'add-done')[0]!);
+    const again = await tradesAt(o, ['history']);
+    expect($(again, '#trade-history').hidden).toBe(false);
+    expect($(again, '#trade-build').hidden).toBe(true);
+    expect($(again, '[data-tab="build"]').getAttribute('href')).toBe('#/trades/TOR');
+    expect(theirBox(again).map((l) => l.dataset.key)).toEqual([keyOf(man.asset)]);
+  });
+
+  it('the Add page: the team\'s players by trade value, then prospects and picks; ticked rows go in with one button; rows in the deal are ticked and off; a row he cannot have is off with the rule as its label', async () => {
+    const o = open('start');
+    const v = trades(o, 'TOR');
+    const root = await tradesAt(o, ['TOR']);
+    await click(act(root, 'add-theirs')[0]!);
+    expect(o.went.at(-1)).toBe('#/trades/add/theirs');
+    const boxes = act<HTMLInputElement>(root, 'add-theirs');
+    expect(boxes).toHaveLength(v.other!.players.length + v.other!.prospects.length + v.other!.picks.length);
+    const shown = $$(root, '.tr-add-group:first-of-type .tr-add-list > li').map((li) => v.other!.players.find((p) => keyOf(p.asset) === li.dataset.key)!.value);
+    expect(shown).toEqual([...shown].sort((x, y) => y - x));
+    expect(act<HTMLButtonElement>(root, 'add-done')[0]!.disabled).toBe(true);
+    expect(text(act(root, 'add-done')[0]!)).toBe('Add 0');
+    const free = v.other!.players.filter((p) => p.blocked === undefined).slice(0, 2);
+    for (const p of free) await click(boxes.find((b) => b.dataset.id === keyOf(p.asset))!);
+    expect(text(act(root, 'add-done')[0]!)).toBe('Add 2');
+    const locked = v.other!.players.find((p) => p.blocked !== undefined);
+    if (locked !== undefined) {
+      const b = boxes.find((x) => x.dataset.id === keyOf(locked.asset))!;
+      expect(b.disabled).toBe(true);
+      expect($(b.closest('li')!, '.tr-lock').getAttribute('aria-label')).toBe(locked.blocked);
+    }
+    await click($(root, '[data-chip="Picks"]'));
+    expect($$(root, '.tr-add-list > li').every((li) => li.dataset.key!.startsWith('k:'))).toBe(true);
+    await click($(root, '[data-chip="All"]'));
+    await click(act(root, 'add-done')[0]!);
+    // The Add page's own step is renamed the deal's (Back from the deal does not open the Add page again).
+    expect(o.replaced.at(-1)).toBe('#/trades/TOR');
+    expect(theirBox(root).map((l) => l.dataset.key)).toEqual(free.map((p) => keyOf(p.asset)));
+    await click(act(root, 'add-theirs')[0]!);
+    for (const p of free) {
+      const b = act<HTMLInputElement>(root, 'add-theirs').find((x) => x.dataset.id === keyOf(p.asset))!;
+      expect(b.checked).toBe(true);
+      expect(b.disabled).toBe(true);
+    }
+    // Back to the deal without pressing the button adds nothing.
+    await click(act<HTMLInputElement>(root, 'add-theirs').find((b) => !b.disabled)!);
+    await click($(root, '[data-act="add-back"]'));
+    expect(theirBox(root)).toHaveLength(2);
+    // With no team chosen the other side's Add page is the deal.
+    const none = await tradesAt(open('start'), ['add', 'theirs']);
+    expect($(none, '#trade-build').hidden).toBe(false);
+  });
+
+  it('the arrows beside the team list step to the team before or after, round the list; his side stays, theirs goes', async () => {
+    const o = open('start');
+    const ids = trades(o, null).teams.map((t) => t.id);
+    const root = await tradesAt(o);
+    const sel = () => $<HTMLSelectElement>(root, 'select[data-act="team"]');
+    await click(act(root, 'team-next')[0]!);
+    expect(sel().value).toBe(ids[0]);
+    expect(o.replaced.at(-1)).toBe(`#/trades/${ids[0]}`);
+    await click(act(root, 'team-prev')[0]!);
+    expect(sel().value).toBe(ids.at(-1));
+    await click(act(root, 'team-next')[0]!);
+    await click(act(root, 'team-next')[0]!);
+    expect(sel().value).toBe(ids[1]);
+    expect($(root, '.tr-box.theirs .tr-cap').getAttribute('data-team')).toBe(ids[1]);
+    // Two presses before the first team's view comes: the second steps on from the first.
+    const r2 = await tradesAt(open('start'), [ids[0]!]);
+    act<HTMLButtonElement>(r2, 'team-next')[0]!.click();
+    act<HTMLButtonElement>(r2, 'team-next')[0]!.click();
+    await flush();
+    expect($<HTMLSelectElement>(r2, 'select[data-act="team"]').value).toBe(ids[2]);
+    // His side stays; theirs goes.
+    const v = trades(o, ids[1]!);
+    await click(act(root, 'add-mine')[0]!);
+    await click(act<HTMLInputElement>(root, 'add-mine').find((b) => !b.disabled)!);
+    await click(act(root, 'add-done')[0]!);
+    await click(act(root, 'add-theirs')[0]!);
+    await click(act<HTMLInputElement>(root, 'add-theirs').find((b) => !b.disabled && b.dataset.id!.startsWith('p:'))!);
+    await click(act(root, 'add-done')[0]!);
+    expect(v.other!.players.length).toBeGreaterThan(0);
+    await click(act(root, 'team-next')[0]!);
+    expect($$(root, '.tr-box.mine .tr-asset')).toHaveLength(1);
+    expect($$(root, '.tr-box.theirs .tr-asset')).toHaveLength(0);
+  });
+
+  it("the Add page of their side has the team list and arrows: a step shows the next team's players, and Add puts them in that team's deal", async () => {
+    const o = open('start');
+    const ids = trades(o, null).teams.map((t) => t.id);
+    const i = ids.indexOf('TOR');
+    const next = ids[(i + 1) % ids.length]!;
+    const root = await tradesAt(o, ['TOR']);
+    await click(act(root, 'add-theirs')[0]!);
+    expect($<HTMLSelectElement>(root, '#trade-add select[data-act="team"]').value).toBe('TOR');
+    await click(act(root, 'team-next')[0]!);
+    expect($<HTMLSelectElement>(root, '#trade-add select[data-act="team"]').value).toBe(next);
+    expect(o.replaced.at(-1)).toBe('#/trades/add/theirs');
+    const v = trades(o, next);
+    const keys = new Set(rowsOf(v).map((r) => keyOf(r.asset)));
+    const boxes = act<HTMLInputElement>(root, 'add-theirs');
+    expect(boxes.every((b) => keys.has(b.dataset.id!))).toBe(true);
+    const man = boxes.find((b) => !b.disabled && b.dataset.id!.startsWith('p:'))!;
+    await click(man);
+    await click(act(root, 'add-done')[0]!);
+    expect($(root, '#trade-build').hidden).toBe(false);
+    expect(o.replaced.at(-1)).toBe(`#/trades/${next}`);
+    expect($$(root, '.tr-box.theirs .tr-asset').map((l) => l.dataset.key)).toEqual([man.dataset.id]);
+    // His own side's Add page has no team list.
+    await click(act(root, 'add-mine')[0]!);
+    expect(act(root, 'team-next')).toHaveLength(0);
+  });
+
+  it('the Add page: a column head sorts by it, again turns it round', async () => {
+    const o = open('start');
+    const root = await tradesAt(o, ['TOR']);
+    await click(act(root, 'add-mine')[0]!);
+    const ages = () => $$(root, '.tr-add-group:first-of-type .tr-add-list > li .tr-col-age').map((e) => Number(e.textContent));
+    await click($(root, '[data-sort="age"]'));
+    expect(ages()).toEqual([...ages()].sort((x, y) => y - x));
+    await click($(root, '[data-sort="age"]'));
+    expect(ages()).toEqual([...ages()].sort((x, y) => x - y));
+  });
+
+  it('Find keeps the package and shows the effective pick sort after filtering by asset type', async () => {
+    const root = await tradesAt(open('start'), ['find']);
+    const filter = () => $(root, '.tr-find [data-act=asset-filter]');
+    const sort = () => $(root, '.tr-find [data-act=asset-sort]');
+    await click(filter());
+    expect(filter().getAttribute('aria-expanded')).toBe('true');
+    await click(sort());
+    expect(filter().getAttribute('aria-expanded')).toBe('false');
+    expect(sort().getAttribute('aria-expanded')).toBe('true');
+    await click($(root, '.tr-find [data-sort=age]'));
+    await click($(root, '.tr-find li input:enabled'));
+    await click(filter());
+    await click($(root, '.tr-find [data-chip=Picks]'));
+    expect(text(sort())).toContain('Trade value ↓');
+    await click(sort());
+    await click($(root, '.tr-find [data-sort=value]'));
+    expect(text(sort())).toContain('Trade value ↑');
+    expect($$(root, '.tr-find .tr-package button')).toHaveLength(1);
+  });
+
   it('the page lists offers, blocks, needs and recent trades', async () => {
     const o = open('offer');
     const v = trades(o, null);
@@ -192,6 +363,7 @@ describe('building a deal', () => {
     await click(act(root, 'add-mine')[0]!);
     const mineBtn = $$(root, '[data-act="add-mine"][data-id]').find((b) => text(b.closest("li")!).includes(mine.text))!;
     await click(mineBtn);
+    await click(act(root, 'add-done')[0]!);
     expect($$(root, '.tr-box.mine .tr-asset')).toHaveLength(1);
     expect(text($(root, '.tr-box.mine .tr-asset'))).toContain(mine.text);
     expect(text($(root, '.tr-box.mine .tr-asset em'))).toBe(String(mine.value));
@@ -199,6 +371,7 @@ describe('building a deal', () => {
     expect($(root, '[data-give]').textContent).toBe(String(mine.value));
     await click(act(root, 'add-theirs')[0]!);
     await click($$(root, '[data-act="add-theirs"][data-id]').find((b) => text(b.closest("li")!).includes(theirs.text))!);
+    await click(act(root, 'add-done')[0]!);
     expect(text($(root, '.tr-box.theirs .tr-val'))).toBe(String(theirs.value));
     expect($(root, '[data-get]').textContent).toBe(String(theirs.value));
     const diff = theirs.value - mine.value;
@@ -228,7 +401,73 @@ const mineBox = (root: HTMLElement) => $$(root, '.tr-box.mine .tr-asset');
 const theirBox = (root: HTMLElement) => $$(root, '.tr-box.theirs .tr-asset');
 const lastSaid = (o: O, team: string) => thread(o, `gm:${team}`).lines.filter((l) => !l.mine).at(-1)!;
 
+it('keeps checked values beside each player and pick and identifies both totals by team', async () => {
+  const o = open('start');
+  const v = trades(o, 'TOR');
+  const assets = (side: typeof v.mine) => [side.players.find((p) => p.blocked === undefined)!.asset, side.picks[0]!.asset];
+  const deal: Deal = { from: 'VAN', to: 'TOR', gives: assets(v.mine), gets: assets(v.other!) };
+  const root = await withDeal(o, deal);
+  const { rows } = check(o, deal);
+  expect($$(root, '.tr-box.mine .tr-asset-labels span').map(text)).toEqual(['Player / pick', 'Term', 'Cap hit']);
+  expect($$(root, '.tr-balance .mono-line').map(text)).toEqual(['VAN', 'TOR']);
+  for (const [box, marks, assets] of [[mineBox(root), rows.gives, deal.gives], [theirBox(root), rows.gets, deal.gets]] as const) {
+    expect(box.map((row) => text($(row, '.tr-piece .tr-worth em')))).toEqual(marks.map((mark) => String(mark.value)));
+    const pick = assets[1]!;
+    expect(text($(box[1]!, '.tr-term'))).toBe(pick.kind === 'pick' ? pick.original : '');
+    expect(text($(box[1]!, '.tr-hit'))).toBe('—');
+  }
+});
+
 describe('kept salary and clauses', () => {
+  it('keeps the partner and retained rate visible when the salary controls collapse', async () => {
+    const o = open('start');
+    const man = o.handler.state()!.clubs.find(c => c.id === 'VAN')!.players.find(p => p.contract !== null && p.contract.capHit >= 3_000_000)!;
+    const root = await withDeal(o, { from: 'VAN', to: 'TOR', gives: [{ kind: 'player', id: man.id, keep: 0.25 }], gets: [] });
+    const button = $(root, '[data-act="retention"]');
+    expect($<HTMLSelectElement>(root, '.tr-box.theirs select[data-act="team"]').value).toBe('TOR');
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect($(root, '.tr-retain').hidden).toBe(true);
+    await click(button);
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    expect($(root, '.tr-retain').hidden).toBe(false);
+    await click(button);
+    expect($(root, '.tr-retain').hidden).toBe(true);
+    expect(text($(root, '.tr-kept'))).toContain('25% retained');
+    expect($<HTMLSelectElement>(root, '[data-act="keep"]').value).toBe('25');
+  });
+
+  it('scales negative values to the left of the same zero as positive ones', async () => {
+    const root = await tradesAt(open('start'), ['find']);
+    const left = $(root, '.tr-find .tr-add-value.negative .tr-vbar i');
+    const right = $(root, '.tr-find .tr-add-value:not(.negative) .tr-vbar i');
+    expect(parseFloat(left.style.width)).toBeGreaterThan(0);
+    expect(parseFloat(left.style.marginLeft) + parseFloat(left.style.width)).toBeCloseTo(parseFloat(right.style.marginLeft));
+  });
+
+  it('fills both payroll bars from the checked deal and marks current commitments', async () => {
+    const o = open('start');
+    const man = o.handler.state()!.clubs.find((c) => c.id === 'VAN')!.players.find((p) => p.contract !== null && p.contract.capHit >= 3_000_000)!;
+    const deal: Deal = { from: 'VAN', to: 'TOR', gives: [{ kind: 'player', id: man.id }], gets: [] };
+    const root = await withDeal(o, deal);
+    const v = trades(o, 'TOR');
+    const cap = check(o, deal).cap;
+    for (const [side, team, used] of [['mine', v.mine, cap.mine], ['theirs', v.other!, cap.other]] as const) {
+      const box = $(root, '.tr-box.' + side);
+      const current = team.capLimit - team.capSpace;
+      const projected = current + used[1] - used[0];
+      expect(parseFloat($(box, '.tr-current').style.left)).toBeCloseTo(Math.min(100, current / team.capLimit * 100));
+      expect(parseFloat($(box, '.tr-payroll').style.width)).toBeCloseTo(Math.min(100, projected / team.capLimit * 100));
+      expect($(box, '.tr-meter').classList.contains('over')).toBe(projected > team.capLimit);
+    }
+  });
+
+  it('keeps small differences visible on either side of the cap', () => {
+    expect(capRoom(-22_125)).toBe('−$22,125');
+    expect(capRoom(49_999)).toBe('$49,999');
+    expect(capRoom(0)).toBe('$0.0M');
+    expect(capRoom(4_100_000)).toBe('$4.1M');
+  });
+
   it('kept salary changes the cap line', async () => {
     const o = open('start');
     const st = o.handler.state()!;
@@ -342,6 +581,7 @@ describe('asking', () => {
     expect(act(root, 'ask')).toHaveLength(0);
     await click(act(root, 'add-theirs')[0]!);
     await click($$(root, '[data-act="add-theirs"][data-id]').find((b) => b.dataset.id === `p:${asked}`)!);
+    await click(act(root, 'add-done')[0]!);
     expect(act(root, 'ask')).toHaveLength(1);
     await click(act(root, 'ask')[0]!);
     expect(commands(o, 'whatItTakes')).toHaveLength(1);
@@ -395,25 +635,74 @@ describe('asking', () => {
     expect(text(theirBox(root)[0]!)).toContain(block[0]!.name);
   });
 
-  it('Find a trade lists offers best first', async () => {
+  it('Find a trade: tick one of his men and Find; the offers come best first in a window, one at a time; Load puts one in the deal', async () => {
     const o = open('start');
     const v = trades(o, null);
     const star = v.mine.players[0]!;
-    const root = await tradesAt(o);
-    const sel = $<HTMLSelectElement>(root, 'select[aria-label="Player to shop"]');
-    expect(sel.options).toHaveLength(v.mine.players.length);
-    pick(sel, idOf(star.asset));
+    const root = await tradesAt(o, ['find']);
+    expect(root.querySelector('#trade-find select')).toBeNull();
+    const boxes = act<HTMLInputElement>(root, 'find-pick');
+    expect(boxes).toHaveLength(v.mine.players.length + v.mine.prospects.length + v.mine.picks.length);
+    expect(act<HTMLButtonElement>(root, 'find')[0]!.disabled).toBe(true);
+    await click(boxes.find((b) => b.dataset.id === keyOf(star.asset))!);
+    expect(text(act(root, 'find')[0]!)).toBe('Find · 1');
     await click(act(root, 'find')[0]!);
-    const want = o.call<TradeReply>({ type: 'findTrade', player: idOf(star.asset) }).found!;
-    expect(want.length).toBeGreaterThan(0);
-    const items = $$(root, '.tr-found > li');
+    expect(commands(o, 'findTrade')).toEqual([{ type: 'findTrade', assets: [star.asset] }]);
+    const want = o.call<TradeReply>({ type: 'findTrade', assets: [{ kind: 'player', id: idOf(star.asset) }] }).found!;
+    expect(want.length).toBeGreaterThan(1);
+    const sheet = $(root, '.tr-sheet[role="dialog"]');
+    const items = $$(sheet, '.tr-found > li');
     expect(items.map((li) => li.dataset.team)).toEqual(want.map((f) => f.team));
     expect(text($(items[0]!, '.tr-found-head'))).toBe(want[0]!.teamName);
-    await click($(items[0]!, '[data-act="load"]'));
-    expect($(root, 'select[data-act="team"]').getAttribute('data-act')).toBe('team');
-    expect(($(root, 'select[data-act="team"]') as HTMLSelectElement).value).toBe(want[0]!.team);
-    expect(mineBox(root)).toHaveLength(want[0]!.card.deal.gives.length);
-    expect(theirBox(root)).toHaveLength(want[0]!.card.deal.gets.length);
+    const st = trades(o, null).standing[want[0]!.team]!;
+    expect(text($(items[0]!, '.tr-standing'))).toMatch(new RegExp(`^${st.record} · ${st.rank}(st|nd|rd|th)$`));
+    expect(text($(sheet, '.tr-found-at'))).toBe(`1 / ${want.length}`);
+    expect(act<HTMLButtonElement>(sheet, 'found-prev')[0]!.disabled).toBe(true);
+    await click(act(sheet, 'found-next')[0]!);
+    expect(text($(sheet, '.tr-found-at'))).toBe(`2 / ${want.length}`);
+    // Close, then Find again: the window comes back; Load puts the second offer in the deal.
+    await click(act(sheet, 'found-close')[0]!);
+    expect(root.querySelector('.tr-sheet')).toBeNull();
+    await click(act(root, 'find')[0]!);
+    const again = $(root, '.tr-sheet');
+    await click($($$(again, '.tr-found > li')[1]!, '[data-act="load"]'));
+    expect(root.querySelector('.tr-sheet')).toBeNull();
+    expect($(root, '#trade-build').hidden).toBe(false);
+    expect(($(root, 'select[data-act="team"]') as HTMLSelectElement).value).toBe(want[1]!.team);
+    expect(mineBox(root)).toHaveLength(want[1]!.card.deal.gives.length);
+    expect(theirBox(root)).toHaveLength(want[1]!.card.deal.gets.length);
+  });
+
+  it('Find a trade for two men and a pick: every offer gives all three; with no offer the window says so', async () => {
+    const o = open('start');
+    const v = trades(o, null);
+    const men = v.mine.players.filter((p) => p.blocked === undefined).slice(0, 2);
+    const pick = v.mine.picks[0]!;
+    const root = await tradesAt(o, ['find']);
+    for (const r of [...men, pick]) await click(act<HTMLInputElement>(root, 'find-pick').find((b) => b.dataset.id === keyOf(r.asset))!);
+    expect(text(act(root, 'find')[0]!)).toBe('Find · 3');
+    await click(act(root, 'find')[0]!);
+    const sent = commands(o, 'findTrade')[0] as { assets: Asset[] };
+    expect(sent.assets.map(keyOf).sort()).toEqual([...men, pick].map((r) => keyOf(r.asset)).sort());
+    const want = o.call<TradeReply>({ type: 'findTrade', assets: sent.assets }).found!;
+    expect($$(root, '.tr-sheet .tr-found > li').map((li) => li.dataset.team)).toEqual(want.map((f) => f.team));
+    for (const f of want) expect(f.card.deal.gives.map(keyOf).sort()).toEqual(sent.assets.map(keyOf).sort());
+    // A group no team will give anything for: the window says so.
+    const empty = { ...o.app, client: { ...o.app.client, findTrade: async () => ({ ...o.call<TradeReply>({ type: 'findTrade', assets: [] }), found: [] }) } } as unknown as App;
+    const r3 = await page(tradesPage, empty, ['find']);
+    await click(act<HTMLInputElement>(r3, 'find-pick').find((b) => !b.disabled)!);
+    await click(act(r3, 'find')[0]!);
+    expect(text($(r3, '.tr-sheet .empty'))).toBe('No offers');
+  });
+
+  it("the other team's record and place show on the deal and on their Add page", async () => {
+    const o = open('start');
+    const st = trades(o, null).standing.TOR!;
+    const root = await tradesAt(o, ['TOR']);
+    const line = new RegExp(`^${st.record} · ${st.rank}(st|nd|rd|th)$`);
+    expect(text($(root, '.tr-other .tr-standing'))).toMatch(line);
+    await click(act(root, 'add-theirs')[0]!);
+    expect(text($(root, '.tr-add-team .tr-standing'))).toMatch(line);
   });
 });
 
@@ -465,7 +754,7 @@ describe('offers', () => {
     const root = await tradesAt(o, ['offer', String(offer.id)]);
     // The man it asks for is traded away after the page was drawn.
     const wanted = offer.card.deal.gets.find((a) => a.kind === 'player')!;
-    const gone = o.call<TradeReply>({ type: 'findTrade', player: idOf(wanted) }).found![0]!;
+    const gone = o.call<TradeReply>({ type: 'findTrade', assets: [{ kind: 'player', id: idOf(wanted) }] }).found![0]!;
     expect(o.call<TradeReply>({ type: 'proposeTrade', deal: gone.card.deal }).yes).toBe(true);
     await click(act(root, 'accept')[0]!);
     expect(text($(root, '[data-rule]'))).toBe('Not his');
@@ -484,16 +773,21 @@ describe('the block', () => {
     const v = trades(o, null);
     const root = await tradesAt(o);
     expect($$(root, '.tr-block-row')).toHaveLength(0);
-    const toggle = act(root, 'block-add').find((b) => b.dataset.id === undefined)!;
-    expect($$(root, '.tr-pick [data-act="block-add"]')).toHaveLength(0);
-    await click(toggle);
+    await click(act(root, 'block-add')[0]!);
+    expect(o.went.at(-1)).toBe('#/trades/add/block');
     const man = v.mine.players[3]!;
-    const candidates = $$(root, '.tr-pick [data-act="block-add"][data-id]');
+    const candidates = act(root, 'add-block');
     expect(candidates).toHaveLength(v.mine.players.length);
-    await click(candidates.find((b) => b.dataset.id === idOf(man.asset))!);
+    await click(candidates.find((b) => b.dataset.id === keyOf(man.asset))!);
+    expect(text(act(root, 'add-done')[0]!)).toBe('Add 1 to block');
+    await click(act(root, 'add-done')[0]!);
+    expect($(root, '#trade-blocks').hidden).toBe(false);
     expect(commands(o, 'tradeBlock')).toEqual([{ type: 'tradeBlock', player: idOf(man.asset), on: true }]);
     expect($$(root, '.tr-block-row')).toHaveLength(1);
     expect(text($(root, '.tr-block-row'))).toContain(man.text);
+    const rails = $$(root, '#trade-blocks .tr-vbar');
+    expect(rails.length).toBe(v.blocks.length + 1);
+    expect(new Set(rails.map(rail => rail.style.getPropertyValue('--zero'))).size).toBe(1);
     expect(trades(o, null).myBlock).toEqual([idOf(man.asset)]);
     await click($(root, '[data-act="block-remove"]'));
     expect(commands(o, 'tradeBlock')).toHaveLength(2);
@@ -502,7 +796,9 @@ describe('the block', () => {
     // With a team chosen the other team's box stays when the block changes.
     pick($(root, 'select[data-act="team"]'), 'TOR');
     await flush();
-    await click($$(root, '.tr-pick [data-act="block-add"][data-id]')[0]!);
+    await click(act(root, 'block-add')[0]!);
+    await click(act(root, 'add-block')[0]!);
+    await click(act(root, 'add-done')[0]!);
     expect(text($(root, '.tr-other .tc-name'))).toBe('Toronto');
   });
 
@@ -536,6 +832,7 @@ describe('the window', () => {
     await click(act(root, 'clear')[0]!);
     await click(act(root, 'add-theirs')[0]!);
     await click($$(root, '[data-act="add-theirs"][data-id]').find((b) => b.dataset.id === keyOf(man.asset))!);
+    await click(act(root, 'add-done')[0]!);
     await click(act(root, 'ask')[0]!);
     expect(commands(o, 'whatItTakes')).toHaveLength(1);
     expect($(root, '.tr-answer .tr-line')).not.toBeNull();
@@ -586,7 +883,7 @@ describe('Talk', () => {
     const offer = trades(o, null).offers[0]!;
     const root = await page(talkPage, o.app, [`gm:${offer.from}`]);
     const wanted = offer.card.deal.gets.find((a) => a.kind === 'player')!;
-    const gone = o.call<TradeReply>({ type: 'findTrade', player: idOf(wanted) }).found![0]!;
+    const gone = o.call<TradeReply>({ type: 'findTrade', assets: [{ kind: 'player', id: idOf(wanted) }] }).found![0]!;
     expect(o.call<TradeReply>({ type: 'proposeTrade', deal: gone.card.deal }).yes).toBe(true);
     await click($(root, '.tc[data-offer] [data-act="accept"]'));
     const card = $(root, '.tc[data-offer]');
@@ -890,7 +1187,7 @@ describe('fix round 1', () => {
     const root = await tradesAt(o, ['offer', String(offer.id)]);
     expect(act<HTMLButtonElement>(root, 'accept')[0]!.disabled).toBe(false);
     const wanted = offer.card.deal.gets.find((a) => a.kind === 'player')!;
-    const gone = o.call<TradeReply>({ type: 'findTrade', player: idOf(wanted) }).found![0]!;
+    const gone = o.call<TradeReply>({ type: 'findTrade', assets: [{ kind: 'player', id: idOf(wanted) }] }).found![0]!;
     expect(o.call<TradeReply>({ type: 'proposeTrade', deal: gone.card.deal }).yes).toBe(true);
     await click($(root, '.tr-offer'));
     expect(text($(root, '[data-problem]'))).toBe('Not his');
@@ -958,10 +1255,10 @@ describe('fix round 1', () => {
     await click(rows[5]!);
     expect($(root, '.tr-others .tr-scroll').scrollTop).toBe(150);
     // Focus goes back to the same control.
-    const toggle = act(root, 'add-mine')[0]!;
+    const toggle = act(root, 'clear')[0]!;
     toggle.focus();
     await click(toggle);
-    const again = act(root, 'add-mine').find((b) => b.dataset.id === undefined)!;
+    const again = act(root, 'clear')[0]!;
     expect(again).not.toBe(toggle);
     expect(document.activeElement).toBe(again);
   });
@@ -1135,19 +1432,6 @@ describe('final fixes', () => {
     expect(o.statuses).toEqual(['Not done: Down']);
   });
 
-  it('a redraw keeps the scroll of the add picker and of the block picker together', async () => {
-    const o = open('start');
-    const root = await tradesAt(o, ['TOR']);
-    await click(act(root, 'add-mine')[0]!);
-    await click($(root, '.tr-block [data-act="block-add"]:not([data-id])'));
-    const lists = [$(root, '.tr-box.mine .tr-pick'), $(root, '.tr-block .tr-pick')];
-    lists[0]!.scrollTop = 40;
-    lists[1]!.scrollTop = 70;
-    pick($(root, 'select[data-filter]'), v0(o));
-    await flush();
-    expect($(root, '.tr-box.mine .tr-pick').scrollTop).toBe(40);
-    expect($(root, '.tr-block .tr-pick').scrollTop).toBe(70);
-  });
 });
 const v0 = (o: O): string => trades(o, null).blocks[0]!.team;
 
@@ -1218,37 +1502,38 @@ describe('names are links', () => {
     expect($(theirs[1]!, 'a.plink').getAttribute('href')).toBe(`#/player/${idOf(w.man)}`);
   });
 
-  it('a pick-list row: the name is a link outside the button, and the button still adds him', async () => {
+  it('an Add page row: the name is a link apart from the tick, a pick has no link, and the tick adds him', async () => {
     const o = open('start');
     const root = await tradesAt(o, ['TOR']);
     await click(act(root, 'add-mine')[0]!);
     const man = trades(o, null).mine.players[2]!;
-    const btn = $$(root, '[data-act="add-mine"][data-id]').find((b) => b.dataset.id === keyOf(man.asset))!;
-    const a = $<HTMLAnchorElement>(btn.closest('li')!, 'a.plink');
+    const box = act(root, 'add-mine').find((b) => b.dataset.id === keyOf(man.asset))!;
+    const a = $<HTMLAnchorElement>(box.closest('li')!, 'a.plink');
     expect(a.getAttribute('href')).toBe(`#/player/${idOf(man.asset)}`);
     expect(a.textContent).toBe(man.text);
-    expect(a.closest('button')).toBeNull();
-    const pickBtn = $$(root, '[data-act="add-mine"][data-id^="k:"]')[0]!;
-    expect($$(pickBtn.closest('li')!, 'a')).toHaveLength(0);
-    await click(btn);
+    expect(a.contains(box)).toBe(false);
+    const pickBox = $$(root, '[data-act="add-mine"][data-id^="k:"]')[0]!;
+    expect($$(pickBox.closest('li')!, 'a')).toHaveLength(0);
+    await click(box);
+    await click(act(root, 'add-done')[0]!);
     expect(mineBox(root)).toHaveLength(1);
   });
 
-  it('a row with a name: the link holds the whole name and nothing else repeats it; the link does not add him, the row does', async () => {
+  it('an Add page row with a name: the link holds the whole name and nothing else repeats it; the link does not tick him, the tick does', async () => {
     const o = open('start');
     const root = await tradesAt(o, ['TOR']);
     await click(act(root, 'add-theirs')[0]!);
     const man = trades(o, 'TOR').other!.players.find((p) => p.blocked === undefined)!;
-    const btn = $$(root, '[data-act="add-theirs"][data-id]').find((b) => b.dataset.id === keyOf(man.asset))!;
-    const li = btn.closest('li')!;
+    const box = act<HTMLInputElement>(root, 'add-theirs').find((b) => b.dataset.id === keyOf(man.asset))!;
+    const li = box.closest('li')!;
     const a = $<HTMLAnchorElement>(li, 'a.plink');
     expect(a.textContent).toBe(man.text);
-    expect(btn.textContent).toBe('');
-    expect(btn.getAttribute('aria-label')).toContain(man.text);
+    expect(box.getAttribute('aria-label')).toBe(`Add ${man.text}`);
     expect(text(li).split(man.text)).toHaveLength(2);
     await click(a);
-    expect(theirBox(root)).toHaveLength(0);
-    await click(btn);
+    expect(box.checked).toBe(false);
+    await click(box);
+    await click(act(root, 'add-done')[0]!);
     expect(theirBox(root)).toHaveLength(1);
   });
 
@@ -1263,11 +1548,12 @@ describe('names are links', () => {
     expect(link.textContent).toBe(b.name);
     expect(link.closest('button')).toBeNull();
     expect($$(root, '.tr-others .tr-list > li').every((li) => li.querySelector('a.plink') !== null)).toBe(true);
-    await click(act(root, 'block-add').find((x) => x.dataset.id === undefined)!);
+    await click(act(root, 'block-add')[0]!);
     const man = v.mine.players[3]!;
-    const cand = $$(root, '.tr-pick [data-act="block-add"][data-id]').find((x) => x.dataset.id === idOf(man.asset))!;
+    const cand = act(root, 'add-block').find((x) => x.dataset.id === keyOf(man.asset))!;
     expect($(cand.closest('li')!, 'a.plink').getAttribute('href')).toBe(`#/player/${idOf(man.asset)}`);
     await click(cand);
+    await click(act(root, 'add-done')[0]!);
     expect($(root, '.tr-block-row a.plink').getAttribute('href')).toBe(`#/player/${idOf(man.asset)}`);
     await click($(root, `.tr-others [data-act="load"][data-block="${b.id}"]`));
     expect(($(root, 'select[data-act="team"]') as HTMLSelectElement).value).toBe(b.team);
@@ -1291,6 +1577,7 @@ describe('names are links', () => {
     const page2 = await tradesAt(p, [team]);
     await click(act(page2, 'add-theirs')[0]!);
     await click($$(page2, '[data-act="add-theirs"][data-id]').find((b) => b.dataset.id === `p:${asked}`)!);
+    await click(act(page2, 'add-done')[0]!);
     await click(act(page2, 'ask')[0]!);
     expect($$(page2, '.tr-packages .tc-lines a.plink').length).toBeGreaterThan(0);
 
@@ -1311,8 +1598,10 @@ describe('the deal is kept', () => {
     const root = await tradesAt(o, ['TOR']);
     await click(act(root, 'add-mine')[0]!);
     await click($$(root, '[data-act="add-mine"][data-id]').find((b) => b.dataset.id === keyOf(mine.asset))!);
+    await click(act(root, 'add-done')[0]!);
     await click(act(root, 'add-theirs')[0]!);
     await click($$(root, '[data-act="add-theirs"][data-id]').find((b) => b.dataset.id === keyOf(theirs.asset))!);
+    await click(act(root, 'add-done')[0]!);
     pick($<HTMLSelectElement>(root, '.tr-box.mine select[data-act="keep"]'), '25');
     await flush();
     return { root, mine, theirs };
@@ -1443,6 +1732,7 @@ describe('the deal is kept', () => {
       const man = trades(o, null).mine.players.find((p) => p.blocked === undefined && !mineBox(root).some((l) => l.dataset.key === keyOf(p.asset)))!;
       await click(act(root, 'add-mine')[0]!);
       await click($$(root, '[data-act="add-mine"][data-id]').find((b) => b.dataset.id === keyOf(man.asset))!);
+      await click(act(root, 'add-done')[0]!);
     };
     for (const how of ['clear', 'accept', 'decline', 'propose'] as const) {
       const o = open('offer');
@@ -1477,4 +1767,314 @@ describe('the deal is kept', () => {
     expect(teamOf(back)).toBe('');
     expect($$(back, '.tr-asset')).toHaveLength(0);
   });
+});
+
+it('positions the inspected offer after the router attaches the returning page', async () => {
+  const o = open('start');
+  const root = await tradesAt(o, ['find']);
+  const star = trades(o, null).mine.players[0]!;
+  await click(act(root, 'find-pick').find(b => b.dataset.id === keyOf(star.asset))!);
+  await click(act(root, 'find')[0]!);
+  const offer = $$(root, '.tr-found > li')[1]!;
+  const link = $(offer, 'a.plink');
+  link.addEventListener('click', e => e.preventDefault());
+  link.click();
+
+  // boot.route awaits the page before appending it. jsdom has no layout.
+  const back = document.createElement('div');
+  await tradesPage(o.app, back, ['find']);
+  const track = $(back, '.tr-found');
+  Object.defineProperty(track, 'clientWidth', { get: () => track.isConnected ? 332 : 0 });
+  track.scrollTo = (options: ScrollToOptions | number = {}) => {
+    track.scrollLeft = typeof options === 'number' ? options : options.left ?? 0;
+  };
+  document.body.replaceChildren(back);
+  await new Promise(requestAnimationFrame);
+  expect(track.scrollLeft).toBe(332);
+  expect(text(track.children[track.scrollLeft / track.clientWidth]!)).toBe(text(offer));
+  expect(document.activeElement).toBe(track);
+});
+
+it('Find keeps a filtered package and the inspected offer across a profile, but not a changed game', async () => {
+  const o = open('start');
+  const star = trades(o, null).mine.players[0]!;
+  const root = await tradesAt(o, ['find']);
+  const search = $<HTMLInputElement>(root, '.tr-find input[type=search]');
+  search.value = star.text;
+  search.dispatchEvent(new Event('input'));
+  await click(act(root, 'find-pick').find(b => b.dataset.id === keyOf(star.asset))!);
+  expect(root.querySelectorAll('.tr-package button')).toHaveLength(1);
+  await click(act(root, 'find')[0]!);
+  const visit = (a: HTMLElement) => {
+    a.addEventListener('click', e => e.preventDefault());
+    a.click();
+  };
+  visit($($$(root, '.tr-found > li')[1]!, 'a.plink'));
+  const back = await tradesAt(o, ['find']);
+  expect($<HTMLInputElement>(back, '.tr-find input[type=search]').value).toBe(star.text);
+  expect(text($(back, '.tr-found-at'))).toMatch(/^2 \/ /);
+  expect(commands(o, 'findTrade')).toHaveLength(1);
+  await click(act(back, 'found-close')[0]!);
+  expect($$(back, '.tr-find input:checked')).toHaveLength(1);
+  visit($(back, '.tr-find .tr-add-name a.plink'));
+  o.app.setSummary({ ...o.app.summary! });
+  const fresh = await tradesAt(o, ['find']);
+  expect($$(fresh, '.tr-find input:checked')).toHaveLength(0);
+  expect(fresh.querySelector('.tr-sheet')).toBeNull();
+});
+
+it('two Find draws during Back can both restore a mixed selection', async () => {
+  const o = open('start');
+  const root = await tradesAt(o, ['find']);
+  const boxes = act<HTMLInputElement>(root, 'find-pick');
+  for (const kind of ['p:', 'k:']) await click(boxes.find(b => !b.disabled && b.dataset.id!.startsWith(kind))!);
+  const link = $(root, '.tr-find .tr-add-name a.plink');
+  link.addEventListener('click', e => e.preventDefault());
+  link.click();
+  const pages = await Promise.all([tradesAt(o, ['find']), tradesAt(o, ['find'])]);
+  for (const p of pages) expect($$(p, '.tr-find input:checked')).toHaveLength(2);
+  await click($(pages[1]!, '.tr-package button'));
+  expect($$(await tradesAt(o, ['find']), '.tr-find input:checked')).toHaveLength(0);
+});
+
+it('block search keeps checked names through filtering and sorting', async () => {
+  const root = await tradesAt(open('start'), ['add', 'block']);
+  const search = $<HTMLInputElement>(root, '.tr-addpage input[type=search]');
+  await click(act<HTMLInputElement>(root, 'add-block').find(b => !b.disabled)!);
+  search.value = 'zzzzzz';
+  search.dispatchEvent(new Event('input'));
+  expect(text($(root, '.tr-addpage [role=status]'))).toBe('No matches');
+  search.value = '';
+  search.dispatchEvent(new Event('input'));
+  await click($(root, '.tr-addpage [data-sort=value]'));
+  expect($$(root, '.tr-addpage input:checked')).toHaveLength(1);
+});
+
+it('incoming offers show every asset from the user perspective before opening the deal', async () => {
+  const o = open('offer');
+  const offers = trades(o, null).offers;
+  const root = await tradesAt(o, ['offers']);
+  expect(offers.length).toBeGreaterThan(0);
+  for (const offer of offers) {
+    const item = $(root, `.tr-offer[data-offer="${offer.id}"]`);
+    const sides = $$(item, '.tr-offer-side');
+    expect(sides.map(side => text($(side, '.tr-offer-label')))).toEqual(['You receive', 'You send']);
+    expect(sides.map(side => $$(side, '.tr-offer-piece').map(el => el.textContent)))
+      .toEqual([offer.card.gives, offer.card.gets].map(lines => lines.length ? lines : ['—']));
+  }
+});
+
+it('Find can reorder picks without losing the chosen pick', async () => {
+  const root = await tradesAt(open('start'), ['find']);
+  await click($(root, '[data-chip="Picks"]'));
+  const boxes = () => act<HTMLInputElement>(root, 'find-pick');
+  const first = boxes().find(b => !b.disabled)!;
+  await click(first);
+  const ids = () => boxes().map(b => b.dataset.id);
+  const before = ids();
+  await click($(root, '.tr-find [data-sort=value]'));
+  expect(ids()).not.toEqual(before);
+  expect(boxes().find(b => b.checked)?.dataset.id).toBe(first.dataset.id);
+  await click($(root, '.tr-find [data-sort=name]'));
+  const names = $$(root, '.tr-find .tr-add-name').map(text);
+  expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
+});
+
+it('sorts rival listings by player and keeps that order when filtering by team', async () => {
+  const o = open('start');
+  const root = await tradesAt(o, ['blocks']);
+  const blocks = trades(o, null).blocks;
+  const names = () => $$(root, '.tr-others a.plink').map(text);
+  const sorted = blocks.map(b => b.name).sort((a, b) => a.localeCompare(b));
+  pick($<HTMLSelectElement>(root, '[aria-label="Sort other blocks"]'), 'name');
+  expect(names()).toEqual(sorted);
+  const team = blocks[0]!.team;
+  pick($<HTMLSelectElement>(root, 'select[data-filter]'), team);
+  expect(names()).toEqual(blocks.filter(b => b.team === team).map(b => b.name).sort((a, b) => a.localeCompare(b)));
+});
+
+describe('Find a trade for another team’s assets', () => {
+  const choose = async (root: HTMLElement, team: string) => {
+    pick($(root, 'select[data-act="find-team"]'), team);
+    await flush();
+  };
+
+  it('previews a rival player without asking the GM and loads payment on our side after inspecting a profile', async () => {
+    const { team, deal, asked } = package1(open('start'));
+    const o = open('start');
+    const root = await tradesAt(o, ['find']);
+    await choose(root, team);
+    const box = act<HTMLInputElement>(root, 'find-pick').find(b => b.dataset.id === 'p:' + asked)!;
+    await click(box.closest('li')!);
+    expect(box.checked).toBe(true);
+    await click(act(root, 'find')[0]!);
+    const card = $(root, '.tr-found > li');
+    expect(card.dataset.team).toBe(team);
+    const link = $(card, 'a.plink');
+    link.addEventListener('click', e => e.preventDefault());
+    link.click();
+    const back = await tradesAt(o, ['find']);
+    expect($<HTMLSelectElement>(back, 'select[data-act="find-team"]').value).toBe(team);
+    expect($<HTMLInputElement>(back, '.tr-find input:checked').dataset.id).toBe('p:' + asked);
+    await click($(back, '.tr-found [data-act="load"]'));
+    expect(theirBox(back).map(row => row.dataset.key)).toEqual(['p:' + asked]);
+    expect(mineBox(back).map(row => row.dataset.key).sort()).toEqual(deal.gives.map(keyOf).sort());
+    expect(o.sent).toHaveLength(0);
+  });
+
+  it('searches a rival pick with its original owner intact and clears the selection when returning to our team', async () => {
+    const o = open('start');
+    const team = 'TOR';
+    const view = trades(o, team);
+    const picks = view.other!.picks;
+    const target = picks.find(p => p.asset.kind === 'pick' && p.asset.original !== team) ?? picks[0]!;
+    const root = await tradesAt(o, ['find']);
+    await choose(root, team);
+    const boxes = act<HTMLInputElement>(root, 'find-pick');
+    expect(boxes.map(b => b.dataset.id).sort()).toEqual(rowsOf(view).map(r => keyOf(r.asset)).sort());
+    await click(boxes.find(b => b.dataset.id === keyOf(target.asset))!);
+    await click(act(root, 'find')[0]!);
+    expect(o.asked).toContainEqual({ kind: 'tradeTargets', team, assets: [target.asset] });
+    const result = $(root, '.tr-found > li');
+    expect(result.dataset.team).toBe(team);
+    await click($(result, '[data-act="load"]'));
+    expect(theirBox(root).map(row => row.dataset.key)).toEqual([keyOf(target.asset)]);
+    expect(mineBox(root).length).toBeGreaterThan(0);
+    await click($(root, '[data-tab="find"]'));
+    await choose(root, '');
+    expect($$(root, '.tr-find input:checked')).toHaveLength(0);
+    expect(act<HTMLButtonElement>(root, 'find')[0]!.disabled).toBe(true);
+    expect(o.sent).toHaveLength(0);
+  });
+});
+
+it('rejects unavailable or duplicate targets without changing the league', async () => {
+  const o = open('start');
+  const team = 'TOR';
+  const view = trades(o, team);
+  const pick = view.other!.picks[0]!.asset;
+  const blocked = view.other!.players.find(p => p.blocked !== undefined)!;
+  const save = () => o.call<string>({ type: 'get', view: { kind: 'save' } });
+  const before = save();
+  for (const assets of [[pick, pick], [view.mine.picks[0]!.asset], [blocked.asset, pick]]) {
+    const result = await o.app.client.get({ kind: 'tradeTargets', team, assets });
+    expect(result.cards).toHaveLength(0);
+  }
+  expect(save() === before).toBe(true);
+});
+
+it('starts with teams together, and sorts the block numerically in both directions', async () => {
+  const o = open('start');
+  const root = await tradesAt(o, ['blocks']);
+  const blocks = trades(o, null).blocks;
+  const sort = $<HTMLSelectElement>(root, '[aria-label="Sort other blocks"]');
+  expect(sort.value).toBe('team');
+  const rows = () => $$(root, '.tr-others button[data-block]').map(b => blocks.find(e => e.id === b.dataset.block)!);
+  const teams = rows().map(r => r.team);
+  expect(teams.filter((t, i) => !i || t !== teams[i - 1])).toEqual([...new Set(teams)]);
+  pick(sort, 'age');
+  const ages = () => rows().map(b => b.row.player!.age);
+  expect(ages()).toEqual(ages().sort((a,b) => b-a));
+  await click($(root, '[aria-label="Reverse block order"]'));
+  expect(ages()).toEqual(ages().sort((a,b) => a-b));
+});
+
+it('taps on a stat or crest toggle the player once and leave profile links and locks independent', async () => {
+  const o = open('start');
+  const root = await tradesAt(o, ['find']);
+  pick($(root, '[data-act="find-team"]'), 'TOR');
+  await flush();
+  const row = $(root, '.tr-find li.tr-add-row:not(.locked)');
+  const box = $<HTMLInputElement>(row,'input');
+  await click($(row, '.tr-col-age'));
+  expect(box.checked).toBe(true);
+  await click($(row, '.tr-portrait'));
+  expect(box.checked).toBe(false);
+  // The empty part of the name column belongs to the row, even beside a wrapped link.
+  const title = $(row, '.tr-add-title');
+  expect($(title, 'a.plink')).toBe($(row, 'a.plink'));
+  await click(title);
+  expect(box.checked).toBe(true);
+  await click(title);
+  expect(box.checked).toBe(false);
+  const link = $(row,'a.plink');
+  link.addEventListener('click', e => e.preventDefault());
+  await click(link);
+  expect(box.checked).toBe(false);
+  const locked = $(root, '.tr-find li.locked');
+  await click(locked);
+  expect($<HTMLInputElement>(locked, 'input').checked).toBe(false);
+});
+
+it('keeps the tapped player in place when the selected assets change height', async () => {
+  const root = await tradesAt(open('start'), ['find']);
+  const row = $(root, '.tr-find li.tr-add-row:not(.locked)');
+  const box = $<HTMLInputElement>(row, 'input');
+  const strip = $(root, '.tr-find .tr-package');
+  const scroll = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+  try {
+    // jsdom has no layout. Only the first selection adds a row above the list.
+    box.getBoundingClientRect = () => new DOMRect(0, strip.childElementCount ? 354 : 300, 18, 18);
+    await click($(row, '.tr-add-title'));
+    expect(scroll.mock.calls).toEqual([[0, 54]]);
+    await click($(row, '.tr-portrait'));
+    expect(scroll.mock.calls).toEqual([[0, 54], [0, -54]]);
+  } finally {
+    scroll.mockRestore();
+  }
+});
+
+it('a two-wing player stays selected across position filters and only appears once', async () => {
+  const root = await tradesAt(open('start'), ['find']);
+  const player = '.tr-find li[data-key="p:8478444"]';
+  const box = () => $<HTMLInputElement>(root, player + ' input');
+  expect($(root, player + ' .tr-col-pos').textContent).toBe('RW/LW');
+  await click($(root, '[data-chip="LW"]'));
+  await click($(root, player + ' .tr-col-pos'));
+  expect(box().checked).toBe(true);
+  await click($(root, '[data-chip="C"]'));
+  expect($$(root, player)).toHaveLength(0);
+  await click($(root, '[data-chip="RW"]'));
+  expect(box().checked).toBe(true);
+  await click($(root, '[data-chip="All"]'));
+  expect($$(root, player)).toHaveLength(1);
+  expect(box().checked).toBe(true);
+});
+
+it('Trade block headings sort the displayed ratings and a profile visit keeps the filters', async () => {
+  const o = open('start');
+  const root = await tradesAt(o, ['blocks']);
+  const sort = '.tr-others [aria-label="Sort other blocks"]';
+  const search = '.tr-others input[type=search]';
+  const ratings = () => $$(root, '.tr-others .tr-market-stats strong').map(el => Number(el.lastChild!.textContent));
+  const ovr = $(root, '.tr-others [data-metric=ovr]');
+  await click(ovr);
+  expect($<HTMLSelectElement>(root, sort).value).toBe('ovr');
+  const expected = trades(o, null).blocks.map(b => b.row.player!.ovr).sort((a, b) => b - a);
+  expect(ratings()).toEqual(expected);
+  await click(ovr);
+  expect(ratings()).toEqual(expected.reverse());
+  const player = trades(o, null).blocks[0]!;
+  pick($(root, 'select[data-filter]'), player.team);
+  const input = $<HTMLInputElement>(root, search);
+  input.value = player.name;
+  input.dispatchEvent(new Event('input'));
+  const visit = (page: HTMLElement) => {
+    const link = $(page, '.tr-others a.plink');
+    link.addEventListener('click', e => e.preventDefault());
+    link.click();
+  };
+  visit(root);
+  const back = await tradesAt(o, ['blocks']);
+  expect($<HTMLInputElement>(back, search).value).toBe(player.name);
+  expect($<HTMLSelectElement>(back, 'select[data-filter]').value).toBe(player.team);
+  expect($<HTMLSelectElement>(back, sort).value).toBe('ovr');
+  expect($(back, '[aria-label="Reverse block order"]').title).toBe('Ascending');
+  expect($$(back, '.tr-others a.plink').map(text)).toEqual([player.name]);
+  expect(o.sent).toEqual([]);
+  visit(back);
+  o.app.setSummary({ ...o.app.summary! });
+  const fresh = await tradesAt(o, ['blocks']);
+  expect($<HTMLInputElement>(fresh, search).value).toBe('');
+  expect($<HTMLSelectElement>(fresh, sort).value).toBe('team');
 });

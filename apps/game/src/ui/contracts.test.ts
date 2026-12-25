@@ -446,3 +446,14 @@ describe('the re-signing days and the talk on the Contracts page', () => {
     expect(root.textContent).not.toContain('Signed around the league');
   });
 });
+
+it('measures cap usage from available space and keeps the overage visible', async () => {
+  const { capMeter } = await import('./cap-meter');
+  const normal = capMeter(100_000_000, 6_500_000);
+  expect(normal.querySelector('[role=meter]')!.getAttribute('aria-valuenow')).toBe('93.5');
+  expect(normal.textContent).toContain('$6.5M free');
+  const over = capMeter(100_000_000, -1_500_000);
+  expect(over.querySelector<HTMLElement>('.cap-track span')!.style.width).toBe('100%');
+  expect(over.textContent).toContain('$1.5M over');
+  expect(capMeter(100_000_000, 0).textContent).toContain('At limit');
+});

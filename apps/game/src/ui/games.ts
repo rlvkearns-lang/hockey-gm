@@ -41,7 +41,9 @@ export function resultCell(g: GameLine, club: string): Child {
   if (o === null || g.score === undefined) return '';
   const home = g.home === club;
   const a = home ? g.score.home : g.score.away, b = home ? g.score.away : g.score.home;
-  return h('span', { class: 'res' }, resultLetter(o), ` ${a}-${b}${suffix(g)}`);
+  const decision = suffix(g);
+  return h('span', { class: 'res' }, resultLetter(o), h('span', { class: 'score' }, ` ${a}-${b}`),
+    decision ? h('span', { class: 'decision' }, decision) : null);
 }
 
 /** A scoreboard line: away and home with chips, scores, final note and box score link. */

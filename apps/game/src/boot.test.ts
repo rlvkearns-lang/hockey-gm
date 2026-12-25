@@ -218,9 +218,11 @@ describe('the Trades address', () => {
     expect($('.page-trades')).toBe(rootEl);
     // One of theirs in the deal, then his name.
     $<HTMLButtonElement>('.page-trades [data-act="add-theirs"]')!.click();
-    const add = await until(() => $<HTMLButtonElement>('.page-trades [data-act="add-theirs"][data-id^="p:"]'));
+    // The Add page: tick one of theirs, then the one button (back to the deal, with no step of its own left behind).
+    const add = await until(() => $<HTMLInputElement>('.page-trades [data-act="add-theirs"][data-id^="p:"]:not([disabled])'));
     const key = add.dataset.id!;
     add.click();
+    $<HTMLButtonElement>('.page-trades [data-act="add-done"]')!.click();
     const name = await until(() => $<HTMLAnchorElement>(`.page-trades .tr-box.theirs .tr-asset[data-key="${key}"] a[href^="#/player/"]`));
     name.click();
     await until(() => shownPage() === 'player');
@@ -235,6 +237,31 @@ describe('the Trades address', () => {
     backKey();
     await until(() => shownPage() === 'standings');
     expect(location.hash).toBe('#/standings');
+  });
+
+  it.each(['link', 'browser'])('inspects a player in Add and uses %s Back, then adds him without reopening his profile', async (via) => {
+    await start();
+    await newGame();
+    location.hash = '#/standings';
+    await until(() => shownPage() === 'standings');
+    location.hash = '#/trades/CHI';
+    (await until(() => $<HTMLAnchorElement>('.page-trades [data-act="add-theirs"]'))).click();
+    const picker = '.page-trades input[data-act="add-theirs"][data-id^="p:"]:enabled';
+    const player = await until(() => $<HTMLInputElement>(picker));
+    const key = player.dataset.id!;
+    player.click();
+    $<HTMLInputElement>(picker)!.closest('li')!.querySelector<HTMLAnchorElement>('a.plink')!.click();
+    await until(() => shownPage() === 'player');
+    expect(backLink().hash).toBe('#/trades/add/theirs');
+    if (via === 'link') backLink().click(); else history.back();
+    await until(() => $(picker));
+    expect($<HTMLInputElement>(picker)!.checked).toBe(true);
+    $('[data-act="add-done"]')!.click();
+    await pause();
+    expect(location.hash).toBe('#/trades/CHI');
+    expect($(`.tr-box.theirs .tr-asset[data-key="${key}"]`)).not.toBeNull();
+    backKey();
+    await until(() => shownPage() === 'standings');
   });
 
   it('a worker reply that comes after he has left Trades changes nothing: the address, the trail and the back link are the page he is on', async () => {
@@ -280,6 +307,43 @@ describe('the Trades address', () => {
 });
 
 describe('the owner\'s pages', () => {
+  it('finishing a page load keeps focus in Advance if it was opened during the wait', async () => {
+    await start();
+    await newGame();
+    const c = client();
+    const real = c.get.bind(c);
+    let waiting = false;
+    let resume!: () => void;
+    const gate = new Promise<void>(resolve => { resume = resolve; });
+    (c as { get: unknown }).get = async (view: { kind: string }) => {
+      if (view.kind === 'trades') {
+        waiting = true;
+        await gate;
+      }
+      return real(view as never);
+    };
+    try {
+      location.hash = '#/trades';
+      await until(() => waiting);
+      const advance = $<HTMLDetailsElement>('.topbar .advance')!;
+      const summary = advance.querySelector('summary')!;
+      summary.click();
+      const day = advance.querySelector<HTMLButtonElement>('[data-stop=day]')!;
+      day.focus();
+      expect(document.activeElement).toBe(day);
+      resume();
+      await until(() => $('main .page-trades .tr-deal'));
+      expect(document.activeElement === day).toBe(true);
+      expect(advance.open).toBe(true);
+      day.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      expect(advance.open).toBe(false);
+      expect(document.activeElement).toBe(summary);
+    } finally {
+      resume();
+      (c as { get: unknown }).get = real;
+    }
+  });
+
   it('roster, lines, tactics, a player, a club, stats and playoffs all draw; the heading takes the focus on a new page', async () => {
     await start();
     await newGame();
@@ -563,6 +627,25 @@ describe('the Lines page when the page cannot redraw', () => {
 });
 
 describe('the Stats page', () => {
+  it('keeps the sorted column and compact choice across Stats tabs', async () => {
+    await start();
+    await newGame();
+    $<HTMLButtonElement>('.sim button[data-stop="week"]')!.click();
+    await until(() => !$('.topbar')!.classList.contains('busy') && /Played/.test($('.status')!.textContent ?? ''));
+    location.hash = '#/stats/goalies';
+    await until(() => $('.stats-out th[data-key="shutouts"] button'));
+    $<HTMLButtonElement>('.stats-out th[data-key="shutouts"] button')!.click();
+    await until(() => $('.stats-out th[data-key="shutouts"][aria-sort]'));
+    $<HTMLButtonElement>('.st-compact')!.click();
+    expect($('.stats-out.st-short th[data-key="shutouts"]')!.classList.contains('st-extra')).toBe(false);
+    expect($('.stats-out.st-short th[data-key="gs"].st-extra')).not.toBeNull();
+    location.hash = '#/stats/skaters';
+    await until(() => $('.stats-out th[data-key="g"]'));
+    expect($('.st-compact')!.getAttribute('aria-pressed')).toBe('true');
+    $<HTMLButtonElement>('.st-compact')!.click();
+    expect($('.stats-out.st-short')).toBeNull();
+  });
+
   it('keeps the club filter between skaters and goalies', async () => {
     await start();
     await newGame();
@@ -876,6 +959,29 @@ describe('potential on the pages', () => {
 describe('the player page back link', () => {
   const back = () => $<HTMLAnchorElement>('.page-player p.back a')!;
   const open = async (hash: string, sel: string) => { location.hash = hash; await until(() => $(sel)); };
+  it('Back from Team preserves the profile origin, while choosing the same player on the roster starts there', async () => {
+    await start();
+    await newGame();
+    location.hash = '#/lines';
+    const player = await until(() => $<HTMLElement>('.slots-forwards .chip-name[data-go]'));
+    player.click();
+    const club = await until(() => $<HTMLAnchorElement>('.pl-facts .clink'));
+    const href = location.hash;
+    const team = club.getAttribute('href')!;
+    expect(back().getAttribute('href')).toBe('#/lines');
+    club.click();
+    await until(() => $('.page-club'));
+    history.back();
+    await until(() => $('.page-player'));
+    expect(location.hash).toBe(href);
+    expect(back().getAttribute('href')).toBe('#/lines');
+    $('.pl-facts .clink')!.click();
+    const row = await until(() => $<HTMLAnchorElement>(`.page-club a[href="${href}"]`));
+    row.click();
+    await until(() => $('.page-player'));
+    expect(back().getAttribute('href')).toBe(team);
+  });
+
   it('goes to the page he was opened from, labelled with its nav word, and keeps it from player to player', async () => {
     await start();
     await newGame();
@@ -891,6 +997,10 @@ describe('the player page back link', () => {
       await open(pl, '.page-player .ratings');
       expect(back().textContent).toBe(`‹ ${label}`);
       expect(back().getAttribute('href')).toBe(hash);
+      const section = hash === '#/home' ? hash : hash === '#/lines' || hash === '#/roster' ? '#/lines' : '#/menu';
+      for (const nav of ['.mast', '.bbar']) {
+        expect($(nav + ' a[aria-current="page"]')?.getAttribute('href')).toBe(section);
+      }
     }
     // Player to player: the origin stays.
     await open('#/stats', '.stats-out table');

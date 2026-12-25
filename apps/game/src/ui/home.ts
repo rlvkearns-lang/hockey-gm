@@ -2,10 +2,10 @@
  * Home, the night edition: a strip of the next seven days, then three columns (the next game as a headline, the last
  * result and the news; the division; the club's scoring and the league leaders) and last night's finals as a ticker.
  */
-import { dayHead, initialName, monthDay, record } from '../format';
+import { dayHead, ord, initialName, monthDay, record } from '../format';
 import type { HomeView, Leader, ScorerRow } from '../protocol';
 import type { App } from './app';
-import { clubHref, clubName, h, playerLink, shortName } from './dom';
+import { clubHref, clubName, h, playerLink, shortName, teamDate } from './dom';
 import { logoMark } from './logos';
 import { presetStats } from './stats';
 import { boxHref, outcomeOf, resultCell, resultLetter, suffix } from './games';
@@ -24,17 +24,17 @@ function newsText(n: HomeView['news'][number]): (HTMLElement | string)[] {
   return [rest(n.text.slice(0, at)), playerLink(n.player!, n.playerName!), rest(n.text.slice(at + n.playerName!.length))];
 }
 
-/** "Vancouver 4, Edmonton 3", the winner first: each team's logo, name and score in one unbreakable piece, so a wrap falls between the two teams. */
-function finalNodes(g: NonNullable<HomeView['last']>, size: 's' | 'm' = 's'): (string | HTMLElement)[] {
-  const s = g.score!;
-  const [a, b] = s.home > s.away ? [[g.home, s.home], [g.away, s.away]] as const : [[g.away, s.away], [g.home, s.home]] as const;
-  const side = (t: readonly [string, number]) => h('span', { class: 'fin' }, logoMark(t[0], size), `${shortName(t[0])} ${t[1]}`);
-  return [side(a), ', ', side(b)];
+function roundLabel(label: string): string | HTMLElement {
+  const round = /^Round (\d+), game (\d+)$/.exec(label);
+  if (!round) return label;
+  return h('span', { class: 'week-round', title: label },
+    h('span', { class: 'week-round-full' }, label),
+    h('span', { class: 'week-round-short', 'aria-hidden': 'true' }, `R${round[1]} G${round[2]}`));
 }
 
 /**
  * The next seven days. A day after today (up to the last scheduled game) is a button: it is selected in place and a
- * "Sim to <date>" button appears under the strip; pressing it again, or Escape, clears it.
+ * "Sim to <date>" button appears by today's date. Press the day again or Escape to clear it.
  */
 function weekStrip(app: App, v: HomeView, me: string): HTMLElement {
   const days = Array.from({ length: 7 }, (_, i) => {
@@ -50,11 +50,13 @@ function weekStrip(app: App, v: HomeView, me: string): HTMLElement {
     const g = v.week.find((x) => x.date === date);
     const today = i === 0;
     const home = g !== undefined && g.home === me;
-    const under = g === undefined ? '' : g.label ?? (home ? 'home' : '');
+    const under = g === undefined ? '' : g.label ?? '';
+    const opponent = g && (home ? g.away : g.home);
+    const label = opponent ? (home ? 'Home vs ' : 'At ') + shortName(opponent) : 'No game';
     const inside = [
-      h('span', { class: 'dn' }, today ? `${dayHead(date)} · today` : dayHead(date)),
-      h('b', null, g === undefined ? 'No game' : [logoMark(home ? g.away : g.home), `${home ? '' : 'at '}${shortName(home ? g.away : g.home)}`]),
-      h('span', { class: 'de' }, g !== undefined && g.score !== undefined ? resultCell(g, me) : under)];
+      h('time', { class: 'dn', datetime: date }, dayHead(date).replace(' ', '\n'), today ? h('span', { class: 'sr-only' }, ' · today') : null),
+      h('b', { title: label, 'aria-label': label }, opponent ? [logoMark(opponent), (home ? '' : '@ ') + opponent] : '—'),
+      h('span', { class: 'de' }, g !== undefined && g.score !== undefined ? resultCell(g, me) : roundLabel(under))];
     const cls = `wd${today ? ' today' : ''}${g === undefined ? ' idle' : ''}`;
     if (today || !open || date > v.lastDate) return { date, el: h('div', { class: cls }, ...inside) };
     return { date, el: h('button', { type: 'button', class: cls, 'aria-pressed': 'false', 'data-date': date, onclick: () => select(picked === date ? null : date) }, ...inside) };
@@ -63,14 +65,47 @@ function weekStrip(app: App, v: HomeView, me: string): HTMLElement {
     picked = date;
     for (const c of cells) if (c.el.tagName === 'BUTTON') c.el.setAttribute('aria-pressed', String(c.date === date));
     act.replaceChildren(...(date === null ? [] : [h('button', { type: 'button', class: 'primary', onclick: () => { void app.sim({ date }); } }, `Sim to ${monthDay(date)}`)]));
+    if (date !== null) act.scrollIntoView?.({ block: 'nearest' });
   };
-  return h('div', { class: 'week-wrap', onkeydown: ((e: KeyboardEvent) => { if (e.key === 'Escape' && picked !== null) select(null); }) as EventListener },
-    h('nav', { class: 'week', 'aria-label': 'The next seven days' }, ...cells.map((c) => c.el)), act);
+  const cancel = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape' || picked === null) return;
+    if (act.contains(e.target as Node)) cells.find(c => c.date === picked)?.el.focus();
+    select(null);
+  };
+  const r = v.summary.record;
+  return h('div', { class: 'week-wrap', onkeydown: cancel as EventListener },
+    h('div', { class: 'club-title' }, h('h1', null, shortName(me)),
+      h('span', { class: 'club-record' }, v.matchup && !v.matchup.game.label ? null : [seasonTag(v), ' · '],
+        record(r.w,r.l,r.otl), r.gp ? [h('span', { class: 'rank-divider' }, ' / '), h('span', null, ord(v.summary.divisionRank) + ' ' + v.divisionName)] : null)),
+    teamDate(v.from, v.summary.season),
+    h('div', { class: 'week-days' }, h('nav', { class: 'week', 'aria-label': 'The next seven days' }, ...cells.map((c) => c.el))), act);
 }
 
-/** The panel's heading with the user's own team's large mark beside it. */
-function topRow(v: HomeView, title: string, mark = true): HTMLElement {
-  return h('div', { class: 'ng-top' }, h('h2', null, title), mark ? logoMark(v.summary.userClub, 'l') : null);
+function topRow(title: string, aside?: HTMLElement): HTMLElement {
+  return h('div', { class: 'ng-top' }, h('h2', null, title), aside);
+}
+
+function seasonTag(v: HomeView): HTMLElement {
+  return h('span', { class: 'season-tag' }, v.summary.season);
+}
+
+function recentGames(v: HomeView, compact = false): HTMLElement[] {
+  const me = v.summary.userClub;
+  return v.last5.games.map(g => {
+    const o = outcomeOf(g, me), home = g.home === me, sc = g.score!;
+    const score = `${home ? sc.home : sc.away}-${home ? sc.away : sc.home}${suffix(g)}`;
+    const opponent = `${home ? 'vs' : '@'} ${home ? g.away : g.home}`;
+    const label = `${monthDay(g.date)} · ${score} ${opponent}`;
+    return h('a', { class: compact ? null : 'l5-g', href: boxHref(g.id), title: label, 'aria-label': label },
+      o ? resultLetter(o) : '–', h('span', { class: 'l5-sc' }, score), h('span', { class: 'l5-opp' }, opponent));
+  });
+}
+
+function formFive(v: HomeView): HTMLElement {
+  const games = recentGames(v, true);
+  const blanks = Array.from({ length: 5 - games.length }, () =>
+    h('span', { class: 'form-empty', 'aria-hidden': 'true' }, h('span', { class: 'rl' }, '–')));
+  return h('div', { class: 'form-five' }, h('span', null, 'Last five'), ...blanks, ...games);
 }
 
 function headline(v: HomeView): HTMLElement {
@@ -78,41 +113,65 @@ function headline(v: HomeView): HTMLElement {
   // The summer: the headline is the champion, and it opens the off-season page.
   if (v.summary.phase === 'offseason' && v.summary.champion !== null) {
     return h('section', { class: 'panel next-game' },
-      topRow(v, 'Off-season'),
-      h('a', { class: 'headline', href: '#/offseason' }, h('span', { class: 'fin' }, logoMark(v.summary.champion, 'm'), shortName(v.summary.champion))),
+      topRow('Off-season'),
+      h('a', { class: 'headline champion', href: '#/offseason' }, h('span', { class: 'fin' }, logoMark(v.summary.champion, 'l'), shortName(v.summary.champion))),
       h('div', { class: 'records' }, h('span', { class: 'k' }, 'Champion'), h('span', null, v.summary.season)));
   }
   if (m !== null) {
     const when = m.game.date === v.summary.date ? 'Today' : `Next game · ${dayHead(m.game.date)}`;
     return h('section', { class: 'panel next-game' },
-      topRow(v, m.game.label ? `${when} · ${m.game.label}` : when, false),
-      h('div', { class: 'matchup-marks' }, logoMark(m.game.away, 'l'), h('span', { class: 'pre' }, 'at'), logoMark(m.game.home, 'l')),
-      h('a', { class: 'headline', href: '#/schedule' }, shortName(m.game.away), h('br'), h('span', { class: 'pre' }, 'at'), ' ', shortName(m.game.home)),
-      h('div', { class: 'records' },
-        h('span', { class: 'k' }, m.game.away), h('span', null, m.awayRecord),
-        h('span', { class: 'k' }, m.game.home), h('span', null, m.homeRecord)));
+      topRow(when, m.game.label ? h('span', { class: 'round-tag' }, roundLabel(m.game.label)) : seasonTag(v)),
+      h('div', { class: 'matchup-marks' }, ...[m.game.away, m.game.home].map((club, i) =>
+        h('a', { class: 'fixture', href: '#/schedule', title: clubName(club) },
+          logoMark(club, 'l'), h('strong', null, club), h('span', null, i ? m.homeRecord : m.awayRecord)))),
+      formFive(v),
+      lastGame(v), h('a', { class: 'lineup-link', href: '#/lines' }, 'Lineup  ›'));
   }
   if (v.last === null) return h('section', { class: 'panel next-game' }, h('h2', null, 'Next game'), h('div', { class: 'headline small' }, 'No game left'));
-  const o = outcomeOf(v.last, v.summary.userClub);
-  return h('section', { class: 'panel next-game' },
-    topRow(v, `Last game · ${monthDay(v.last.date)}`),
-    h('div', { class: 'result-line' }, o === null ? null : resultLetter(o, true), h('a', { class: 'headline', href: boxHref(v.last.id) }, ...finalNodes(v.last, 'm'))),
-    h('div', { class: 'records' }, h('span', { class: 'k' }, 'Final'), h('span', null, suffix(v.last).trim() || 'Regulation')));
-}
-
-function lastGame(v: HomeView): HTMLElement | null {
-  // The headline already is the last game when no game is left.
-  if (v.last === null || v.matchup === null) return null;
   const g = v.last;
   const o = outcomeOf(g, v.summary.userClub);
+  const score = g.score!;
+  const sides = [{ team: g.home, goals: score.home }, { team: g.away, goals: score.away }].sort((a, b) => b.goals - a.goals);
+  const result = sides.map(s => `${clubName(s.team)} ${s.goals}`).join(', ') + suffix(g);
+  return h('section', { class: 'panel next-game' },
+    topRow(`Last game · ${monthDay(g.date)}`, o ? resultLetter(o) : undefined),
+    h('a', { class: 'matchup-marks final-matchup', href: boxHref(g.id), title: result, 'aria-label': result },
+      ...sides.map(({ team, goals }) => h('span', { class: 'fixture' },
+        logoMark(team, 'l'), h('strong', null, team), h('strong', null, goals)))),
+    formFive(v),
+    h('section', { class: 'panel last-game' },
+      h('h2', null, g.label ?? v.summary.season),
+      h('a', { class: 'result-line lastline', href: boxHref(g.id) }, 'Final · ' + (suffix(g).trim() || 'Regulation') + '  ›')),
+    h('a', { class: 'lineup-link', href: '#/lines' }, 'Lineup  ›'));
+}
+
+function lastGame(v: HomeView): HTMLElement {
+  if (v.last === null) return h('section', { class: 'panel last-game' },
+    h('h2', null, 'Last game'), h('span', { class: 'no-result' }, '—'));
+  const g = v.last;
+  const o = outcomeOf(g, v.summary.userClub);
+  const home = g.home === v.summary.userClub;
+  const [us, them] = home ? [g.home, g.away] : [g.away, g.home];
+  const score = g.score!;
+  const [gf, ga] = home ? [score.home, score.away] : [score.away, score.home];
+  const decision = suffix(g);
+  const label = `${monthDay(g.date)} · ${clubName(us)} ${gf} ${home ? 'vs' : 'at'} ${clubName(them)} ${ga}${decision}`;
+  const side = (id: string, goals: number) => {
+    const crest = logoMark(id);
+    return h('span', { class: 'fin' },
+      h('span', { class: 'last-team' }, crest, h('span', { class: id === us && crest ? 'sr-only' : null }, id)),
+      ' ', h('span', { class: 'last-goals' }, goals));
+  };
   return h('section', { class: 'panel last-game' },
-    h('h2', null, `Last game · ${monthDay(g.date)}`),
-    h('div', { class: 'result-line' }, o === null ? null : resultLetter(o, true),
-      h('a', { class: 'lastline', href: boxHref(g.id) }, ...finalNodes(g), suffix(g))));
+    h('a', { class: 'result-line lastline', href: boxHref(g.id), title: label, 'aria-label': 'Last game · ' + label },
+      h('h2', null, 'Last', h('span', null, ' game'), h('time', { class: 'last-date', datetime: g.date }, monthDay(g.date))),
+      h('span', { class: 'last-score' }, o === null ? null : resultLetter(o),
+        side(us, gf), h('span', { class: 'venue' }, home ? 'vs' : '@'), side(them, ga),
+        decision ? h('span', { class: 'decision' }, decision.trim()) : null)));
 }
 
 function news(v: HomeView): HTMLElement {
-  return h('section', { class: 'panel' }, h('h2', null, 'News'),
+  return h('section', { class: 'panel home-news' }, h('h2', null, 'News'),
     v.news.length === 0 ? h('p', { class: 'empty' }, 'Nothing yet') : h('ul', { class: 'news' }, ...v.news.map((n) => h('li', { class: `news-${n.kind}` },
       h('span', { class: 'when' }, monthDay(n.date)),
       h('span', { class: 'news-text' }, ...newsText(n)),
@@ -120,42 +179,81 @@ function news(v: HomeView): HTMLElement {
 }
 
 /** A heading that is a link: the Stats page set up for what the heading says (the href is the real route, so middle-click works). */
-function statsHead(text: string, q: { who: 'skaters' | 'goalies'; club?: string; sort: string; rookies?: boolean }, playoffs = false): HTMLElement {
+function statsHead(text: string | HTMLElement, q: { who: 'skaters' | 'goalies'; club?: string; sort: string; rookies?: boolean }, playoffs = false): HTMLElement {
   return h('h2', null, h('a', { class: 'h-link', href: `#/stats/${q.who}`, onclick: () => presetStats(q, playoffs) }, text));
 }
 
 function division(v: HomeView, me: string): HTMLElement {
-  return h('section', { class: 'panel' }, h('h2', null, h('a', { class: 'h-link', href: '#/standings' }, v.divisionName)),
-    h('div', { class: 'rows' }, ...v.division.map((r) => h('a', { class: `r r-div${r.club === me ? ' mine' : ''}`, href: clubHref(r.club), title: clubName(r.club) },
-      h('span', { class: 'nm' }, logoMark(r.club), shortName(r.club)), h('span', { class: 'm' }, record(r.w, r.l, r.otl)), h('span', { class: 'b' }, r.pts)))));
+  // Keep the team's nearest rivals in view, even at the bottom of the division.
+  const size = 5;
+  const first = Math.max(0, Math.min(v.division.findIndex(r => r.club === me) - 2, v.division.length - size));
+  const rows = v.division.map((r, i) => h('a', {
+    class: `r r-div${r.club === me ? ' mine' : ''}`, href: clubHref(r.club), title: clubName(r.club),
+    'aria-label': `${i + 1}. ${clubName(r.club)}, ${r.gp} GP, ${r.w} W, ${r.l} L, ${r.otl} OT, ${r.pts} PTS`,
+  },
+    h('span', { class: 'nm' }, h('span', { class: 'rank' }, i + 1), logoMark(r.club),
+      h('span', { class: 'division-city' }, shortName(r.club)), h('span', { class: 'division-code' }, r.club)),
+    ...[r.gp,r.w,r.l,r.otl].map(n => h('span', { class: 'm' }, n)),
+    h('span', { class: 'division-record' }, `${r.gp} GP · ${record(r.w, r.l, r.otl)}`),
+    h('span', { class: 'b' }, r.pts)));
+  const toggle = h('button', { type: 'button', class: 'division-toggle' });
+  const labels = h('div', { class: 'r-div labels' });
+  const panel = h('section', { class: 'panel home-division' },
+    h('div', { class: 'panel-head' }, h('h2', null, h('a', { class: 'h-link', href: '#/standings' }, v.divisionName)),
+      rows.length > size ? toggle : null),
+    labels, h('div', { class: 'rows' }, ...rows));
+  function expand(all: boolean) {
+    rows.forEach((row, i) => { row.hidden = !all && (i < first || i >= first + size); });
+    panel.classList.toggle('division-all', all);
+    const headings = all ? ['Team','PTS','Team','PTS'] : ['Team','GP','W','L','OT','PTS'];
+    labels.replaceChildren(...headings.map(x => h('span', null, x)));
+    toggle.setAttribute('aria-expanded', String(all));
+    toggle.textContent = all ? 'Less' : `All ${rows.length}`;
+  }
+  toggle.onclick = () => expand(toggle.getAttribute('aria-expanded') !== 'true');
+  panel.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || !panel.classList.contains('division-all')) return;
+    expand(false);
+    toggle.focus();
+  });
+  expand(false);
+  return panel;
 }
 
 /** Which numbers the club's scoring panel shows; kept while the page is open. */
 let scoringMode: 'season' | 'last5' = 'season';
 
 function scoring(v: HomeView, me: string): HTMLElement {
-  const body = h('div', null);
   const pick = (mode: typeof scoringMode, label: string) => h('button', { type: 'button', 'aria-pressed': 'false', onclick: () => { scoringMode = mode; draw(); } }, label);
   const po = v.teamScoring === 'playoffs';
   const buttons: [typeof scoringMode, HTMLElement][] = [['season', pick('season', po ? 'Playoffs' : 'Season')], ['last5', pick('last5', 'Last 5')]];
-  const rows = (list: ScorerRow[]) => (list.length === 0 ? h('p', { class: 'empty' }, 'No games yet') : h('div', { class: 'rows' }, ...list.slice(0, 5).map((p) => h('div', { class: 'r r-pl' },
-    h('span', { class: 'nm' }, playerLink(p.id, initialName(p.name))), h('span', { class: 'm' }, `${p.gp} GP · ${p.g} G ${p.a} A`), h('span', { class: 'b' }, p.p)))));
+  // Keep the same five rows as the division, even on opening day.
+  const rows = (list: ScorerRow[]) => h('div', { class: 'rows' },
+    h('div', { class: 'r-pl labels' }, ...['Player','GP','G','A','PTS'].map(x => h('span', null, x))),
+    ...Array.from({ length: 5 }, (_, i) => {
+      const p = list[i];
+      if (!p) return h('div', { class: 'r-pl scoring-empty', 'aria-hidden': i ? 'true' : null },
+        i ? null : h('span', null, 'No games yet'));
+      return h('div', { class: 'r r-pl' },
+        h('span', { class: 'nm' }, playerLink(p.id, initialName(p.name))),
+        ...[p.gp,p.g,p.a].map(n => h('span', { class: 'm' }, n)), h('span', { class: 'b' }, p.p));
+    }));
+  const games = recentGames(v);
+  const blanks = Array.from({ length: 5 - games.length }, () =>
+    h('span', { class: 'l5-empty', 'aria-hidden': 'true' }, '–'));
+  const season = rows(v.topScorers), recent = rows(v.last5.scorers);
   const draw = () => {
     for (const [mode, b] of buttons) b.setAttribute('aria-pressed', String(mode === scoringMode));
-    const strip = scoringMode === 'last5' && v.last5.games.length > 0
-      ? h('div', { class: 'l5' }, ...v.last5.games.map((g) => {
-          const o = outcomeOf(g, me), home = g.home === me, sc = g.score!;
-          return h('a', { class: 'l5-g', href: boxHref(g.id), title: monthDay(g.date) },
-            o === null ? null : resultLetter(o), h('span', { class: 'l5-sc' }, `${home ? sc.home : sc.away}-${home ? sc.away : sc.home}${suffix(g)}`),
-            h('span', { class: 'l5-opp' }, `${home ? 'vs' : '@'} ${home ? g.away : g.home}`));
-        }))
-      : null;
-    body.replaceChildren(...(strip === null ? [] : [strip]), rows(scoringMode === 'last5' ? v.last5.scorers : v.topScorers));
+    season.setAttribute('aria-hidden', String(scoringMode !== 'season'));
+    recent.setAttribute('aria-hidden', String(scoringMode !== 'last5'));
   };
   draw();
+  const title = po ? `${shortName(me, true)} playoff scoring`
+    : h('span', null, shortName(me), h('span', { class: 'sr-only' }, ' scoring'));
   return h('section', { class: 'panel' },
-    h('div', { class: 'panel-head' }, statsHead(`${shortName(me, true)} ${po ? 'playoff ' : ''}scoring`, { who: 'skaters', club: me, sort: 'p' }, po), h('div', { class: 'seg', role: 'group', 'aria-label': 'Games counted' }, ...buttons.map(([, b]) => b))),
-    body);
+    h('div', { class: 'panel-head' }, statsHead(title, { who: 'skaters', club: me, sort: 'p' }, po), h('div', { class: 'seg', role: 'group', 'aria-label': 'Games counted' }, ...buttons.map(([, b]) => b))),
+    h('div', { class: 'scoring-views' }, season, recent),
+    h('div', { class: 'l5' }, ...blanks, ...games));
 }
 
 /** Which of a board's two pages a sideways scroll position shows. */
@@ -258,27 +356,53 @@ function leaders(v: HomeView, me: string): HTMLElement {
 function ticker(v: HomeView, me: string): HTMLElement | null {
   const n = v.lastNight;
   if (n === null) return null;
-  return h('div', { class: 'ticker', role: 'region', 'aria-label': 'Last night\'s scores', tabindex: 0 },
-    h('span', { class: 'tk-label' }, `Final · ${monthDay(n.date)}`),
-    ...n.games.filter((g) => g.score !== undefined).map((g) => {
-      const s = g.score!;
-      const homeWon = s.home > s.away;
-      const [w, l] = homeWon ? [[g.home, s.home], [g.away, s.away]] as const : [[g.away, s.away], [g.home, s.home]] as const;
-      return h('a', { class: `tk-game${g.home === me || g.away === me ? ' mine' : ''}`, href: boxHref(g.id) },
-        logoMark(w[0]), `${w[0]} ${w[1]} `, h('span', { class: 'l' }, logoMark(l[0]), `${l[0]} ${l[1]}${suffix(g)}`));
-    }),
+  const final = 'Final · ' + monthDay(n.date);
+  const side = (team: string, goals: number) => h('span', { class: 'tk-side' },
+    logoMark(team), team, h('b', null, goals));
+  const games = n.games.flatMap(g => {
+    if (!g.score) return [];
+    const { home, away } = g.score;
+    const homeSide = side(g.home, home), awaySide = side(g.away, away);
+    const extra = suffix(g);
+    return h('a', {
+      class: 'tk-game' + (g.home === me || g.away === me ? ' mine' : ''),
+      href: boxHref(g.id),
+      'aria-label': `${clubName(g.away)} ${away} at ${clubName(g.home)} ${home}${extra}`,
+    }, home > away ? [homeSide, awaySide] : [awaySide, homeSide], extra ? h('small', null, extra.trim()) : null);
+  });
+  return h('div', { class: 'ticker' },
+    h('time', { class: 'tk-label', datetime: n.date }, final),
+    h('div', { class: 'tk-games', role: 'region', 'aria-label': final + ' scores', tabindex: 0 }, games),
     h('a', { class: 'tk-all', href: `#/schedule/${n.date}` }, 'All scores'));
 }
 
 export async function homePage(app: App, root: HTMLElement): Promise<void> {
   const v: HomeView = await app.client.get({ kind: 'home' });
   const me = v.summary.userClub;
-  root.append(h('h1', { class: 'sr-only' }, 'Home'),
-    h('div', { class: 'mono-line season-tag' }, v.summary.season),
-    weekStrip(app, v, me),
+  const r = v.summary.record;
+  const team = v.division.find(row => row.club === me);
+  const pp = v.specialTeams;
+  const percent = (n: number, d: number) => d ? (100 * n / d).toFixed(1) + '%' : '—';
+  const rates = [['Points', r.pts], ['Goals / GP', team?.gp ? (team.gf / team.gp).toFixed(2) : '—'],
+    ['Power play', pp ? percent(pp.goals, pp.chances) : '—'],
+    ['Penalty kill', pp ? percent(pp.penalties - pp.allowed, pp.penalties) : '—']] as const;
+  const extra = [
+    ['Goal diff', 'Goal differential', team?.diff ?? '—'],
+    ['GA / GP', 'Goals against per game', team?.gp ? (team.ga / team.gp).toFixed(2) : '—'],
+    ['Scored', 'Power play goals per opportunity', pp?.chances ? pp.goals + '/' + pp.chances : '—'],
+    ['Allowed', 'Goals allowed per opposing power play', pp?.penalties ? pp.allowed + '/' + pp.penalties : '—'],
+  ] as const;
+  root.append(weekStrip(app, v, me),
     h('div', { class: 'home-grid' },
-      h('div', { class: 'col' }, headline(v), lastGame(v), news(v)),
+      h('div', { class: 'col' }, headline(v)),
       h('div', { class: 'col' }, division(v, me)),
-      h('div', { class: 'col' }, scoring(v, me), leaders(v, me))),
-    ticker(v, me) ?? '');
+      h('div', { class: 'col' }, scoring(v, me)),
+      h('details', { class: 'club-rates' },
+        h('summary', { title: 'Regular season totals' }, ...rates.map(([k,n]) => h('span', null, k, h('strong', null, n)))),
+        h('div', { class: 'rate-detail' }, ...extra.map(([label, description, value]) =>
+          h('span', null, h('span', { 'aria-hidden': 'true' }, label),
+            h('span', { class: 'sr-only' }, description + ' '), h('strong', null, value))))),
+      h('div', { class: 'home-jumps' }, h('a', { href: '#/stats' }, 'League leaders  ›'),
+        h('a', { href: '#/home', onclick: (e: Event) => { e.preventDefault(); root.querySelector('.home-news')?.scrollIntoView(); } }, 'News  ›'))),
+    ticker(v, me) ?? '', h('div', { class: 'home-grid more-home' }, news(v), leaders(v, me)));
 }

@@ -5,7 +5,7 @@
 import { dateShort } from '../format';
 import { autosave, copyText, downloadsLikelyBlocked, exportSave, importSave, loadAutosave, loadSaveText, saveText } from '../store';
 import type { App } from './app';
-import { h, section } from './dom';
+import { h, section, teamHeading } from './dom';
 
 /** "14:05 today" or "Dec 3, 14:05" from an ISO time (the page's own clock; never in league logic). */
 function savedAt(iso: string): string {
@@ -99,7 +99,7 @@ export async function savesPage(app: App, root: HTMLElement): Promise<void> {
     },
   }, `Restart the season with ${app.summary.userClub}`);
 
-  root.append(h('h1', null, 'Saves'),
+  root.append(teamHeading('Saves', app.summary),
     section('Storage', ways),
     app.summary === null ? section('Save', h('p', { class: 'muted' }, 'No game in progress.'))
       : section('Save', h('div', { class: 'row' }, show, download), out, h('div', { class: 'row' }, selectBtn, copyBtn), outNote),

@@ -3,12 +3,15 @@
  * a thread shows them, a GM's message as the page shows it and the prompt the AI is asked for it. Nothing of another team's own numbers, and no hidden number of a man, is sent: a value
  * here is always `assetValue(st, userClub, …)`, rounded.
  */
+import { positionLabel } from './positions';
 import {
-  assetText, assetValue, blockOf, directionIn, cardState, talkToday, cannotTrade, capNext, deadlineDay, firstSeasonOf, gmFrom, gmHeld, gmOf, heldFor, needsOf, noGo, offersNow, picksOf, shownAge, threadOf, tradeOpen, tradeStamp, wontSell, teamPays, upperFor, waives, TUNING,
+  answer, assetText, assetValue, blockOf, counterFor, offerForAll, whatItTakes, directionIn, cardState, talkToday, cannotTrade, capNext, deadlineDay, firstSeasonOf, gmFrom, gmHeld, gmOf, heldFor, needsOf, noGo, offersNow, picksOf, shownAge, threadOf, tradeOpen, tradeStamp, wontSell, teamPays, upperFor, waives, TUNING,
   type Asset, type ClubState, type Deal, type LeaguePlayer, type LeagueState, type Message, type MovedAsset, type OwnedPick, type TradeCard, type TradeRecord,
 } from '@hockey/league';
 import { GM_KINDS, isGmKind, promptForGm, type GmFacts } from './ai-voice';
 import { addDays, monthDay, money } from './format';
+import { skaterTotals, standings } from '@hockey/league';
+import { potentialOf } from './views-growth';
 import type { AssetRow, CardView, DealCheck, RowMark, OfferRow, SaidLine, TradeTeam, TradesView } from './protocol';
 import { todayOf } from './today';
 import { wholeRating } from './views';
@@ -43,7 +46,7 @@ const HIS: ReadonlySet<string> = new Set(['His contract is ending', 'He will not
 /** A man's line: "RW · 30 · 83 · $6.0M · 6 YR" (the years left as the contract chip counts them, this season as 1; "YR" for 1 too). */
 function manLine(p: LeaguePlayer): string {
   const c = p.contract;
-  return [p.position, String(p.age), String(wholeRating(p.overall)), ...(c === null ? [] : [`${money(c.capHit)} · ${contractShape(c)!.yearsLeft} YR`])].join(' · ');
+  return [positionLabel(p), String(p.age), String(wholeRating(p.overall)), ...(c === null ? [] : [`${money(c.capHit)} · ${contractShape(c)!.yearsLeft} YR`])].join(' · ');
 }
 
 /** A value by the GM's own staff, a whole number; 0 for something the league no longer has. */
@@ -77,13 +80,27 @@ export function assetRow(st: LeagueState, a: Asset, team: string): AssetRow {
   return { asset: a, text: assetText(st, a), sub, ...markOf(st, a, team) };
 }
 
+function playerRow(st: LeagueState, team: ClubState, p: LeaguePlayer, stats?: { g: number; a: number; p: number }): AssetRow {
+  const asset: Asset = { kind: 'player', id: p.id };
+  const potential = potentialOf(st, p.id);
+  const row = assetRow(st, asset, team.id);
+  row.player = {
+    pos: p.position, age: p.age, ovr: wholeRating(p.overall), pot: potential?.tier ?? '—',
+    g: stats?.g ?? 0, a: stats?.a ?? 0, pts: stats?.p ?? 0,
+    salary: p.contract?.capHit ?? 0, years: contractShape(p.contract)?.yearsLeft ?? 0, photo: p.nhlId ?? null,
+    potential, clause: p.contract?.clause ?? null, until: p.contract?.through ?? null,
+  };
+  return row;
+}
+
 function teamAssets(st: LeagueState, team: ClubState): Pick<TradeTeam, 'players' | 'prospects' | 'picks'> {
   const mine = team.id === st.userClub;
   const summer = st.offseason !== null;
   const hold = mine ? new Set<string>() : wontSell(st, team.id);
+  const totals = new Map(skaterTotals(st, { club: team.id }).map(s => [s.id, s]));
   const players: AssetRow[] = team.players.slice().sort((a, b) => b.overall - a.overall || (a.id < b.id ? -1 : 1)).map((p) => {
-    const asset: Asset = { kind: 'player', id: p.id };
-    const row = assetRow(st, asset, team.id);
+    const row = playerRow(st, team, p, totals.get(p.id));
+    const asset = row.asset;
     // A man's own rule, in its own words: an ending contract in the summer, then (for another team's man) the team's own "not for sale" and the clause or the straight-back rule.
     let blocked: string | undefined;
     if (summer && p.expiring === true) blocked = 'His contract is ending';
@@ -94,6 +111,38 @@ function teamAssets(st: LeagueState, team: ClubState): Pick<TradeTeam, 'players'
   const prospects = (st.prospects ?? []).filter((p) => p.club === team.id).sort((a, b) => (a.id < b.id ? -1 : 1)).map((p) => assetRow(st, { kind: 'prospect', id: p.id }, team.id));
   const picks = picksOf(st, team.id).filter((p) => !pickUsed(st, p)).map((p) => assetRow(st, { kind: 'pick', year: p.year, round: p.round, original: p.original }, team.id));
   return { players, prospects, picks };
+}
+
+// Read-only preview. Re-resolve the selection against today's roster, including
+// current pick ownership and locks. Never post a message or submit a proposal.
+export function tradeTargets(st: LeagueState, team: string, assets: Asset[]): { cards: CardView[]; refused?: string } {
+  const other = st.clubs.find(c => c.id === team);
+  if (!other || team === st.userClub || !st.trade || !tradeOpen(st) || !assets.length) return { cards: [] };
+  const pool = teamAssets(st, other);
+  const wanted = [...pool.players, ...pool.prospects, ...pool.picks].filter(({ asset: b }) =>
+    assets.some(a => a.kind === 'pick'
+      ? b.kind === 'pick' && a.year === b.year && a.round === b.round && a.original === b.original
+      : b.kind === a.kind && a.id === b.id));
+  if (wanted.length !== assets.length || wanted.some(r => r.blocked)) return { cards: [] };
+  const targets = wanted.map(r => r.asset);
+  const single = targets[0];
+  if (targets.length === 1 && single?.kind === 'player') {
+    const deals = whatItTakes(st, single.id);
+    return typeof deals === 'string' ? { cards: [], refused: deals } : { cards: deals.map(d => cardOfDeal(st, d)) };
+  }
+  // The league quotes a package from its owner's perspective. The builder
+  // and comparison cards always show the user's side first.
+  const quote = offerForAll(st, team, st.userClub, targets);
+  const deal: Deal = { from: st.userClub, to: team, gives: quote?.deal.gets ?? [], gets: quote?.deal.gives ?? targets };
+  if (!quote) {
+    // Pick-only swaps rarely satisfy two AI buyers. Ask the existing price
+    // helper what one asset would cover the request, then check the seller's
+    // actual response. This is a draft for the user, never a sent offer.
+    const price = counterFor(st, team, deal);
+    if (!price) return { cards: [] };
+    deal.gives = [price];
+  }
+  return answer(st, team, deal, { counter: false }).yes ? { cards: [cardOfDeal(st, deal)] } : { cards: [] };
 }
 
 function tradeTeam(st: LeagueState, id: string): TradeTeam {
@@ -107,7 +156,7 @@ function tradeTeam(st: LeagueState, id: string): TradeTeam {
   });
   return {
     id, name: club.name, gm: mine ? null : { id: gmOf(st, id).id, name: gmOf(st, id).name },
-    direction: DIRECTION_WORD[directionIn(st, id)] ?? '', needs: needsOf(st, id).map((n) => NEED_WORD[n] ?? n), capSpace: upper - capNext(st, id) - held,
+    direction: DIRECTION_WORD[directionIn(st, id)] ?? '', needs: needsOf(st, id).map((n) => NEED_WORD[n] ?? n), capLimit: upper, capSpace: upper - capNext(st, id) - held,
     ...teamAssets(st, club), block,
   };
 }
@@ -248,6 +297,10 @@ const listOf = (assets: MovedAsset[]): string =>
 function recentOf(st: LeagueState): TradesView['recent'] {
   return tradesOrThrow(st).done.slice(-10).reverse().map((r) => ({
     date: r.step === undefined || r.step === 'season' ? monthDay(r.date) : STEP_WORD[r.step],
+    sides: [
+      { team: r.from, name: nameOfTeam(st, r.from), receives: listOf(r.gets) },
+      { team: r.to, name: nameOfTeam(st, r.to), receives: listOf(r.gives) },
+    ],
     text: `${nameOfTeam(st, r.from)} trade ${listOf(r.gives)} to ${nameOfTeam(st, r.to)} for ${listOf(r.gets)}`,
   }));
 }
@@ -273,14 +326,20 @@ export function tradesView(st: LeagueState, withTeam: string | null): TradesView
     };
   });
   const blocks: TradesView['blocks'] = [];
+  const totals = new Map(skaterTotals(st).map(s => [s.id, s]));
   for (const c of st.clubs) {
     if (c.id === st.userClub) continue;
-    for (const e of blockOf(st, c.id)) { const p = c.players.find((x) => x.id === e.id)!; blocks.push({ team: c.id, id: p.id, name: p.name, line: manLine(p), wants: e.wants }); }
+    for (const e of blockOf(st, c.id)) {
+      const p = c.players.find(x => x.id === e.id)!;
+      const row = playerRow(st, c, p, totals.get(p.id));
+      blocks.push({ team: c.id, id: p.id, name: p.name, line: row.sub, wants: e.wants, row });
+    }
   }
   return {
     open, deadline: win.deadline, daysLeft: win.daysLeft,
     mine: tradeTeam(st, st.userClub), other: withTeam === null ? null : tradeTeam(st, withTeam),
     teams: st.clubs.filter((c) => c.id !== st.userClub).map((c) => ({ id: c.id, name: c.name })),
+    standing: Object.fromEntries(standings(st).map((r) => [r.club, { record: `${r.w}-${r.l}-${r.otl}`, rank: r.leagueRank }])),
     offers, myBlock: blockOf(st, st.userClub).map((e) => e.id), blocks, recent: recentOf(st),
     kept: { used: keptUsed(st), max: TUNING.trade.deal.kept as 3 },
   };

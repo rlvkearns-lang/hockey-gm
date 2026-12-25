@@ -2,11 +2,13 @@
  * Roster (#/roster: the user's team) and a team page (#/club/<id>: any club, read-only):
  * the record, then skaters (goals, assists, points, the contract, the other stats) and goalies, each with position, age, overall, where he plays and the season line.
  */
+import { positionLabel } from '../positions';
 import { dateShort, decimal, money, ord, pct3, record, signed, toi } from '../format';
 import type { LineGroupKey, LinesView, RosterRow, RosterStats, RosterView } from '../protocol';
 import { typeAbbr } from '../type-abbr';
+import { capMeter } from './cap-meter';
 import type { App } from './app';
-import { clubName, h, kv, playerLink, potStars, teamTabs, trendMark } from './dom';
+import { clubHref, clubName, h, kv, playerLink, potStars, teamTabs, trendMark } from './dom';
 import { logoMark } from './logos';
 import { boxHref, opponent, resultCell } from './games';
 import { sortableTable, type Column } from './table';
@@ -46,7 +48,7 @@ export async function rosterPage(app: App, root: HTMLElement, args: string[], ro
   // The left part stays put while the rest scrolls sideways inside the table's box (widths in px; at phone width only the name stays).
   const name: Column<RosterRow> = { key: 'name', label: 'Player', value: (r) => r.name, align: 'left', render: (r) => playerLink(r.id, r.name), stick: 168, class: 'stick-name' };
   const num: Column<RosterRow> = { key: 'num', label: '#', value: (r) => r.number, stick: 44 };
-  const pos: Column<RosterRow> = { key: 'pos', label: 'Pos', value: (r) => r.position, align: 'left', stick: 48 };
+  const pos: Column<RosterRow> = { key: 'pos', label: 'Pos', value: positionLabel, align: 'left', stick: 76 };
   const ovr: Column<RosterRow> = { key: 'ovr', label: 'OVR', title: 'Overall rating', value: (r) => r.overall, render: (r) => [trendMark(r.trend), r.overall], class: 'strong', stick: 64 };
   // Potential in stars after OVR, grey once it has stopped moving; only when the save grows its men. At 900px and below only the name sticks.
   const growth = v.rows.some((r) => r.potential !== null);
@@ -112,6 +114,7 @@ export async function rosterPage(app: App, root: HTMLElement, args: string[], ro
     stat('gaa', 'GAA', 'Goals against a game', (s) => s.gaa, (s) => (s.gp > 0 ? decimal(s.gaa, 2) : ''), { ascFirst: true }),
     stat('so', 'SO', 'Shutouts', (s) => s.shutouts),
   ];
+  const lineBoard = lines ? h('section', { class: 'club-lines', 'aria-label': 'Lines' }) : null;
   const tableBox = h('div', { class: 'roster-tables' });
   const keep = { onSorted: (key: string, desc: boolean) => { sort = { key, desc }; } };
   const drawTables = () => {
@@ -119,6 +122,7 @@ export async function rosterPage(app: App, root: HTMLElement, args: string[], ro
     const sk = sortableTable<RosterRow>(skaterCols(), skaters, { ...opts, ...(sort ? { sort } : {}), group: (r) => (isD(r) ? 'DEFENCE' : 'FORWARDS'), groupLabel: (k, n) => `${k} · ${n}` });
     const gk = sortableTable<RosterRow>(goalieCols(), goalies, { ...opts, ...(sort ? { sort } : {}), group: () => 'GOALIES', groupLabel: (k, n) => `${k} · ${n}` });
     tableBox.replaceChildren(sk, gk);
+    if (lines && lineBoard) lineBoard.replaceChildren(...clubLines(lines, phase, args[1]));
   };
   drawTables();
   const phaseBtns = (['regular', 'playoffs'] as const).map((p) => h('button', {
@@ -134,16 +138,18 @@ export async function rosterPage(app: App, root: HTMLElement, args: string[], ro
   const short = shortBench(v.dressed);
   const lineup = v.mine ? kv('Line-up', editable ? h('a', { href: '#/lines' }, v.lineup === 'coach' ? 'Coach picks' : 'Your lines') : v.lineup === 'coach' ? 'Coach picks' : 'Your lines') : null;
   const notes = v.notes.length === 0 ? null : h('section', { class: 'panel' }, h('h2', null, 'Coach changed'), h('ul', { class: 'plain' }, ...v.notes.map((n) => h('li', null, n))));
-  const side = h('aside', { class: 'side' },
-    h('section', { class: 'panel' }, h('h2', null, 'Record'),
-      kv('Record', `${record(rec.w, rec.l, rec.otl)}, ${rec.pts} pts`),
-      rec.gp > 0 ? kv(rec.division, ord(rec.divisionRank)) : null,
-      rec.gp > 0 ? kv(`${rec.conference} Conference`, ord(rec.conferenceRank)) : null,
-      kv('Goals for and against', `${rec.gf}, ${rec.ga}`),
-      rec.streak ? kv('Streak', rec.streak) : null,
-      kv('Cap hit', money(v.cap.hit)),
-      kv('Cap space', money(v.cap.space)),
-      kv('Cap limit', money(v.capLimit))),
+  const summary = h('section', { class: 'team-summary', 'aria-label': 'Team record and salary cap' },
+    editable ? logoMark(v.club, 'l') : null,
+    kv('Record', record(rec.w, rec.l, rec.otl)),
+    kv('PTS', rec.pts),
+    rec.gp > 0 ? kv(rec.division, ord(rec.divisionRank)) : null,
+    rec.gp > 0 ? kv(rec.conference, ord(rec.conferenceRank)) : null,
+    kv('GF / GA', `${rec.gf} / ${rec.ga}`),
+    rec.streak ? kv('Streak', rec.streak) : null,
+    h('div', { class: 'team-payroll' },
+      v.cap.hit === v.capLimit - v.cap.space ? h('span', { class: 'mono-line' }, 'Salary cap') : kv('Cap hit', money(v.cap.hit)),
+      capMeter(v.capLimit, v.cap.space)));
+  const side = h('aside', { class: lineBoard && args[1] === 'roster' ? 'side after-roster' : 'side' },
     v.mine ? h('section', { class: 'panel' }, h('h2', null, 'Next game'),
       lineup,
       kv('Dressed', `${count(v.dressed.skaters, 'skater')}, ${count(v.dressed.goalies, 'goalie')}`, 'dressed'),
@@ -154,37 +160,54 @@ export async function rosterPage(app: App, root: HTMLElement, args: string[], ro
       : h('ul', { class: 'list' }, ...v.recent.map((g) => h('li', null, h('span', { class: 'when' }, dateShort(g.date)), opponent(g, v.club, true), h('a', { href: boxHref(g.id), class: 'res-link' }, resultCell(g, v.club)))))) : null,
     route === 'club' ? h('section', { class: 'panel' }, h('h2', null, 'Next'), v.next.length === 0 ? h('p', { class: 'empty' }, 'No games left')
       : h('ul', { class: 'list' }, ...v.next.map((g) => h('li', { class: g.label ? 'has-label' : null }, h('span', { class: 'when' }, dateShort(g.date)), opponent(g, v.club), g.label ? h('span', { class: 'muted small game-label' }, g.label) : null)))) : null);
-  root.append(head, ...(lines === null ? [] : [clubLines(lines)]), h('div', { class: 'team-grid' }, h('div', { class: 'team-main' }, phaseSwitch, tableBox), side));
+  root.append(head, summary);
+  if (lineBoard) {
+    if (phaseSwitch) root.append(phaseSwitch);
+    root.append(lineBoard);
+  }
+  root.append(h('div', { class: 'team-grid roster-board' }, h('div', { class: 'team-main' }, lineBoard ? null : phaseSwitch, tableBox), side));
 }
 
-/** A team's lines as its coach plays them, read only: each man a link to his page, his overall beside him. */
-function clubLines(v: LinesView): HTMLElement {
+/** The coach's actual assignments, including special teams. Keep the selected unit in the profile return link. */
+function clubLines(v: LinesView, phase: Phase, view?: string): HTMLElement[] {
+  const tabs = [['even', 'Even strength'], ['powerPlay', 'Power play'], ['penaltyKill', 'Penalty kill'],
+    ['overtime', 'Overtime'], ['all', 'All'], ['roster', 'Roster']] as const;
+  const selected = tabs.find(([key]) => key === view)?.[0] ?? 'even';
+  const navigation = h('nav', { class: 'cl-nav', 'aria-label': 'Team lineup' }, ...tabs.map(([key, label]) =>
+    h('a', { href: clubHref(v.club) + (key === 'even' ? '' : '/' + key), 'aria-current': key === selected ? 'page' : null }, label)));
   const by = new Map([...v.skaters, ...v.goalies].map((o) => [o.id, o]));
-  const man = (id: string | null) => {
+  const stat = (label: string, value: number | string) => h('span', null, h('small', null, label), h('strong', null, value));
+  const man = (id: string | null, role?: string) => {
     const o = id === null ? undefined : by.get(id);
-    return o === undefined ? h('span', { class: 'cl-man muted' }, '—') : h('span', { class: 'cl-man', title: `${o.name} · ${o.position} ${o.overall}` }, nameLink(o.id, o.name), h('span', { class: 'cl-ovr' }, o.overall));
+    if (!o) return h('div', { class: 'cl-man cl-empty muted' }, role ? h('span', null, role) : null, '—');
+    const s = phase === 'playoffs' ? o.playoffs : o;
+    const link = playerLink(o.id, o.name.replace(/^(\S)\S*\s+(?=\S)/, '$1. '));
+    link.setAttribute('aria-label', o.name);
+    return h('div', { class: 'cl-man', title: `${o.name} · ${o.position} ${o.overall}` },
+      role ? logoMark(v.club, 'm') : null, link, h('span', { class: 'cl-ovr' }, o.overall),
+      role ? h('span', { class: 'cl-role' }, role) : null,
+      h('div', { class: 'cl-stats' }, ...(role
+        ? [stat('GP', s?.gp ?? '—'), stat('SV%', s?.svPct || '—'), stat('GAA', s?.gaa || '—')]
+        : [stat('G', s?.g ?? '—'), stat('A', s?.a ?? '—'), stat('PTS', s ? s.g + s.a : '—')])));
   };
-  // "M. Celebrini": the initial is its own span, dropped on a phone where three names share a row.
-  const nameLink = (id: string, name: string) => {
-    const m = /^(\S)\S*\s+(\S.*)$/.exec(name), a = playerLink(id, '');
-    a.replaceChildren(...(m === null ? [name] : [h('span', { class: 'cl-ini' }, `${m[1]}. `), m[2]!]));
-    return a;
+  const visible = (key: string) => selected === 'all' || selected === key;
+  const units = (key: LineGroupKey) => {
+    const g = v.groups.find((group) => group.key === key);
+    if (!g) return null;
+    const even = key === 'forwards' || key === 'defence';
+    return h('section', { class: 'cl-group cl-' + key, hidden: !visible(even ? 'even' : key) },
+      h('h3', { class: even ? 'sr-only' : null }, g.label),
+      key === 'forwards' ? h('div', { class: 'cl-heads' }, ...['Left wing', 'Centre', 'Right wing'].map((label) => h('span', null, label))) : null,
+      ...g.units.map((u) => h('div', { class: 'cl-unit', style: `--n:${u.slots.length}` },
+        h('span', { class: 'cl-label' }, key === 'defence' ? 'Defence / ' + u.label : u.label),
+        ...u.slots.map((slot) => h('div', { class: 'cl-slot' },
+          even ? h('span', { class: 'cl-pos' }, slot.label) : null, man(slot.playing))))));
   };
-  const row = (label: string, ...men: (string | null)[]) => h('div', { class: 'cl-unit' }, h('span', { class: 'cl-label' }, label), h('div', { class: 'cl-men', style: `--n:${men.length}` }, ...men.map(man)));
-  const group = (key: string, label: string, heads: string[] | null, ...rows: HTMLElement[]) => h('div', { class: `cl-group cl-${key}` },
-    h('h3', null, label),
-    heads === null ? null : h('div', { class: 'cl-unit cl-heads', 'aria-hidden': 'true' }, h('span', { class: 'cl-label' }), h('div', { class: 'cl-men', style: `--n:${heads.length}` }, ...heads.map((x) => h('span', { class: 'cl-head' }, x)))),
-    ...rows);
-  const of = (key: LineGroupKey) => v.groups.find((g) => g.key === key);
-  const units = (key: LineGroupKey, heads: boolean) => {
-    const g = of(key);
-    return g === undefined ? null : group(key, g.label, heads ? g.units[0]?.slots.map((s) => s.label) ?? null : null, ...g.units.map((u) => row(u.label, ...u.slots.map((s) => s.playing))));
-  };
-  return h('section', { class: 'panel club-lines' }, h('h2', null, 'Lines'),
-    h('div', { class: 'cl-grid' },
-      units('forwards', true),
-      h('div', { class: 'cl-col' }, units('defence', true), group('goalies', 'Goalies', null, row('Starter', v.goalie.starter), row('Backup', v.goalie.backup))),
-      units('powerPlay', false), units('penaltyKill', false), units('overtime', false)));
+  return [h('h2', { class: 'sr-only' }, 'Lines'), navigation, h('div', { class: 'cl-grid' },
+    units('forwards'),
+    h('section', { class: 'cl-group cl-goalies', hidden: !visible('even') }, h('h3', null, 'Goaltenders'),
+      man(v.goalie.starter, 'Starter'), man(v.goalie.backup, 'Backup')),
+    units('defence'), units('powerPlay'), units('penaltyKill'), units('overtime'))];
 }
 
 export function clubPage(app: App, root: HTMLElement, args: string[]): Promise<void> {

@@ -3,10 +3,13 @@
  * (years, cap hit, what it leaves in cap space) beside the table at 1280 and wider, in a row under the man's below that; in the season (and once the summer is done) a row
  * has "Sign" instead. Filters: position and "Fits my cap". Every command redraws the page from its reply.
  */
+import { positionLabel } from '../positions';
 import { capM, termsText } from '../format';
 import type { FreeAgentRow, FreeAgentsView, MarketReply } from '../protocol';
 import { typeAbbr } from '../type-abbr';
 import { LOST_WORD, STAND_WORD } from '../views-market';
+import { capMeter } from './cap-meter';
+import { logoMark } from './logos';
 import type { App } from './app';
 import { endBadge } from './badges';
 import { chip, h, playerLink, potStars } from './dom';
@@ -48,7 +51,7 @@ export async function freeAgentsPage(app: App, root: HTMLElement): Promise<void>
     form.hit.addEventListener('input', space);
     space();
     return h('div', { class: 'offer-form', 'data-man': r.id },
-      h('div', { class: 'of-head' }, playerLink(r.id, r.name), h('span', { class: 'muted num' }, `${r.position} · ${r.age} · ${r.overall}`)),
+      h('div', { class: 'of-head' }, playerLink(r.id, r.name), h('span', { class: 'muted num' }, `${positionLabel(r)} · ${r.age} · ${r.overall}`)),
       h('div', { class: 'of-ask' }, h('span', { class: 'clock-k' }, 'Asks'), h('span', { class: 'num' }, termsText(r.ask))),
       form.el, left, r.barred ? h('span', { class: 'refusal' }, 'Barred') : null);
   }
@@ -71,7 +74,8 @@ export async function freeAgentsPage(app: App, root: HTMLElement): Promise<void>
     const toOffseason = (r: MarketReply): boolean => { if (r.summary.summer === 'ready') { app.go('#/offseason'); return true; } return false; };
     const fa = v.step === 'fa';
     const auto = h('button', { type: 'button', class: 'switch', 'aria-pressed': String(v.auto), 'data-act': 'auto', onclick: () => act(() => app.client.autoContracts(!v.auto)) }, 'Auto contracts');
-    const bandEl = h('div', { class: 'draft-bar' },
+    const bandEl = h('div', { class: 'draft-bar market-summary' },
+      app.summary ? logoMark(app.summary.userClub, 'l') : null,
       h('div', { class: 'clock' }, fa ? cell('Free agency', `Day ${v.day} of ${v.days}`) : null, v.cap.offers > 0 ? cell('Offers', capM(v.cap.offers, 1)) : null, heldCell(v.step, v.cap.held), spaceCell(v.cap.space)),
       h('div', { class: 'draft-actions' }, refusalLabel(note),
         fa ? [
@@ -88,7 +92,7 @@ export async function freeAgentsPage(app: App, root: HTMLElement): Promise<void>
     const cols: Column<FreeAgentRow>[] = [
       { key: 'name', label: 'Player', value: (r) => r.name, align: 'left', class: 'c-name stick-name', render: (r) => playerLink(r.id, r.name), stick: 150 },
       { key: 'age', label: 'Age', value: (r) => r.age },
-      { key: 'pos', label: 'Pos', value: (r) => r.position, align: 'left', class: 'c-pos muted' },
+      { key: 'pos', label: 'Pos', value: positionLabel, align: 'left', class: 'c-pos muted' },
       { key: 'type', label: 'Type', value: (r) => r.type ?? '', align: 'left', last: (r) => r.type === null, render: (r) => (r.type === null ? '' : h('span', { title: r.type }, typeAbbr(r.type) ?? r.type)) },
       { key: 'ovr', label: 'OVR', title: 'Overall rating', value: (r) => r.overall, class: 'strong' },
       ...(grows ? [{ key: 'pot', label: 'POT', title: 'Potential', value: (r: FreeAgentRow) => r.potential?.stars ?? 0, render: (r: FreeAgentRow) => (r.potential === null ? '' : potStars(r.potential.stars, r.potential)) }] : []),
@@ -148,7 +152,7 @@ export async function freeAgentsPage(app: App, root: HTMLElement): Promise<void>
     fits.addEventListener('change', () => { pick.fits = fits.checked; paint(); });
     root.replaceChildren(
       h('div', { class: 'page-head' }, h('div', { class: 'head-title' }, h('h1', null, 'Free agents'), h('span', { class: 'draft-year num' }, String(v.rows.filter((r) => r.lost === null).length)))),
-      bandEl,
+      bandEl, capMeter(v.cap.upper, v.cap.space),
       h('div', { class: 'board pboard fa-board' },
         h('div', { class: 'pb-controls' }, h('div', { class: 'filters' }, posSel, h('label', { class: 'check' }, fits, 'Fits my cap'))),
         side, table));

@@ -12,6 +12,7 @@ import { autosave } from '../store';
 import { askAbout } from './talk';
 import type { App } from './app';
 import { h, stars } from './dom';
+import { logoMark } from './logos';
 import { gemMark, gradeTag, prospectPanel, sentText } from './prospect-panel';
 import { sortableTable, type Column } from './table';
 
@@ -133,7 +134,7 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
     { key: 'gp', label: 'GP', title: 'Games played', value: (r) => r.gp, render: (r) => (noGames(r) ? DASH : r.gp), class: 'c-n' },
     { key: 'g', label: 'G', title: 'Goals', value: (r) => (skater(r) ? r.g : -1), render: (r) => (skater(r) ? cell(r, r.g) : DASH), class: 'c-n' },
     { key: 'a', label: 'A', title: 'Assists', value: (r) => (skater(r) ? r.a : -1), render: (r) => (skater(r) ? cell(r, r.a) : DASH), class: 'c-n' },
-    { key: 'p', label: 'P', title: 'Points; a goalie shows save percentage', value: (r) => (r.position === 'G' ? r.savePct ?? 0 : r.p), render: (r) => (noGames(r) ? DASH : r.position === 'G' ? pct3(r.savePct ?? 0) : r.p), class: 'strong c-p' },
+    { key: 'p', label: 'P', title: 'Points; a goalie shows save percentage', value: (r) => (r.position === 'G' ? r.savePct ?? 0 : r.p), render: (r) => (noGames(r) ? DASH : r.position === 'G' ? cell(r, r.savePct, pct3) : r.p), class: 'strong c-p' },
     { key: 's', label: 'S', title: 'Shots', value: (r) => (skater(r) ? r.s ?? -1 : -1), render: (r) => (skater(r) ? cell(r, r.s) : DASH), class: 'c-s' },
     { key: 'pm', label: '+/−', title: 'Plus-minus', value: (r) => (skater(r) ? r.plusMinus ?? -99 : -99), render: (r) => (skater(r) ? cell(r, r.plusMinus, signed) : DASH), class: 'c-pm' },
     { key: 'pim', label: 'PIM', title: 'Penalty minutes', value: (r) => r.pim ?? -1, render: (r) => (r.pim === null || noGames(r) ? DASH : r.pim), class: 'c-pim' },
@@ -141,8 +142,14 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
     ...(opts.extra ?? []),
   ];
 
+  const search = h('input', { type: 'search', placeholder: 'Find prospect', 'aria-label': 'Filter prospects by name' });
+  const count = h('span', { role: 'status', class: 'pb-count' });
+  const fold = (name: string) => name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+  const updateCount = (n: number) => { count.textContent = n === 0 ? 'No matches' : n + ' of ' + rows.length; };
   const draw = (): void => {
-    let shown = rows.filter((r) => (state.pos === 'All' || GROUP(r.position) === state.pos) && (state.league === 'All' || r.league === state.league) && KEEP[state.show](r));
+    const query = fold(search.value);
+    let shown = rows.filter((r) => (!query || fold(r.name).includes(query)) && (state.pos === 'All' || GROUP(r.position) === state.pos) && (state.league === 'All' || r.league === state.league) && KEEP[state.show](r));
+    updateCount(shown.length);
     const cols = state.view === 'stats' ? stats() : scouting();
     let sort = state.sort;
     if (sort !== undefined && !cols.some((c) => c.key === sort!.key)) {
@@ -168,7 +175,7 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
   const markRow = (r: ProspectRow): void => {
     const tr = [...out.querySelectorAll<HTMLElement>('tr[data-id]')].find((t) => t.dataset.id === r.id);
     if (tr === undefined) return;
-    if (state.show === 'saved' && !r.starred) { tr.remove(); return; }
+    if (state.show === 'saved' && !r.starred) { tr.remove(); updateCount(out.querySelectorAll('tr[data-id]').length); return; }
     tr.querySelector('td.c-name')?.replaceChildren(...mark(r).map((c) => (typeof c === 'string' ? document.createTextNode(c) : c)));
   };
   const close = (): void => { state.sel = null; asked++; side.replaceChildren(); side.classList.remove('open'); for (const tr of out.querySelectorAll('tr.sel')) { tr.classList.remove('sel'); tr.removeAttribute('aria-current'); } };
@@ -219,7 +226,7 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
         },
         ...trips(id, () => row, async () => { const fresh = await app.client.get({ kind: 'prospectPanel', id }); if (mine === asked) paint(fresh); }),
         ...(opts.onDraft !== undefined && row !== undefined ? { onDraft: () => opts.onDraft!(row) } : {}),
-        ...(wide() ? {} : { onClose: close }),
+        onClose: close,
       }));
       side.classList.add('open');
     };
@@ -231,6 +238,7 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
   const switchTo = (view: BoardState['view']): void => { state.view = view; for (const b of views.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.getAttribute('data-view') === view)); draw(); };
   const vbtn = (view: BoardState['view'], label: string) => h('button', { type: 'button', class: 'tb', 'data-view': view, 'aria-pressed': String(state.view === view), onclick: () => switchTo(view) }, label);
   views.append(vbtn('scouting', 'Scouting'), vbtn('stats', 'Stats'));
+  search.addEventListener('input', draw);
   pos.addEventListener('change', () => { state.pos = pos.value as BoardState['pos']; draw(); });
   league.addEventListener('change', () => { state.league = league.value; draw(); });
   show.addEventListener('change', () => { state.show = show.value as Show; draw(); });
@@ -238,7 +246,7 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
   draw();
   if (state.sel !== null && asked === 0) void choose(state.sel);
   return h('div', { class: 'board pboard' },
-    h('div', { class: 'pb-controls' }, views, h('div', { class: 'filters' }, pos, league, show)),
+    h('div', { class: 'pb-controls' }, views, h('div', { class: 'pb-search' }, search, count), h('div', { class: 'filters' }, pos, league, show)),
     side,
     h('div', { class: 'pb-table' }, out));
 }
@@ -258,6 +266,6 @@ export async function prospectsPage(app: App, root: HTMLElement, args: string[])
   picker.addEventListener('change', () => app.go(`#/prospects/${encodeURIComponent(picker.value)}`));
   const leagues = [...new Set(v.rows.map((r) => r.league))].sort((a, b) => a.localeCompare(b));
   root.append(
-    h('div', { class: 'page-head' }, h('h1', null, 'Prospects'), h('div', { class: 'filters head-picker' }, h('label', null, h('span', null, 'Team'), picker))),
+    h('div', { class: 'page-head' }, h('h1', null, 'Prospects'), h('div', { class: 'filters head-picker' }, logoMark(v.club, 'm'), picker)),
     prospectBoard(app, v.rows, state, { mode: 'pick', leagues }));
 }

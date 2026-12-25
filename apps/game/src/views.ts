@@ -100,6 +100,26 @@ export function players(st: LeagueState): Map<string, { p: LeaguePlayer; club: s
   return m;
 }
 
+/** Combine opportunities across regular-season boxes, without averaging game percentages. */
+function specialTeams(st: LeagueState, played: GameSlot[]): HomeView['specialTeams'] {
+  const totals = { goals: 0, chances: 0, allowed: 0, penalties: 0 };
+  let games = 0;
+  for (const slot of played) {
+    if (slot.round !== undefined) continue;
+    const rec = st.results[slot.id];
+    if (!rec || rec.trimmed) return null;
+    const t = rec.result.team;
+    if (!t?.home || !t.away) return null;
+    const [us, them] = slot.home === st.userClub ? [t.home, t.away] : [t.away, t.home];
+    totals.goals += us.ppGoals;
+    totals.chances += us.ppOpportunities;
+    totals.allowed += them.ppGoals;
+    totals.penalties += them.ppOpportunities;
+    games++;
+  }
+  return games === st.records[st.userClub]!.gp && Object.values(totals).every(Number.isFinite) ? totals : null;
+}
+
 export function home(st: LeagueState): HomeView {
   const sum = summary(st);
   const mine = st.schedule.filter((s) => isUser(st, s));
@@ -153,6 +173,7 @@ export function home(st: LeagueState): HomeView {
       .map((n) => ({ ...n, text: n.text.replace(/\bclub(s?)\b/g, 'team$1') }))
       .map((n) => (n.player !== undefined && who.has(n.player) ? { ...n, playerName: who.get(n.player)!.p.name } : n)),
     lastNight: lastNight(st),
+    specialTeams: specialTeams(st, played),
     division: rows.filter((r) => r.division === division),
     divisionName: division,
     leaders: {

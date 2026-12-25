@@ -7,6 +7,7 @@
  * the card waits for lines.ts, which calls the pick-up off after 650 ms of a still finger and announces the hold. It never shows while a mouse button is down, a Lineup chip is
  * picked up or dragged, or the top bar is busy simulating. Times come from the event's `timeStamp` and from timers.
  */
+import { positionLabel } from '../positions';
 import { money, termsText, yrs } from '../format';
 import type { PlayerCard, ProspectPanelView } from '../protocol';
 import { chip, h, handMark, playerHref, potStars, trendMark } from './dom';
@@ -68,7 +69,7 @@ const focusVisible = (el: Element): boolean => { try { return el.matches(':focus
 
 export function content(c: PlayerCard): Node[] {
   const name = h('div', { class: 'pc-name' }, h('a', { class: 'pc-name-link', href: playerHref(c.id) }, c.name));
-  if (c.retired) return [name, h('div', { class: 'pc-retired' }, c.released === true ? 'Released' : 'Retired')];
+  if (c.retired) return [name, h('div', { class: 'pc-retired' }, c.released === true ? 'Released' : c.unsigned ? 'Unsigned' : 'Retired')];
   const p = c.potential;
   const sec = (label: string, ...body: Parameters<typeof h>[2][]) => h('div', { class: 'pc-sec' }, h('div', { class: 'pc-h' }, label), ...body);
   const season = c.season === null ? '—' : 'w' in c.season
@@ -77,7 +78,7 @@ export function content(c: PlayerCard): Node[] {
   return [
     name,
     h('div', { class: 'pc-id' },
-      h('span', { class: 'pc-meta' }, c.freeAgent !== undefined ? 'Free agent' : chip(c.club), ` ${c.position} · `, handMark(c.position, c.shoots), ` · ${c.age}y · #${c.number}`),
+      h('span', { class: 'pc-meta' }, c.freeAgent !== undefined ? 'Free agent' : chip(c.club), ` ${positionLabel(c)} · `, handMark(c.position, c.shoots), ` · ${c.age}y · #${c.number}`),
       h('span', { class: 'pc-ovr num' }, c.overall, trendMark(c.trend))),
     p === null ? null : sec('Potential', h('div', { class: 'pc-pot' },
       potStars(p.stars, p, 'pc-stars'),
