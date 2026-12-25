@@ -336,15 +336,23 @@ function leaders(v: HomeView, me: string): HTMLElement {
 function ticker(v: HomeView, me: string): HTMLElement | null {
   const n = v.lastNight;
   if (n === null) return null;
-  return h('div', { class: 'ticker', role: 'region', 'aria-label': 'Last night\'s scores', tabindex: 0 },
-    h('span', { class: 'tk-label' }, `Final · ${monthDay(n.date)}`),
-    ...n.games.filter((g) => g.score !== undefined).map((g) => {
-      const s = g.score!;
-      const homeWon = s.home > s.away;
-      const [w, l] = homeWon ? [[g.home, s.home], [g.away, s.away]] as const : [[g.away, s.away], [g.home, s.home]] as const;
-      return h('a', { class: `tk-game${g.home === me || g.away === me ? ' mine' : ''}`, href: boxHref(g.id) },
-        logoMark(w[0]), `${w[0]} ${w[1]} `, h('span', { class: 'l' }, logoMark(l[0]), `${l[0]} ${l[1]}${suffix(g)}`));
-    }),
+  const final = 'Final · ' + monthDay(n.date);
+  const side = (team: string, goals: number) => h('span', { class: 'tk-side' },
+    logoMark(team), team, h('b', null, goals));
+  const games = n.games.flatMap(g => {
+    if (!g.score) return [];
+    const { home, away } = g.score;
+    const homeSide = side(g.home, home), awaySide = side(g.away, away);
+    const extra = suffix(g);
+    return h('a', {
+      class: 'tk-game' + (g.home === me || g.away === me ? ' mine' : ''),
+      href: boxHref(g.id),
+      'aria-label': `${clubName(g.away)} ${away} at ${clubName(g.home)} ${home}${extra}`,
+    }, home > away ? [homeSide, awaySide] : [awaySide, homeSide], extra ? h('small', null, extra.trim()) : null);
+  });
+  return h('div', { class: 'ticker' },
+    h('time', { class: 'tk-label', datetime: n.date }, final),
+    h('div', { class: 'tk-games', role: 'region', 'aria-label': final + ' scores', tabindex: 0 }, games),
     h('a', { class: 'tk-all', href: `#/schedule/${n.date}` }, 'All scores'));
 }
 

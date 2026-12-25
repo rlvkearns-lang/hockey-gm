@@ -466,19 +466,52 @@ html {scrollbar-gutter:stable}
   .home-grid .col .r.mine :is(.nm,.m,.b) {color:var(--accent)}
   .home-grid .col .r .b {font-weight:700}
   .home-grid .col .panel-head {row-gap:6px}
-  .page-home .ticker {
-    margin:54px calc(-1 * var(--page-gutter)) 0;
-    padding:8px var(--page-gutter);
-    align-items:center;
-    justify-content:space-between;
-    font:600 14px/1.2 var(--sans);
-    background:transparent;
-    border-block:1px solid var(--line);
-  }
-  .page-home .ticker a {display:flex;align-items:center;min-height:44px}
-  .page-home .ticker .l {margin-left:5px}
-  .page-home .tk-all {margin-left:0}
 }
+
+/* Performance p. 1. Keep the date and calendar link in view while scores scroll. */
+.ticker {
+  display:grid;grid-template-columns:8em minmax(0,1fr) 8em;align-items:center;
+  margin:36px calc(-1 * var(--page-gutter,var(--pad))) 0;
+  padding:8px var(--page-gutter,var(--pad));border-block:1px solid var(--line);
+  font:600 14px/1.2 var(--sans);white-space:nowrap;font-variant-numeric:tabular-nums
+}
+.tk-label,.tk-all {color:var(--muted);text-transform:uppercase}
+.tk-all {display:flex;align-items:center;justify-content:end;min-height:44px}
+.tk-all:hover {color:var(--text)}
+.tk-games {
+  display:flex;container:scores / inline-size;overflow-x:auto;scroll-snap-type:x mandatory;
+  scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent
+}
+.tk-game {
+  flex:1 0 calc(100% / var(--visible,2));display:flex;align-items:center;justify-content:center;
+  min-height:44px;scroll-snap-align:start;outline-offset:-3px;color:var(--text);
+}
+.tk-game.mine {box-shadow:inset 0 -2px var(--accent)}
+.tk-game:hover,.tk-game:focus-visible {background:var(--raised);text-decoration:none}
+.tk-side {display:flex;gap:5px;align-items:center}
+.tk-side + .tk-side {flex-direction:row-reverse;color:var(--muted)}
+.tk-side + .tk-side::after {content:"–";margin-left:5px}
+.tk-game small {margin-left:4px;color:var(--muted);font-size:12px}
+@media(min-width:1151px) {
+  .ticker {margin-top:54px}
+}
+@media(max-width:659px) {
+  .ticker {grid-template-columns:1fr auto;padding-top:0}
+  .tk-games {grid-row:2;grid-column:1/-1}
+  .tk-all {color:var(--accent);padding-left:12px}
+}
+/* Fit whole matchups at rest, including overtime. */
+@container scores (min-width:600px) { .tk-game {--visible:3} }
+@container scores (min-width:800px) { .tk-game {--visible:4} }
+@container scores (min-width:1000px) { .tk-game {--visible:5} }
+@container scores (width < 400px) {
+  .tk-game {display:grid;grid-template-columns:6em 2em;grid-template-rows:repeat(2,24px);padding-block:4px}
+  .tk-side b {margin-left:auto}
+  .tk-side + .tk-side {flex-direction:row;grid-area:2/1}
+  .tk-side + .tk-side::after {content:none}
+  .tk-game small {grid-area:1/2/3;text-align:right}
+}
+@container scores (width < 256px) { .tk-game {--visible:1} }
 
 /* Team-Colours, Lineup. Keep slot and lock controls together when pairs stack. */
 .lines .even-board .group {min-width:0; background:none; border:0; padding:0; margin:0}

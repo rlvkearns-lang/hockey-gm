@@ -48,6 +48,26 @@ const link = (root: HTMLElement, text: string) => {
   return a;
 };
 
+it('links each final to its own box and All scores to the date, skipping unfinished games', async () => {
+  const date = '2026-10-10';
+  const lastNight: HomeView['lastNight'] = { date, games: [
+    { date, id: 'game/1', home: 'VAN', away: 'EDM', score: { home: 4, away: 3 }, decidedIn: 'overtime' },
+    { date, id: 'game2', home: 'ANA', away: 'LAK', score: { home: 2, away: 3 }, decidedIn: 'shootout' },
+    { date, id: 'later', home: 'BOS', away: 'OTT' },
+  ] };
+  const root = document.createElement('div');
+  const client = { get: async () => ({ ...home, lastNight }) };
+  await homePage({ ...app, client } as unknown as App, root);
+  const games = [...root.querySelectorAll('.tk-games .tk-game')];
+  expect(games.map(a => a.getAttribute('href'))).toEqual(['#/game/game%2F1', '#/game/game2']);
+  expect(games.map(a => a.classList.contains('mine'))).toEqual([true, false]);
+  expect(games.map(a => a.querySelector('small')?.textContent)).toEqual(['OT', 'SO']);
+  expect(games.map(a => [...a.querySelectorAll('.tk-side')].map(t => t.textContent)))
+    .toEqual([['VAN4', 'EDM3'], ['LAK3', 'ANA2']]);
+  expect(root.querySelector('.ticker > .tk-label')?.getAttribute('datetime')).toBe(date);
+  expect(root.querySelector('.ticker > .tk-all')?.getAttribute('href')).toBe('#/schedule/' + date);
+});
+
 describe('Home headings', () => {
   it('Goals opens Skaters, all teams, goals descending', async () => {
     const a = link(await drawHome(), 'Goals');

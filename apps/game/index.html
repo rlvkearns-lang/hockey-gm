@@ -222,8 +222,7 @@ main { display: block; max-width: 1440px; margin: 0; padding: 26px var(--pad) 56
 
 /* Club chips: the club's colour, kept small */
 /* In running text: a small logo before a name */
-.wd b .logo, .opp .logo, .r .nm .logo, .lastline .logo, .headline .logo, .tkr-opp .logo, .tk-game .logo { display: inline-block; vertical-align: middle; margin: -2px 6px -2px 0; }
-.tk-game .l .logo { margin-left: 4px; }
+.wd b .logo, .opp .logo, .r .nm .logo, .lastline .logo, .headline .logo, .tkr-opp .logo { display: inline-block; vertical-align: middle; margin: -2px 6px -2px 0; }
 .lastline .logo { margin-right: 4px; }
 .fin { white-space: nowrap; }
 .headline .logo-m { margin-right: 8px; }
@@ -386,14 +385,6 @@ a.r:hover { text-decoration: none; }
 .news a { color: inherit; }
 .news a.plink { font-weight: 600; }
 .news a:hover { text-decoration: underline; }
-.ticker { margin-top: 36px; padding: 13px 16px; background: var(--band); display: flex; gap: 34px; align-items: baseline; font: 400 13px/1 var(--mono); white-space: nowrap; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) var(--band); }
-.ticker > * { flex: none; }
-.tk-label { color: var(--muted); text-transform: uppercase; }
-.tk-game { color: var(--text); }
-.tk-game .l { color: var(--muted); }
-.tk-game.mine { box-shadow: 0 2px 0 var(--accent); }
-.tk-all { color: var(--muted); text-transform: uppercase; margin-left: auto; }
-.tk-all:hover { color: var(--text); }
 
 /* Calendar */
 .cal { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 40px; align-items: start; }
@@ -898,7 +889,6 @@ h2.conf { margin: 26px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var
   .home-grid { grid-template-columns: minmax(0, 1fr); }
   .news li { grid-template-columns: 3.8em minmax(0, 1fr); }
   .news .kind { display: none; }
-  .ticker { gap: 24px; }
   .month-name { font-size: 34px; }
   .dows, .cal-grid, .cal-legend { display: none; }
   .cal-list { display: block; }

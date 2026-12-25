@@ -84,6 +84,33 @@ async function checkAdvance(page, width) {
   assert(await summary.evaluate(node => node === document.activeElement));
 }
 
+// Focus the score at either end, as a keyboard user would. Only the games
+// should scroll horizontally, with the date and calendar link still in reach.
+async function checkFinals(page, width) {
+  const strip = page.locator('.ticker');
+  const games = strip.locator('.tk-game');
+  assert(await games.count() > 0, 'Expected final scores after one week');
+  await strip.evaluate(el => el.scrollIntoView({ block: 'center' }));
+  const fixed = layoutCheck(page, width);
+  for (const game of [games.last(), games.first()]) {
+    await fixed('.tk-label, .tk-all', async () => {
+      await game.focus();
+      const fits = await game.evaluate(link => {
+        const viewport = link.parentElement.getBoundingClientRect();
+        const r = link.getBoundingClientRect();
+        const all = document.querySelector('.tk-all');
+        const target = all.getBoundingClientRect();
+        return r.left >= viewport.left - 1 && r.right <= viewport.right + 1 &&
+          r.height >= 44 && link.scrollWidth <= link.clientWidth + 1 &&
+          link.contains(document.elementFromPoint(r.left + 4, r.bottom - 4)) &&
+          target.height >= 44 && all.contains(document.elementFromPoint(target.right - 4, target.top + 4));
+      });
+      assert(fits, width + 'px final score or All scores is clipped or covered');
+    });
+  }
+  await page.evaluate(() => window.scrollTo(0, 0));
+}
+
 async function checkResults(page, width) {
   const fixed = layoutCheck(page, width);
   // Start from a fresh opening day. Advancing by a week can skip the
@@ -149,6 +176,7 @@ async function check(page, width) {
     await page.locator('.status-home.has-status').waitFor();
     await page.locator('.home-grid:not(.more-home)').waitFor();
   });
+  await checkFinals(page, width);
   const scoring = '.home-grid [aria-label="Games counted"] button';
   const homeControls = scoring + ', .form-five a, .lastline, .lineup-link, .club-rates summary, .home-jumps > a';
   const dashboard = '.club-title, .week-wrap > time, .week .wd, .next-game, ' + homeControls;
