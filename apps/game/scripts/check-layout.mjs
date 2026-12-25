@@ -607,6 +607,32 @@ async function check(page, width) {
       const other = phone ? games.nth(1) : page.locator('.cal-grid .cell:not(:has(.game)) button.cover').first();
       const controls = links + ', .month-nav a, .cal-match .btn, .kd-panel, ' +
         (phone ? '.cal-list button.row' : '.cal-grid button.cover');
+      if (phone) {
+        const month = controls + ', .cal-grid .cell, .cal-pick input';
+        const cells = await positions(page, '.cal-grid .cell');
+        assert.equal(cells.filter(rect => rect[1] === cells[0][1]).length, 7);
+        const off = page.locator('.cal-grid .cell:not(.out):not(:has(.game)) button.cover').first();
+        const date = await games.first().getAttribute('data-pick');
+        const gameDay = page.locator('.cal-grid button[data-pick="' + date + '"]');
+        const field = page.locator('.cal-pick input');
+        await field.fill(date);
+        await fixed(month, () => off.tap());
+        assert.equal(await off.getAttribute('aria-pressed'), 'true');
+        assert(await page.locator('.cal-match .muted-head').isVisible());
+        const sim = page.locator('.cal-match .sim-to button');
+        assert(await sim.evaluate(button => {
+          const r = button.getBoundingClientRect();
+          return button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        }), 'Calendar confirmation obscured at ' + width);
+        await fixed(month, () => sim.press('Escape'));
+        assert(await off.evaluate(el => document.activeElement === el));
+        assert.equal(await field.inputValue(), date);
+        await fixed(month, () => gameDay.tap({ position: { x: 8, y: 32 } }));
+        assert.equal(await games.first().getAttribute('aria-pressed'), 'true');
+        await fixed(month, () => games.first().tap());
+        assert.equal(await gameDay.getAttribute('aria-pressed'), 'false');
+        assert.equal(await sim.count(), 0);
+      }
       await fixed(controls, () => games.first().click());
       const confirm = phone ? '.cal-list .sim-to button' : '.cal-side .sim-to button';
       assert(await page.locator(confirm).isVisible());

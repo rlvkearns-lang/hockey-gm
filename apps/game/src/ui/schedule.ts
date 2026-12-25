@@ -52,7 +52,8 @@ function resultText(g: GameLine, me: string): HTMLElement {
   if (g.score === undefined || o === null) return h('span', { class: 'res' }, g.label ?? '');
   const home = g.home === me;
   const mine = home ? g.score.home : g.score.away, theirs = home ? g.score.away : g.score.home;
-  return h('span', { class: 'res' }, resultLetter(o.letter === 'OTL' ? { letter: 'L', cls: 'rl-otl' } : o), ` ${mine}-${theirs}${suffix(g)}`);
+  return h('span', { class: 'res' }, resultLetter(o.letter === 'OTL' ? { letter: 'L', cls: 'rl-otl' } : o),
+    ` ${mine}-${theirs}`, suffix(g) ? h('span', { class: 'decision' }, suffix(g)) : null);
 }
 
 /** A team's small logo and name in one unbreakable piece (what Home's Last game line does). */
@@ -151,7 +152,10 @@ async function monthPage(app: App, root: HTMLElement, wanted: string | undefined
       const inMonth = monthOf(date) === ym;
       const isToday = date === today;
       const day = Number(date.slice(8));
-      const num: string | (string | HTMLElement)[] = isToday ? [String(day), h('span', { class: 'tw' }, ' · today')] : inMonth ? String(day) : `${monthName(monthOf(date)).name.slice(0, 3)} ${day}`;
+      const num = [
+        !inMonth && !isToday ? h('span', { class: 'adjacent-month' }, monthName(monthOf(date)).name.slice(0, 3) + ' ') : null,
+        String(day), isToday ? h('span', { class: 'tw' }, ' · today') : null,
+      ];
       const played = g?.score !== undefined;
       const can = pickable(date);
       const visitor = g && g.home !== me;
@@ -161,10 +165,11 @@ async function monthPage(app: App, root: HTMLElement, wanted: string | undefined
         resultText(g, me), turnaround(date),
       ];
       const keys = keyOn.get(date) ?? [];
-      const label = dateLong(date) + (g ? ', ' + oppText(g, me) : '');
+      const label = [dateLong(date), g && oppText(g, me), ...keys.map(k => k.label)].filter(Boolean).join(', ');
       const cover = can
-        ? h('button', { type: 'button', class: 'n cover', 'data-pick': date, 'aria-pressed': 'false', 'aria-label': `${label}: select` }, ...(Array.isArray(num) ? num : [num]))
-        : h('a', { class: 'n cover', href: `#/schedule/${date}`, 'aria-label': `${label}: scores` }, ...(Array.isArray(num) ? num : [num]));
+        ? h('button', { type: 'button', class: 'n cover', 'data-pick': date, 'aria-pressed': 'false', 'aria-label': `${label}: select` }, ...num)
+        : h('a', { class: 'n cover', href: `#/schedule/${date}`, 'aria-label': `${label}: scores` }, ...num);
+      if (isToday) cover.setAttribute('aria-current', 'date');
       if (g) cover.title = oppText(g, me);
       return h('div', { class: `cell${isToday ? ' today' : ''}${inMonth ? '' : ' out'}${played ? ' past' : ''}${can ? ' pickable' : ''}${keys.length === 0 ? '' : ` ${keyClass(keys[0]!)}`}`, 'data-date': date },
         cover, visitor ? h('span', { class: 'road-mark', 'aria-label': 'Away' }, '@') : null,
@@ -271,8 +276,8 @@ async function monthPage(app: App, root: HTMLElement, wanted: string | undefined
     panel = matchPanel(date);
     if (panel) side.prepend(panel);
     button.focus();
-    // On tablets the confirmation panel sits below the grid.
-    if (date && window.matchMedia?.('(min-width:701px) and (max-width:900px)').matches) {
+    // Reveal the grid's confirmation above the bottom bar. List rows have their own.
+    if (date && button.classList.contains('cover') && window.matchMedia?.('(max-width:900px)').matches) {
       const action = side.querySelector('.sim-to');
       if (action && action.getBoundingClientRect().bottom + parseFloat(getComputedStyle(action).scrollMarginBottom) > window.innerHeight) {
         action.scrollIntoView({ block: 'end' });
@@ -283,7 +288,8 @@ async function monthPage(app: App, root: HTMLElement, wanted: string | undefined
   cal.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || !picked || e.target instanceof HTMLInputElement) return;
     // The window may have changed width since selection.
-    const current = buttons.find(b => b.dataset.pick === picked?.dataset.pick && b.offsetParent !== null) ?? picked;
+    const current = picked.offsetParent !== null ? picked :
+      buttons.find(b => b.dataset.pick === picked?.dataset.pick && b.offsetParent !== null) ?? picked;
     select(current);
   });
   root.append(cal);

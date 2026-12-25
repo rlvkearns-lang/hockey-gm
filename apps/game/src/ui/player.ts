@@ -305,7 +305,11 @@ function profileViews(app: App, root: HTMLElement, id: string, tab: string | und
       app.replaceAddress?.(address(name), root);
     } }, name);
     nav.append(button);
-    content.append(panel);
+    // Keep awards with the season record, while optional tabs follow the
+    // fixed Overview through Contract controls in visual and keyboard order.
+    const career = name === 'Awards' && content.querySelector('[data-panel="career"]');
+    if (career) career.after(panel);
+    else content.append(panel);
   }
   if (action) nav.append(action);
   return h('div', { class: 'pl-views' }, nav, strip, content);
