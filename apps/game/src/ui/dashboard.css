@@ -552,7 +552,20 @@ html {scrollbar-gutter:stable}
 .even-board .goalie-chip :is(.chip-row,.chip-sub,.keeper-role) {grid-column:2}
 .even-board .goalie-chip > .line-readout {grid-column:1/-1;order:2}
 .even-board .goalie-rates {font:600 16px var(--mono)}
-.line-bench summary {padding:12px 0; font-weight:600; color:var(--accent); cursor:pointer}
+/* Use the full row height for coach and bench actions. Keep the coach
+   target separate from the heading so a tap on the title cannot drop locks. */
+.lines .group-head:has(.coach-toggle) {align-items:center;flex-wrap:wrap;gap:0 8px;padding-bottom:0;border-color:var(--line)}
+.lines .group-head:has(.coach-toggle) h2 {font:700 13px/1.2 var(--sans);letter-spacing:.02em}
+.lines .coach-toggle {
+  min-height:44px;padding:0 8px;border-radius:6px;
+  font:600 14px/1.25 var(--sans);text-transform:none;letter-spacing:normal;
+}
+.lines .coach-toggle input {width:16px;height:16px;accent-color:var(--accent)}
+.line-bench summary {min-height:44px;padding:12px 8px;font:600 14px/20px var(--sans);color:var(--accent);cursor:pointer;border-radius:6px}
+.lines .coach-toggle:focus-within,.line-bench summary:focus-visible {outline:2px solid var(--accent);outline-offset:-2px}
+@media (hover:hover) {
+  .lines .coach-toggle:hover,.line-bench summary:hover {background:var(--hover);color:var(--text)}
+}
 .even-board .group-head {margin-bottom:6px}
 @media(min-width:1000px){
   .even-board:not([hidden]) {display:grid; grid-template-columns:minmax(0,3fr) minmax(245px,1fr); gap:18px 26px}
@@ -1368,6 +1381,13 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 .lineup-head .lines-bar:not(:has(.status))::after {content:"";font-size:13px}
 .lineup-head .lines-bar:not(:has(.status))::after,
 .lineup-head .lines-bar .status {flex:0 0 100%;order:3;min-width:0;min-height:1.3em;white-space:normal;overflow-wrap:anywhere}
+/* On wide boards feedback fits between the unit tabs and Reset.
+   Reserve the middle column even while Advance borrows the live region. */
+@media (min-width:1200px) {
+  .lineup-head .lines-bar {display:grid;grid-template-columns:max-content minmax(0,1fr) max-content}
+  .lineup-head .lines-bar #all-coach {order:4}
+  .lineup-head .lines-bar .status {text-align:right}
+}
 .scratch-list .group-head {margin-bottom:12px}
 .scratch-list a {color:var(--accent)}
 .scratch-row {display:grid;grid-template-columns:2fr 1fr 2fr auto;gap:16px;align-items:center;margin-bottom:8px;padding:12px 16px;background:var(--raised);border-radius:7px}
@@ -1449,7 +1469,7 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
     grid-row:1 / 3;
     display:flex;
     flex-direction:column;
-    padding-top:19px;
+    padding-top:38px;
   }
   .compact-lines .even-board:not(:has(.line-bench[open])) .goalies {flex:1}
   .compact-lines .even-board > [data-group=defence] {grid-column:1}
@@ -1458,7 +1478,6 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .compact-lines .even-board .unit-label {font:700 18px var(--serif)}
   .compact-lines .even-board .slot-body .chip-name {font-size:clamp(16px,1.25vw,18px)}
   .compact-lines .even-board .slots-defence .slot-body button.chip {padding-block:4px;gap:2px}
-  .compact-lines .even-board .line-bench summary {padding-block:4px}
   .compact-lines .even-board [data-group=goalie] h2 {margin-bottom:8px}
 }
 /* Team-Colours p. 3. Reserve a corner for the separate roster action
@@ -1539,20 +1558,46 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .even-board .slot.off .oop {grid-column:2}
 }
 @media(min-width:1000px) {
-  .page-head.lineup-head {margin-bottom:12px}
-  .lines .even-board {row-gap:6px}
+  .page-lines .page-head.lineup-head {margin-bottom:0}
+  .lines .even-board {row-gap:0}
   .compact-lines .even-board .goalie-chip:not(.rotate) {row-gap:8px}
   .compact-lines .even-board .goalie-chip .keeper {margin-top:16px}
-  .even-board .group-head {border-color:var(--line); padding-bottom:5px}
+  .even-board .group-head:has(.coach-toggle) {margin:0;border:0}
   .even-board .slots-defence .unit {padding-top:0}
   .even-board .unit-label {font:600 15px var(--serif); color:var(--muted)}
   .even-board .slot-body button.chip {gap:3px;padding:8px 12px}
   .even-board .slots-defence .unit {gap:5px}
   .even-board .slots-defence .slot {display:grid;grid-template-columns:24px minmax(0,1fr);align-items:center}
   .even-board .slots-defence .oop {grid-column:2}
-  .even-board .line-bench summary {padding-block:6px}
   .even-board .slots-defence .slot-body button.chip {padding-block:6px}
   .even-board .unit {padding-block:3px}
+}
+
+/* As on the even-strength board, keep each complete unit on one row
+   when its own panel has room. All uses narrower side-by-side panels. */
+.lines .unit-view .slots {container:unit / inline-size}
+@container unit (min-width:1020px) {
+  .unit-view .unit {
+    grid-template-columns:44px;
+    grid-auto-flow:column;
+    grid-auto-columns:minmax(0,1fr);
+    gap:10px;
+    padding-block:6px;
+    border:0;
+  }
+  .unit-view .unit-label {color:var(--muted);margin:0}
+  .unit-view .slot {flex-flow:column nowrap;align-items:stretch;gap:5px}
+  .unit-view .slot-pos {font:600 13px var(--sans);padding-left:10px}
+  .unit-view .slot-body {--lock-width:40px;flex:auto;gap:0;border-radius:7px;background:var(--bg)}
+  .unit-view .slot-body .lock:not(.on,:hover) {border-color:transparent}
+  .unit-view .slot-body button.chip {padding:10px 4px 10px 10px;gap:8px}
+  .unit-view .slot:not(.off) button.chip:not(.picked,.drop,.scratched,:hover,[aria-pressed=true]) {border-color:transparent;background:transparent}
+  .unit-view .chip-name {font:700 16px/1.2 var(--sans)}
+  .unit-view .chip-sub {flex-direction:column;align-items:flex-start;gap:4px}
+  .unit-view .chip-style {font:500 12px/1.25 var(--sans)}
+  .unit-view .chip-pot {margin:0}
+  .unit-view .line-stat {flex-flow:column nowrap;gap:2px;font:600 16px/1.2 var(--serif)}
+  .unit-view .line-stat small {font-size:11px}
 }
 
 /* Team-Colours p. 3: keep each line together across the page. Expanded

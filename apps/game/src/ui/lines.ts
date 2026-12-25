@@ -66,7 +66,7 @@ function lastParts(o: LineOption, side: Side, phase: Phase = 'regular'): string[
   return o.position === 'G' ? [`${o.gp} GP`, `${o.wins} W`, ...(o.svPct === '' ? [] : [o.svPct])] : [`${o.gp} GP`, `${o.g} G`, `${o.a} A`, `${o.g + o.a} P`];
 }
 
-export async function linesPage(app: App, root: HTMLElement): Promise<void> {
+export async function linesPage(app: App, root: HTMLElement, args: string[] = []): Promise<void> {
   let v: LinesView = await app.client.get({ kind: 'lines' });
   const body = h('div', { class: 'lines' });
   keepCardTaps(body, '.chip', '.chip-name[data-go]');
@@ -104,7 +104,13 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
   const phaseSeg = v.hasPlayoffs ? h('div', { class: 'seg chips-phase', role: 'group', 'aria-label': 'Season or playoffs', hidden: side === 'contract' }, ...phaseBtns.map(([, b]) => b)) : null;
   if (phaseSeg !== null) head.append(phaseSeg);
 
-  let unitView = 'even';
+  // Reuse the current history entry so a profile round trip and Advance
+  // restore the unit, while a fresh Lineup link still opens Even strength.
+  const units = [
+    ['even', 'Even strength', 'Even'], ['powerPlay', 'Power play', 'PP'], ['penaltyKill', 'Penalty kill', 'PK'],
+    ['scratches', 'Scratches', 'Scratches'], ['overtime', 'Overtime', 'OT'], ['all', 'All', 'All'],
+  ] as const;
+  let unitView = units.find(([id]) => id === args[0])?.[0] ?? 'even';
   let expanded = readDetails(app);
   const details = h('button', {
     type: 'button', class: 'line-details', 'aria-pressed': String(expanded), title: 'Full names, age, hand, style and potential',
@@ -118,14 +124,12 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
   }, 'Details');
   head.append(details);
   const switcher = h('div', { class: 'profile-nav', role: 'group', 'aria-label': 'Lineup units' });
-  for (const [id, name, short] of [
-    ['even', 'Even strength', 'Even'], ['powerPlay', 'Power play', 'PP'], ['penaltyKill', 'Penalty kill', 'PK'],
-    ['scratches', 'Scratches', 'Scratches'], ['overtime', 'Overtime', 'OT'], ['all', 'All', 'All'],
-  ] as const) {
+  for (const [id, name, short] of units) {
     const button = h('button', { type: 'button', 'aria-pressed': String(id === unitView), 'aria-label': name, 'data-short': short, title: name, onclick: () => {
       if (busy || unitView === id) return;
       picked = null;
       unitView = id;
+      app.replaceAddress?.(id === 'even' ? '#/lines' : `#/lines/${id}`, root);
       for (const sibling of switcher.children) sibling.setAttribute('aria-pressed', String(sibling === button));
       draw();
       button.focus({ preventScroll: true });

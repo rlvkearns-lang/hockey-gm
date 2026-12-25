@@ -334,16 +334,67 @@ async function check(page, width) {
     buttons.filter(b => b.scrollWidth > b.clientWidth + 1).map(b => b.getAttribute('aria-label')));
   assert.deepEqual(clipped, [], width + 'px clipped lineup tabs: ' + clipped.join(', '));
   await cycle(units, toolbar);
+  for (const name of ['Power play', 'Penalty kill', 'Overtime']) {
+    await page.locator(units + '[aria-label="' + name + '"]').click();
+    const slots = '.unit-view > :not([hidden]) .slots';
+    const rows = page.locator(slots + ' .unit');
+    assert(await rows.count() > 0);
+    for (const row of await rows.all()) {
+      const boxes = await row.locator('.slot-body').evaluateAll(cards => cards.map(el => {
+        const { x, y, width, height } = el.getBoundingClientRect();
+        return { x, y, width, height };
+      }));
+      assert(boxes.length > 1);
+      for (const [i, box] of boxes.entries()) {
+        assert(Math.abs(box.width - boxes[0].width) <= 1 && Math.abs(box.height - boxes[0].height) <= 1,
+          width + 'px ' + name + ' has uneven cards');
+        if (i === 0) continue;
+        const prev = boxes[i - 1];
+        if (width >= 1200) assert(box.y === prev.y && box.x >= prev.x + prev.width);
+        if (width <= 720) assert(box.x === prev.x && box.y >= prev.y + prev.height);
+      }
+    }
+    await cycle('.chips-switch button', toolbar + ', ' + slots + ' .slot-body, ' + slots + ' .chip-meta strong');
+    await page.locator('.chips-switch button').first().click();
+    const first = page.locator(slots + ' .chip').first();
+    const player = await first.getAttribute('data-player');
+    await first.locator('.chip-name').click();
+    await page.locator('.page-player .back a').click();
+    await page.locator(units + '[aria-label="' + name + '"][aria-pressed=true]').waitFor();
+    assert.equal(await first.getAttribute('data-player'), player);
+  }
   await page.locator(units).first().click();
+  assert.equal(new URL(page.url()).hash, '#/lines');
   const details = page.locator('.line-details');
   for (const expanded of [false, true]) {
     if (expanded) await fixed(toolbar, () => details.click());
     await cycle('.chips-switch button', toolbar + ', ' + cards);
     await page.locator('.chips-switch button').first().click();
     await checkSkaterTotals(page, width);
+    // Use the padding away from the checkbox and text. Switching control
+    // hides the locks but must leave the cards and ratings in their tracks.
+    const edge = async (target, right) => {
+      const { width: w, height: h } = await target.boundingBox();
+      assert(w >= 44 && h >= 44, width + 'px small lineup target ' + w + ' × ' + h);
+      const position = { x: right ? w - 4 : 4, y: right ? h - 4 : 4 };
+      if (width < 1000) await target.tap({ position });
+      else await target.click({ position });
+    };
+    for (const group of ['forwards', 'defence']) {
+      const section = '.even-board [data-group="' + group + '"]';
+      const coach = page.locator(section + ' .coach-toggle');
+      for (const enabled of [false, true]) {
+        await fixed(toolbar + ', ' + cards + ', .even-board .coach-toggle', async () => {
+          await edge(coach, enabled);
+          await page.locator(section + ' button.lock').first().waitFor({ state: enabled ? 'visible' : 'detached' });
+          assert.equal(await coach.locator('input').isChecked(), enabled);
+        });
+      }
+    }
     const bench = page.locator('.even-board .line-bench summary').first();
     if (await bench.count()) {
-      await bench.click();
+      await edge(bench, true);
+      await page.locator('.even-board .line-bench[open] .chip').first().waitFor();
       await cycle('.chips-switch button', toolbar + ', .line-bench[open] .chip, .line-bench[open] .chip-meta strong');
       await page.locator('.chips-switch button').first().click();
       await bench.click();
