@@ -122,7 +122,7 @@ async function checkResults(page, width) {
   const homeNav = width > 900 ? '.mast' : '.bbar';
   const header = '.mast .wordmark, .mast .inbox, .ticker-toggle, .advance summary';
   await fixed(header + ', .quick-play button', () => checkAdvance(page, width));
-  const strip = '.week .wd, .next-game, .lineup-link, .division-toggle';
+  const strip = '.week .wd, .next-game, .lineup-link, .division-toggle, ' + homeBoards;
   for (let i = 0; i < 2; i++) {
     await fixed(strip, async () => {
       await page.locator('.quick-play button').click();
@@ -155,6 +155,11 @@ async function checkResults(page, width) {
   }
 }
 
+// New scorers, results and social posts must not shift the controls below
+// the tables when the first games finish or the GM returns from a box score.
+const homeBoards = '.form-five > :not(:first-child), .scoring-views, ' +
+  '.home-grid [aria-label="Games counted"] button, .club-rates summary, .home-jumps > a';
+
 async function check(page, width) {
   const fixed = layoutCheck(page, width);
   const cycle = async (selector, watch = selector) => {
@@ -170,7 +175,7 @@ async function check(page, width) {
   await page.locator('.home-grid:not(.more-home)').waitFor();
   const matchup = '.week-wrap, .advance summary, .next-game, .form-five, .last-game, .lineup-link, .division-toggle';
   assert.equal(await page.locator('.form-five a, .lastline').count(), 0);
-  await fixed(matchup, async () => {
+  await fixed(matchup + ', ' + homeBoards, async () => {
     await page.locator('.advance summary').click();
     await page.locator('.advance button[data-stop="week"]').click();
     await page.locator('.status-home.has-status').waitFor();
@@ -204,6 +209,9 @@ async function check(page, width) {
   await fixed(dashboard, () => target.click());
   assert.equal(await simTo.count(), 0);
   const results = page.locator('.form-five a');
+  for (const [, , w, h] of await positions(page, '.form-five a')) {
+    assert(w >= 35 && h >= 44, width + 'px recent result target too small');
+  }
   const hrefs = links => links.evaluateAll(items => items.map(a => a.getAttribute('href')));
   assert(await results.count(), 'Expected completed games after advancing a week');
   await cycle(scoring, homeControls);

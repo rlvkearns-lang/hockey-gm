@@ -139,30 +139,42 @@ html {scrollbar-gutter:stable}
 .home-grid .col .next-game {background:var(--raised); margin:0; border:0; box-shadow:none; padding:clamp(16px,2vw,28px)}
 .home-grid .col h2 {font:700 clamp(18px,1.67vw,24px) var(--serif); text-transform:none; letter-spacing:normal; color:var(--text)}
 .form-five,.home-grid .next-game .last-game {display:flex; align-items:center; gap:6px; flex-wrap:wrap; padding:14px 0; margin:0; border:0; color:var(--muted)}
-.form-five {border-top:1px solid var(--line);gap:clamp(3px,2cqw,9px);font-size:clamp(13px,4cqw,16px);font-weight:700}
-.form-five > span:first-child {margin-right:auto}
+.form-five {
+  display:grid;grid-template-columns:minmax(max-content,1fr) repeat(5,minmax(0,clamp(44px,15cqw,46px)));
+  border-top:1px solid var(--line);gap:0;font-size:clamp(13px,4cqw,16px);font-weight:700
+}
+.form-five > span:first-child {padding-right:4px}
+.form-five :is(a,.form-empty) {display:grid;place-items:center;min-height:44px;border-radius:5px}
+.form-five a:is(:hover,:focus-visible) .rl {box-shadow:0 0 0 1px var(--text)}
 .form-empty .rl {color:var(--muted)}
 .form-five :is(.l5-sc,.l5-opp) {display:none}
-.form-five .rl {display:grid;place-items:center;width:clamp(29px,10cqw,37px);height:37px;font-size:clamp(12px,3.8cqw,15px);background:var(--hover);border-radius:4px}
+.form-five .rl {display:grid;place-items:center;width:min(83%,37px);aspect-ratio:1;font-size:clamp(12px,3.8cqw,15px);background:var(--hover);border-radius:4px}
 /* Both lists size the same grid cell, even when one has fewer scorers. */
 .scoring-views {display:grid;grid-template-columns:minmax(0,1fr)}
 .scoring-views > * {grid-area:1/1;min-width:0}
 .scoring-views > [aria-hidden="true"] {visibility:hidden}
 /* Keep box scores beside the scoring table on desktop. When the matchup
    stacks above it, keep the results directly below both scoring views. */
-.home-grid .l5 {margin:8px 0 0;gap:4px}
-.home-grid .l5-g {padding-inline:1px;white-space:normal;border-radius:6px}
+.home-grid .l5 {margin:8px 0 0;gap:4px;min-height:66px}
+.l5-empty {display:grid;place-items:center;border:1px solid var(--line);border-radius:6px;color:var(--muted)}
+.home-grid .l5-g {container-type:inline-size;padding-inline:1px;white-space:normal;border-radius:6px}
+.home-grid .l5-g .l5-sc {font-size:clamp(10px,21cqw,12px);line-height:16px;white-space:nowrap}
 @media(min-width:901px) {
   .home-grid:has(.form-five) .l5 {display:none}
-  .form-five {padding-block:5px;gap:0;flex-wrap:nowrap}
+  .form-five {padding-block:5px}
   .form-five :is(a,.form-empty) {
-    display:grid;place-items:center;text-align:center;min-height:55px;
-    flex:0 0 clamp(40px,15cqw,48px);font:600 clamp(10px,3.8cqw,12px)/1.15 var(--sans);
+    grid-template-columns:minmax(0,1fr);text-align:center;min-height:55px;
+    font:600 clamp(10px,3.5cqw,11px)/1.1 var(--sans)
   }
-  .form-five .l5-sc {color:var(--text);white-space:nowrap}
+  /* Let a long overtime score use a second line inside its own target. */
+  .form-five :is(.l5-sc,.l5-opp) {font-size:inherit;letter-spacing:-.025em;word-spacing:-.1em}
+  .form-five .l5-sc {color:var(--text);max-width:calc(100% - 4px);line-height:1}
+  @container (max-width:270px) {
+    .form-five {grid-template-columns:1fr repeat(5,17cqw)}
+  }
   .home-grid:has(.scoring-views > :last-child[aria-hidden="false"]) .form-five {
     & a > span {display:block}
-    & .rl {height:auto;line-height:1.4}
+    & .rl {aspect-ratio:auto;line-height:1.3}
   }
 }
 /* The label and its second date line must fit the 36px result row. */
@@ -218,7 +230,9 @@ html {scrollbar-gutter:stable}
   .home-division .division-city {display:none}
   .home-division .division-code {display:inline}
 }
-.home-grid .col .r-pl {grid-template-columns:1fr repeat(4,12%)}
+.home-grid .col .r-pl {grid-template-columns:minmax(0,1fr) repeat(4,12%)}
+.scoring-empty {color:var(--muted);font:500 13px/1.2 var(--sans)}
+.scoring-empty span {grid-column:1/-1;text-align:left}
 .home-grid .labels,.club-rates {text-transform:uppercase; font-size:11px; color:var(--muted)}
 .labels :first-child,.home-grid .col .nm {text-align:left}
 .home-grid .r-div.mine {background:var(--raised); border-radius:6px}
@@ -326,7 +340,12 @@ html {scrollbar-gutter:stable}
 .more-home {margin-top:32px}
 .home-grid .next-game > .lineup-link {padding-inline:10px;margin-left:-10px}
 @media(min-width:901px){
-  .week-wrap ~ .home-grid:not(.more-home) {display:grid; grid-template-columns:1.26fr 1.13fr 1fr; gap:16px 2.8vw}
+  /* The matchup spans three rows. Give any surplus to the last row so
+     the first social post cannot move the tables or the stats below. */
+  .week-wrap ~ .home-grid:not(.more-home) {display:grid;grid-template-rows:max-content max-content 1fr;grid-template-columns:1.26fr 1.13fr 1fr;gap:16px 2.8vw}
+  .home-jumps {align-items:flex-start}
+  .home-jumps > a {margin-top:10px}
+  .home-grid:not(.more-home) .panel-head {min-height:28px}
   .home-grid:not(.more-home) > .col:first-child {grid-column:1;grid-row:1/4}
   .club-rates,.home-jumps {grid-column:2/4}
   .home-grid .next-game > .lineup-link {margin-block:-10px}
@@ -340,7 +359,7 @@ html {scrollbar-gutter:stable}
   .home-grid .panel-head .h-link {display:flex;align-items:center;min-height:44px}
   .home-grid .next-game .ng-top h2 {margin:0}
   .home-grid .fixture {margin-block:10px;min-height:44px}
-  .home-grid .next-game .form-five {padding-block:8px}
+  .home-grid .next-game .form-five {padding-block:5px}
   .home-grid .next-game .last-game {padding-bottom:0}
   .home-grid .next-game :is(.lastline,.no-result) {min-height:44px}
 }
@@ -375,7 +394,7 @@ html {scrollbar-gutter:stable}
   .week-wrap .week .wd {justify-content:center;padding-block:8px;min-height:64px}
   .week-wrap .week .wd > b {flex-direction:row;min-height:26px;font-size:14px}
   .week-wrap .wd b .logo {width:clamp(28px,14vw - 64px,36px);margin-inline:-3px}
-  .week-wrap ~ .home-grid:not(.more-home) {grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 3vw}
+  .week-wrap ~ .home-grid:not(.more-home) {grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto max-content 1fr;gap:16px 3vw}
   .home-grid:not(.more-home) > .col:nth-child(3) {grid-column:2;grid-row:2/4}
 }
 /* Short landscape phones leave more space for the matchup above the bottom tabs. */

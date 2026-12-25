@@ -135,9 +135,25 @@ describe('Home results and week strip', () => {
       await homePage({ ...app, client } as unknown as App, root);
       expect(root.querySelectorAll('.form-empty')).toHaveLength(5 - n);
       expect(root.querySelectorAll('.form-five a')).toHaveLength(n);
+      expect(root.querySelectorAll('.l5-empty[aria-hidden="true"]')).toHaveLength(5 - n);
+      expect([...root.querySelectorAll('.l5 a')].map(a => a.getAttribute('href')))
+        .toEqual([...root.querySelectorAll('.form-five a')].map(a => a.getAttribute('href')));
       expect(root.querySelectorAll('.last-game a')).toHaveLength(n ? 1 : 0);
       expect(root.querySelector('.lineup-link')?.getAttribute('href')).toBe('#/lines');
     }
+  });
+
+  it('keeps the five scoring rows aligned without inventing player links or points', async () => {
+    const client = { get: async () => ({ ...home, topScorers: [],
+      last5: { ...home.last5, scorers: home.last5.scorers.slice(0, 2) } }) };
+    const root = document.createElement('div');
+    await homePage({ ...app, client } as unknown as App, root);
+    const [season, recent] = root.querySelectorAll('.scoring-views .rows');
+    expect(season!.querySelectorAll('.scoring-empty')).toHaveLength(5);
+    expect(season!.textContent).toContain('No games yet');
+    expect(season!.querySelector('a, .b')).toBeNull();
+    expect(recent!.querySelectorAll('.scoring-empty[aria-hidden="true"]')).toHaveLength(3);
+    expect(recent!.querySelectorAll('.r-pl a')).toHaveLength(2);
   });
 
   it.each([true, false])('keeps the user team first in a shootout loss, home game %s', async (atHome) => {

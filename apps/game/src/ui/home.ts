@@ -219,8 +219,20 @@ function scoring(v: HomeView, me: string): HTMLElement {
   const pick = (mode: typeof scoringMode, label: string) => h('button', { type: 'button', 'aria-pressed': 'false', onclick: () => { scoringMode = mode; draw(); } }, label);
   const po = v.teamScoring === 'playoffs';
   const buttons: [typeof scoringMode, HTMLElement][] = [['season', pick('season', po ? 'Playoffs' : 'Season')], ['last5', pick('last5', 'Last 5')]];
-  const rows = (list: ScorerRow[]) => (list.length === 0 ? h('p', { class: 'empty' }, 'No games yet') : h('div', { class: 'rows' }, h('div', { class: 'r-pl labels' }, ...['Player','GP','G','A','PTS'].map(x => h('span', null, x))), ...list.slice(0, 5).map((p) => h('div', { class: 'r r-pl' },
-    h('span', { class: 'nm' }, playerLink(p.id, initialName(p.name))), ...[p.gp,p.g,p.a].map(n => h('span', { class: 'm' }, n)), h('span', { class: 'b' }, p.p)))));
+  // Keep the same five rows as the division, even on opening day.
+  const rows = (list: ScorerRow[]) => h('div', { class: 'rows' },
+    h('div', { class: 'r-pl labels' }, ...['Player','GP','G','A','PTS'].map(x => h('span', null, x))),
+    ...Array.from({ length: 5 }, (_, i) => {
+      const p = list[i];
+      if (!p) return h('div', { class: 'r-pl scoring-empty', 'aria-hidden': i ? 'true' : null },
+        i ? null : h('span', null, 'No games yet'));
+      return h('div', { class: 'r r-pl' },
+        h('span', { class: 'nm' }, playerLink(p.id, initialName(p.name))),
+        ...[p.gp,p.g,p.a].map(n => h('span', { class: 'm' }, n)), h('span', { class: 'b' }, p.p));
+    }));
+  const games = recentGames(v);
+  const blanks = Array.from({ length: 5 - games.length }, () =>
+    h('span', { class: 'l5-empty', 'aria-hidden': 'true' }, '–'));
   const season = rows(v.topScorers), recent = rows(v.last5.scorers);
   const draw = () => {
     for (const [mode, b] of buttons) b.setAttribute('aria-pressed', String(mode === scoringMode));
@@ -233,7 +245,7 @@ function scoring(v: HomeView, me: string): HTMLElement {
   return h('section', { class: 'panel' },
     h('div', { class: 'panel-head' }, statsHead(title, { who: 'skaters', club: me, sort: 'p' }, po), h('div', { class: 'seg', role: 'group', 'aria-label': 'Games counted' }, ...buttons.map(([, b]) => b))),
     h('div', { class: 'scoring-views' }, season, recent),
-    v.last5.games.length ? h('div', { class: 'l5' }, ...recentGames(v)) : null);
+    h('div', { class: 'l5' }, ...blanks, ...games));
 }
 
 /** Which of a board's two pages a sideways scroll position shows. */
