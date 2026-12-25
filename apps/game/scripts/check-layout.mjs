@@ -122,7 +122,7 @@ async function checkResults(page, width) {
   const homeNav = width > 900 ? '.mast' : '.bbar';
   const header = '.mast .wordmark, .mast .inbox, .ticker-toggle, .advance summary';
   await fixed(header + ', .quick-play button', () => checkAdvance(page, width));
-  const strip = '.week .wd, .next-game, .lineup-link, .division-toggle, ' + homeBoards;
+  const strip = '.week .wd, .week .dn, .next-game, .lineup-link, .division-toggle, ' + homeBoards;
   for (let i = 0; i < 2; i++) {
     await fixed(strip, async () => {
       await page.locator('.quick-play button').click();
@@ -138,6 +138,13 @@ async function checkResults(page, width) {
         score.left >= tile.left && score.right <= tile.right && day.scrollWidth <= day.clientWidth;
     });
     assert(fits, width + 'px result overlaps or escapes today');
+    // A final adds a score inside today's card. The card itself can stay put
+    // while the date and crest jump above the rest of the week.
+    for (const selector of ['.week .dn', '.week .wd > b', '.week .wd .logo']) {
+      const rows = await positions(page, selector);
+      assert(rows.length && rows.every(r => Math.abs(r[1] - rows[0][1]) <= 1 && r[3] === rows[0][3]),
+        width + 'px uneven ' + selector + ' after Play');
+    }
   }
 
   // On this seed Vancouver misses the playoffs. Losing Play should not move
@@ -742,6 +749,15 @@ async function check(page, width) {
         width + 'px trade block overflow');
     }
     if (id === 'find') {
+      const clipped = await page.locator('.tr-find-team select').evaluate(select => {
+        const style = getComputedStyle(select);
+        const ctx = document.createElement('canvas').getContext('2d');
+        ctx.font = style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily;
+        // Account for the native selector arrow in Chromium.
+        const room = select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 20;
+        return [...select.options].map(o => o.text).filter(name => ctx.measureText(name).width > room);
+      });
+      assert.deepEqual(clipped, [], width + 'px truncated Find team labels');
       const first = page.locator('.tr-find li.tr-add-row:not(.locked)').first();
       const watch = tabs + ', .tr-find-team, .tr-find [data-act=find], .tr-find input[type=search], .tr-find li.tr-add-row';
       await fixed(watch, () => first.locator('.tr-portrait').click());

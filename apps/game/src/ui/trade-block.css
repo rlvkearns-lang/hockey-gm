@@ -134,6 +134,10 @@
 }
 @media(max-width:365px){
   .tr-asset-tools button {padding-inline:6px;font-size:13px}
+  /* Leave room for the full team name and the native dropdown arrow. */
+  .tr-find-team {width:calc(100% - 88px)}
+  .tr-find-team select {padding-inline:7px}
   .tr-find-team .logo {width:28px}
+  .tr-find .panel-head .primary {width:80px;min-width:80px;padding-inline:5px}
   :is(.tr-block,.tr-others) .panel-head h2 {font-size:16px}
 }
