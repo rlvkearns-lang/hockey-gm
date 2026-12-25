@@ -670,7 +670,7 @@ main:has(> .page-player) {padding-top:0}
 @container (width < 88px) {
   .pl-metrics .signed-prefix {display:none}
 }
-.pl-profile .profile-nav {margin:6px 0 18px;column-gap:0}
+.pl-profile .profile-nav {margin:6px 0 18px;column-gap:0;--tab-pad:1.5vw;font-size:clamp(14px,1.19vw,17px)}
 .pl-profile .profile-nav button:is(:hover,:focus-visible) {background:var(--hover);color:var(--accent);outline-offset:-3px}
 .pl-profile .pl-strip {text-align:center; margin-bottom:18px; row-gap:8px}
 .pl-profile .pl-strip b {margin-top:6px}
@@ -679,14 +679,22 @@ main:has(> .page-player) {padding-top:0}
 .pl-details {display:flex; gap:4px 0; flex-wrap:wrap; font-size:clamp(13px,1.2vw,17px)}
 .pl-details span + span::before {content:"/"; margin:0 .9em}
 .pl-bio > .mono-line {font-weight:700;font-size:clamp(14px,1.1vw,16px)}
-.pl-profile .profile-nav button {padding-inline:1.5vw;min-height:44px;font:700 clamp(14px,1.19vw,17px) var(--sans)}
+.pl-profile .profile-nav button {padding-inline:var(--tab-pad);min-height:44px;font:700 1em var(--sans)}
 .pl-profile .profile-nav .trade-man {margin-left:auto; color:var(--accent)}
 .pl-profile .trade-man::after {content:"  ›"}
-.pl-profile .pl-facts h2 small {color:var(--accent); text-align:right}
-.pl-mate {font-size:clamp(15px,1.15vw,17px);display:grid; grid-template-columns:minmax(44px,auto) 1fr; gap:10px; align-items:center; padding:7px 0; font-weight:600}
-.pl-mate .plink {color:var(--text)}
-.pl-mate strong, .pl-mate .plink:is(:hover,:focus-visible) {color:var(--accent)}
-.pl-facts .kv {grid-template-columns:auto minmax(0,1fr); overflow-wrap:anywhere}
+.pl-overview .pl-facts > h2 {margin-bottom:10px}
+.pl-profile .pl-facts h2 small {color:var(--accent);text-align:right;font-size:clamp(13px,1.1vw,16px)}
+.pl-mate {font-size:clamp(15px,1.15vw,17px);display:grid;grid-template-columns:44px minmax(0,1fr);gap:10px;align-items:center;min-height:44px;font-weight:600;overflow-wrap:anywhere}
+.pl-facts a {display:inline-flex;align-items:center;min-height:44px;min-width:44px;max-width:100%;color:var(--text)}
+.pl-facts a:is(:hover,:focus-visible), .pl-mate strong {color:var(--accent)}
+.pl-profile .pl-facts .kvs {margin-top:8px}
+.pl-facts .kv {grid-template-columns:auto minmax(0,1fr);align-items:center;overflow-wrap:anywhere;min-height:39px;padding:0;gap:6px;color:var(--muted);font-size:clamp(13px,1.05vw,15px)}
+.pl-facts .kv b {font:600 clamp(13px,1.06vw,16px)/1.3 var(--sans);text-transform:none;color:var(--text)}
+.pl-facts .kv:last-child {border-bottom:0}
+.pl-facts .clink .club-name {white-space:normal}
+.pl-facts .clink .logo {width:36px;height:26px}
+.pl-facts .teams-season {justify-content:flex-end}
+.pl-facts .teams-season .clink {justify-content:center}
 .pl-profile {--type-size:clamp(13px,1.15vw,17px)}
 .pl-type {font-size:var(--type-size);font-weight:700;margin:4px 0;line-height:1.25}
 .pl-development {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr)); gap:16px; align-items:start}
@@ -798,7 +806,7 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .pl-overview .recent-line {gap:4px}
   .pl-overview .recent-line .logo {width:34px;height:26px}
   .pl-profile .pl-strip {gap:6px;padding-inline:10px}
-  .pl-profile .profile-nav button {padding-inline:1vw}
+  .pl-profile .profile-nav {--tab-pad:1vw}
 }
 @media (width < 981px) {
   .pl-profile .pl-banner {padding:14px;gap:12px}
@@ -812,8 +820,18 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .pl-metrics .mono-line {font-size:10px}
 }
 @media(min-width:720px) {
+  /* Keep the PDF's first six views together. Reserve the same space for
+     contract and transaction history even when a player has no records. */
+  .pl-profile:not(.retired) .profile-nav {
+    display:grid;
+    grid-template-columns:repeat(5,max-content) calc(4.6em + 2 * var(--tab-pad)) calc(6.5em + 2 * var(--tab-pad)) max-content 1fr;
+  }
+  .pl-profile:not(.retired) .profile-nav [data-view="Contract"] {grid-column:6;padding-inline:0}
+  .pl-profile:not(.retired) .profile-nav [data-view="Transactions"] {grid-column:7;padding-inline:0}
+  .pl-profile:not(.retired) .profile-nav [data-view="Awards"] {grid-column:8}
+  .pl-profile:not(.retired) .profile-nav .trade-man {grid-column:9}
   .pl-profile .profile-nav button:first-child {padding-left:0}
-  .pl-profile .profile-nav button:last-child {padding-right:0}
+  .pl-profile.retired .profile-nav button:last-child, .pl-profile .profile-nav .trade-man {padding-right:0}
 }
 /* The goalie bio has no skater type. Spread the same line of space
    around its details so the ratings start at the same height. */
@@ -826,7 +844,7 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .pl-profile .pl-name h1 {--name-size:clamp(23px,3.3vw,32px)}
   .pl-profile .pl-details {font-size:12px;gap:4px 9px}
   .pl-metrics {width:clamp(312px,41vw,390px);--metric-size:clamp(16px,2vw,19px)}
-  .pl-profile .profile-nav button {font-size:clamp(13px,1.7vw,15px);padding-inline:clamp(4px,4vw - 25px,.85vw)}
+  .pl-profile .profile-nav {font-size:clamp(13px,1.7vw,15px);--tab-pad:clamp(4px,4vw - 25px,.85vw)}
   .pl-profile {--type-size:clamp(12px,5.4cqi,13px)}
 }
 @media (width < 720px) {
@@ -841,14 +859,24 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 /* Keep the main views in the same order and position whether a player
    has awards or transactions. Trade stays at the right edge. */
 @media (380px <= width < 720px) {
-  .pl-profile:not(.retired) .profile-nav button:nth-child(n+5) {flex:none;padding-inline:0;font-size:clamp(12px,3.4vw,15px)}
-  .pl-profile:not(.retired) .profile-nav [data-view="Career"] {width:18%}
-  .pl-profile:not(.retired) .profile-nav [data-view="Awards"] {width:18%}
-  .pl-profile:not(.retired) .profile-nav [data-view="Contract"] {width:20%;margin-left:auto}
-  .pl-profile:not(.retired) .profile-nav [data-view="Transactions"] {width:28%}
-  .pl-profile:not(.retired) .profile-nav button.trade-man {width:16%}
-  .pl-profile:not(.retired) .profile-nav::before {content:'';flex-basis:100%}
-  .pl-profile:not(.retired) .profile-nav button:nth-child(-n+4) {order:-1}
+  .pl-profile:not(.retired) .profile-nav {
+    display:grid;
+    grid-template-columns:18% 4% 16% 8% 20% 11% 7% 16%;
+    grid-template-areas:
+      "overview overview skills skills development development log log"
+      "career contract contract history history awards awards trade";
+  }
+  .pl-profile:not(.retired) .profile-nav button {padding-inline:0}
+  .pl-profile:not(.retired) .profile-nav button:nth-child(n+5) {font-size:clamp(12px,3.4vw,15px)}
+  .pl-profile .profile-nav [data-view="Overview"] {grid-area:overview}
+  .pl-profile .profile-nav [data-view="Attributes"] {grid-area:skills}
+  .pl-profile .profile-nav [data-view="Development"] {grid-area:development}
+  .pl-profile .profile-nav [data-view="Game log"] {grid-area:log}
+  .pl-profile .profile-nav [data-view="Career"] {grid-area:career}
+  .pl-profile .profile-nav [data-view="Contract"] {grid-area:contract}
+  .pl-profile .profile-nav [data-view="Transactions"] {grid-area:history}
+  .pl-profile .profile-nav [data-view="Awards"] {grid-area:awards}
+  .pl-profile .profile-nav .trade-man {grid-area:trade}
 }
 @media (660px <= width < 981px) {
   .pl-profile .pl-overview {grid-template-columns:minmax(0,1fr) minmax(0,1.1fr)}
@@ -1456,8 +1484,9 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 }
 @media (width < 380px) {
   .pl-profile:not(.retired) .profile-nav {display:grid;grid-template-columns:30% 35% 35%}
-  .pl-profile:not(.retired) .profile-nav [data-view="Contract"] {grid-area:3/1}
-  .pl-profile:not(.retired) .profile-nav [data-view="Transactions"] {grid-area:3/2}
+  .pl-profile:not(.retired) .profile-nav [data-view="Contract"] {grid-area:2/3}
+  .pl-profile:not(.retired) .profile-nav [data-view="Awards"] {grid-area:3/2}
+  .pl-profile:not(.retired) .profile-nav [data-view="Transactions"] {grid-area:3/1}
   .pl-profile .profile-nav .trade-man {grid-area:3/3}
   .pl-profile .profile-nav button {padding-inline:0}
   .pl-profile .pl-banner {padding:12px;gap:10px}

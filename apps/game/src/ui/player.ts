@@ -399,7 +399,7 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
     h('p', { class: 'back' }, h('a', { href: app.from?.hash ?? (v.freeAgent !== undefined ? '#/free-agents' : v.mine ? '#/roster' : `#/club/${v.club}`) }, '‹ ', app.from?.label ?? (v.freeAgent !== undefined ? 'Free agents' : v.mine ? 'Your team' : clubName(v.club)))),
     h('div', { class: 'pl-id pl-profile' }, banner, profileViews(app, root, id, args[1], seasonStrip(v, app.summary?.season), [
       ['Overview', overview(v, head)], ['Attributes', ratings], ['Development', development(v)], ['Game log', log],
-      ['Career', seasons], ['Awards', awardsBlock(v)],
-      ['Contract', v.freeAgent ? null : contractBlock(v.contract)], ['Transactions', historyBlock(v)],
+      ['Career', seasons], ['Contract', v.freeAgent ? null : contractBlock(v.contract)],
+      ['Transactions', historyBlock(v)], ['Awards', awardsBlock(v)],
     ], tradeButton(app, v))));
 }

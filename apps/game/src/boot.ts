@@ -160,7 +160,10 @@ export async function boot(opts: BootOptions): Promise<() => void> {
       const previous = location.hash;
       if (!stuck) { try { location.hash = hash; } catch { /* the host refused */ } }
       if (location.hash !== hash) { stuck = true; shown = hash; void route(); return true; }
-      if (previous !== hash) return true;
+      if (previous !== hash) {
+        requestedHash = location.hash;
+        return true;
+      }
     },
     replaceAddress(hash: string, owner: HTMLElement) {
       // The address says which team the Trades page shows, so Back from a player's page lands on the deal as he left it.
@@ -386,15 +389,22 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     if (asked !== null && asked.owner === root) setAddress(asked.hash);
   }
   let drawn: string | null = null;
+  let requestedHash: string | null = null;
 
   const onHash = () => {
     shown = null;
+    const linked = requestedHash === location.hash;
+    requestedHash = null;
     // Native Back must restore the original picker or game log entry. A new
     // profile visit would point its return link straight back at the box score.
     const picker = location.hash.startsWith('#/trades/add/') &&
       (drawn?.startsWith('player/') || drawn?.startsWith('prospect/'));
     const log = drawn?.startsWith('game/') && location.hash.startsWith('#/player/') && location.hash.endsWith('/game-log');
-    if (stepping === null && (picker || log) && trail.list[trail.at - 1]?.where === location.hash.slice(2)) {
+    // Back from a teammate or club restores the profile's original return
+    // link. Explicitly choosing that player on the roster starts a new visit.
+    const teamReturn = !linked && location.hash.startsWith('#/player/') &&
+      (drawn?.startsWith('club/') || drawn?.startsWith('player/'));
+    if (stepping === null && (picker || log || teamReturn) && trail.list[trail.at - 1]?.where === location.hash.slice(2)) {
       stepTrail(-1);
     }
     void route();

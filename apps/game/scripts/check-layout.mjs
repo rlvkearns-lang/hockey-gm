@@ -447,6 +447,7 @@ async function check(page, width) {
   }
   // Names and bios may wrap. A different salary or tier must not shift the columns.
   let columns, profile, checkedLog = false;
+  const tabPositions = new Map();
   const forwards = page.locator('.slots-forwards .chip');
   const starter = () => page.locator('.even-board .goalie-chip[aria-pressed="true"]').getAttribute('data-goalie');
   const originalStarter = await starter();
@@ -475,13 +476,40 @@ async function check(page, width) {
     profile ??= alignment;
     assert.deepEqual(alignment, profile, width + 'px profile moved between players');
     const views = '.pl-profile .profile-nav button';
-    const rows = new Set((await positions(page, views)).map(rect => rect[1]));
+    const buttons = await positions(page, views);
+    const names = await page.locator(views).allTextContents();
+    for (const [i, name] of names.entries()) {
+      if (!tabPositions.has(name)) tabPositions.set(name, buttons[i]);
+      assert.deepEqual(buttons[i], tabPositions.get(name), width + 'px ' + name + ' moved between players');
+    }
+    const rows = new Set(buttons.map(rect => rect[1]));
     assert.equal(rows.size, width >= 720 ? 1 : width >= 380 ? 2 : 3, width + 'px profile tab rows');
     const clippedViews = await page.locator(views).evaluateAll(buttons =>
       buttons.filter(b => b.scrollWidth > b.clientWidth + 1).map(b => b.textContent));
     assert.deepEqual(clippedViews, [], width + 'px clipped profile tabs');
     const address = page.url();
     assert(await page.locator(views + '[data-view="Overview"][aria-pressed=true]').count());
+    const links = await positions(page, '.pl-facts a');
+    assert(links.length && links.every(([, , w, h]) => w >= 44 && h >= 44), width + 'px small Team links');
+    if (player === players[0]) {
+      const origin = await page.locator('.page-player .back a').getAttribute('href');
+      for (const selector of ['.pl-mate .plink', '.pl-facts .clink']) {
+        const link = page.locator(selector).first();
+        const old = await link.elementHandle();
+        const destination = await link.getAttribute('href');
+        const edge = { position: { x: 6, y: 5 } };
+        if (width < 1000) await link.tap(edge);
+        else await link.click(edge);
+        await page.waitForURL(url => url.hash === destination);
+        await old.waitForElementState('hidden');
+        await page.goBack();
+        await page.locator(views + '[data-view="Overview"][aria-pressed=true]').waitFor();
+        // The restored page slides in. Measure the next press from its resting position.
+        await page.locator('.page-player').evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+        assert.equal(page.url(), address);
+        assert.equal(await page.locator('.page-player .back a').getAttribute('href'), origin);
+      }
+    }
     if (!checkedLog && await page.locator('.player-log th[data-key=p]').count()) {
       const back = await page.locator('.page-player .back a').getAttribute('href');
       const log = '.player-log';
@@ -491,6 +519,10 @@ async function check(page, width) {
       const points = page.locator(log + ' th[data-key=p]');
       assert(await points.evaluate(th => th.getBoundingClientRect().right <= th.closest('.table-wrap').getBoundingClientRect().right + 1),
         width + 'px points cut off in the game log');
+      // Back from Team can leave the header behind the bottom bar. Scroll
+      // vertically so Playwright won't centre the table sideways before touch.
+      await points.evaluate(th => window.scrollBy(0, th.getBoundingClientRect().top - innerHeight / 2));
+      assert.equal(await points.evaluate(th => th.closest('.table-wrap').scrollLeft), 0);
       for (const direction of ['descending', 'ascending']) {
         await fixed(log + ' thead button', () => activate(points.locator('button')));
         assert.equal(await points.getAttribute('aria-sort'), direction);

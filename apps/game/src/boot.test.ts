@@ -959,6 +959,29 @@ describe('potential on the pages', () => {
 describe('the player page back link', () => {
   const back = () => $<HTMLAnchorElement>('.page-player p.back a')!;
   const open = async (hash: string, sel: string) => { location.hash = hash; await until(() => $(sel)); };
+  it('Back from Team preserves the profile origin, while choosing the same player on the roster starts there', async () => {
+    await start();
+    await newGame();
+    location.hash = '#/lines';
+    const player = await until(() => $<HTMLElement>('.slots-forwards .chip-name[data-go]'));
+    player.click();
+    const club = await until(() => $<HTMLAnchorElement>('.pl-facts .clink'));
+    const href = location.hash;
+    const team = club.getAttribute('href')!;
+    expect(back().getAttribute('href')).toBe('#/lines');
+    club.click();
+    await until(() => $('.page-club'));
+    history.back();
+    await until(() => $('.page-player'));
+    expect(location.hash).toBe(href);
+    expect(back().getAttribute('href')).toBe('#/lines');
+    $('.pl-facts .clink')!.click();
+    const row = await until(() => $<HTMLAnchorElement>(`.page-club a[href="${href}"]`));
+    row.click();
+    await until(() => $('.page-player'));
+    expect(back().getAttribute('href')).toBe(team);
+  });
+
   it('goes to the page he was opened from, labelled with its nav word, and keeps it from player to player', async () => {
     await start();
     await newGame();
