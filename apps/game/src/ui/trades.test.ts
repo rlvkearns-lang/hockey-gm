@@ -778,6 +778,9 @@ describe('the block', () => {
     expect(commands(o, 'tradeBlock')).toEqual([{ type: 'tradeBlock', player: idOf(man.asset), on: true }]);
     expect($$(root, '.tr-block-row')).toHaveLength(1);
     expect(text($(root, '.tr-block-row'))).toContain(man.text);
+    const rails = $$(root, '#trade-blocks .tr-vbar');
+    expect(rails.length).toBe(v.blocks.length + 1);
+    expect(new Set(rails.map(rail => rail.style.getPropertyValue('--zero'))).size).toBe(1);
     expect(trades(o, null).myBlock).toEqual([idOf(man.asset)]);
     await click($(root, '[data-act="block-remove"]'));
     expect(commands(o, 'tradeBlock')).toHaveLength(2);
@@ -2029,4 +2032,42 @@ it('a two-wing player stays selected across position filters and only appears on
   await click($(root, '[data-chip="All"]'));
   expect($$(root, player)).toHaveLength(1);
   expect(box().checked).toBe(true);
+});
+
+it('Trade block headings sort the displayed ratings and a profile visit keeps the filters', async () => {
+  const o = open('start');
+  const root = await tradesAt(o, ['blocks']);
+  const sort = '.tr-others [aria-label="Sort other blocks"]';
+  const search = '.tr-others input[type=search]';
+  const ratings = () => $$(root, '.tr-others .tr-market-stats strong').map(el => Number(el.lastChild!.textContent));
+  const ovr = $(root, '.tr-others [data-metric=ovr]');
+  await click(ovr);
+  expect($<HTMLSelectElement>(root, sort).value).toBe('ovr');
+  const expected = trades(o, null).blocks.map(b => b.row.player!.ovr).sort((a, b) => b - a);
+  expect(ratings()).toEqual(expected);
+  await click(ovr);
+  expect(ratings()).toEqual(expected.reverse());
+  const player = trades(o, null).blocks[0]!;
+  pick($(root, 'select[data-filter]'), player.team);
+  const input = $<HTMLInputElement>(root, search);
+  input.value = player.name;
+  input.dispatchEvent(new Event('input'));
+  const visit = (page: HTMLElement) => {
+    const link = $(page, '.tr-others a.plink');
+    link.addEventListener('click', e => e.preventDefault());
+    link.click();
+  };
+  visit(root);
+  const back = await tradesAt(o, ['blocks']);
+  expect($<HTMLInputElement>(back, search).value).toBe(player.name);
+  expect($<HTMLSelectElement>(back, 'select[data-filter]').value).toBe(player.team);
+  expect($<HTMLSelectElement>(back, sort).value).toBe('ovr');
+  expect($(back, '[aria-label="Reverse block order"]').title).toBe('Ascending');
+  expect($$(back, '.tr-others a.plink').map(text)).toEqual([player.name]);
+  expect(o.sent).toEqual([]);
+  visit(back);
+  o.app.setSummary({ ...o.app.summary! });
+  const fresh = await tradesAt(o, ['blocks']);
+  expect($<HTMLInputElement>(fresh, search).value).toBe('');
+  expect($<HTMLSelectElement>(fresh, sort).value).toBe('team');
 });

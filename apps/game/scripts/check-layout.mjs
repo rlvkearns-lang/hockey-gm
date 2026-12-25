@@ -599,6 +599,30 @@ async function check(page, width) {
       await tab.click();
       await page.locator('.tr-tabs [data-tab="' + id + '"][aria-current="page"]').waitFor();
     });
+    if (id === 'blocks') {
+      const block = page.locator('.tr-others');
+      const selector = '.tr-others .tr-scroll';
+      const metric = block.locator('[data-metric=ovr]');
+      const order = block.locator('[aria-label="Sort other blocks"]');
+      await fixed(tabs + ', .tr-block-tools > *', async () => {
+        if (await metric.isVisible()) await metric.click();
+        else await order.selectOption('ovr');
+        assert.equal(await order.inputValue(), 'ovr');
+      });
+      const rails = await positions(page, selector + ' .tr-vbar');
+      assert(rails.length > 1 && rails.every(([x,,w]) => x === rails[0][0] && w === rails[0][2] && w > 0),
+        width + 'px trade value bars out of alignment');
+      assert(await page.locator(selector).evaluate(el => el.scrollWidth <= el.clientWidth + 1),
+        width + 'px trade block overflow');
+    }
+    if (id === 'find') {
+      const first = page.locator('.tr-find li.tr-add-row:not(.locked)').first();
+      const watch = tabs + ', .tr-find-team, .tr-find [data-act=find], .tr-find input[type=search], .tr-find li.tr-add-row';
+      await fixed(watch, () => first.locator('.tr-portrait').click());
+      assert(await first.locator('input').isChecked());
+      await fixed(watch, () => page.locator('.tr-find .tr-package button').click());
+      assert(!await first.locator('input').isChecked());
+    }
   }
 }
 
