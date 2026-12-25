@@ -12,7 +12,7 @@ import type { Contract, ContractYear } from '@hockey/league';
 import type { CareerRow, GameLogRow, PlayerView } from '../protocol';
 import type { App } from './app';
 import { clauseBadge, endBadge } from './badges';
-import { bannerColour, clubLink, clubName, h, kv, playerLink, potStars, section, stars, trendMark } from './dom';
+import { bannerColour, clubLink, clubName, h, kv, playerHref, playerLink, potStars, section, stars, trendMark } from './dom';
 import { carryMan } from './trade-card';
 import { boxHref, resultLetter } from './games';
 import { sortableTable, type Column } from './table';
@@ -285,15 +285,24 @@ function development(v: PlayerView): HTMLElement | null {
       ...room.map(it => skillBar(it.label, it.value, it.potential!))) : null);
 }
 
-function profileViews(strip: HTMLElement | null, views: [string, HTMLElement | null][], action: HTMLElement | null = null): HTMLElement {
+// A tab belongs to this visit. Keep Back for the previous screen and let a
+// redraw (including Advance) restore the view from the current address.
+function profileViews(app: App, root: HTMLElement, id: string, tab: string | undefined,
+  strip: HTMLElement | null, views: [string, HTMLElement | null][], action: HTMLElement | null = null): HTMLElement {
   const nav = h('div', { class: 'profile-nav', role: 'group', 'aria-label': 'Player views' });
   const content = h('div', { class: 'pl-main' });
+  const slug = (name: string) => name.toLowerCase().replaceAll(' ', '-');
+  const first = views.find(([, view]) => view)?.[0];
+  const selected = views.find(([name, view]) => view && slug(name) === tab)?.[0] ?? first;
+  const address = (name: string) => playerHref(id) + (name === first ? '' : '/' + slug(name));
+  if (tab && selected && slug(selected) !== tab) app.replaceAddress?.(address(selected), root);
   for (const [name, view] of views) {
     if (!view) continue;
-    const panel = h('div', { hidden: !!content.childElementCount }, view);
+    const panel = h('div', { hidden: name !== selected, 'data-panel': slug(name) }, view);
     const button = h('button', { type: 'button', 'data-view': name, 'aria-pressed': String(!panel.hidden), onclick: () => {
       for (const sibling of content.children) (sibling as HTMLElement).hidden = sibling !== panel;
       for (const link of nav.querySelectorAll('[aria-pressed]')) link.setAttribute('aria-pressed', String(link === button));
+      app.replaceAddress?.(address(name), root);
     } }, name);
     nav.append(button);
     content.append(panel);
@@ -318,7 +327,7 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
       h('p', { class: 'back' }, h('a', { href: app.from?.hash ?? '#/home' }, '‹ ', app.from?.label ?? 'Home')),
       h('div', { class: 'pl-id pl-profile retired' }, banner,
         h('div', { class: 'kvs alumni-facts' }, kv('Status', status), kv('Team', clubLink(v.club, true)), draftedFact(v.drafted)),
-        profileViews(null, [['Career', section('Seasons', careerBlock(v))],
+        profileViews(app, root, id, args[1], null, [['Career', section('Seasons', careerBlock(v))],
           ['Awards', awardsBlock(v)], ['Transactions', historyBlock(v)]])));
     return;
   }
@@ -358,7 +367,9 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
   const seasons = section('Seasons', careerBlock(v));
 
   const logCols: Column<GameLogRow>[] = [
-    { key: 'date', label: 'Date', value: (r) => r.date, align: 'left', ascFirst: true, render: (r) => h('a', { href: boxHref(r.id) }, dateShort(r.date)) },
+    { key: 'date', label: 'Date', value: (r) => r.date, align: 'left', ascFirst: true, render: (r) =>
+      h('a', { href: boxHref(r.id), 'aria-label': dateLong(r.date) },
+        h('span', { class: 'weekday' }, dateShort(r.date).slice(0, 3)), ' ', monthDay(r.date)) },
     { key: 'opp', label: 'Opp', value: (r) => r.opp, align: 'left', render: (r) => h('span', { class: 'opp' }, h('span', { class: 'vs' }, r.home ? 'vs' : '@'), clubLink(r.opp)) },
     { key: 'res', label: 'Result', value: (r) => r.result, align: 'left', render: (r) => h('a', { href: boxHref(r.id), class: 'res' }, resultLetter({ letter: r.outcome, cls: r.outcome === 'W' ? 'rl-w' : r.outcome === 'L' ? 'rl-l' : 'rl-otl' }), ` ${r.result.slice(2)}`) },
     ...(goalie ? [
@@ -382,11 +393,11 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
   ];
   const log = section('Game log',
     v.logCovers === 'all' ? null : h('p', { class: 'empty' }, 'Last seven days'),
-    sortableTable(logCols, v.log, { class: 'compact', empty: v.logCovers === 'all' ? 'No games played yet.' : 'No games in the last seven days.' }));
+    sortableTable(logCols, v.log, { class: 'compact player-log', scroll: true, empty: v.logCovers === 'all' ? 'No games played yet.' : 'No games in the last seven days.' }));
 
   root.append(
     h('p', { class: 'back' }, h('a', { href: app.from?.hash ?? (v.freeAgent !== undefined ? '#/free-agents' : v.mine ? '#/roster' : `#/club/${v.club}`) }, '‹ ', app.from?.label ?? (v.freeAgent !== undefined ? 'Free agents' : v.mine ? 'Your team' : clubName(v.club)))),
-    h('div', { class: 'pl-id pl-profile' }, banner, profileViews(seasonStrip(v, app.summary?.season), [
+    h('div', { class: 'pl-id pl-profile' }, banner, profileViews(app, root, id, args[1], seasonStrip(v, app.summary?.season), [
       ['Overview', overview(v, head)], ['Attributes', ratings], ['Development', development(v)], ['Game log', log],
       ['Career', seasons], ['Awards', awardsBlock(v)],
       ['Contract', v.freeAgent ? null : contractBlock(v.contract)], ['Transactions', historyBlock(v)],

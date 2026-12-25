@@ -719,6 +719,51 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 .recent-line .logo {vertical-align:middle;width:44px;height:34px;margin:0 4px 0 -5px}
 .recent-line.labels {min-height:32px;font:700 13px var(--sans);color:var(--muted);text-transform:uppercase}
 .pl-profile .contract {overflow:auto}
+/* Extend the Overview panels to the full season and game tables. */
+.pl-main :is([data-panel=career],[data-panel=contract],[data-panel=game-log]) > :is(.panel,.contract) {
+  background:var(--raised);border-radius:10px;padding:clamp(12px,1.55vw,22px);margin:0;min-width:0
+}
+.pl-main :is([data-panel=career],[data-panel=contract],[data-panel=game-log]) > * > h2 {
+  font:700 clamp(20px,1.7vw,24px) var(--serif);color:var(--text);text-transform:none;letter-spacing:0;margin:0 0 12px
+}
+.pl-main .table-wrap:has(.player-log,.career) {--bg:var(--raised)}
+.pl-main table.player-log thead th {padding:0;border-color:var(--line);letter-spacing:normal;font-size:12px}
+.pl-main table.player-log th button.sort {
+  position:relative;box-sizing:border-box;padding-inline:8px;min-height:44px;outline-offset:-2px
+}
+.pl-main table.player-log th[aria-sort] button::after {
+  position:absolute;inset:auto 0 2px;text-align:center;color:var(--accent)
+}
+.pl-main table.player-log td {padding:0 8px;font:600 clamp(14px,1.15vw,17px)/1.2 var(--sans);font-variant-numeric:tabular-nums}
+.pl-main table.player-log td a {display:flex;align-items:center;min-height:48px;gap:4px;outline-offset:-2px}
+.pl-main .player-log .chip.has-logo {font:inherit;height:auto;align-items:center;gap:4px}
+.pl-main .player-log .logo {width:40px;height:34px;margin:0}
+.pl-main .player-log .rl {font:inherit;min-width:0}
+.pl-main .player-log .rl-w {color:var(--accent)}
+.pl-main .player-log tbody tr:last-child td {border-bottom:0}
+@media (width < 860px) {
+  /* Keep the date with the row when swiping from points to ice time. */
+  .pl-main table.player-log tr > :first-child {position:sticky;left:0;z-index:1;background:var(--raised)}
+  .pl-main table.player-log td:first-child a {flex-direction:column;justify-content:center;align-items:start;gap:1px}
+  .pl-main .player-log .weekday {color:var(--muted);font-size:11px}
+  .pl-main table.player-log td,.pl-main table.player-log th button.sort {padding-inline:4px}
+  .pl-main table.player-log tr > :first-child,.pl-main table.player-log th:first-child button {padding-left:0}
+  .pl-main table.player-log .num button.sort {min-width:32px}
+  .pl-main .player-log .opp,.pl-main .player-log .chip.has-logo {gap:2px}
+  .pl-main .player-log .logo {width:30px;height:28px}
+}
+@media (width < 500px) {
+  .pl-main [data-panel=game-log] .table-wrap {margin-inline:-6px;max-width:none}
+  .pl-main table.player-log td {font-size:13px}
+  .pl-main table.player-log thead th {font-size:11px}
+  .pl-main .player-log .chip.has-logo {display:flex;flex-direction:column;align-items:center;font-size:10px;gap:0}
+  .pl-main .player-log .opp .vs {width:auto}
+}
+@media (width < 380px) {
+  .pl-main table.player-log td a.res {flex-direction:column;justify-content:center;gap:1px;align-items:start}
+  .pl-main table.player-log .num button.sort {min-width:29px}
+}
+
 /* Keep the Team-Colours overview in one row on landscape tablets. */
 @media(min-width:981px) {
   .pl-overview .skill-line {padding-block:8px}

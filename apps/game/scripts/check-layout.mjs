@@ -408,7 +408,7 @@ async function check(page, width) {
     }
   }
   // Names and bios may wrap. A different salary or tier must not shift the columns.
-  let columns, profile;
+  let columns, profile, checkedLog = false;
   const forwards = page.locator('.slots-forwards .chip');
   const starter = () => page.locator('.even-board .goalie-chip[aria-pressed="true"]').getAttribute('data-goalie');
   const originalStarter = await starter();
@@ -442,12 +442,47 @@ async function check(page, width) {
     const clippedViews = await page.locator(views).evaluateAll(buttons =>
       buttons.filter(b => b.scrollWidth > b.clientWidth + 1).map(b => b.textContent));
     assert.deepEqual(clippedViews, [], width + 'px clipped profile tabs');
+    const address = page.url();
+    assert(await page.locator(views + '[data-view="Overview"][aria-pressed=true]').count());
+    if (!checkedLog && await page.locator('.player-log th[data-key=p]').count()) {
+      const back = await page.locator('.page-player .back a').getAttribute('href');
+      const log = '.player-log';
+      const tabs = '.pl-metrics strong, ' + views;
+      await fixed(tabs, () => activate(page.locator(views + '[data-view="Game log"]')));
+      assert.equal(page.url(), address + '/game-log');
+      const points = page.locator(log + ' th[data-key=p]');
+      assert(await points.evaluate(th => th.getBoundingClientRect().right <= th.closest('.table-wrap').getBoundingClientRect().right + 1),
+        width + 'px points cut off in the game log');
+      for (const direction of ['descending', 'ascending']) {
+        await fixed(log + ' thead button', () => activate(points.locator('button')));
+        assert.equal(await points.getAttribute('aria-sort'), direction);
+      }
+      const pinned = await page.locator(log).evaluate(table => {
+        const date = table.querySelector('td');
+        const left = date.getBoundingClientRect().left;
+        const wrap = table.closest('.table-wrap');
+        wrap.scrollLeft = wrap.scrollWidth;
+        const delta = date.getBoundingClientRect().left - left;
+        wrap.scrollLeft = 0;
+        return Math.abs(delta) <= 1;
+      });
+      assert(pinned, width + 'px game log lost date while scrolling');
+      await activate(page.locator(log + ' a.res').first());
+      await page.locator('.box-head').waitFor();
+      await page.goBack();
+      await page.locator(views + '[data-view="Game log"][aria-pressed=true]').waitFor();
+      assert.equal(await page.locator('.page-player .back a').getAttribute('href'), back);
+      await activate(page.locator(views + '[data-view="Overview"]'));
+      assert.equal(page.url(), address);
+      checkedLog = true;
+    }
     if (player !== players.at(-1)) {
       await page.locator('.page-player .back a').click();
       await page.locator('.even-board .slots-forwards').waitFor();
       assert.equal(await starter(), originalStarter, 'Inspecting a player changed the starter');
     }
   }
+  assert(checkedLog, 'Expected at least one skater with games played');
   await cycle('.pl-profile .profile-nav button', '.pl-metrics strong, .pl-profile .profile-nav button');
   await page.locator('.tr-tabs').waitFor();
   await visit('lines', '.even-board .slots-forwards');

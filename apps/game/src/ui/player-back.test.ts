@@ -38,6 +38,26 @@ describe('a retired man\'s back link', () => {
     await playerPage(app, root, [retired.id]);
     return root.querySelector('p.back a')!;
   };
+  it('restores Awards when available, otherwise returns to Career after retirement', async () => {
+    const addresses: string[] = [];
+    const root = document.createElement('div');
+    const player = { ...retired, awards: [{ season: '2027-28', label: 'Hart', place: '1' }] };
+    const app = { client: { get: async () => player },
+      replaceAddress: (hash: string, owner: HTMLElement) => { expect(owner).toBe(root); addresses.push(hash); },
+    } as unknown as App;
+    const active = () => root.querySelector('.profile-nav [aria-pressed=true]')?.textContent;
+    await playerPage(app, root, [player.id, 'awards']);
+    expect(active()).toBe('Awards');
+    expect(root.querySelector('.pl-main > :not([hidden]) h2')?.textContent).toBe('Awards');
+    expect(addresses).toEqual([]);
+    root.querySelector<HTMLButtonElement>('[data-view=Career]')!.click();
+    expect(active()).toBe('Career');
+    expect(addresses).toEqual(['#/player/8470000']);
+    root.replaceChildren();
+    await playerPage(app, root, [player.id, 'game-log']);
+    expect(active()).toBe('Career');
+    expect(addresses).toEqual(['#/player/8470000', '#/player/8470000']);
+  });
   it('returns to the page he was opened from', async () => {
     const a = await open({ hash: '#/records/awards', label: 'Records' });
     expect(a.textContent).toBe('\u2039 Records');

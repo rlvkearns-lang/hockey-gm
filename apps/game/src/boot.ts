@@ -382,11 +382,12 @@ export async function boot(opts: BootOptions): Promise<() => void> {
 
   const onHash = () => {
     shown = null;
-    // Native Back from an inspected player returns to the picker just like
-    // the in-game link. Don't append a second picker after the profile.
-    if (stepping === null && location.hash.startsWith('#/trades/add/') &&
-        (drawn?.startsWith('player/') || drawn?.startsWith('prospect/')) &&
-        trail.list[trail.at - 1]?.where === location.hash.slice(2)) {
+    // Native Back must restore the original picker or game log entry. A new
+    // profile visit would point its return link straight back at the box score.
+    const picker = location.hash.startsWith('#/trades/add/') &&
+      (drawn?.startsWith('player/') || drawn?.startsWith('prospect/'));
+    const log = drawn?.startsWith('game/') && location.hash.startsWith('#/player/') && location.hash.endsWith('/game-log');
+    if (stepping === null && (picker || log) && trail.list[trail.at - 1]?.where === location.hash.slice(2)) {
       stepTrail(-1);
     }
     void route();
