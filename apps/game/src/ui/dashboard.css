@@ -1595,7 +1595,7 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 .lines button.chip.locked {border-left-width:1px}
 .lines button.chip.locked:not(.picked,.drop) {box-shadow:inset 3px 0 var(--accent)}
 .compact-lines .even-board :is(.slot-body,.goalies) .chip-name {font-size:clamp(16px,1.3vw,19px)}
-.compact-lines .even-board .slot-body button.chip {gap:6px;padding:7px 12px;min-height:54px;justify-content:space-between}
+.compact-lines .even-board .slot-body button.chip {gap:6px;padding:7px 12px;min-height:var(--skater-height,54px);justify-content:space-between}
 .compact-lines .even-board .slot-body .line-totals {grid-template-columns:1.1fr 1fr 1.1fr 1.35fr}
 .compact-lines .even-board .line-stat {font:600 16px/1.2 var(--serif);gap:6px}
 /* Team-Colours p. 3. Space each label and value as a pair. Reserve room for
@@ -1632,21 +1632,38 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .even-board .wing-label {display:inline}
   .even-board .pos-code {display:none}
   .even-board .slots-forwards .slot-pos {letter-spacing:.02em}
-  /* Give the goalie column the full height of both groups. A third
-     goalie or a longer name no longer inserts a gap above the pairs. */
+  /* Team-Colours p. 3 uses the same two lines for every skater.
+     Keep all seven rows in view on shorter desktops. Let long names grow. */
+  .compact-lines .even-board {--skater-height:clamp(66px,calc(15vh - 60px),76px)}
+  .compact-lines .even-board .slot-body button.chip {padding-block:calc((var(--skater-height) - 52px) / 2)}
+  /* Open the bench just below its toggle, so even the last pair's
+     reserves appear in view. Keep the native disclosure on all sizes. */
+  .even-board .group:has(.line-bench) {
+    position:relative;
+    display:flex;
+    flex-direction:column;
+    reading-flow:flex-visual;
+  }
+  .even-board .group:has(.line-bench) .slots {order:1}
+  .even-board .line-bench[open] {padding-bottom:12px}
+  .even-board .group:has(.line-bench) .group-head {padding-right:7rem}
+  .even-board .line-bench summary {position:absolute;top:0;right:0}
+  /* Span both groups without stretching or shrinking on a bench toggle.
+     Seven rows with 3px each side, two 44px headers and 18px for wings. */
   .compact-lines .even-board > [data-group=goalie] {
     grid-row:1 / 3;
+    align-self:start;
     display:flex;
     flex-direction:column;
     padding-top:38px;
+    min-height:calc(7 * (var(--skater-height) + 6px) + 2 * 44px + 18px);
   }
-  .compact-lines .even-board:not(:has(.line-bench[open])) .goalies {flex:1}
+  .compact-lines .even-board .goalies {flex:1}
   .compact-lines .even-board > [data-group=defence] {grid-column:1}
   .compact-lines .even-board .unit {grid-template-columns:40px repeat(3,minmax(0,1fr));gap:10px}
   .compact-lines .even-board .slots-defence .unit {grid-template-columns:40px repeat(2,minmax(0,1fr));padding-block:3px}
   .compact-lines .even-board .unit-label {font:700 18px var(--serif)}
-  .compact-lines .even-board .slot-body .chip-name {font-size:clamp(16px,1.25vw,18px)}
-  .compact-lines .even-board .slots-defence .slot-body button.chip {padding-block:4px;gap:2px}
+  .compact-lines .even-board .slot-body .chip-name {font-size:clamp(16px,1.25vw,18px);line-height:1.2}
   .compact-lines .even-board [data-group=goalie] h2 {margin-bottom:8px}
 }
 /* Team-Colours p. 3. Reserve a corner for the separate roster action
@@ -1738,7 +1755,7 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .even-board .slots-defence .unit {gap:5px}
   .even-board .slots-defence .slot {display:grid;grid-template-columns:24px minmax(0,1fr);align-items:center}
   .even-board .slots-defence .oop {grid-column:2}
-  .even-board .slots-defence .slot-body button.chip {padding-block:6px}
+  .lines:not(.compact-lines) .even-board .slots-defence .slot-body button.chip {padding-block:6px}
   .even-board .unit {padding-block:3px}
 }
 
@@ -1792,6 +1809,9 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .compact-lines .even-board .lock {min-height:40px}
 }
 @media (680px <= width < 1000px) {
+  /* Keep the pairs level with the three-column lines, even when only
+     the narrower forward cards stack labels above their numbers. */
+  .compact-lines .even-board {--skater-height:74px}
   .compact-lines .even-board .slots {padding-top:18px}
   .compact-lines .even-board .slot-pos {margin-top:-18px;width:auto;font-size:12px;line-height:14px}
   .compact-lines .even-board .unit:not(:first-child) .slot-pos {display:none}
@@ -1799,6 +1819,7 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .compact-lines .even-board .pos-code {display:none}
 }
 @media (360px <= width < 680px) {
+  .compact-lines .even-board {--skater-height:102px}
   .compact-lines .even-board .slot {position:relative}
   .compact-lines .even-board .slot-pos {
     position:absolute;

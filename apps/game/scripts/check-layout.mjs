@@ -379,6 +379,15 @@ async function check(page, width) {
     await cycle('.chips-switch button', toolbar + ', ' + cards);
     await page.locator('.chips-switch button').first().click();
     await checkSkaterTotals(page, width);
+    if (!expanded) {
+      // The starting skaters fit a common height at each tested size.
+      // Other rosters may need more space to keep long names readable.
+      const rows = await positions(page, '.even-board .slot-body');
+      const heights = rows.map(rect => rect[3]);
+      assert.equal(heights.length, 18);
+      assert(Math.min(...heights) >= 66 && Math.max(...heights) - Math.min(...heights) <= 1,
+        width + 'px inconsistent skater heights: ' + heights);
+    }
     // Use the padding away from the checkbox and text. Switching control
     // hides the locks but must leave the cards and ratings in their tracks.
     const edge = async (target, right) => {
@@ -399,13 +408,34 @@ async function check(page, width) {
         });
       }
     }
-    const bench = page.locator('.even-board .line-bench summary').first();
-    if (await bench.count()) {
-      await edge(bench, true);
-      await page.locator('.even-board .line-bench[open] .chip').first().waitFor();
+    for (const section of await page.locator('.even-board .group:has(.line-bench)').all()) {
+      const bench = section.locator('.line-bench summary');
+      const tray = section.locator('.line-bench[open] .chip').first();
+      if (width >= 1000) {
+        const coach = await section.locator('.coach-toggle').boundingBox();
+        const button = await bench.boundingBox();
+        assert(Math.abs(coach.y - button.y) <= 1 && coach.x + coach.width <= button.x,
+          width + 'px Bench should sit beside Coach decides');
+      }
+      // Opening the forward bench moves the pairs down. The goalies and
+      // their actions should stay in place on the two-column board.
+      const stable = width >= 1000 && !expanded ? toolbar + ', .even-board .goalies button' : toolbar;
+      await fixed(stable, async () => {
+        await edge(bench, true);
+        await tray.waitFor();
+      });
+      if (width >= 1000) {
+        const button = await bench.boundingBox();
+        const first = await tray.boundingBox();
+        const gap = first.y - button.y - button.height;
+        assert(gap >= 0 && gap <= 16, width + 'px bench opened away from its button');
+      }
       await cycle('.chips-switch button', toolbar + ', .line-bench[open] .chip, .line-bench[open] .chip-meta strong');
       await page.locator('.chips-switch button').first().click();
-      await bench.click();
+      await fixed(stable, async () => {
+        await bench.click();
+        await tray.waitFor({ state: 'hidden' });
+      });
     }
     const lock = page.locator('.slots-forwards button.lock').first();
     for (const pressed of [true, false]) {
