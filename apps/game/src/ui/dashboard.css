@@ -866,6 +866,10 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 .league-views .tabs a {padding:8px 0 14px; font:700 clamp(15px,1.19vw,17px) var(--sans)}
 .league-views .tabs a[aria-current] {color:var(--accent)}
 .page-schedule .league-views {align-items:center;row-gap:0}
+.page-schedule .league-views .tabs {gap:0}
+.page-schedule .league-views .tabs a {display:flex;align-items:center;min-height:44px;padding:0 clamp(8px,1.65vw,24px)}
+.page-schedule .league-views .tabs a:first-child {padding-left:0}
+.page-schedule .league-views .tabs a:is(:hover,:focus-visible) {background:var(--hover);outline-offset:-2px}
 .page-schedule .month-nav {display:grid;grid-template-columns:44px auto 44px;gap:0;margin-inline-end:-12px}
 .page-schedule .month-nav a {display:grid;place-items:center;min-height:44px;color:var(--accent);font:700 17px var(--sans)}
 .page-schedule .month-nav a[aria-label] {font-size:22px}
@@ -886,21 +890,37 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 .page-schedule .cal-grid .cell:is(.today,.sel).key:not(.key-done)::before {inset:3px;box-shadow:inset 0 0 0 1px var(--accent-ink)}
 .page-schedule .cal-grid .cell:is(.today,.sel) .cal-b2b {background:transparent}
 .cal-grid .cell .cal-b2b {align-self:center}
+.cal-grid .cell .res:empty {display:none}
+.cal-side .cal-match .headline {display:grid; grid-template-columns:1fr auto 1fr; align-items:center; text-align:center; font:500 14px var(--sans); margin:24px 0}
+.cal-match .headline .fin {display:grid; justify-items:center; gap:8px; white-space:normal; font-weight:600}
+.cal-match .headline .fin .logo {width:76px; height:76px; object-fit:contain}
+.cal-match .sub {text-align:center}
+.cal-series {display:grid; gap:8px; margin-top:20px; padding-top:16px; border-top:1px solid var(--line)}
+.cal-series span {font:500 12px var(--mono); text-transform:uppercase; color:var(--muted)}
+.cal-match .btn {display:block; margin-top:20px; text-align:center; background:var(--hover)}
+/* Keep the picked day distinct from today without losing the current date. */
+.page-schedule .cal-grid:has(.sel) .cell.today {background:var(--raised);box-shadow:inset 0 0 0 2px var(--accent)}
+.page-schedule .cal-grid:has(.sel) .cell.today :is(.road-mark,.res,.n,.opp,.kd,.cal-b2b) {color:var(--accent)}
+.page-schedule .cal-side .cal-match .headline.muted-head {align-content:center;grid-template-columns:1fr;justify-items:center;gap:12px;font:600 20px var(--serif)}
+.cal-side .cal-match .muted-head .logo {width:100px;height:80px;object-fit:contain}
 @media(min-width:901px) {
   .page-schedule .cal {grid-template-columns:minmax(0,1fr) clamp(258px,24%,360px);gap:clamp(14px,1.7vw,28px)}
   .page-schedule .cal-legend {order:1}
   .page-schedule .cal-side {padding-top:27px}
-  .page-schedule .cal-match {padding:clamp(16px,1.8vw,28px)}
+  .page-schedule .league-views {margin-bottom:38px}
+  .page-schedule .cal-side .cal-match {
+    display:flex;flex-direction:column;gap:14px;padding:clamp(16px,1.8vw,28px);
+    min-height:calc(4 * clamp(102px,8.65vw,134px) + 24px)
+  }
+  .page-schedule .cal-match > :is(h2,.sub,.cal-series,.sim-to,.btn) {margin:0}
+  .page-schedule .cal-side .cal-match .headline {flex:1;margin:0;font-size:16px;column-gap:8px}
+  .page-schedule .cal-match .headline .fin {font:600 clamp(16px,1.4vw,22px)/1.1 var(--serif);min-width:0;overflow-wrap:anywhere}
   .page-schedule .cal-match .headline .fin .logo {width:min(100%,112px);height:clamp(80px,8.5vw,126px);margin:0}
-  .page-schedule .cal-side .cal-match .headline {font-size:16px;margin:22px 0;column-gap:8px}
-  .page-schedule .cal-match .btn {font-size:16px;padding-block:12px}
-  .page-schedule .cal-series {margin-top:24px;padding-top:24px;gap:14px;font:600 clamp(16px,1.5vw,21px) var(--serif)}
+  .page-schedule .cal-match .btn,.page-schedule .cal-match .sim-to button {font:700 16px/1.15 var(--sans);padding-block:12px;min-height:44px}
+  .page-schedule .cal-series {padding-top:16px;gap:8px;font:600 clamp(16px,1.5vw,21px) var(--serif)}
 }
 @media(min-width:1100px) {
-  .page-schedule .cal-side .cal-match {display:flex;flex-direction:column;justify-content:space-between;min-height:calc(4 * clamp(108px,8.65vw,134px) + 24px)}
   .page-schedule .cal-match h2 {font-size:13px}
-  .page-schedule .cal-match .headline .fin {font:600 clamp(17px,1.5vw,24px)/1.1 var(--serif);min-width:0;overflow-wrap:anywhere}
-  .page-schedule .cal-match .headline {grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
   .page-schedule .cal-grid {gap:8px;grid-auto-rows:minmax(clamp(108px,8.65vw,134px),auto)}
   .page-schedule .dows {gap:8px}
   .page-schedule .dows {font-weight:700;font-size:13px;letter-spacing:normal}
@@ -921,19 +941,17 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 @media(min-width:701px) and (max-width:900px){
   .page-schedule .cal {gap:14px}
   .page-schedule .cal-legend {order:1}
-  .cal-side .panel:has(.sim-to) {display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:16px}
-  .cal-side .panel:has(.sim-to) h2 {margin:0}
-  .cal-side .panel .sim-to {grid-area:1/2;margin:0;scroll-margin-bottom:calc(80px + env(safe-area-inset-bottom))}
-  .cal-side .panel:has(.sim-to) .headline {grid-column:1/-1}
+  .page-schedule .cal-side .cal-match {
+    display:grid;grid-template-columns:1fr 180px;grid-template-rows:44px 110px 44px;
+    align-items:center;gap:8px 20px
+  }
+  .page-schedule .cal-match > :is(h2,.sub,.cal-series,.sim-to,.btn,.headline) {margin:0}
+  .page-schedule .cal-match .sim-to {grid-area:1/2;scroll-margin-bottom:calc(80px + env(safe-area-inset-bottom))}
+  .page-schedule .cal-match .sub {grid-area:1/2}
+  .page-schedule .cal-match .headline {grid-area:2/1/4/2}
+  .page-schedule .cal-match .cal-series {grid-area:2/2;text-align:center}
+  .page-schedule .cal-match .btn {grid-area:3/2;min-height:44px;display:grid;place-items:center}
 }
-.cal-grid .cell .res:empty {display:none}
-.cal-side .cal-match .headline {display:grid; grid-template-columns:1fr auto 1fr; align-items:center; text-align:center; font:500 14px var(--sans); margin:24px 0}
-.cal-match .headline .fin {display:grid; justify-items:center; gap:8px; white-space:normal; font-weight:600}
-.cal-match .headline .fin .logo {width:76px; height:76px; object-fit:contain}
-.cal-match .sub {text-align:center}
-.cal-series {display:grid; gap:8px; margin-top:20px; padding-top:16px; border-top:1px solid var(--line)}
-.cal-series span {font:500 12px var(--mono); text-transform:uppercase; color:var(--muted)}
-.cal-match .btn {display:block; margin-top:20px; text-align:center; background:var(--hover)}
 .page-schedule .sim-to button {min-height:44px}
 .page-schedule .stepper .btn {min-height:44px;display:grid;place-items:center}
 .page-schedule .scores {gap:16px}
@@ -1046,6 +1064,27 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .page-schedule .cal-list li.today a :is(.n,.opp,.res,.rl,.cal-b2b,.kd) {color:inherit}
   .page-schedule .cal-list li.today .cal-b2b {background:transparent}
   .page-schedule :is(.cal-pick,.sim-day) :is(input,button) {min-height:44px}
+  /* A separate confirmation beside the picked game keeps the list still. */
+  .page-schedule .cal-list li.pickable {
+    position:relative;display:grid;grid-template-columns:minmax(0,1fr) clamp(62px,18vw,94px);
+    align-items:center;padding-right:4px;border-bottom:1px solid var(--line)
+  }
+  .page-schedule .cal-list li.pickable:not(.sel) button.row::after {content:"";position:absolute;inset:0}
+  .page-schedule .cal-list li.pickable button.row {
+    grid-template-columns:26% minmax(0,1fr);padding:6px;border:0;
+    min-height:60px;gap:3px 6px
+  }
+  .page-schedule .cal-list li.pickable .res:empty {display:none}
+  .page-schedule .cal-list li.pickable .res:not(:empty) {grid-column:2;white-space:normal}
+  .page-schedule .cal-list li.pickable.sel {background:var(--raised);border-radius:6px;box-shadow:inset 0 0 0 1px var(--accent)}
+  .page-schedule .cal-list li.pickable.sel button.row {box-shadow:none}
+  .page-schedule .cal-match {display:flex;flex-direction:column;min-height:310px;gap:10px}
+  .page-schedule .cal-match > :is(h2,.sub,.cal-series,.headline,.btn) {margin:0}
+  .page-schedule .cal-match .headline {flex:1;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);overflow-wrap:anywhere}
+  .page-schedule .cal-match .btn {min-height:44px;display:grid;place-items:center}
+  .page-schedule .cal-list li.pickable .sim-to {padding:0;border:0}
+  .page-schedule .cal-list .sim-to button {font:700 13px/1.2 var(--sans);padding:4px}
+  .page-schedule .cal-list .sim-to button span {display:block}
   .page-schedule .cal-list .opp {overflow-wrap:anywhere}
   .page-schedule .cal-list .n {line-height:1.5}
   .page-schedule .cal-list .res {white-space:nowrap}

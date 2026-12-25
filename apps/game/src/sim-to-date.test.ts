@@ -159,6 +159,26 @@ describe('Calendar: sim to a date', () => {
     expect((await client().get({ kind: 'summary' })).date).toBe(date);
   });
 
+  it('can clear a selected row by touch without advancing or losing the typed date', async () => {
+    await newGame();
+    await calendar('#/schedule/2026-11');
+    const before = (await client().get({ kind: 'summary' })).date;
+    const field = () => $<HTMLInputElement>('.cal-pick input')!;
+    field().value = '2026-11-28';
+    const rows = () => $$<HTMLButtonElement>('.cal-list li.pickable button.row');
+    rows()[0]!.click();
+    rows()[1]!.click();
+    expect(rows()[1]!.getAttribute('aria-pressed')).toBe('true');
+    expect($$('.cal-list .sim-to')).toHaveLength(1);
+    rows()[1]!.click();
+    expect(rows()[1]!.getAttribute('aria-pressed')).toBe('false');
+    expect(document.activeElement).toBe(rows()[1]);
+    expect($('.cal-list .sim-to')).toBeNull();
+    expect($('.cal-side .sim-to')).toBeNull();
+    expect(field().value).toBe('2026-11-28');
+    expect((await client().get({ kind: 'summary' })).date).toBe(before);
+  });
+
   it('the date input sims to the typed date', async () => {
     await newGame();
     await calendar();

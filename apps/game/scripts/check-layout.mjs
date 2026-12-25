@@ -531,6 +531,21 @@ async function check(page, width) {
     await page.locator(links + '[aria-current="page"]').waitFor();
     const targets = await page.locator(links).evaluateAll(items => items.map(a => a.getAttribute('href')));
     assert(targets.length > 1, 'Missing views for ' + label);
+    if (route === 'schedule') {
+      const phone = width <= 700;
+      const games = page.locator(phone ? '.cal-list button.row' : '.cal-grid .cell:has(.game) button.cover');
+      const other = phone ? games.nth(1) : page.locator('.cal-grid .cell:not(:has(.game)) button.cover').first();
+      const controls = links + ', .month-nav a, .cal-match .btn, .kd-panel, ' +
+        (phone ? '.cal-list button.row' : '.cal-grid button.cover');
+      await fixed(controls, () => games.first().click());
+      const confirm = phone ? '.cal-list .sim-to button' : '.cal-side .sim-to button';
+      assert(await page.locator(confirm).isVisible());
+      await fixed(phone ? controls : controls + ', ' + confirm, () => other.click());
+      assert.equal(await other.getAttribute('aria-pressed'), 'true');
+      assert.equal(await page.locator(confirm).count(), 1);
+      await fixed(controls, () => other.click());
+      assert.equal(await page.locator(confirm).count(), 0);
+    }
     if (route === 'standings') {
       const more = '.league-views button.mini';
       await cycle(more, links + ', ' + more);
