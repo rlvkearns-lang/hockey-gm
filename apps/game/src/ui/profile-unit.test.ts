@@ -111,14 +111,14 @@ it('shares a month only within that month and keeps full dates and box links for
   expect(row.lastElementChild?.textContent).toBe('2');
 });
 
-it('uses the Lineup type in the banner and opens each skill group before a growth step', async () => {
+it('shows the exact Lineup role without a prefix and opens each skill group before a growth step', async () => {
   const st = fresh();
   const lines = linesView(st);
   const id = lines.groups[0]!.units[0]!.slots[1]!.playing;
   const view = playerView(st, id);
   const root = document.createElement('div');
   await playerPage({ client: { get: async () => view }, summary: null } as unknown as App, root, [id]);
-  expect(root.querySelector('.pl-banner .pl-type')?.textContent).toBe('Type' + lines.skaters.find(p => p.id === id)!.style);
+  expect(root.querySelector('.pl-banner .pl-type')?.textContent).toBe(lines.skaters.find(p => p.id === id)!.style);
   expect(root.querySelector('.dev-recent')).toBeNull();
   const categories = [...root.querySelectorAll('.dev-skills details')];
   expect(categories).toHaveLength(view.ratings.length);

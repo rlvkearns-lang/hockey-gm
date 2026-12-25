@@ -36,6 +36,33 @@ function layoutCheck(page, width) {
   };
 }
 
+// Exercise late-season digit counts without changing the game or its save.
+async function checkSkaterTotals(page, width) {
+  const totals = page.locator('.even-board .slot-body .line-totals:not([aria-hidden])');
+  assert(await totals.count(), 'Expected skater stats');
+  const errors = await totals.evaluateAll(rows => {
+    const samples = rows.map(row => {
+      const values = [...row.querySelectorAll('strong')];
+      return { row, height: row.offsetHeight, values, original: values.map(v => v.textContent) };
+    });
+    const fill = ({ values }, stats) => values.forEach((v, i) => { v.textContent = stats[i]; });
+    try {
+      for (const sample of samples) fill(sample, ['82', '58', '108', '166']);
+      return samples.filter(({ row, height, values }) =>
+        values.length !== 4 || row.offsetHeight !== height || values.some(v => {
+          const number = v.getBoundingClientRect();
+          const cell = v.parentElement.getBoundingClientRect();
+          return number.height > parseFloat(getComputedStyle(v).lineHeight) + 1 ||
+            number.left < cell.left - 1 || number.right > cell.right + 1;
+        })
+      ).map(({ row }) => row.closest('.chip').getAttribute('aria-label'));
+    } finally {
+      for (const sample of samples) fill(sample, sample.original);
+    }
+  });
+  assert.deepEqual(errors, [], width + 'px skater totals wrapped or overflowed');
+}
+
 async function checkResults(page, width) {
   const fixed = layoutCheck(page, width);
   // Start from a fresh opening day. Advancing by a week can skip the
@@ -248,6 +275,7 @@ async function check(page, width) {
     if (expanded) await fixed(toolbar, () => details.click());
     await cycle('.chips-switch button', toolbar + ', ' + cards);
     await page.locator('.chips-switch button').first().click();
+    await checkSkaterTotals(page, width);
     const bench = page.locator('.even-board .line-bench summary').first();
     if (await bench.count()) {
       await bench.click();

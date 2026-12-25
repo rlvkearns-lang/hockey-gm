@@ -595,7 +595,6 @@ main:has(> .page-player) {padding-top:0}
 .pl-facts .kv {grid-template-columns:auto minmax(0,1fr); overflow-wrap:anywhere}
 .pl-profile {--type-size:clamp(13px,1.15vw,17px)}
 .pl-type {font-size:var(--type-size);font-weight:700;margin:4px 0;line-height:1.25}
-.pl-type span {font-size:.75em;text-transform:uppercase;letter-spacing:.08em;margin-right:8px}
 .pl-development {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr)); gap:16px; align-items:start}
 .pl-development h2, .pl-development .pot h2 {font:600 22px var(--serif); letter-spacing:0; text-transform:none; color:var(--text); margin:0 0 16px}
 .pl-development > section {container-type:inline-size;font-variant-numeric:tabular-nums}
@@ -690,9 +689,6 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .pl-metrics {width:clamp(312px,41vw,390px);--metric-size:clamp(16px,2vw,19px)}
   .pl-profile .profile-nav button {font-size:clamp(13px,1.7vw,15px);padding-inline:clamp(4px,4vw - 25px,.85vw)}
   .pl-profile {--type-size:clamp(12px,5.4cqi,13px)}
-  @container (width < 258px) {
-    .pl-profile .pl-type span {position:absolute;clip-path:inset(50%)}
-  }
 }
 @media (width < 720px) {
   .pl-profile .pl-bio {order:0;flex-basis:150px}
@@ -1349,9 +1345,18 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 .lines button.chip.locked:not(.picked,.drop) {box-shadow:inset 3px 0 var(--accent)}
 .compact-lines .even-board :is(.slot-body,.goalies) .chip-name {font-size:clamp(16px,1.3vw,19px)}
 .compact-lines .even-board .slot-body button.chip {gap:6px;padding:7px 12px;min-height:54px;justify-content:space-between}
-.compact-lines .even-board .slot-body .chip-last {white-space:normal}
-.compact-lines .even-board .slot-body .line-totals {grid-template-columns:1.1fr 1fr 1fr 1.35fr}
+.compact-lines .even-board .slot-body .line-totals {grid-template-columns:1.1fr 1fr 1.1fr 1.35fr}
 .compact-lines .even-board .line-stat {font:600 16px/1.2 var(--serif);gap:6px}
+/* Team-Colours p. 3. Space each label and value as a pair. Reserve room for
+   three digits in assists and points so the whole line keeps its baseline. */
+.compact-lines .even-board .slot-body .line-stat {
+  white-space:nowrap;
+  flex-wrap:nowrap;
+  font-variant-numeric:tabular-nums;
+}
+@container (min-width:200px) {
+  .compact-lines .even-board .slot-body .line-stat {gap:clamp(3px,calc(8cqi - 13px),16px)}
+}
 @container (width < 240px) {
   .compact-lines .even-board .keeper .line-stat strong {font-size:15px}
   .compact-lines .even-board .line-stat {gap:3px}
@@ -1441,7 +1446,7 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .compact-lines .even-board .slots-forwards .slot-body button.chip {padding:4px 6px 4px 8px;gap:2px}
   .compact-lines .even-board .slots-forwards .chip-row {gap:4px}
   .compact-lines .even-board .slots-forwards .slot-body .chip-name {font-size:15px}
-  .compact-lines .even-board .slots-forwards .line-stat {gap:1px;font-size:15px}
+  .compact-lines .even-board .slots-forwards .line-stat {font-size:15px}
 }
 @media(max-width:999px) {
   .lineup-head .page-team-date {order:0}
@@ -1536,7 +1541,9 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .compact-lines .even-board .slot-body .chip-meta {position:absolute;left:30px;top:0;display:flex;align-items:center;height:40px}
   .compact-lines .even-board .slot-body .chip-name {max-width:100%;font-size:clamp(13px,3.4vw,16px);line-height:1.2}
   .compact-lines .even-board .slot-body .line-totals {gap:1px}
-  .compact-lines .even-board .slot-body .line-stat {font-size:clamp(13px,3.4vw,16px)}
+  .compact-lines .even-board .slots-forwards .line-totals {grid-template-columns:2fr 2fr 3fr 3fr}
+  .compact-lines .even-board .slot-body .line-stat {font-size:clamp(12px,14cqi,16px)}
+  .compact-lines .even-board .slots-forwards .line-stat {align-items:center}
   .compact-lines .even-board .slot-body .line-stat small {font-size:10px}
 }
 

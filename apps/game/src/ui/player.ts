@@ -331,7 +331,7 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
   const banner = h('div', { class: 'pl-banner' }, portrait(v), h('div', { class: 'pl-bio' },
     h('div', { class: 'mono-line' }, `${v.freeAgent ? 'Free agent' : clubName(v.club)}　/　#${v.number}`),
     h('div', { class: 'pl-name' }, h('h1', null, v.name)),
-    v.style ? h('div', { class: 'pl-type' }, h('span', null, 'Type'), v.styleLabel ?? v.style.primary) : null,
+    v.style ? h('div', { class: 'pl-type' }, v.styleLabel ?? v.style.primary) : null,
     h('div', { class: 'pl-details' }, ...[positionLabel(v), `${v.age} yrs`, hand, height(v.heightCm), `${Math.round(v.weightKg * 2.2046)} lb`]
       .map(detail => h('span', null, detail))),
     ), h('div', { class: 'pl-metrics' },
