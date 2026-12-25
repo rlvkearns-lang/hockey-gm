@@ -535,6 +535,22 @@ async function check(page, width) {
       const more = '.league-views button.mini';
       await cycle(more, links + ', ' + more);
       await cycle(more, links + ', ' + more);
+      const table = '.standings table.data';
+      const points = page.locator(table + ' th[data-key=pts]');
+      for (const direction of ['descending', 'ascending']) {
+        await fixed(table + ' th:not(.extra-stat)', () => points.locator('button').click());
+        assert.equal(await points.getAttribute('aria-sort'), direction);
+      }
+      await page.locator(more).click();
+      const wins = page.locator(table + ' th[data-key=rw]');
+      await wins.locator('button').click();
+      await page.locator(table + ' tr.mine a.clink').click();
+      await page.locator('.page-club').waitFor();
+      await page.goBack();
+      await wins.waitFor();
+      assert.equal(await wins.getAttribute('aria-sort'), 'descending');
+      assert.equal(await page.locator(more).getAttribute('aria-pressed'), 'true');
+      await page.locator(more).click();
     }
     for (const href of targets.slice(1).concat(targets[0])) {
       const target = links + '[href="' + href + '"]';
@@ -542,6 +558,12 @@ async function check(page, width) {
         await page.locator(target).click();
         await page.locator(target + '[aria-current="page"]').waitFor();
       });
+      if (route === 'standings') {
+        const visible = await page.locator('.standings th[data-key=pts]').evaluateAll(headers =>
+          headers.length > 0 && headers.every(th =>
+            th.getBoundingClientRect().right <= th.closest('.table-wrap').getBoundingClientRect().right + 1));
+        assert(visible, width + 'px points clipped on ' + href);
+      }
     }
   }
 

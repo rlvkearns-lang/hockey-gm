@@ -55,25 +55,56 @@ export async function standingsPage(app: App, root: HTMLElement, args: string[])
   const tabs = h('nav', { class: 'tabs', 'aria-label': 'Standings views' }, ...divisions.map(div => h('a', { href: '#/standings/' + encodeURIComponent(div), 'aria-current': selected === div ? 'page' : null }, div)),
     ...MODES.filter(([m]) => nhl || m === 'league').map(([m, label]) =>
     h('a', { href: `#/standings/${m}`, 'aria-current': !selected && m === mode ? 'page' : null }, m === 'division' ? 'All divisions' : label)));
+  // Keep the view in the current history entry. Each conference table sorts
+  // independently, so returning from a team or advancing restores all of them.
   const body = h('div', { class: 'standings' });
+  const view = '#/standings/' + (selected ? encodeURIComponent(selected) : mode);
+  const options = args.slice(1);
+  const orders = new Map<number, string>();
+  const remember = () => app.replaceAddress?.(
+    [view + (body.classList.contains('expanded') ? '/more' : ''), ...orders.values()].join('/'), root);
+  let index = 0;
+  function table(cols: Column<StandingRow>[], rows: StandingRow[], cut: (r: StandingRow) => boolean): HTMLElement {
+    const id = index++;
+    const entry = options.find(part => part.startsWith(id + '-'));
+    const [, key, dir] = entry?.split('-') ?? [];
+    const valid = key && cols.some(c => c.key === key && c.sortable !== false) && (dir === 'asc' || dir === 'desc');
+    const sort = valid ? { key, desc: dir === 'desc' } : undefined;
+    if (sort && entry) orders.set(id, entry);
+    const wrap = sortableTable(cols, rows, {
+      rowClass: rowClass(cut), sort, scroll: true,
+      onSorted: (key, desc) => {
+        orders.set(id, id + '-' + key + (desc ? '-desc' : '-asc'));
+        remember();
+      },
+    });
+    if (sort) requestAnimationFrame(() => {
+      // On phones a restored column can be off the right edge. Scroll only
+      // the table, leaving the page at the position restored by Back.
+      const th = wrap.querySelector<HTMLElement>('th[aria-sort]');
+      if (th && th.offsetWidth) wrap.scrollLeft = Math.max(0, th.getBoundingClientRect().right - wrap.getBoundingClientRect().right + 8);
+    });
+    return wrap;
+  }
 
   if (selected) {
-    body.append(sortableTable(columns(r => r.divisionRank, 'Division rank'), v.rows.filter(r => r.division === selected),
-      { rowClass: rowClass(r => r.divisionRank === 3) }));
+    body.append(table(columns(r => r.divisionRank, 'Division rank'), v.rows.filter(r => r.division === selected),
+      r => r.divisionRank === 3));
   } else if (mode === 'league') {
-    body.append(sortableTable(columns((r) => r.leagueRank, 'League rank'), v.rows, { rowClass: rowClass((r) => !nhl && r.place !== null && v.rows[r.leagueRank]?.place === null) }));
+    body.append(table(columns(r => r.leagueRank, 'League rank'), v.rows,
+      r => !nhl && r.place !== null && v.rows[r.leagueRank]?.place === null));
   } else {
     for (const conf of v.conferences) {
       const cards: HTMLElement[] = [];
       if (mode === 'division') {
         for (const div of conf.divisions) {
           const rows = v.rows.filter((r) => r.division === div);
-          cards.push(h('section', { class: 'panel flush' }, h('h3', null, `${div} Division`), sortableTable(columns((r) => r.divisionRank, 'Division rank'), rows, { rowClass: rowClass((r) => r.divisionRank === 3) })));
+          cards.push(h('section', { class: 'panel flush' }, h('h3', null, `${div} Division`), table(columns((r) => r.divisionRank, 'Division rank'), rows, (r) => r.divisionRank === 3)));
         }
       } else {
         for (const div of conf.divisions) {
           const rows = v.rows.filter((r) => r.division === div && r.place === 'division');
-          cards.push(h('section', { class: 'panel flush' }, h('h3', null, `${div} Division`), sortableTable(columns((r) => r.divisionRank, 'Division rank'), rows, { rowClass: rowClass(() => false) })));
+          cards.push(h('section', { class: 'panel flush' }, h('h3', null, `${div} Division`), table(columns((r) => r.divisionRank, 'Division rank'), rows, () => false)));
         }
         const wc = v.rows.filter((r) => r.conference === conf.name && r.wildcardRank !== null).sort((a, b) => a.wildcardRank! - b.wildcardRank!);
         // Keep the official order even when the table below is sorted by another column.
@@ -87,7 +118,7 @@ export async function standingsPage(app: App, root: HTMLElement, args: string[])
             h('strong', { class: 'num' }, inside.pts === outside.pts ? 'Tied on points' : (inside.pts - outside.pts) + ' pt gap'),
             contender(outside, 'First out'))
           : null;
-        cards.push(h('section', { class: 'panel flush' }, h('h3', null, 'Wild card'), race, sortableTable(columns((r) => r.wildcardRank ?? 0, 'Wild-card rank'), wc, { rowClass: rowClass((r) => r.wildcardRank === 2) })));
+        cards.push(h('section', { class: 'panel flush' }, h('h3', null, 'Wild card'), race, table(columns((r) => r.wildcardRank ?? 0, 'Wild-card rank'), wc, (r) => r.wildcardRank === 2)));
       }
       body.append(h('h2', { class: 'conf' }, `${conf.name} Conference`), ...cards);
     }
@@ -106,11 +137,19 @@ export async function standingsPage(app: App, root: HTMLElement, args: string[])
       link?.focus({ preventScroll: true });
       link?.scrollIntoView({ block: 'center', inline: 'nearest' });
     } }, 'Find team')) : null;
-  const extra = h('button', { type: 'button', class: 'mini', 'aria-pressed': 'false' }, 'More stats');
-  extra.addEventListener('click', () => {
-    const expanded = body.classList.toggle('expanded');
+  const extra = h('button', { type: 'button', class: 'mini' });
+  const setExpanded = (expanded: boolean) => {
+    body.classList.toggle('expanded', expanded);
     extra.setAttribute('aria-pressed', String(expanded));
     extra.textContent = expanded ? 'Fewer stats' : 'More stats';
+    for (const link of tabs.querySelectorAll('a')) {
+      link.setAttribute('href', link.hash.replace(/\/more$/, '') + (expanded ? '/more' : ''));
+    }
+  };
+  setExpanded(options.includes('more'));
+  extra.addEventListener('click', () => {
+    setExpanded(!body.classList.contains('expanded'));
+    remember();
   });
   root.append(
     teamHeading('Standings', app.summary), h('div', { class: 'league-views' }, tabs, extra),
