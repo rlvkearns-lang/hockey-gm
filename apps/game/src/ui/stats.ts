@@ -25,8 +25,8 @@ const compactViews = new WeakMap<App, boolean>();
 const essentials = new Set(['name', 'club', 'gp', 'g', 'a', 'p', 'w', 'savePct', 'gaa']);
 
 function statsColumns<R>(columns: Column<R>[], sort: string): Column<R>[] {
-  return columns.map(c => essentials.has(c.key) || c.key === sort ? c :
-    { ...c, class: [c.class, 'st-extra'].filter(Boolean).join(' ') });
+  return columns.map(c => essentials.has(c.key) ? c :
+    { ...c, class: [c.class, c.key === sort ? 'st-retained' : 'st-extra'].filter(Boolean).join(' ') });
 }
 
 const pct1 = (x: number) => decimal(100 * x, 1);
@@ -97,7 +97,7 @@ export async function statsPage(app: App, root: HTMLElement, args: string[]): Pr
     h('option', { value: 'regular' }, 'Regular season'), h('option', { value: 'playoffs' }, 'Playoffs'));
   phase.value = q.playoffs ? 'playoffs' : 'regular';
   const club = h('select', { id: 'st-club', 'aria-label': 'Team' }, h('option', { value: '' }, 'All teams'),
-    ...[...clubs].sort((a, b) => a.name.localeCompare(b.name)).map((c) => h('option', { value: c.id }, `${c.name} (${c.id})`)));
+    ...[...clubs].sort((a, b) => a.name.localeCompare(b.name)).map((c) => h('option', { value: c.id }, `${c.id} · ${c.name}`)));
   club.value = q.club ?? '';
   const pos = h('select', { id: 'st-pos', 'aria-label': 'Position', hidden: who === 'goalies' },
     ...[['', 'All skaters'], ['F', 'Forwards'], ['D', 'Defencemen'], ['C', 'Centres'], ['LW', 'Left wings'], ['RW', 'Right wings']].map(([v, l]) => h('option', { value: v! }, l!)));
@@ -108,11 +108,16 @@ export async function statsPage(app: App, root: HTMLElement, args: string[]): Pr
   const filters = h('div', { class: 'filters' },
     h('label', null, h('span', null, 'Games'), phase),
     h('label', null, h('span', null, 'Team'), club),
-    who === 'skaters' ? h('label', null, h('span', null, 'Position'), pos) : null,
     h('label', null, h('span', null, 'Min. GP'), minGp),
-    h('label', { class: 'check' }, rookies, h('span', null, 'Rookies')));
-  const note = h('p', { class: 'muted small', id: 'st-min-note' });
-  const out = h('div', { class: 'stats-out' });
+    h('label', { class: 'check' }, rookies, h('span', null, 'Rookies')),
+    who === 'skaters' ? h('label', null, h('span', null, 'Position'), pos) : null);
+  const note = h('p', { class: 'muted small', id: 'st-min-note', role: 'status' });
+  const out = h('div', { class: `stats-out st-${who}`, tabindex: -1, role: 'region', 'aria-label': who === 'goalies' ? 'Goalie stats' : 'Skater stats' });
+  out.addEventListener('focusin', ({ target }) => {
+    if (target instanceof HTMLElement && target.matches('button.sort:focus-visible, .clink:focus-visible, .plink:focus-visible')) {
+      target.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    }
+  });
   let compact = compactViews.get(app) ?? (window.matchMedia?.('(max-width: 700px)').matches ?? false);
   const toggle = h('button', { type: 'button', class: 'switch st-compact', 'aria-pressed': String(compact),
     onclick: () => {
@@ -120,18 +125,24 @@ export async function statsPage(app: App, root: HTMLElement, args: string[]): Pr
       compactViews.set(app, compact);
       toggle.setAttribute('aria-pressed', String(compact));
       out.classList.toggle('st-short', compact);
-      const wrap = out.querySelector('.table-wrap');
-      if (wrap) wrap.scrollLeft = 0;
+      const wrap = out.querySelector<HTMLElement>('.table-wrap');
+      if (wrap) showSort(wrap);
     },
   }, 'Key stats');
   out.classList.toggle('st-short', compact);
-  filters.append(toggle);
   const pager = h('div', { class: 'pager' });
-  root.append(teamHeading('Stats', app.summary), h('div', { class: 'league-views' }, tabs), filters, note, out, pager);
+  root.append(teamHeading('Stats', app.summary), h('div', { class: 'league-views' }, tabs, toggle), filters, note, out, pager);
+
+  // Returning from a profile or switching views should leave the ranked stat in sight.
+  function showSort(wrap: HTMLElement): void {
+    wrap.scrollLeft = 0;
+    const sorted = wrap.querySelector('th[aria-sort]');
+    if (sorted) wrap.scrollLeft = Math.max(0, sorted.getBoundingClientRect().right - wrap.getBoundingClientRect().right);
+  }
 
   // Replies can land out of order (two quick clicks): only the newest request's reply is drawn.
   let asked = 0;
-  async function load(focusKey?: string): Promise<void> {
+  async function load(focusKey?: string, pageChanged = false): Promise<void> {
     last[who] = q; last.club = q.club; last.playoffs = q.playoffs;
     const n = ++asked;
     const v: StatsView = await app.client.get({ kind: 'stats', query: { ...q, includeSecondary: who === 'skaters' } });
@@ -149,14 +160,23 @@ export async function statsPage(app: App, root: HTMLElement, args: string[]): Pr
     const first = v.query.page * PAGE_SIZE;
     table.querySelectorAll('tbody tr').forEach((tr, i) => tr.prepend(h('td', { class: 'num muted rank' }, v.ranks[i] ?? first + i + 1)));
     table.querySelector('thead tr')?.prepend(h('th', { class: 'num', scope: 'col' }, '#'));
+    // A worker reply replaces the whole table. Keep the same columns under the pointer.
+    const left = out.querySelector('table')?.parentElement?.scrollLeft;
     out.replaceChildren(table);
+    // The router mounts the page only after its first worker reply.
+    if (left === undefined) window.requestAnimationFrame?.(() => { if (table.isConnected) showSort(table); });
+    else table.scrollLeft = left;
     const from = v.total === 0 ? 0 : first + 1, to = Math.min(v.total, first + PAGE_SIZE);
-    const go = (page: number) => () => { q = { ...q, page }; void load(); };
+    const go = (page: number) => () => { q = { ...q, page }; void load(undefined, true); };
     pager.replaceChildren(
       h('button', { type: 'button', id: 'st-prev', disabled: v.query.page === 0, onclick: go(v.query.page - 1) }, '‹ Previous'),
       h('span', { class: 'muted num', role: 'status' }, `${from}–${to} of ${v.total}`),
       h('button', { type: 'button', id: 'st-next', disabled: v.query.page >= v.pages - 1, onclick: go(v.query.page + 1) }, 'Next ›'));
-    if (focusKey !== undefined) (out.querySelector(`th[data-key="${focusKey}"] button`) as HTMLElement | null)?.focus();
+    if (focusKey !== undefined) table.querySelector<HTMLElement>(`th[data-key="${focusKey}"] button`)?.focus({ preventScroll: true });
+    if (pageChanged) {
+      out.focus({ preventScroll: true });
+      out.scrollIntoView?.({ block: 'start' });
+    }
   }
 
   phase.addEventListener('change', () => { q = { ...q, playoffs: phase.value === 'playoffs', page: 0 }; void load(); });

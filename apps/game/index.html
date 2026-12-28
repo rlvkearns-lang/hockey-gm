@@ -88,7 +88,6 @@ a.rail-top:hover, a.rail-sub:hover { background: var(--hover); color: var(--text
 .page-roster table.data .badges { max-width: 130px; }
 @media (min-width: 901px) {
   body { padding-left: 224px; }
-  .page-stats table.data th, .page-stats table.data td { padding-left: 5px; padding-right: 5px; }
   .page-roster table.data th:not(.stick), .page-roster table.data td:not(.stick) { padding-left: 5px; padding-right: 5px; }
   .rail { display: block; }
   .topbar .id { display: none; }
@@ -794,16 +793,6 @@ table.awards th { font: 600 11px/1 var(--sans); letter-spacing: .1em; text-trans
   .os-two { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* Stats */
-.stats-out.st-short .st-extra { display:none; }
-.page-stats .filters { background:var(--raised); padding:12px; border-radius:10px; }
-.page-stats .filters label { min-width:0; }
-.page-stats .filters select { max-width:100%; }
-.page-stats .st-compact { min-height:36px; }
-@media(max-width:700px) {
-  .page-stats .st-short table.data .stick.stick-name { width:112px !important; min-width:112px !important; max-width:112px !important; white-space:normal; overflow-wrap:anywhere; }
-  .page-stats .st-short table.data :is(td,th) { padding-left:3px; padding-right:3px; }
-}
 .filters { display: flex; flex-wrap: wrap; gap: 10px 18px; margin: 0 0 14px; align-items: end; }
 .filters label { display: flex; flex-direction: column; gap: 5px; font: 600 10px/1 var(--sans); letter-spacing: .12em; color: var(--muted); text-transform: uppercase; }
 .filters select, .filters input { font-size: 13px; padding: 8px 10px; letter-spacing: 0; text-transform: none; }
@@ -1917,10 +1906,10 @@ h1, h2, .headline { font-family: var(--serif); font-weight: 600; letter-spacing:
   .page-staff .staff-trip { grid-template-columns: minmax(0,1fr) auto; }
   .page-staff .staff-trip > :first-child { grid-column: 1/-1; }
 }
-.page-prospects .board-out, .page-free-agents .board-out, .stats-out, .page-roster .table-wrap {
+.page-prospects .board-out, .page-free-agents .board-out, .page-roster .table-wrap {
   min-width:0; border-radius:10px; background:var(--raised);
 }
-.page-stats tbody tr:hover, .page-prospects tbody tr:hover, .page-roster tbody tr:hover {
+.page-prospects tbody tr:hover, .page-roster tbody tr:hover {
   background:color-mix(in srgb,var(--team) 24%,var(--raised));
 }
 /* Appearance */

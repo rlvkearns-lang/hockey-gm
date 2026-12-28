@@ -875,6 +875,7 @@ async function checkLaptopLineup(page, team) {
   if (team === 'DET') {
     await checkShortProfiles(page);
     await checkTeamRoster(page);
+    await checkLeagueStats(page);
     await checkLaptopCalendarAndStandings(page);
   }
 }
@@ -1180,6 +1181,77 @@ async function checkTeamRoster(page) {
       await page.locator('.page-player .back a').click();
       await player.waitFor();
       assert.equal(new URL(page.url()).hash, '#/' + route);
+    }
+  }
+}
+
+// Stats replaces the entire table on each worker reply. Changing the rate
+// qualification and the leading players must leave the headers in place.
+async function checkLeagueStats(page) {
+  await page.goto(game + '#/stats');
+  const wrap = page.locator('.stats-out .table-wrap');
+  const toggle = page.locator('.st-compact');
+  const compact = async on => {
+    if (await toggle.getAttribute('aria-pressed') !== String(on)) await toggle.click();
+  };
+  const shared = '.page-stats .league-views a, .st-compact, #st-phase, #st-club, #st-min, #st-rookies';
+  for (const [width, height] of [[320, 568], [390, 844], [768, 1024], [1024, 720], [1440, 840]]) {
+    await page.setViewportSize({ width, height });
+    const stable = layoutCheck(page, width);
+    for (const [view, primary, rate] of [['skaters', 'p', 'toiPerGame'], ['goalies', 'w', 'savePct']]) {
+      await page.locator('.st-' + view + ' table').waitFor();
+      await compact(true);
+      const key = view + ' at ' + width + 'px';
+      assert(await wrap.evaluate(el => el.scrollWidth <= el.clientWidth + 1), key + ' key stats overflow');
+      for (const short of [true, false]) {
+        await compact(short);
+        const targets = await positions(page, '.stats-out :is(.plink,.clink,.sort)');
+        assert(targets.length && targets.filter(([, , w]) => w).every(([, , w, h]) => h >= 44 && w >= (short ? 24 : 44)),
+          key + ' short player, team or sort target');
+        assert.deepEqual(await wrap.locator('th,td,.sort,.plink,.clink').evaluateAll(nodes => nodes
+          .filter(el => el.scrollWidth > el.clientWidth + 1).map(el => el.textContent)), [], key + ' clipped data');
+      }
+      for (const sort of [rate, rate, primary]) {
+        const button = wrap.locator('th[data-key=' + sort + '] button');
+        await button.evaluate(el => el.scrollIntoView({ block: 'center', inline: 'center' }));
+        await stable('.stats-out th button', async () => {
+          const previous = await wrap.elementHandle();
+          await button.click();
+          await previous.waitForElementState('hidden');
+          await wrap.locator('th[data-key=' + sort + '][aria-sort] button:focus').waitFor();
+        });
+        assert.equal(Boolean(await page.locator('#st-min-note').textContent()), sort === rate);
+        if (sort === rate) {
+          await compact(true);
+          if (width === 320 && view === 'skaters') {
+            await wrap.locator('.plink').first().click();
+            await page.locator('.page-player .back a').click();
+            await wrap.locator('th[data-key=' + rate + '][aria-sort]').waitFor();
+            await positions(page, '.stats-out');
+            assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+          }
+          assert(await button.evaluate(el => el.getBoundingClientRect().right <=
+            el.closest('.table-wrap').getBoundingClientRect().right + 1), key + ' lost sorted column');
+          await compact(false);
+        }
+      }
+      await compact(true);
+      if (width === 320 && view === 'skaters') {
+        for (const [id, rank] of [['next', '51'], ['prev', '1']]) {
+          await page.locator('#st-' + id).click();
+          await page.locator('.stats-out:focus').waitFor();
+          assert.equal(await wrap.locator('.rank').first().textContent(), rank);
+          assert(await wrap.locator('.plink').first().evaluate(el => {
+            const box = el.getBoundingClientRect();
+            return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+          }), key + ' first row hidden after paging');
+        }
+      }
+      const next = view === 'skaters' ? 'goalies' : 'skaters';
+      await stable(shared, async () => {
+        await page.locator('.page-stats a[href="#/stats/' + next + '"]').click();
+        await page.locator('.st-' + next + ' table').waitFor();
+      });
     }
   }
 }

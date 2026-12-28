@@ -1158,8 +1158,8 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .page-standings .standings table.data td.club-col {padding-block:5px}
   .page-standings .standings .has-logo .logo {height:54px}
   .page-standings .standings:not(.expanded) .has-logo .logo {width:68px;margin-inline:-9px}
-  :is(.page-standings,.page-schedule,.page-trades,.page-lines,.page-menu) .page-team-date {gap:clamp(30px,6vw,100px);font:700 17px var(--serif)}
-  :is(.page-standings,.page-schedule,.page-trades,.page-lines,.page-menu) .page-team-date .logo {width:72px;height:48px}
+  :is(.page-standings,.page-stats,.page-schedule,.page-trades,.page-lines,.page-menu) .page-team-date {gap:clamp(30px,6vw,100px);font:700 17px var(--serif)}
+  :is(.page-standings,.page-stats,.page-schedule,.page-trades,.page-lines,.page-menu) .page-team-date .logo {width:72px;height:48px}
 }
 @media (min-width:1200px) {
   .standings:not(.expanded) table.data {table-layout:fixed}
@@ -2349,18 +2349,100 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   }
 }
 
-/* League stats follow the standings table and view tabs. */
-.page-stats #st-min-note:empty {display:none}
-.stats-out table.stats :is(th,td) {padding-block:10px}
-.stats-out table.stats .has-logo .logo {width:32px;height:26px;object-fit:contain}
+/* League stats share the division table's separators and team highlight. */
+.page-stats .league-views {align-items:center;gap:8px;margin-bottom:14px}
+.page-stats .league-views .tabs a {display:flex;align-items:center;min-height:44px;padding:0}
+.page-stats .st-compact {min-width:98px;min-height:44px;padding:0 6px}
+.page-stats .filters {
+  display:grid;grid-template-columns:160px minmax(0,280px) 84px 88px 150px;
+  grid-template-areas:"phase team min rookies pos";gap:8px 14px;margin:0
+}
+.page-stats .filters label {min-width:0}
+.page-stats .filters label:has(#st-phase) {grid-area:phase}
+.page-stats #st-club {text-overflow:ellipsis}
+.page-stats .filters label:has(#st-club) {grid-area:team}
+.page-stats .filters label:has(#st-pos) {grid-area:pos}
+.page-stats .filters label:has(#st-min) {grid-area:min}
+.page-stats .filters label.check {grid-area:rookies;min-height:44px;padding:0;justify-self:start;cursor:pointer}
+.page-stats .filters :is(select,#st-min) {min-width:0;width:100%;min-height:44px;border-radius:6px;background-color:var(--raised)}
+/* Keep the rate qualification from pushing the header away after a sort. */
+.page-stats #st-min-note {margin:4px 0 0;min-height:1.3em}
+.page-stats .pager {display:grid;grid-template-columns:96px minmax(0,124px) 96px;gap:6px;text-align:center}
+.page-stats .pager button {min-height:44px;padding:0 4px}
+.stats-out {--name:176px;--team-col:82px;--rank:40px;--pad:4px;--row:56px;scroll-margin-block-start:88px}
+.stats-out .table-wrap {scroll-padding-inline-start:var(--name);background:none}
+.stats-out table.data.stats {table-layout:fixed;min-width:1344px}
+.stats-out.st-goalies table.stats {min-width:952px}
+.stats-out.st-short .st-extra {display:none}
+.stats-out.st-short table.stats {min-width:0}
+.stats-out table.data.stats th {
+  padding:0;height:44px;border-color:var(--line);letter-spacing:normal;font:700 12px/1 var(--sans)
+}
+.stats-out table.stats th:first-child {width:var(--rank);text-align:center}
+.stats-out table.stats th[data-key=club] {width:var(--team-col);text-align:center}
+.stats-out table.stats th[data-key=position] {width:62px}
+.stats-out table.stats th:is([data-key=toiPerGame],[data-key=toi]) {width:70px}
+.stats-out:not(.st-short) table.stats th:is([data-key=faceoffPct],[data-key=shootingPct],[data-key=pPerGp]) {width:54px}
+.stats-out table.stats th button.sort {
+  position:relative;box-sizing:border-box;min-height:44px;padding-inline:var(--pad);outline-offset:-3px
+}
+.stats-out table.stats th[aria-sort] button {color:var(--accent)}
+.stats-out th[aria-sort] button::after {position:absolute;inset:auto var(--pad) 2px;font-size:11px;line-height:1}
+.stats-out table.data.stats td {padding:0 var(--pad);font:500 15px/1.2 var(--sans);font-variant-numeric:tabular-nums}
+.stats-out table.data.stats td.strong {font-weight:700}
+.stats-out table.data.stats td.rank {padding:0;text-align:center;font-size:13px}
+.stats-out table.data.stats :is(td.stick-name,td:has(.clink)) {padding:0}
+.stats-out table.stats :is(.plink,.clink) {display:flex;align-items:center;min-height:var(--row);outline-offset:-3px}
+.stats-out table.stats .plink {white-space:normal;overflow-wrap:anywhere;padding:4px var(--pad);font:700 16px/1.2 var(--serif)}
+.stats-out table.stats .clink {justify-content:center}
+.stats-out table.stats .has-logo {height:auto;align-items:center;font:700 12px/1 var(--sans)}
+.stats-out table.stats .has-logo .logo {width:39px;height:34px;object-fit:contain}
+.stats-out table.stats tr:is(:hover,:focus-within) td {background:var(--hover)}
+.stats-out table.stats tr.mine td {background:color-mix(in srgb,var(--accent) 12%,var(--bg));font-weight:700}
 .stats-out table.stats tr.mine .rank {box-shadow:inset 3px 0 var(--accent)}
-.stats-out table.stats tr.mine .plink,.stats-out table.stats th[aria-sort] button {color:var(--accent);font-weight:700}
-.stats-out.st-short table.stats {width:100%}
-@media(max-width:700px) {
-  .stats-out table.stats .stick-name {width:118px!important;min-width:118px!important;max-width:118px!important;white-space:normal;overflow-wrap:anywhere}
-  .stats-out table.stats .stick-name .plink {white-space:normal}
-  .stats-out table.stats .has-logo .logo {width:23px;height:21px}
-  .stats-out table.stats :is(th,td) {padding-inline:4px}
+.stats-out table.stats tr.mine .has-logo {color:var(--accent)}
+.stats-out :is(.sort,.plink,.clink) {scroll-margin-block-start:84px}
+.stats-out table.data.stats .stick.stick-name {
+  width:var(--name)!important;min-width:var(--name)!important;max-width:var(--name)!important
+}
+.stats-out.st-short:not(:has(th.st-retained)) table.stats .stick-name {border-right:0;box-shadow:none}
+[data-density="compact"] .stats-out {--row:44px}
+@media(min-width:1100px){
+  .stats-out.st-short {--name:28%;--team-col:14%;--rank:5%;--pad:12px;--row:64px}
+  .stats-out.st-short table.data.stats td:not(.rank) {font-size:18px}
+  .stats-out.st-short table.stats .plink {font-size:20px}
+  .stats-out.st-short table.stats .has-logo .logo {width:56px;height:48px}
+  .stats-out.st-short table.stats th.st-retained {width:auto}
+}
+@media(max-width:800px){
+  .page-stats .filters {
+    grid-template-columns:1fr 1fr 1fr 2fr;
+    grid-template-areas:"phase phase team team" "min rookies rookies pos";gap:8px
+  }
+  .page-stats .filters label.check {gap:4px;justify-self:center}
+  .page-stats .filters :is(select,#st-min) {padding-inline:6px}
+  .stats-out {--name:144px;--row:48px}
+}
+@media(max-width:600px){
+  .stats-out {--name:clamp(96px,30vw,140px);--pad:3px;--rank:30px;--team-col:44px}
+  .stats-out table.data.stats td,.stats-out table.stats .plink {font-size:14px}
+  .stats-out table.stats .has-logo {font-size:0;gap:0}
+  .stats-out table.stats .has-logo .logo {width:34px;height:28px}
+  .stats-out table.stats th[data-key=club] {font-size:11px}
+  .stats-out.st-short table.stats th.st-retained {width:68px}
+  .stats-out.st-short:has(th.st-retained) table.stats {min-width:calc(100% + 68px)}
+  .page-stats .pager {grid-template-columns:80px minmax(0,118px) 80px;font-size:12px}
+  .page-stats .pager button {font-size:12px}
+}
+@media(max-width:420px){
+  .page-stats .filters {grid-template-columns:1fr 1fr 24px 2fr;gap:6px}
+  .page-stats .filters :is(select,#st-min) {font-size:12px;padding-inline:3px}
+  .page-stats .filters label {letter-spacing:.06em}
+  .stats-out {margin-inline:-10px;--rank:27px;--pad:2px}
+  .stats-out table.data.stats td.rank {font-size:11px}
+  .stats-out.st-short table.data.stats td {font-size:clamp(12px,3.5vw,14px)}
+  .stats-out.st-short table.data.stats th {font-size:11px}
+  .stats-out.st-short.st-goalies table.stats th:is([data-key=gp],[data-key=w]) {width:9%}
 }
 
 /* Final score and game report */
