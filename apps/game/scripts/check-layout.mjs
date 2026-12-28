@@ -111,6 +111,27 @@ async function checkFinals(page, width) {
   await page.evaluate(() => window.scrollTo(0, 0));
 }
 
+// At desktop widths the opening dashboard ends with the full scores strip.
+// Check both sides of the equal-column breakpoint in the same played week.
+async function checkDesktopHome(page) {
+  const original = page.viewportSize();
+  const bottom = rect => rect[1] + rect[3];
+  const sizes = [
+    [901, 720], [1024, 720], [1150, 720], [1151, 720],
+    [1280, 720], [1366, 768], [1440, 720], [1440, 840],
+  ];
+  for (const [width, height] of sizes) {
+    await page.setViewportSize({ width, height });
+    const [card, links, scores] = await positions(page, '.next-game, .home-jumps, .ticker');
+    assert(Math.abs(bottom(card) - bottom(links)) <= 1, width + 'px matchup and links misaligned');
+    const [marks, away, home] = await positions(page, '.matchup-marks, .matchup-marks .fixture');
+    assert([away, home].every(row => Math.abs(row[2] - marks[2]) <= 1 && row[3] >= 44),
+      width + 'px matchup links do not fill their rows');
+    assert(bottom(scores) <= height, width + 'px scores end below screen at ' + bottom(scores));
+  }
+  await page.setViewportSize(original);
+}
+
 async function checkResults(page, width) {
   const fixed = layoutCheck(page, width);
   // Start from a fresh opening day. Advancing by a week can skip the
@@ -210,6 +231,7 @@ async function check(page, width) {
     await page.locator('.home-grid:not(.more-home)').waitFor();
   });
   await checkFinals(page, width);
+  if (width === 1440) await checkDesktopHome(page);
   const scoring = '.home-grid [aria-label="Games counted"] button';
   const homeControls = scoring + ', .form-five a, .lastline, .lineup-link, .club-rates summary, .home-jumps > a';
   const dashboard = '.club-title, .week-wrap > time, .week .wd, .next-game, ' + homeControls;
