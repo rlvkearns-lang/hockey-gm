@@ -175,6 +175,21 @@ describe('the Contracts page in the re-signing window', () => {
     expect(r.went).toEqual(['#/free-agents']);
   });
 
+  it('keeps payroll details and both sort orders when a re-signing action redraws the page', async () => {
+    const r = market('resign');
+    const root = await page(contractsPage, r.app);
+    await click(sel(root, '.pay-heading button'));
+    await click(sel(root, 'table.contracts [data-key="s3"] button'));
+    await click(sel(root, 'table.expiring [data-key="age"] button'));
+    await click(sel(root, 'button[data-act="auto"]'));
+    expect(sel(root, '.pay-heading button').getAttribute('aria-pressed')).toBe('true');
+    expect(sel(root, 'table.contracts [aria-sort]').dataset.key).toBe('s3');
+    expect(sel(root, 'table.expiring [aria-sort]').dataset.key).toBe('age');
+    expect(root.querySelectorAll('table.contracts thead .pay-year')).toHaveLength(5);
+    expect(root.querySelectorAll('table.contracts thead .pay-detail')).toHaveLength(4);
+    expect(r.sent).toEqual([{ type: 'autoContracts', on: true }]);
+  });
+
   it('the contracts table has the five seasons and a foot row of totals', async () => {
     const r = market('resign');
     const v = r.contracts();

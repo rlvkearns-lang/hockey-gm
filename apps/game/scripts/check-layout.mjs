@@ -285,6 +285,37 @@ async function checkResults(page, width) {
     await page.locator('#rc-award').waitFor();
     assert.equal(await page.locator('#rc-award').inputValue(), 'hart');
     assert.equal(await page.locator('.rec-search input').inputValue(), team);
+    await checkRenewals(page);
+  }
+}
+
+// Continue the disposable playoff run into summer so the checks use real
+// expiring deals, player conversations and a buyout quote.
+async function checkRenewals(page) {
+  await page.goto(game + '#/lottery');
+  for (const act of ['reveal-all', 'to-draft', 'auto', 'sim-end']) {
+    await page.locator('[data-act="' + act + '"]').tap();
+  }
+  await page.locator('[data-act="sim-end"]').waitFor({ state: 'detached', timeout: 90000 });
+  await page.goto(game + '#/contracts');
+  await page.locator('.renewals [data-act="talk"]:enabled').first().tap();
+  await page.locator('.renewals tr.talk-row').first().waitFor();
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    const controls = await positions(page, '.renewals :is(button,input,select,.plink)');
+    assert(controls.length && controls.every(([x, , w, h]) => x >= 0 && x + w <= width && h >= 44),
+      width + 'px re-signing controls off screen or too short');
+    assert(await page.locator('.renewals .table-wrap').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    const buy = page.locator('.payroll [data-act="buyout"]').first();
+    await buy.tap();
+    const cancel = page.locator('.buyout [data-act="cancel"]');
+    await cancel.waitFor();
+    const cost = await positions(page, '.buyout-text, .buyout button');
+    assert(cost.length === 3 && cost.every(([x, , w]) => x >= 0 && x + w <= width),
+      width + 'px buyout cost or decision out of view');
+    assert(await cancel.evaluate(el => el === document.activeElement));
+    await cancel.tap();
+    assert(await buy.evaluate(el => el === document.activeElement));
   }
 }
 
@@ -325,6 +356,61 @@ async function checkRecords(page, width) {
     assert.equal(await page.locator('.records-lists section').nth(2).locator('td.strong').first().textContent(), points);
     await fits();
   }
+}
+
+// The first salary must be readable before scrolling. Later seasons, dead
+// money and totals should stay aligned with a name still in view.
+async function checkPayroll(page, width) {
+  await page.goto(game + '#/contracts');
+  const sheet = page.locator('.payroll .table-wrap');
+  await sheet.waitFor();
+  const fixed = layoutCheck(page, width);
+  const toggle = page.locator('.pay-heading button');
+  const name = '.payroll thead .stick-name';
+  const first = '.payroll th[data-key="s0"] button';
+  const [bounds, current] = await Promise.all([sheet.boundingBox(), page.locator(first).boundingBox()]);
+  assert(current.x + current.width <= bounds.x + bounds.width + 1, width + 'px first salary cut off');
+  const links = await positions(page, '.payroll tbody .plink');
+  assert(links.length && links.every(rect => rect[3] >= 44));
+  await fixed('.payroll th:not(.pay-detail) button.sort', () => page.locator(first).click());
+  assert.equal(await page.locator('.payroll [aria-sort="ascending"]').getAttribute('data-key'), 's0');
+  const align = async () => {
+    const years = await positions(page, '.payroll th.pay-year');
+    const totals = await positions(page, '.payroll .total-row td.num');
+    assert.equal(years.length, 5);
+    assert.equal(totals.length, 5);
+    for (const [i, [x, , w]] of years.entries()) {
+      assert(Math.abs(x - totals[i][0]) <= 1 && Math.abs(w - totals[i][2]) <= 1, width + 'px payroll total out of line');
+    }
+  };
+  await align();
+  if (await toggle.isVisible()) {
+    for (const count of [4, 0]) {
+      await fixed(name + ', .pay-heading button', () => toggle.click());
+      assert.equal(await page.locator('.payroll th.pay-detail:visible').count(), count);
+      await align();
+      if (count && width <= 390) {
+        await page.locator(name + ' button').focus();
+        for (const key of ['Tab', 'Shift+Tab']) {
+          for (let i = 0; i < 9; i++) {
+            await page.keyboard.press(key);
+            const visible = await sheet.evaluate(el => {
+              const button = document.activeElement;
+              const rect = button.getBoundingClientRect();
+              const pinned = el.querySelector('thead .stick-name').getBoundingClientRect();
+              return button.matches('thead .sort') && rect.right <= el.getBoundingClientRect().right + 1 &&
+                (button.closest('.stick-name') !== null || rect.left >= pinned.right - 1);
+            });
+            assert(visible, width + 'px payroll heading hidden after ' + key);
+          }
+        }
+      }
+    }
+  }
+  await sheet.evaluate(el => { el.scrollLeft = el.scrollWidth; });
+  const [player, last, total] = await positions(page, name + ', .payroll th[data-key="s4"], .payroll .pay-total');
+  assert(player[0] >= bounds.x - 1 && player[0] + player[2] <= last[0] + 1);
+  assert(Math.abs(player[0] - total[0]) <= 1 && last[0] + last[2] <= bounds.x + bounds.width + 1);
 }
 
 async function checkPlayoffRace(page, width) {
@@ -837,6 +923,7 @@ async function check(page, width) {
 
   await checkPlayoffRace(page, width);
   await checkRecords(page, width);
+  await checkPayroll(page, width);
   for (const [route, label] of [['schedule', 'Calendar'], ['standings', 'Standings'], ['stats', 'Stats']]) {
     await page.goto(game + '#/' + route);
     const links = 'nav[aria-label="' + label + ' views"] a';

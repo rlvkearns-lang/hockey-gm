@@ -16,6 +16,12 @@ import { clauseBadge, endBadge } from './badges';
 import { cell, heldCell, offerForm, problemLabels, refusalLabel, runMarket, spaceCell } from './market';
 import { sortableTable, type Column } from './table';
 
+type SheetState = {
+  details: boolean;
+  payroll: { key: string; desc: boolean };
+  expiring?: { key: string; desc: boolean };
+};
+
 const MAX_YEARS = 7;
 /** The widths POS and NAME keep while the seasons scroll. */
 const POS_W = 76;
@@ -58,7 +64,7 @@ function answer(r: ExpiringRow, take: (from: HTMLElement) => void): HTMLElement 
 /** What the page remembers across its redraws: the men whose Talk panel is open. */
 type Talking = Set<string>;
 
-function expiringTable(v: ContractsView, act: (ask: () => Promise<MarketReply>) => void, app: App, talking: Talking): HTMLElement {
+function expiringTable(v: ContractsView, act: (ask: () => Promise<MarketReply>) => void, app: App, talking: Talking, state: SheetState): HTMLElement {
   const open = v.step === 'resign';
   // In free agency the men still listed are the restricted men he kept: they can be offered a deal until the window closes.
   const offers = open || v.step === 'fa';
@@ -150,7 +156,20 @@ function expiringTable(v: ContractsView, act: (ask: () => Promise<MarketReply>) 
       else showTalk(tr, r);
     }
   };
-  const table = sortableTable<ExpiringRow>(cols, v.expiring, { class: 'compact contracts-tbl expiring', onRow: (r, tr) => { tr.dataset.id = r.id; }, onSorted: reopen });
+  const table = sortableTable<ExpiringRow>(cols, v.expiring, {
+    class: 'compact contracts-tbl expiring', sort: state.expiring,
+    onSorted: (key, desc) => { state.expiring = { key, desc }; reopen(); },
+    onRow: (r, tr) => {
+      tr.dataset.id = r.id;
+      // Mood, Talk and Offer are phase-dependent. Keep the layout and short
+      // labels attached to their own fields when those columns disappear.
+      cols.forEach(({ key, label }, i) => {
+        const td = tr.children[i] as HTMLElement;
+        td.classList.add('c-' + key);
+        if (['age', 'ovr', 'last', 'ask', 'wants'].includes(key)) td.dataset.label = label;
+      });
+    },
+  });
   reopen();
   return table;
 }
@@ -171,19 +190,19 @@ function leagueTable(list: ContractsView['signedLeague']): HTMLElement {
 /** The tones the player page draws a potential in, as the certainty `potStars` takes. */
 const SURE_OF = { low: 'low', mid: 'medium', high: 'high', locked: null } as const;
 
-function contractsTable(v: ContractsView, app: App, act: (ask: () => Promise<MarketReply>) => void): HTMLElement {
+function contractsTable(v: ContractsView, app: App, state: SheetState, act: (ask: () => Promise<MarketReply>) => void): HTMLElement {
   const buy = v.canBuyOut;
   /** The first season after his deal ends: where the box goes. */
   const endAt = (r: ContractRow): number => r.hits.filter((x) => x !== null).length;
   const cols: Column<ContractRow>[] = [
     { key: 'pos', label: 'POS', value: positionLabel, align: 'left', class: 'muted', stick: POS_W },
     { key: 'name', label: 'NAME', value: (r) => r.name, align: 'left', class: 'c-name stick-name', render: (r) => playerLink(r.id, r.name), stick: NAME_W },
-    { key: 'pot', label: 'POT', title: 'Potential', align: 'left', value: (r) => r.potential?.stars ?? 0, render: (r) => (r.potential === null ? '' : potStars(r.potential.stars, { locked: r.potential.tone === 'locked', sure: SURE_OF[r.potential.tone] })) },
-    { key: 'ovr', label: 'OVR', title: 'Overall rating', value: (r) => r.overall, class: 'strong' },
-    { key: 'age', label: 'AGE', value: (r) => r.age },
-    { key: 'clause', label: 'CLAUSE', value: (r) => r.clause ?? '', align: 'left', last: (r) => r.clause === null, render: (r) => clauseBadge(r.clause) ?? '' },
+    { key: 'pot', class: 'pay-detail', label: 'POT', title: 'Potential', align: 'left', value: (r) => r.potential?.stars ?? 0, render: (r) => (r.potential === null ? '' : potStars(r.potential.stars, { locked: r.potential.tone === 'locked', sure: SURE_OF[r.potential.tone] })) },
+    { key: 'ovr', class: 'pay-detail strong', label: 'OVR', title: 'Overall rating', value: (r) => r.overall },
+    { key: 'age', class: 'pay-detail', label: 'AGE', value: (r) => r.age },
+    { key: 'clause', class: 'pay-detail', label: 'CLAUSE', value: (r) => r.clause ?? '', align: 'left', last: (r) => r.clause === null, render: (r) => clauseBadge(r.clause) ?? '' },
     ...v.seasons.map((s, i): Column<ContractRow> => ({
-      key: `s${i}`, label: s, value: (r) => r.hits[i] ?? 0, last: (r) => r.hits[i] === null,
+      key: `s${i}`, class: 'pay-year', label: s, value: (r) => r.hits[i] ?? 0, last: (r) => r.hits[i] === null,
       render: (r) => (r.hits[i] !== null ? capM(r.hits[i]!) : endAt(r) === i ? endBadge(r.expiry) : ''),
     })),
     ...(buy ? [{
@@ -200,12 +219,26 @@ function contractsTable(v: ContractsView, app: App, act: (ask: () => Promise<Mar
       const box = h('div', { class: 'buyout' },
         h('span', { class: 'buyout-text' }, `${r.name} · ${capM(c.hit)} a season through ${c.through}`),
         h('button', { type: 'button', class: 'mini primary', 'data-act': 'confirm', onclick: () => act(() => app.client.buyOut(r.id)) }, 'Confirm'),
-        h('button', { type: 'button', class: 'mini', 'data-act': 'cancel', onclick: () => row.remove() }, 'Cancel'));
+        h('button', { type: 'button', class: 'mini', 'data-act': 'cancel', onclick: () => { row.remove(); btn.focus(); } }, 'Cancel'));
       const row = h('tr', { class: 'buyout-row' }, h('td', { colspan: width }, box));
       tr.after(row);
+      // The trigger is at the far edge of the five-year table. Keep the cost in
+      // view there and focus the safe action for keyboard navigation.
+      row.querySelector<HTMLButtonElement>('[data-act="cancel"]')?.focus({ preventScroll: true });
+      row.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     }).catch((e: Error) => app.status(`Not shown: ${e.message}`));
   }
-  const table = sortableTable<ContractRow>(cols, v.rows, { class: 'compact contracts-tbl contracts', sort: { key: 's0', desc: true }, onRow: (r, tr) => { tr.dataset.id = r.id; } });
+  const table = sortableTable<ContractRow>(cols, v.rows, {
+    class: 'compact contracts-tbl contracts', scroll: true, sort: state.payroll,
+    onSorted: (key, desc) => { state.payroll = { key, desc }; },
+    onRow: (r, tr) => { tr.dataset.id = r.id; },
+  });
+  // Tab can leave part of a heading under the pinned name or beyond the right edge.
+  table.addEventListener('focusin', ({ target }) => {
+    if (target instanceof HTMLElement && target.matches('th button:focus-visible, [data-act="buyout"]:focus-visible')) {
+      target.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    }
+  });
   /** Dead money and kept salary follow the players (they are not sorted), then the total of each season. */
   const stuck = (cls: string, w: number, left: number, ...kids: (string | HTMLElement)[]): HTMLElement => {
     const td = h('td', { class: cls }, ...kids);
@@ -215,13 +248,19 @@ function contractsTable(v: ContractsView, app: App, act: (ask: () => Promise<Mar
   const deadRows = v.dead.map((d) => h('tr', { class: 'dead-row' },
     stuck('stick muted', POS_W, 0, d.kept ? 'Kept' : 'Buy-out'),
     stuck('stick stick-name stick-last c-name', NAME_W, POS_W, d.name),
-    h('td', { colspan: 4 }), ...d.hits.map((x) => h('td', { class: 'num' }, x === null ? '' : capM(x))), buy ? h('td', null) : null));
-  const foot = h('tr', { class: 'total-row' }, h('th', { colspan: 6, class: 'l' }, 'Total'), ...v.totals.map((t) => h('td', { class: 'num' }, capM(t, 1))), buy ? h('td', null) : null);
+    h('td', { colspan: 4, class: 'pay-detail' }), ...d.hits.map((x) => h('td', { class: 'num' }, x === null ? '' : capM(x))), buy ? h('td', null) : null));
+  const foot = h('tr', { class: 'total-row' },
+    stuck('stick', POS_W, 0),
+    h('th', { class: 'pay-total stick-name stick-last', scope: 'row', style: `left:${POS_W}px` }, 'Total'),
+    h('td', { colspan: 4, class: 'pay-detail' }),
+    ...v.totals.map((t) => h('td', { class: 'num' }, capM(t, 1))), buy ? h('td', null) : null);
   table.querySelector('table')?.append(h('tfoot', null, ...deadRows, foot));
   return table;
 }
 
 export async function contractsPage(app: App, root: HTMLElement): Promise<void> {
+  // Keep the order and visible columns when a market reply repaints the page.
+  const state: SheetState = { details: false, payroll: { key: 's0', desc: true } };
   let note: string | null = null;
   let busy = false;
   const talking: Talking = new Set();
@@ -238,13 +277,25 @@ export async function contractsPage(app: App, root: HTMLElement): Promise<void> 
         else paint(r.contracts);
       }).finally(() => { busy = false; });
     };
-    const expiring = v.expiring.length === 0 ? null : h('section', { class: 'panel' }, h('h2', null, `Expiring · ${v.expiring.length}`), expiringTable(v, act, app, talking));
+    const expiring = v.expiring.length === 0 ? null : h('section', { class: 'panel renewals' }, h('h2', null, `Expiring · ${v.expiring.length}`), expiringTable(v, act, app, talking, state));
+    const sheet = contractsTable(v, app, state, act);
+    const toggle = h('button', {
+      type: 'button', class: 'mini', 'aria-pressed': String(state.details),
+      'aria-label': 'Player details', title: 'Potential, overall, age and clause',
+      onclick: () => {
+        state.details = !state.details;
+        toggle.setAttribute('aria-pressed', String(state.details));
+        sheet.scrollLeft = 0;
+      },
+    }, 'Details');
     root.replaceChildren(...[
       h('div', { class: 'page-head' }, h('div', { class: 'head-title' }, h('h1', null, 'Contracts'), h('span', { class: 'draft-year num' }, v.seasons[0] ?? ''))),
       ...band(v, act, app, note),
       expiring,
       v.signedLeague.length === 0 ? null : h('section', { class: 'panel' }, h('h2', null, `Signed around the league · ${v.signedLeague.length}`), leagueTable(v.signedLeague)),
-      h('section', { class: 'panel' }, h('h2', null, `Contracts · ${v.rows.length}`), contractsTable(v, app, act)),
+      h('section', { class: 'payroll' },
+        h('div', { class: 'pay-heading' }, h('h2', null, `Contracts · ${v.rows.length}`), toggle),
+        sheet),
     ].filter((x): x is HTMLElement => x !== null));
     if (y > 0) { try { window.scrollTo(0, y); } catch { /* not every host scrolls */ } }
   };

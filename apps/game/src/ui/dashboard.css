@@ -1842,6 +1842,121 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .fa-board .pb-side:empty {display:none}
 }
 
+/* Keep the five seasons together. On phones the first salary comes right
+   after the name, with the player columns available under Details. */
+.page-contracts .market-summary .draft-actions:empty {display:none}
+.page-contracts .payroll {container-type:inline-size;min-width:0}
+.pay-heading {display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line)}
+.pay-heading h2 {margin:0;padding-block:10px}
+.pay-heading button {display:none;min-height:44px}
+.pay-heading button[aria-pressed=true] {color:var(--accent);border-color:currentColor}
+.payroll .table-wrap.xscroll {
+  --player:176px;--pos:76px;--inset:8px;
+  scroll-padding-inline-start:calc(var(--pos) + var(--player));background:none;border-radius:0
+}
+.payroll table.contracts .stick-name {
+  width:var(--player)!important;min-width:var(--player)!important;max-width:var(--player)!important;white-space:normal;overflow-wrap:anywhere
+}
+.payroll table.contracts thead th {padding:0;font:700 12px/1 var(--sans);letter-spacing:normal;border-color:var(--line)}
+.payroll table.contracts th button.sort {
+  position:relative;box-sizing:border-box;min-height:44px;min-width:44px;padding-inline:var(--inset);outline-offset:-3px
+}
+.payroll th[aria-sort] button.sort {color:var(--accent)}
+.payroll th[aria-sort] button.sort::after {position:absolute;inset:auto var(--inset) 2px;font-size:11px}
+.payroll table.contracts tbody td {padding:5px var(--inset);font:500 15px/1.2 var(--sans);font-variant-numeric:tabular-nums}
+.payroll table.contracts tbody td.stick-name,.payroll table.contracts .buyout-row td {padding:0}
+.payroll .stick-name .plink {
+  display:flex;align-items:center;min-height:48px;padding:4px var(--inset);font-weight:700;outline-offset:-3px
+}
+.payroll table.contracts .pay-year {min-width:90px}
+.payroll table.contracts .pay-detail + td.pay-year,.payroll table.contracts td.strong {font-weight:700}
+.payroll table.contracts tfoot :is(td,th) {padding-inline:var(--inset);height:44px}
+.payroll table.contracts .pay-total {position:sticky;background:var(--bg)}
+.payroll table.contracts .total-row td {color:var(--accent);font-weight:700}
+.payroll .mini {min-height:44px}
+.payroll .buyout {position:sticky;left:0;max-width:100cqi;box-sizing:border-box}
+.payroll :is(.plink,button,.buyout-row) {scroll-margin-block:84px}
+@container (width < 980px) {
+  .pay-heading button {display:block}
+  .pay-heading:has([aria-pressed=false]) + .table-wrap .pay-detail {display:none}
+  .payroll .table-wrap.xscroll {--inset:5px}
+  .payroll table.contracts tbody td {font-size:14px}
+  .payroll table.contracts .pay-year {min-width:82px}
+}
+@media (max-width:900px) {
+  .payroll table.contracts .pay-total {left:0!important}
+  .payroll .table-wrap.xscroll {--player:clamp(114px,100cqi - 226px,176px);scroll-padding-inline-start:var(--player)}
+  .payroll table.contracts .stick:not(.stick-name) {width:62px!important;min-width:62px!important}
+}
+
+/* Expiring contracts keep the offer, response and Talk choices with the
+   right player, including when there isn't room for a full table. */
+.page-contracts .renewals {container-type:inline-size}
+.renewals table.expiring tr.talk-row {display:table-row}
+.renewals table.expiring .talk {width:100%;position:static}
+.renewals table.expiring :is(button,select,input,.plink) {min-height:44px;box-sizing:border-box;scroll-margin-block:84px}
+.renewals table.expiring :is(button.sort,.plink) {display:inline-flex;align-items:center;outline-offset:-2px}
+.renewals table.expiring .sort {position:relative;min-width:44px}
+.renewals table.expiring th[aria-sort] .sort {color:var(--accent)}
+.renewals table.expiring .sort::after {position:absolute;bottom:1px;left:0}
+.renewals table.expiring td {padding:6px 4px}
+.renewals table.expiring th {padding:0 4px;text-align:left}
+.renewals table.expiring :is(.wants,.offer) {flex-wrap:wrap}
+.renewals table.expiring .wants {max-width:130px}
+.renewals table.expiring td.c-name {white-space:normal;min-width:130px;overflow-wrap:anywhere}
+.renewals table.expiring .offer select {width:68px}
+.renewals table.expiring .offer-hit input {width:70px}
+.renewals table.expiring .offer {gap:5px}
+.renewals table.expiring .offer .mini {padding-inline:10px}
+.renewals table.expiring .c-offer {min-width:306px}
+@container (width < 1170px) {
+  .renewals .table-wrap {background:none}
+  .renewals table.expiring,.renewals table.expiring :is(thead,tbody,tr.talk-row,tr.talk-row td) {display:block}
+  .renewals table.expiring thead tr {display:flex;flex-wrap:wrap;gap:0 4px}
+  .renewals table.expiring thead th {display:block;padding:0;border:none}
+  .renewals table.expiring thead th:not(:has(button)) {display:none}
+  .renewals table.expiring .sort {justify-content:center;padding-inline:6px}
+  .renewals table.expiring .sort::after {right:0}
+  .renewals table.expiring tr[data-id] {
+    display:grid;align-items:center;column-gap:8px;row-gap:6px;
+    grid-template-columns:auto auto auto minmax(0,1fr);
+    padding:8px 0 14px;border-top:1px solid var(--line)
+  }
+  .renewals table.expiring tr[data-id] td {padding:0;min-width:0;border:0;text-align:left;white-space:normal;font-size:14px}
+  .renewals table.expiring tr[data-id] td:empty {display:none}
+  .renewals table.expiring tr[data-id] td.c-name {grid-column:1/-1;grid-row:1;padding-right:52px;font-size:17px}
+  .renewals table.expiring .c-status {grid-column:-2/-1;grid-row:1;justify-self:end}
+  .renewals table.expiring .c-last {justify-self:end}
+  .renewals table.expiring .c-wants {grid-column:2/-1}
+  .renewals table.expiring .wants {max-width:none;white-space:normal}
+  .renewals table.expiring :is(.c-ask,.c-talk,.c-offer) {grid-column:1/-1}
+  .renewals table.expiring td[data-label]::before {
+    content:attr(data-label);margin-right:5px;color:var(--muted);
+    font:600 11px/1 var(--sans);text-transform:uppercase
+  }
+  .renewals table.expiring .talk-row {padding:0;border:0}
+  .renewals table.expiring .talk-row td {padding:0 0 12px;border:none}
+  .renewals table.expiring .talk button {white-space:normal}
+  .renewals table.expiring .offer :is(input,select) {font-size:16px;width:76px}
+  .renewals table.expiring .offer .mini {flex:1 1 55px}
+  .renewals table.expiring :is(.offer-cell,.offer-wrap) {width:100%}
+}
+@container (width < 480px) {
+  .renewals table.expiring thead tr {display:grid;grid-template-columns:repeat(4,1fr)}
+  .renewals table.expiring .sort {padding-inline:2px}
+  .renewals table.expiring td.c-last {text-align:right}
+}
+@container (650px <= width < 1170px) {
+  .renewals table.expiring tr[data-id] {grid-template-columns:auto auto auto minmax(0,1fr) minmax(324px,45%);column-gap:14px}
+  .renewals table.expiring tr[data-id] td.c-name {grid-column:1/5}
+  .renewals table.expiring .c-status {grid-column:4}
+  .renewals table.expiring .c-wants {grid-column:2/5}
+  .renewals table.expiring .c-ask {grid-column:5;grid-row:1}
+  .renewals table.expiring .c-talk {grid-column:5;grid-row:2}
+  .renewals table.expiring .c-offer {grid-column:5;grid-row:3}
+  .renewals table.expiring tr:not(:has(.c-talk)) .c-offer {grid-row:2}
+}
+
 /* Use the same full tap areas in each of the three team views. */
 /* Team, Lines and Tactics share a title slot. Keep the tabs still when
    switching pages, even as the date or right-hand actions change. */
