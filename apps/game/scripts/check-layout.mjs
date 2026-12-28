@@ -871,7 +871,51 @@ async function checkLaptopLineup(page, team) {
       }
     }
   }
-  if (team === 'DET') await checkShortProfiles(page);
+  if (team === 'DET') {
+    await checkShortProfiles(page);
+    await checkLaptopCalendarAndStandings(page);
+  }
+}
+
+// Reuse the three weeks of results. Cover four, five and six calendar rows
+// and verify that a played game still opens its box instead of the day.
+async function checkLaptopCalendarAndStandings(page) {
+  const sizes = [[901, 720], [1024, 720], [1280, 720], [1366, 768], [1440, 840]];
+  const fits = (rect, height) => rect[1] + rect[3] <= height;
+  for (const [month, weeks] of [['2027-02', 4], ['2026-11', 6], ['2026-10', 5]]) {
+    await page.goto(game + '#/schedule/' + month);
+    await page.locator('.cal-grid [data-date="' + month + '-15"]').waitFor();
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({ width, height });
+      const [grid, match] = await positions(page, '.cal-grid, .cal-match');
+      const cells = await positions(page, '.cal-grid .cell');
+      const key = width + 'px ' + month;
+      assert.equal(cells.length, weeks * 7);
+      assert.equal(new Set(cells.map(rect => rect[1])).size, weeks);
+      assert(Math.abs(grid[1] - match[1]) <= 1, key + ' matchup misaligned');
+      assert(fits(grid, height) && fits(match, height), key + ' last week or matchup below screen');
+    }
+  }
+  const played = page.locator('.cal-grid a.game');
+  await played.first().waitFor();
+  assert((await positions(page, '.cal-grid a.game')).every(rect => rect[3] >= 44));
+  await played.first().locator('.logo').click();
+  await page.locator('.box-head').waitFor();
+  await page.goto(game + '#/standings');
+  await page.locator('.standings tr.mine').waitFor();
+  const more = page.locator('.league-views button.mini');
+  for (const [width, height] of sizes) {
+    await page.setViewportSize({ width, height });
+    const rows = async () => (await positions(page, '.standings tbody tr')).map(([, y, , h]) => [y, h]);
+    const teams = await rows();
+    assert.equal(teams.length, 8);
+    assert(teams.every(([y, h]) => y + h <= height), width + 'px division below screen');
+    for (const expanded of ['true', 'false']) {
+      await more.click();
+      assert.equal(await more.getAttribute('aria-pressed'), expanded);
+      assert.deepEqual(await rows(), teams, width + 'px More stats moved team rows');
+    }
+  }
 }
 
 // Compare the shortest and longest forward names on the same roster after

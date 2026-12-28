@@ -1004,13 +1004,45 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 .page-schedule .cal-side .cal-match .headline.muted-head {align-content:center;grid-template-columns:1fr;justify-items:center;gap:12px;font:600 20px var(--serif)}
 .cal-side .cal-match .muted-head .logo {width:100px;height:80px;object-fit:contain}
 @media(min-width:901px) {
-  .page-schedule .cal {grid-template-columns:minmax(0,1fr) clamp(258px,24%,360px);gap:clamp(14px,1.7vw,28px)}
-  .page-schedule .cal-legend {order:1}
+  /* Performance p. 4. Use the same height for the month and matchup.
+     Longer labels can still grow a week without clipping the scores. */
+  .page-schedule .cal {
+    --month-height:clamp(434px,80vh - 144px,620px);
+    --calendar-gap:clamp(5px,2vh - 9px,8px);
+    grid-template-columns:minmax(0,1fr) clamp(258px,24%,360px);
+    gap:clamp(14px,1.7vw,28px)
+  }
+  .page-schedule .cal-legend {order:1;margin-top:-6px}
   .page-schedule .cal-side {padding-top:27px}
-  .page-schedule .league-views {margin-bottom:38px}
+  .page-schedule .league-views {margin-bottom:clamp(12px,22vh - 146px,38px)}
+  .page-schedule .dows {gap:var(--calendar-gap);line-height:13px}
+  .page-schedule .cal-grid {
+    --weeks:4;
+    --week:calc((var(--month-height) + var(--calendar-gap)) / var(--weeks) - var(--calendar-gap));
+    --day-size:clamp(12px,min(1.12vw,var(--week) * .17),16px);
+    --day-pad:clamp(4px,var(--week) * .12 - 5px,10px);
+    gap:var(--calendar-gap);
+    grid-auto-rows:minmax(var(--week),auto)
+  }
+  .page-schedule .cal-grid:has(> :nth-child(29)) {--weeks:5}
+  .page-schedule .cal-grid:has(> :nth-child(36)) {--weeks:6}
+  .page-schedule .cal-grid .cell {padding-block:var(--day-pad);gap:clamp(2px,var(--week) * .1 - 6px,7px)}
+  .page-schedule .cal-grid .cell .n {font-size:var(--day-size)}
+  .page-schedule .cal-grid .cell .road-mark {top:var(--day-pad)}
+  /* Place B2B beside the date, including on adjacent-month and key dates. */
+  .page-schedule .cal-grid .cell .game {position:static;justify-content:center;margin-block:auto;gap:0}
+  .page-schedule .cal-grid .cell a.game {min-height:44px}
+  .page-schedule .cal-grid .cell .cal-b2b {position:absolute;top:var(--day-pad);right:24px;padding:1px 3px;pointer-events:none}
+  .page-schedule .cal-grid .cell .opp {line-height:1}
+  .page-schedule .cal-grid .cell .opp .logo {height:clamp(24px,var(--week) * .52 - 10px,64px)}
+  .page-schedule .cal-grid .cell .opp-name,
+  .page-schedule .cal-grid .cell .res {font-size:var(--day-size);line-height:1.2}
+  .page-schedule .cal-grid .cell.key {gap:2px;padding-inline:5px}
+  .page-schedule .cal-grid .cell.key .opp .logo {height:clamp(20px,var(--week) * .52 - 25px,48px)}
+  .page-schedule .cal-grid .cell .kd {line-height:1.1;letter-spacing:normal}
   .page-schedule .cal-side .cal-match {
     display:flex;flex-direction:column;gap:14px;padding:clamp(16px,1.8vw,28px);
-    min-height:calc(4 * clamp(102px,8.65vw,134px) + 24px)
+    min-height:var(--month-height)
   }
   .page-schedule .cal-match > :is(h2,.sub,.cal-series,.sim-to,.btn) {margin:0}
   .page-schedule .cal-side .cal-match .headline {flex:1;margin:0;font-size:16px;column-gap:8px}
@@ -1021,24 +1053,30 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 }
 @media(min-width:1100px) {
   .page-schedule .cal-match h2 {font-size:13px}
-  .page-schedule .cal-grid {gap:8px;grid-auto-rows:minmax(clamp(108px,8.65vw,134px),auto)}
-  .page-schedule .dows {gap:8px}
   .page-schedule .dows {font-weight:700;font-size:13px;letter-spacing:normal}
-  .page-schedule .cal-grid .cell .n {font-size:clamp(14px,1.12vw,16px);font-weight:700}
+  .page-schedule .cal-grid .cell .n {font-weight:700}
   .cal-grid .cell:has(.game):not(.today,.sel) .n {color:var(--text);font-weight:600}
   .cal-grid .cell .opp-name {font-weight:600}
-  .page-schedule .cal-grid .cell .opp .logo {height:clamp(46px,3.9vw,60px);margin-bottom:6px}
-  .page-schedule .cal-grid .cell .opp-name {font-size:clamp(14px,1.12vw,16px)}
   .page-schedule .cal-grid .cell .tw {display:none}
 }
 @media(min-width:701px) and (max-width:1099px) {
   .page-schedule .cal-grid .cell {padding-inline:5px}
-  .page-schedule .cal-grid .opp-name {font-size:12px}
   .cal-grid .cell .road-mark {right:4px;font-size:12px}
 }
-.cal-grid .cell .game {gap:3px}
-.cal-grid .cell:not(.out,.key) .cal-b2b {position:absolute;bottom:calc(100% + 2px);right:16px;padding:1px 3px}
+@media (901px <= width < 1100px) {
+  .page-schedule .cal-grid .cell .game {margin-inline:-3px;letter-spacing:-.02em}
+  .page-schedule .cal-grid .cell .cal-b2b {right:15px}
+  .page-schedule .cell:has(.cal-b2b) .adjacent-month {display:none}
+}
+@media (min-width:901px) and (max-height:839px) {
+  .page-schedule .cal-side .cal-match {gap:10px;padding-block:18px}
+  .page-schedule .cal-match .headline .fin .logo {height:clamp(76px,12vh,100px)}
+  .page-schedule .cal-series {padding-top:12px;gap:6px}
+}
 @media(min-width:701px) and (max-width:900px){
+  .page-schedule .cal-grid .opp-name {font-size:12px}
+  .cal-grid .cell .game {gap:3px}
+  .cal-grid .cell:not(.out,.key) .cal-b2b {position:absolute;bottom:calc(100% + 2px);right:16px;padding:1px 3px}
   .page-schedule .cal {gap:14px}
   .page-schedule .cal-legend {order:1}
   .page-schedule .cal-side .cal-match {
@@ -1117,8 +1155,9 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .standings:not(.expanded) .club-col {box-shadow:none}
   .standings:not(.expanded) .club-name {font:700 20px/1.2 var(--serif)}
   .standings:not(.expanded) table.data tbody tr:not(.mine) td.num:not(.strong,:has(+ .extra-stat)) {color:var(--muted)}
-  .page-standings .standings:not(.expanded) td.club-col {padding-block:5px}
-  .page-standings .standings:not(.expanded) .has-logo .logo {width:68px;height:54px;margin-inline:-9px}
+  .page-standings .standings table.data td.club-col {padding-block:5px}
+  .page-standings .standings .has-logo .logo {height:54px}
+  .page-standings .standings:not(.expanded) .has-logo .logo {width:68px;margin-inline:-9px}
   :is(.page-standings,.page-schedule,.page-trades,.page-lines) .page-team-date {gap:clamp(30px,6vw,100px);font:700 17px var(--serif)}
   :is(.page-standings,.page-schedule,.page-trades,.page-lines) .page-team-date .logo {width:72px;height:48px}
 }
@@ -1129,8 +1168,13 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .standings:not(.expanded) th[data-key=l10] {width:10%}
   .standings:not(.expanded) th[data-key=strk] {width:8%}
 }
+/* Performance p. 5. Keep all eight rows in place when More stats changes columns. */
+@media (min-width:901px) and (max-height:839px) {
+  .page-standings .standings table.data td.club-col {padding-block:4px}
+  .page-standings .standings .has-logo .logo {height:clamp(44px,12vh - 42px,54px)}
+}
 [data-density="compact"] .page-standings .standings table.data td {padding-block:4px}
-[data-density="compact"] .page-standings .standings:not(.expanded) .has-logo .logo {height:25px}
+[data-density="compact"] .page-standings .standings .has-logo .logo {height:25px}
 @media (max-width:700px) {
   .page-standings .standings .has-logo .logo {width:32px;height:25px}
   .page-standings .league-views {gap:0 4px;margin-bottom:8px}
