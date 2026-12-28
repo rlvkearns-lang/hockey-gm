@@ -237,6 +237,54 @@ async function checkResults(page, width) {
       });
     }
     assert.equal(await page.locator('.quick-play button').count(), 0);
+    await page.goto(game + '#/playoffs');
+    await page.locator('.po-final a.series').tap();
+    const reports = '.page-playoffs .sb-foot a';
+    await page.locator(reports).first().waitFor();
+    const games = await positions(page, reports);
+    assert(games.length >= 4 && games.length <= 7 && games.every(rect => rect[3] >= 44));
+    await page.setViewportSize({ width: 320, height: 640 });
+    const [left, score, right] = await positions(page, '.series-head .logo, .series-count');
+    assert(left[2] > 0 && right[2] > 0 && left[0] + left[2] < score[0] && score[0] + score[2] < right[0],
+      'Series score overlaps a crest on a narrow phone');
+    await page.locator(reports).last().tap();
+    await page.locator('.box-head').waitFor();
+  }
+}
+
+async function checkPlayoffRace(page, width) {
+  await page.goto(game + '#/playoffs');
+  await page.locator('.po-picture').waitFor();
+  const fixed = layoutCheck(page, width);
+  const tabs = '.page-playoffs .season-tabs a';
+  const sorts = '.po-picture th .sort';
+  const other = page.locator(tabs + ':not([aria-current])');
+  const href = await other.getAttribute('href');
+  await fixed(tabs + ', ' + sorts, async () => {
+    await other.click();
+    await page.locator(tabs + '[aria-current="page"][href="' + href + '"]').waitFor();
+  });
+  const headers = await positions(page, sorts);
+  assert.equal(headers.length, 12);
+  assert(headers.every(([x, , w, h], i) => h >= 44 && x === headers[i % 6][0] && w === headers[i % 6][2]),
+    width + 'px playoff standings and Out columns must line up');
+  const points = page.locator('.po-picture th[data-key=pts]').first();
+  for (const order of ['descending', 'ascending']) {
+    await fixed(sorts, () => points.locator('button').click());
+    assert.equal(await points.getAttribute('aria-sort'), order);
+  }
+  const cells = page.locator('.po-picture :is(.table-wrap, .sort, td, .clink, .ser-team)');
+  assert(await cells.evaluateAll(nodes => nodes.every(n => n.scrollWidth <= n.clientWidth + 1)),
+    width + 'px playoff race clips a team or stat');
+  // Moving from the top eight to Out must clear the fixed navigation bars.
+  await page.locator('.po-picture table').first().locator('.clink').last().focus();
+  for (const key of ['Tab', 'Shift+Tab']) {
+    await page.keyboard.press(key);
+    assert(await page.evaluate(() => {
+      const link = document.activeElement;
+      const r = link.getBoundingClientRect();
+      return link.closest('.po-picture') && link.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+    }), width + 'px playoff race keyboard focus obscured');
   }
 }
 
@@ -709,6 +757,7 @@ async function check(page, width) {
     assert.equal(await details.getAttribute('aria-pressed'), 'true');
   });
 
+  await checkPlayoffRace(page, width);
   for (const [route, label] of [['schedule', 'Calendar'], ['standings', 'Standings'], ['stats', 'Stats']]) {
     await page.goto(game + '#/' + route);
     const links = 'nav[aria-label="' + label + ' views"] a';

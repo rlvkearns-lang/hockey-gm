@@ -6,7 +6,7 @@
 import { signed } from '../format';
 import type { PlayoffsView, SeriesView } from '../protocol';
 import type { App } from './app';
-import { chip, clubLink, clubName, clubTag, h, section, shortName, teamHeading } from './dom';
+import { chip, clubHref, clubLink, clubName, clubTag, h, section, shortName, teamHeading } from './dom';
 import { scoreboard } from './games';
 import { logoMark } from './logos';
 import { sortableTable } from './table';
@@ -35,9 +35,9 @@ export async function playoffsPage(app: App, root: HTMLElement, args: string[]):
       root.append(h('p', { class: 'back' }, h('a', { href: s.conference ? conferenceHref(s.conference) : '#/playoffs' }, '‹ The bracket')),
         h('div', { class: 'series-head' },
           h('div', { class: 'mono-line' }, roundName(s.round, v.rounds, nhl), s.conference ? ` · ${s.conference} Conference` : ''),
-          h('h1', null, h('span', { class: 'fin' }, logoMark(s.high, 'l'), clubName(s.high)),
+          h('h1', null, h('span', { class: 'fin' }, logoMark(s.high, 'l'), h('span', null, clubName(s.high))),
             h('span', { class: 'series-count num', 'aria-label': s.status }, `${s.winsHigh} – ${s.winsLow}`),
-            h('span', { class: 'fin' }, logoMark(s.low, 'l'), clubName(s.low))),
+            h('span', { class: 'fin' }, logoMark(s.low, 'l'), h('span', null, clubName(s.low)))),
           h('b', null, s.status)),
         s.games.length === 0 ? h('p', { class: 'muted' }, 'No games yet.') : h('div', { class: 'scores' }, ...s.games.map((g) => scoreboard(g, me))));
       return;
@@ -60,12 +60,16 @@ export async function playoffsPage(app: App, root: HTMLElement, args: string[]):
       if (selected && selected !== c.conference) continue;
       const series = v.series.filter((s) => s.conference === c.conference || c.conference === 'League');
       const cols = [
-        { key: 'rank', label: '#', value: (r: (typeof c.in)[number]) => (nhl ? r.conferenceRank : r.leagueRank) },
-        { key: 'club', label: 'Team', value: (r: (typeof c.in)[number]) => r.name, align: 'left' as const, render: (r: (typeof c.in)[number]) => clubLink(r.club, true) },
-        { key: 'place', label: 'Place', value: (r: (typeof c.in)[number]) => (r.place === 'division' ? `${r.division} ${r.divisionRank}` : r.place === 'wildcard' ? `Wild card ${r.wildcardRank}` : r.place === 'top16' ? 'In' : 'Out'), align: 'left' as const },
-        { key: 'gp', label: 'GP', value: (r: (typeof c.in)[number]) => r.gp },
-        { key: 'pts', label: 'PTS', value: (r: (typeof c.in)[number]) => r.pts, class: 'strong' },
-        { key: 'diff', label: 'DIFF', value: (r: (typeof c.in)[number]) => r.diff, render: (r: (typeof c.in)[number]) => signed(r.diff) },
+        { key: 'rank', label: '#', title: nhl ? 'Conference rank' : 'League rank', value: (r: (typeof c.in)[number]) => (nhl ? r.conferenceRank : r.leagueRank) },
+        { key: 'club', label: 'Team', class: 'po-team', value: (r: (typeof c.in)[number]) => r.name, align: 'left' as const,
+          render: (r: (typeof c.in)[number]) => h('a', { class: 'club clink', href: clubHref(r.club), title: r.name, 'aria-label': r.name },
+            chip(r.club), h('span', { class: 'club-name' }, shortName(r.club))) },
+        { key: 'place', label: 'Place', class: 'po-place', align: 'left' as const,
+          value: (r: (typeof c.in)[number]) => r.place === 'division' ? `${r.division === 'Metropolitan' ? 'Metro' : r.division} ${r.divisionRank}`
+            : r.place === 'wildcard' ? `Wild card ${r.wildcardRank}` : r.place === 'top16' ? 'In' : 'Out' },
+        { key: 'gp', label: 'GP', title: 'Games played', value: (r: (typeof c.in)[number]) => r.gp },
+        { key: 'pts', label: 'PTS', title: 'Points', value: (r: (typeof c.in)[number]) => r.pts, class: 'strong' },
+        { key: 'diff', label: 'DIFF', title: 'Goal difference', value: (r: (typeof c.in)[number]) => r.diff, render: (r: (typeof c.in)[number]) => signed(r.diff) },
       ];
       root.append(h('div', { class: 'po-picture' },
           section('Projected first round', h('div', { class: 'round-list' }, ...series.map((s) => seriesCard(s, me, false)))),
@@ -84,7 +88,7 @@ export async function playoffsPage(app: App, root: HTMLElement, args: string[]):
         v.champion ? h('div', { class: 'champion' }, clubLink(v.champion, true, 'l')) : null),
       final ? seriesCard(final, me, true) : null));
   }
-  const rounds = h('div', { class: 'rounds' });
+  const rounds = h('div', { class: nhl ? 'rounds conference-rounds' : 'rounds' });
   for (let r = 1; r <= (nhl ? v.rounds - 1 : v.rounds); r++) {
     const list = v.series.filter(s => s.round === r && (!selected || s.conference === selected));
     rounds.append(h('div', { class: 'round' }, h('h2', null, roundName(r, v.rounds, nhl)),
