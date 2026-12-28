@@ -132,6 +132,41 @@ async function checkDesktopHome(page) {
   await page.setViewportSize(original);
 }
 
+// A short phone used to give a game-winning scorer just 33 px beside the tags.
+// Check the real result, then pan the player tables and sort without losing names.
+async function checkBoxScore(page, width) {
+  const clipped = await page.locator('.page-game :is(.goal-text, .event-time, .event-result, .three-stars li, .club-name, .box-players td, .box-players .sort)').evaluateAll(nodes =>
+    nodes.filter(el => el.scrollWidth > el.clientWidth + 1).map(el => el.textContent));
+  assert.deepEqual(clipped, [], width + 'px clipped box score');
+  assert(await page.locator('.goals .goal-text').count(), 'Expected scoring events');
+  const tables = page.locator('.box-players table');
+  assert.equal(await tables.count(), 4);
+  for (const table of await tables.all()) {
+    const readable = await table.evaluate(el => {
+      const wrap = el.parentElement;
+      wrap.scrollLeft = 0;
+      const points = el.querySelector('th[data-key=p]');
+      if (points && points.getBoundingClientRect().right > wrap.getBoundingClientRect().right + 1) return false;
+      if (![...el.querySelectorAll('.sort, .plink')].every(link => link.offsetHeight >= 44)) return false;
+      wrap.scrollLeft = wrap.scrollWidth;
+      const left = wrap.getBoundingClientRect().left;
+      return [...el.querySelectorAll('.box-name')].every(name => {
+        const r = name.getBoundingClientRect();
+        return r.left >= left - 1 && r.right < left + wrap.clientWidth &&
+          (!wrap.scrollLeft || Math.abs(r.left - left) <= 1);
+      });
+    });
+    assert(readable, width + 'px box score targets, points or pinned names');
+  }
+  const time = page.locator('.box-skaters th[data-key=toi]').first();
+  await time.evaluate(el => el.scrollIntoView({ block: 'center', inline: 'nearest' }));
+  for (const direction of ['descending', 'ascending']) {
+    await layoutCheck(page, width)('.box-skaters .sort', () => time.locator('button').click());
+    assert.equal(await time.getAttribute('aria-sort'), direction);
+  }
+  await page.evaluate(() => window.scrollTo(0, 0));
+}
+
 async function checkResults(page, width) {
   const fixed = layoutCheck(page, width);
   // Start from a fresh opening day. Advancing by a week can skip the
@@ -148,6 +183,7 @@ async function checkResults(page, width) {
     await fixed(strip, async () => {
       await page.locator('.quick-play button').click();
       await page.locator('.box-head').waitFor();
+      if (i === 0) await checkBoxScore(page, width);
       await page.locator(homeNav + ' a[href="#/home"]:not(.wordmark)').click();
       await page.locator('.wd.today .res').waitFor();
     });

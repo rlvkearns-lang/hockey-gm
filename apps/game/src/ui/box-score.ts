@@ -37,19 +37,21 @@ export async function boxScorePage(app: App, root: HTMLElement, args: string[]):
     ...(v.shots === null ? [] : [{ key: 'SOG', label: 'SOG', title: 'Shots on goal', value: (r: (typeof lineRows)[number]) => r.sog, sortable: false, class: 'sep' }]),
   ], lineRows, { class: 'compact line-score' });
 
+  const eventTime = (clock: string, team: string) => h('span', { class: 'event-time' },
+    h('span', { class: 'when num' }, clock), chip(team));
   const scoring = section('Scoring',
     ...v.scoring.map((p) => h('div', { class: 'period' },
       h('h3', null, p.period === 'OT' || /OT$/.test(p.period) ? p.period : `${p.period} period`),
       p.goals.length === 0 ? h('p', { class: 'muted small' }, 'No scoring')
         : h('ul', { class: 'goals' }, ...p.goals.map((g) => h('li', null,
-          h('span', { class: 'when num' }, g.clock),
-          chip(g.club),
+          eventTime(g.clock, g.club),
           h('span', { class: 'goal-text' }, h('b', null, playerLink(g.scorerId, g.scorer)), g.assists.length > 0
             ? h('span', { class: 'muted' }, ' (', ...g.assists.flatMap((a, i) => [i > 0 ? ', ' : '', playerLink(g.assistIds[i] ?? '', a)]), ')')
             : h('span', { class: 'muted' }, ' (unassisted)')),
-          g.strength !== 'EV' ? h('span', { class: 'tag' }, g.strength) : null,
-          g.gwg ? h('span', { class: 'tag gwg', title: 'Game-winning goal' }, 'GWG') : null,
-          h('span', { class: 'num run' }, g.score)))))));
+          h('span', { class: 'event-result' },
+            g.strength !== 'EV' ? h('span', { class: 'tag' }, g.strength) : null,
+            g.gwg ? h('span', { class: 'tag gwg', title: 'Game-winning goal' }, 'GWG') : null,
+            h('span', { class: 'num run' }, g.score))))))));
 
   const stars = section('Three stars', h('ol', { class: 'three-stars' }, ...v.stars.map((s) => h('li', null, clubLink(s.club), h('b', null, playerLink(s.id, s.name)), s.line ? h('span', { class: 'muted' }, ` ${s.line}`) : null))));
 
@@ -65,14 +67,15 @@ export async function boxScorePage(app: App, root: HTMLElement, args: string[]):
   }
   const pens = section('Penalties', v.penalties.length === 0 ? h('p', { class: 'muted small' }, 'No penalties') : h('div', null, ...v.penalties.map((p) => h('div', { class: 'period' },
     h('h3', null, /OT$/.test(p.period) ? p.period : `${p.period} period`),
-    h('ul', { class: 'goals' }, ...p.items.map((x) => h('li', null, h('span', { class: 'when num' }, x.clock), chip(x.club),
+    h('ul', { class: 'goals' }, ...p.items.map((x) => h('li', null, eventTime(x.clock, x.club),
       h('span', { class: 'goal-text' }, x.playerId === '' ? null : h('b', null, playerLink(x.playerId, x.player)), x.playerId === '' ? x.call : ` ${x.call}`,
         x.servedBy === null ? null : h('span', { class: 'muted' }, ' served by ', playerLink(x.servedBy.id, x.servedBy.name)),
         x.answered ? h('span', { class: 'muted' }, ' answered the hit') : null,
         x.shot === null ? null : h('span', { class: x.shot === 'scored' ? 'tag good' : 'tag' }, x.shot)),
-      x.ejected ? h('span', { class: 'tag bad' }, 'ejected') : null,
-      h('span', { class: 'num run' }, x.minutes))))))));
-  const so = v.shootout.length === 0 ? null : section('Shootout', h('ol', { class: 'goals' }, ...v.shootout.map((x) => h('li', null, chip(x.club), h('span', null, playerLink(x.shooterId, x.shooter)), h('span', { class: x.goal ? 'tag good' : 'muted' }, x.goal ? 'Goal' : 'No goal')))));
+      h('span', { class: 'event-result' },
+        x.ejected ? h('span', { class: 'tag bad' }, 'ejected') : null,
+        h('span', { class: 'num run' }, x.minutes)))))))));
+  const so = v.shootout.length === 0 ? null : section('Shootout', h('ol', { class: 'goals shootout' }, ...v.shootout.map((x) => h('li', null, chip(x.club), h('span', null, playerLink(x.shooterId, x.shooter)), h('span', { class: x.goal ? 'tag good' : 'muted' }, x.goal ? 'Goal' : 'No goal')))));
   function comparison(r: BoxView['team'][number]): HTMLElement | null {
     // Keep fractions, missing totals and zero attempts as text alone.
     const numeric = /^\d+(?:\.\d+)?%?$/;
@@ -90,11 +93,11 @@ export async function boxScorePage(app: App, root: HTMLElement, args: string[]):
 
   const skaterTable = (rows: BoxSkater[]) => sortableTable<BoxSkater>([
     { key: 'num', label: '#', value: (r) => r.number, render: (r) => (r.number > 0 ? String(r.number) : '') },
-    { key: 'name', label: 'Skater', value: (r) => r.name, align: 'left', render: (r) => playerLink(r.id, r.name) },
+    { key: 'name', class: 'box-name', label: 'Skater', value: (r) => r.name, align: 'left', render: (r) => playerLink(r.id, r.name) },
     { key: 'pos', label: 'Pos', value: (r) => r.position, align: 'left' },
     { key: 'g', label: 'G', title: 'Goals', value: (r) => r.g },
     { key: 'a', label: 'A', title: 'Assists', value: (r) => r.a },
-    { key: 'p', label: 'P', title: 'Points', value: (r) => r.p },
+    { key: 'p', class: 'strong', label: 'P', title: 'Points', value: (r) => r.p },
     { key: 'pm', label: '+/−', title: 'Plus-minus', value: (r) => r.plusMinus, render: (r) => signed(r.plusMinus) },
     { key: 'pim', label: 'PIM', title: 'Penalty minutes', value: (r) => r.pim },
     { key: 's', label: 'S', title: 'Shots on goal', value: (r) => r.s },
@@ -104,21 +107,29 @@ export async function boxScorePage(app: App, root: HTMLElement, args: string[]):
     { key: 'pp', label: 'PP', title: 'Power-play ice time', value: (r) => r.ppToi, render: (r) => toi(r.ppToi) },
     { key: 'sh', label: 'SH', title: 'Short-handed ice time', value: (r) => r.shToi, render: (r) => toi(r.shToi) },
     { key: 'toi', label: 'TOI', title: 'Ice time', value: (r) => r.toi, render: (r) => toi(r.toi) },
-  ], rows, { class: 'compact' });
+  ], rows, { class: 'compact box-skaters', scroll: true });
   const goalieTable = (rows: BoxGoalie[]) => sortableTable<BoxGoalie>([
     { key: 'num', label: '#', value: (r) => r.number, render: (r) => (r.number > 0 ? String(r.number) : '') },
-    { key: 'name', label: 'Goalie', value: (r) => r.name, align: 'left', render: (r) => playerLink(r.id, r.name) },
+    { key: 'name', class: 'box-name', label: 'Goalie', value: (r) => r.name, align: 'left', render: (r) => playerLink(r.id, r.name) },
     { key: 'dec', label: 'Dec', title: 'Decision', value: (r) => r.decision ?? '', align: 'left' },
     { key: 'sa', label: 'SA', title: 'Shots against', value: (r) => r.shotsAgainst },
     { key: 'ga', label: 'GA', title: 'Goals against', value: (r) => r.goalsAgainst },
     { key: 'sv', label: 'SV', title: 'Saves', value: (r) => r.saves },
-    { key: 'svp', label: 'SV%', title: 'Save percentage', value: (r) => r.savePct, render: (r) => pct3(r.savePct) },
+    { key: 'svp', class: 'strong', label: 'SV%', title: 'Save percentage', value: (r) => r.savePct, render: (r) => pct3(r.savePct) },
     { key: 'pim', label: 'PIM', title: 'Penalty minutes', value: (r) => r.pim },
     { key: 'toi', label: 'TOI', title: 'Ice time', value: (r) => r.toi, render: (r) => toi(r.toi) },
-  ], rows, { class: 'compact' });
-  const players = (['away', 'home'] as const).map((side) => h('section', { class: 'panel' },
+  ], rows, { class: 'compact box-goalies', scroll: true });
+  const players = (['away', 'home'] as const).map((side) => h('section', { class: 'panel box-players' },
     h('h2', null, clubLink(v[side], true, 'm')),
     skaterTable(v.skaters[side]), goalieTable(v.goalies[side])));
+  // Reveal a focused stat even when tabbing back behind the pinned names.
+  for (const panel of players) {
+    panel.addEventListener('focusin', ({ target }) => {
+      if (target instanceof HTMLElement && target.matches('button.sort:focus-visible, .plink:focus-visible')) {
+        target.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+      }
+    });
+  }
   root.append(h('div', { class: 'box-grid' },
     h('div', { class: 'col' }, scoring, so), h('div', { class: 'col' }, team, pens)), ...players);
 }

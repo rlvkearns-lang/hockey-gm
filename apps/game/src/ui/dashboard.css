@@ -2446,27 +2446,119 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 }
 
 /* Final score and game report */
-.page-game .box-head {border:0;gap:clamp(10px,2vw,32px)}
-.page-game .bh-team .club-name {white-space:normal;overflow-wrap:anywhere;line-height:1.15}
+.page-game .back {margin:0}
+.page-game .back a,.page-game .clink,.page-game .dec .plink,.page-game .three-stars .plink {
+  display:inline-flex;align-items:center;min-height:44px
+}
+.page-game .back a {color:var(--accent);font:600 14px var(--sans)}
+.page-game .box-head {border:0;gap:clamp(14px,2vw,32px);margin-bottom:8px}
+.page-game .bh-team {font-size:clamp(20px,2vw,32px)}
+.page-game .bh-team .clink {gap:clamp(8px,1vw,18px)}
+.page-game .club-name {white-space:normal;overflow-wrap:anywhere;line-height:1.15}
 .page-game .bh-team .logo {width:clamp(44px,5vw,78px);height:clamp(44px,5vw,78px);object-fit:contain}
-.page-game .bh-team .bh-score {flex:none}
-.page-game .bh-final {color:var(--accent)}
+.page-game .bh-team .bh-score {flex:none;font-size:clamp(44px,4.6vw,70px)}
+.page-game .bh-team:not(.home) .bh-score {margin-left:auto}
+.page-game .bh-final {color:var(--accent);font:700 14px var(--serif);letter-spacing:.08em}
+.page-game .decisions {margin:0 0 10px;gap:0 32px;font-size:14px}
+.page-game .dec {min-width:0}
+.page-game .dec b {min-width:28px}
+.page-game .dec .clink {flex:none}
+.page-game .plink {overflow-wrap:anywhere;scroll-margin-block:86px}
 .page-game .box-grid {gap:18px;margin-bottom:18px}
 .page-game .box-grid .col {display:grid;gap:18px;min-width:0;grid-template-columns:minmax(0,1fr)}
 .page-game .box-highlights {align-items:stretch}
 .page-game .box-grid .panel {margin:0;min-width:0;background:var(--raised);border:0;padding:clamp(14px,1.5vw,24px)}
-.page-game .box-grid h2 {font:600 clamp(18px,1.6vw,24px) var(--serif);color:var(--text);letter-spacing:normal;text-transform:none;margin-bottom:12px}
+.page-game .panel h2 {font:600 clamp(18px,1.6vw,24px) var(--serif);color:var(--text);letter-spacing:normal;text-transform:none;margin-bottom:12px}
 .page-game .line-score {max-width:none;width:100%}
-.page-game .line-score td {font-size:16px;padding-block:12px}
-.page-game .box-highlights .logo {width:32px;height:26px;object-fit:contain}
-.page-game .three-stars li {align-items:center}
-.page-game .three-stars .muted {margin-left:auto;text-align:right}
+.page-game .box-grid .table-wrap {background:none}
+.page-game .box-grid table.data th {border-color:var(--line);font:700 12px var(--sans);letter-spacing:normal}
+.page-game .box-grid table.data td {font:500 15px/1.25 var(--sans);font-variant-numeric:tabular-nums}
+.page-game .box-grid .line-score td {height:58px}
+.page-game .box-grid .line-score :is(td,th).strong {min-width:24px;text-align:center}
+.page-game .box-grid .line-score td.strong {font-weight:700;color:var(--accent)}
+.page-game .box-grid .bh-totals td {padding-block:10px}
+.page-game .box-grid .bh-totals th:first-child {color:var(--accent)}
+.page-game .has-logo {height:auto;align-items:center;font:700 12px/1 var(--sans);letter-spacing:normal}
+.page-game .has-logo .logo {width:32px;height:30px;object-fit:contain}
+.page-game .three-stars li {display:grid;grid-template-columns:20px auto minmax(0,1fr) auto;align-items:center;padding:5px 0}
+.page-game .three-stars .muted {text-align:right;font-variant-numeric:tabular-nums}
+.page-game .period h3 {margin:16px 0 4px;font:700 12px var(--sans);letter-spacing:.08em}
+.page-game .goals li {display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;padding:12px 0;line-height:1.4}
+.page-game .event-time,.page-game .event-result {display:flex;align-items:center;gap:6px}
+.page-game .event-time .when {min-width:42px;font:500 14px var(--sans);font-variant-numeric:tabular-nums}
+.page-game .event-time .chip {min-width:66px}
+.page-game .event-result .run {font:700 16px var(--serif);font-variant-numeric:tabular-nums;color:var(--text);min-width:36px;text-align:right}
+.page-game .goal-text {overflow-wrap:anywhere}
+.page-game .goal-text b {display:block}
+.page-game .goal-text .muted {font-size:14px}
+.page-game .goal-text .tag {display:inline-block;margin-left:4px}
+.page-game .shootout .tag {justify-self:end}
+
+/* Leave the number free to scroll away. Pin the name beside the current stat. */
+.page-game .box-players.panel {--name:200px;--pad:5px;background:none;border:0;padding:0;margin:30px 0}
+.box-players h2 .clink {gap:12px}
+.box-players h2 .logo {width:50px;height:44px;object-fit:contain}
+.box-players .table-wrap {scroll-padding-inline-start:var(--name);container-type:inline-size}
+.box-players .table-wrap + .table-wrap {margin-top:14px}
+.box-players table.data {table-layout:fixed;min-width:942px}
+.box-players table.data.box-goalies {min-width:644px}
+.box-players table.data th {padding:0;border-color:var(--line);font:700 12px/1 var(--sans);letter-spacing:normal}
+.box-players table.data th[data-key=num] {width:40px;text-align:center}
+.box-players table.data th:is([data-key=fo],[data-key=pp],[data-key=sh],[data-key=toi]) {width:8%}
+.box-players table.data.box-goalies th[data-key=toi] {width:12%}
+.box-players table.data th button.sort {
+  position:relative;box-sizing:border-box;min-height:44px;padding-inline:var(--pad);outline-offset:-3px;scroll-margin-block:86px
+}
+.box-players table.data th[aria-sort] button {color:var(--accent)}
+.box-players th[aria-sort] button::after {position:absolute;inset:auto var(--pad) 2px;font-size:11px;line-height:1}
+.box-players table.data td {padding:0 var(--pad);font:500 15px/1.2 var(--sans);font-variant-numeric:tabular-nums}
+.box-players table.data td:first-child {padding:0;text-align:center;color:var(--muted);font-size:13px}
+.box-players table.data td.strong {font-weight:700;color:var(--accent)}
+.box-players table.data .box-name {position:sticky;left:0;z-index:1;width:var(--name);padding:0;background:var(--bg)}
+.box-players table.data .plink {display:flex;align-items:center;min-height:48px;padding:4px var(--pad);white-space:normal;font:700 16px/1.2 var(--serif);outline-offset:-3px}
+.box-players table.data tr:is(:hover,:focus-within) td {background:var(--hover)}
+@media(min-width:701px) {
+  .page-game .bh-team.home .bh-score {margin-right:auto}
+  .page-game .bh-team.home .club-name {text-align:right}
+}
+@media(max-width:1050px) {
+  .page-game .bh-mid {grid-column:1/-1;grid-row:1;flex-flow:row wrap;align-items:center;justify-content:space-between;gap:4px 12px}
+  .page-game .box-head {grid-template-columns:repeat(2,minmax(0,1fr));row-gap:8px}
+  .box-players table.data .box-name {border-right:1px solid var(--line-strong)}
+}
 @media(max-width:700px) {
+  .page-game .box-head {grid-template-columns:minmax(0,1fr)}
   .page-game .bh-team {font-size:18px}
-  .page-game .bh-team .clink {white-space:normal}
-  .page-game .box-highlights .logo {width:22px;height:20px}
-  .page-game .line-score :is(th,td) {padding-inline:3px;font-size:13px}
-  .page-game .three-stars li {gap:6px;font-size:14px}
+  .page-game .bh-mid .muted {font-size:11px}
+  .page-game .has-logo .logo {width:24px;height:24px}
+  .page-game .box-grid table.data :is(th,td) {padding-inline:3px;font-size:13px}
+  .page-game .box-grid table.data th {font-size:11px}
+  .page-game .box-grid .line-score td {height:44px}
+  .page-game .three-stars li {grid-template-columns:16px auto minmax(0,1fr) auto;gap:6px;font-size:14px}
+  .page-game .goals li {gap:8px;font-size:14px}
+  .page-game .event-time {flex-direction:column;gap:4px}
+  .page-game .event-time .chip {min-width:52px;font-size:11px;gap:3px}
+  .page-game .event-time .when {text-align:center}
+  .page-game .event-result {flex-direction:column-reverse;align-items:flex-end;gap:4px}
+  .page-game .event-result .tag {font-size:10px;padding-inline:3px}
+  .page-game .goal-text .muted {font-size:13px}
+  .page-game .box-players.panel {--name:clamp(112px,35vw,174px);--pad:3px}
+  .box-players table.data {min-width:calc(var(--name) + 620px)}
+  .box-players table.data.box-goalies {min-width:calc(var(--name) + 400px)}
+  .box-players table.data th[data-key=num] {width:26px}
+  .box-players table.data th[data-key=pos] {width:34px}
+  /* Fit G, A and P after the 26px number, name and 34px position. */
+  .box-players table.data th:is([data-key=g],[data-key=a],[data-key=p]) {
+    width:clamp(30px,(100cqw - var(--name) - 60px)/3,52px)
+  }
+  .box-players table.data td,.box-players table.data .plink {font-size:14px}
+}
+@media(max-width:420px) {
+  .page-game .three-stars li {grid-template-columns:16px 44px minmax(0,1fr)}
+  .page-game .three-stars .clink {justify-content:center}
+  .page-game .three-stars .has-logo {font-size:0;gap:0}
+  .page-game .three-stars .logo {width:36px;height:32px}
+  .page-game .three-stars .muted {grid-column:3;text-align:left;margin-top:-6px}
 }
 
 /* Tactics use the lineup tabs and a comparison row for each decision. */
