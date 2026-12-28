@@ -871,10 +871,63 @@ async function checkLaptopLineup(page, team) {
       }
     }
   }
+  if (team === 'VAN') await checkTradePackages(page);
   if (team === 'DET') {
     await checkShortProfiles(page);
     await checkLaptopCalendarAndStandings(page);
   }
+}
+
+// Performance p. 2. Compare the same controls before and after using the
+// full-page picker. A roster warning must not displace the proposal row.
+async function checkTradePackages(page) {
+  await page.goto(game + '#/trades/TOR');
+  await page.locator('.theirs .tr-cap[data-team=TOR]').waitFor();
+  const sizes = [[320, 640], [390, 844], [560, 900], [561, 844], [650, 880], [768, 1024],
+    [921, 720], [1024, 720], [1280, 720], [1440, 840]];
+  const anchors = new Map();
+  async function check(stage) {
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({ width, height });
+      const key = stage + ' at ' + width + 'px';
+      const [mine, theirs] = await positions(page, '.tr-deal .tr-box');
+      const sideBySide = width >= 561;
+      assert(sideBySide ? mine[1] === theirs[1] && mine[0] + mine[2] <= theirs[0]
+        : mine[1] + mine[3] <= theirs[1], key + ' team panels overlap or stack incorrectly');
+      const meters = await positions(page, '.tr-box .tr-meter');
+      assert.equal(meters.length, 2);
+      if (sideBySide) assert.equal(meters[0][1], meters[1][1], key + ' misaligned cap bars');
+      const controls = await positions(page, '.tr-box .tr-add, .tr-buttons button');
+      assert(controls.length >= 5 && controls.every(([, , w, h]) => w >= 44 && h >= 44), key);
+      if (stage === 'empty') anchors.set(width, [...meters, ...controls]);
+      if (sideBySide || stage !== 'mixed') {
+        assert.deepEqual([...meters, ...controls], anchors.get(width), key + ' shifted controls');
+        const bottom = height - await page.locator('.bbar').evaluate(el => el.offsetHeight);
+        if (width >= 390) assert(controls.every(([, y, , h]) => y + h <= bottom), key + ' actions below navigation');
+      }
+    }
+  }
+  async function add(side, name) {
+    await page.locator('.tr-box.' + side + ' .tr-add').click();
+    await page.locator('li.tr-add-row').filter({ hasText: name }).locator('input').check();
+    await page.locator('.tr-add-done').click();
+    await page.locator('.tr-box.' + side + ' .tr-asset').first().waitFor();
+  }
+  await check('empty');
+  // Colorado starts above the cap here. The overage belongs next to
+  // the payroll and should not offset one meter or the buttons.
+  const team = page.locator('.tr-box.theirs .tr-team-choice select');
+  await team.selectOption('COL');
+  await page.locator('.theirs .tr-cap[data-team=COL]').waitFor();
+  await check('overage');
+  await team.selectOption('TOR');
+  await page.locator('.theirs .tr-cap[data-team=TOR]').waitFor();
+  await add('mine', 'Tom Willander');
+  await add('theirs', 'Aatu Räty');
+  await check('players');
+  await add('theirs', '2029 3rd (TOR)');
+  assert.equal(await page.locator('.tr-box.theirs .tr-asset').count(), 2);
+  await check('mixed');
 }
 
 // Reuse the three weeks of results. Cover four, five and six calendar rows
