@@ -839,6 +839,40 @@ async function check(page, width) {
   }
 }
 
+// Team-Colours p. 3 fits six skater rows. Cover two and three goalies
+// and Detroit’s longer names, which wrap on smaller screens.
+async function checkLaptopLineup(page, team) {
+  await page.goto(game);
+  await page.locator('.pick:has(input[value="' + team + '"])').click();
+  await page.locator('#seed').fill('5');
+  await page.locator('#start').click();
+  await page.locator('.home-grid').first().waitFor();
+  await page.locator('.mast a[href="#/lines"]').click();
+  await page.locator('.even-board .slots-forwards').waitFor();
+  const goalies = page.locator('.even-board .goalie-chip:not(.rotate)');
+  assert.equal(await goalies.count(), team === 'MTL' ? 2 : 3);
+  for (const [width, height] of [[1000, 720], [1151, 720], [1280, 720], [1366, 768], [1440, 800]]) {
+    await page.setViewportSize({ width, height });
+    const rows = await positions(page, '.even-board .slot-body, .even-board .goalie-chip');
+    assert.equal(rows.length, 18 + await goalies.count() + 1);
+    assert(rows.every(([, y, , h]) => y + h <= height && h >= 44),
+      team + ' ' + width + 'px lineup below the fold or short target');
+    for (const group of ['forwards', 'defence']) {
+      const section = '.even-board [data-group="' + group + '"]';
+      const headings = group === 'forwards' ? '.unit:first-child .slot-pos' : '.unit-label';
+      const labels = await positions(page, section + ' ' + headings);
+      const controls = await positions(page, section + ' .coach-toggle, ' + section + ' summary');
+      assert.equal(labels.length, 3);
+      assert.equal(controls.length, 2);
+      for (const [x, y, w, h] of labels) {
+        assert(controls.every(([left, top, size, height]) =>
+          y >= top && y + h <= top + height && (x + w <= left || x >= left + size)),
+        width + 'px ' + group + ' label outside its row or overlapping a control');
+      }
+    }
+  }
+}
+
 async function runAt(run, width, height) {
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 1000 });
   try {
@@ -852,6 +886,10 @@ async function runAt(run, width, height) {
 }
 
 try {
+  for (const team of ['VAN', 'MTL', 'DET']) {
+    await runAt(page => checkLaptopLineup(page, team), 1280, 720);
+    console.log('Laptop Lineup passed for ' + team);
+  }
   const sizes = [[320, 640], [390, 844], [720, 900], [768, 1024], [1024, 720], [1440, 840]];
   // Include a wide phone, a short landscape screen and a desktop with
   // just enough room to put the date under the Last game label.

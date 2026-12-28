@@ -2041,6 +2041,63 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   }
 }
 
+/* On a short laptop put the position and pair headings on the same line
+   as Coach and Bench. Keep all six skater rows and the rotation control. */
+@media(min-width:1000px) and (max-height:839px) {
+  .page-lines .lineup-head {margin-top:clamp(-18px,20vh - 162px,0px);row-gap:2px}
+  .page-lines .lineup-head h1 {font-size:clamp(32px,10vh - 40px,42px)}
+  .lineup-head .lines-bar {row-gap:0}
+  .compact-lines .even-board {
+    --skater-height:clamp(66px,10vh - 6px,76px);
+    .unit {padding-block:2px}
+    /* Leave the third column free for its label and the bench toggle. */
+    .group-head:has(.coach-toggle) {padding-right:calc((100% - 70px) / 3 + 10px)}
+    .coach-toggle {margin-left:auto;font-size:13px;padding-inline:4px}
+    /* With a bench open, keep the headings directly above the players. */
+    .group:not(:has(.line-bench[open])) {
+      .group-head h2 {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+      .slots-forwards {padding-top:0}
+      .slots-forwards .slot-pos {margin:-31px 0 13px;width:max-content}
+      .slots-defence .unit-label {place-self:start;margin-top:-30px;padding-bottom:0}
+      @media(max-width:1150px) {
+        .slots-defence .unit-label::before {content:"Pair  /  "}
+      }
+      .slots-defence .unit {padding-block:0}
+      .slots-defence,.slots-defence .unit,.slots-defence .unit .slot {row-gap:2px}
+    }
+    > [data-group=goalie] {
+      padding-top:15px;
+      min-height:calc(4 * (var(--skater-height) + 4px) + 44px);
+      h2 {font:700 13px/14px var(--sans);letter-spacing:.02em;margin-bottom:11px}
+    }
+    &:has(.goalie-row) > [data-group=goalie] {
+      min-height:calc(6 * (var(--skater-height) + 4px) + 88px)
+    }
+    .goalies:not(:has(.goalie-row)) {
+      padding-top:6px;gap:4px;
+      .goalie-chip:not(.rotate) {padding-block:4px;row-gap:1px}
+      .goalie-chip .keeper {margin-top:2px}
+      .goalie-chip.rotate {padding-block:4px;gap:2px}
+    }
+    .goalie-row .goalie-chip:not(.rotate) {padding-block:5px;row-gap:2px}
+    .goalie-row .goalie-chip .keeper {margin-top:3px}
+    .goalies .goalie-row .chip-name {font-size:clamp(14px,5.2cqi,17px);line-height:1.1}
+    @container goalies (width < 280px) {
+      .goalie-row .goalie-chip:not(.rotate) {grid-template-columns:30px minmax(0,1fr);column-gap:4px}
+      .goalie-row .goalie-chip .logo {width:42px;height:30px;margin-inline:-6px}
+      .goalie-row .chip-name {letter-spacing:-.02em}
+    }
+    .slots .slot-body button.chip {padding-block:2px;gap:1px;justify-content:space-evenly}
+    .slots .chip-row {margin-bottom:0}
+    .slots .slot-body .chip-name {line-height:1.06;text-wrap:balance}
+    @media(max-width:1239px) {
+      .slots .slot-body .chip-name {font-size:14px}
+      .slots .slot-body .line-stat {font-size:15px;gap:1px}
+      .slots .slot-body :is(.line-stat,.line-stat small,.chip-meta strong) {line-height:1}
+    }
+  }
+}
+
 /* Keep the six units on one line with full accessible names and finger-sized targets. */
 @media(max-width:600px) {
   .lineup-head .lines-bar .profile-nav {grid-template-columns:repeat(3,minmax(44px,1fr)) auto repeat(2,minmax(44px,1fr))}
