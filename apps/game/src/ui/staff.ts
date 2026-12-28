@@ -39,14 +39,20 @@ function gems(value: number): HTMLElement {
 
 export async function staffPage(app: App, root: HTMLElement): Promise<void> {
   let view = await app.client.get({ kind: 'staff' });
-  if (form.scout !== null && !view.scouts.some((s) => s.id === form.scout)) form.scout = null;
-
   /** The open form's list, read again (a trip sent or cancelled changes who is in it); a man no longer in it is no longer chosen. */
   const reread = async (): Promise<void> => {
-    if (form.scout === null) return;
-    form.list = (await app.client.get({ kind: 'staffPicker', scout: form.scout })).rows;
-    if (form.chosen !== null && !form.list.some((m) => m.id === form.chosen)) { form.chosen = null; form.learn = null; }
+    const scout = form.scout;
+    if (scout === null) return;
+    if (!view.canSend || !view.scouts.some(s => s.id === scout && s.canPick)) { form.scout = null; return; }
+    const { rows } = await app.client.get({ kind: 'staffPicker', scout });
+    if (form.scout !== scout) return;
+    form.list = rows;
+    const chosen = rows.find(m => m.id === form.chosen);
+    if (!chosen) form.chosen = null;
+    if (form.learn !== null && !chosen?.menu.includes(form.learn as Focus)) form.learn = null;
   };
+  // A trip may have changed on the prospect page while this form was open.
+  await reread();
 
   /** Runs one command, keeps the save in step, and draws the page again from a fresh view. */
   const act = async (go: () => Promise<unknown>, after?: () => void): Promise<void> => {
@@ -99,7 +105,10 @@ export async function staffPage(app: App, root: HTMLElement): Promise<void> {
         h('span', { class: 'sp-ours num', title: 'Our rank' }, m.ourRank === null ? '' : `OUR ${m.ourRank}`),
         h('span', { class: 'sp-known muted' }, m.known.length === 0 ? '?' : m.known.map((k) => FOCUS_WORD[k]).join(' · ')));
       line.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('a') === null) choose(m, true); });
-      line.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(m, true); } });
+      line.addEventListener('keydown', (e) => {
+        if (e.target !== line) return;
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(m, true); }
+      });
       lines.push(line);
     }
     learn.addEventListener('change', () => { form.learn = learn.value; });

@@ -107,7 +107,10 @@ function prospectContent(v: ProspectPanelView): Node[] {
       h('span', { class: 'pc-meta' }, `${r.position} · ${v.bio.shoots} · ${r.age}y · ${sizeText(v.bio.height, v.bio.weight)}`),
       r.rank === null ? null : h('span', { class: 'pc-rank num', title: 'Consensus rank' }, `#${r.rank}`)),
     h('div', { class: 'pc-sec pc-team' }, h('div', { class: 'pc-val' }, r.team), h('div', { class: 'pc-sub' }, r.league)),
-    r.picked === null || r.club === null ? null : sec('Drafted', h('div', { class: 'pc-val pc-pick num' }, chip(r.club), ` R${r.picked.round} · ${r.picked.overall} · ${r.picked.year}`)),
+    // The rights can move. The pick records the slot and year only.
+    r.picked === null && r.club === null ? null : h('div', { class: 'pc-pick' },
+      r.club === null ? null : sec('Rights', chip(r.club)),
+      r.picked === null ? null : sec('Drafted', h('div', { class: 'pc-val num' }, `R${r.picked.round} · ${r.picked.overall} · ${r.picked.year}`))),
     sec('This season', h('div', { class: 'pc-val num' }, r.gp === 0 && v.season.length === 0 ? '—' : v.season.slice(0, 4).map((c) => `${c.v} ${c.k}`).join(' · '))),
     !r.scouted || r.stars === null ? h('div', { class: 'pc-sec pc-none' }, 'Not scouted')
       : sec('Scouting',

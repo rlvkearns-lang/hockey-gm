@@ -1,0 +1,71 @@
+// Run against the local standalone build. The disposable league starts offline.
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const game = process.argv[2] ? pathToFileURL(process.argv[2]) : new URL('../dist-single/index.html', import.meta.url);
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
+try {
+  const page = await browser.newPage({
+    offline: true, hasTouch: true, reducedMotion: 'reduce', viewport: { width: 1440, height: 840 },
+  });
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  const find = selector => page.locator(selector);
+  await page.goto(game.href);
+  await find('.pick:has(input[value="VAN"])').click();
+  await find('#seed').fill('7');
+  await find('#start').click();
+  await find('.home-grid').first().waitFor();
+  await page.goto(game.href + '#/trades/find');
+  for (const name of ['Tom Willander', '2027 1st (VAN)']) {
+    await find('.tr-find li.tr-add-row').filter({ hasText: name }).locator('input').check();
+  }
+  await find('.tr-find-retain select').first().selectOption({ label: '50%' });
+  await find('[data-act=find]').tap();
+  await find('[data-act=compare]').tap();
+  const rows = find('.tr-compare > li');
+  await rows.first().waitFor();
+  assert(await rows.count() > 1);
+  const quotes = await rows.evaluateAll(items => items.map(row => ({
+    sides: [...row.querySelectorAll('.tr-compare-side')].map(side => ({
+      pieces: [...side.querySelectorAll('li')].map(item => item.querySelector('.tr-compare-value')?.textContent),
+      sum: Number(side.querySelector('.tr-compare-sum').textContent),
+    })),
+    net: Number(row.querySelector('.tr-compare-net').textContent.replace('Net ', '').replace('−', '-')),
+    kept: row.innerText.match(/50% retained/g)?.length,
+  })));
+  for (const { sides, net, kept } of quotes) {
+    assert.equal(kept, 1);
+    for (const { pieces, sum } of sides) {
+      assert(pieces.every(value => /^-?\d+$/.test(value)));
+      assert.equal(pieces.reduce((n, value) => n + Number(value), 0), sum);
+    }
+    assert.equal(sides[0].sum - sides[1].sum, net);
+  }
+  for (const [width, height] of [[1440, 840], [1024, 720], [768, 768], [568, 320], [390, 844], [320, 568]]) {
+    await page.setViewportSize({ width, height });
+    const fits = await rows.evaluateAll(items => items.every(row =>
+      [row, ...row.querySelectorAll('.tr-compare-side, .tr-compare-name, .tr-compare-total, .tr-compare-side li')]
+        .every(el => el.scrollWidth <= el.clientWidth + 1)));
+    assert(fits, width + 'px comparison overflow');
+  }
+
+  // Inspect a player on a phone, then check the loaded draft against the same quote.
+  const second = rows.nth(1);
+  const before = await second.innerText();
+  await second.locator('a.plink').last().tap();
+  await find('.pl-banner').waitFor();
+  await page.goBack();
+  assert.equal(await second.innerText(), before);
+  assert.equal(await find('.tr-find input:checked').count(), 2);
+  await second.locator('[data-act=load]').tap();
+  assert.equal(await find('.tr-box.mine select[data-act=keep]').first().inputValue(), '50');
+  assert.deepEqual([Number(await find('[data-get]').first().textContent()), Number(await find('[data-give]').first().textContent())],
+    quotes[1].sides.map(side => side.sum));
+  assert.deepEqual(errors, []);
+  console.log(quotes.length + ' mixed returns, all values and totals, retention, profile return and Load passed');
+} finally {
+  await browser.close();
+}

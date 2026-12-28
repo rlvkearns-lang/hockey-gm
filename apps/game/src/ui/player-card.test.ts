@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { skaterTotals, goalieTotals, type LeagueFile } from '@hockey/league';
 import leagueJson from '@hockey/data/league.json';
-import type { FromWorker, LinesView, PlayerCard, PlayerView, Request, StatsView } from '../protocol';
+import type { FromWorker, LinesView, PlayerCard, PlayerView, ProspectPanelView, Request, StatsView } from '../protocol';
 import { createHandler } from '../worker';
 import { h, playerLink } from './dom';
 import { cardPlace, playerCards, type PlayerCards } from './player-card';
@@ -177,6 +177,25 @@ describe('the card on the page', () => {
     document.body.append(h('main', null, a, ' ', b, ' ', chip));
   });
   afterEach(() => { pc.stop(); vi.useRealTimers(); document.body.replaceChildren(); });
+
+  it('labels the current rights holder separately from the original draft slot after a trade', async () => {
+    const { call, get, handler } = setup();
+    call({ type: 'new', club: 'VAN', seed: 7 });
+    const held = handler.state()!.prospects!.find(p => p.club === 'VAN' && p.picked !== null)!;
+    const panel = get<ProspectPanelView>({ kind: 'prospectPanel', id: held.id });
+    const pick = panel.row.picked!;
+    pc.stop();
+    pc = playerCards({ ask, askProspect: async () => ({ ...panel, row: { ...panel.row, club: 'TOR', mine: false } }) });
+    const name = h('a', { href: '#/prospect/' + encodeURIComponent(held.id), class: 'plink' }, held.name);
+    document.body.append(name);
+    fire(name, 'mouseover');
+    await at(350);
+    const sections = [...cards()[0]!.querySelectorAll('.pc-pick .pc-sec')];
+    const section = (label: string) => sections.find(s => s.querySelector('.pc-h')?.textContent === label)!;
+    expect(section('Rights').querySelector('.chip')?.textContent).toBe('TOR');
+    expect(section('Drafted').querySelector('.chip')).toBeNull();
+    expect(section('Drafted').querySelector('.pc-val')?.textContent).toBe(`R${pick.round} · ${pick.overall} · ${pick.year}`);
+  });
 
   it('shows one card after the pointer rests 350 ms, and not before', async () => {
     fire(a, 'mouseover');

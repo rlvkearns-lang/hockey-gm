@@ -982,6 +982,31 @@ describe('the player page back link', () => {
     expect(back().getAttribute('href')).toBe(team);
   });
 
+  it('native Back from the rights team keeps the original team’s Prospects return link', async () => {
+    await start();
+    await newGame();
+    const source = '#/prospects/TOR';
+    await open(source, '.page-prospects .c-name a.plink');
+    $('.page-prospects .c-name a.plink')!.click();
+    const name = await until(() => $<HTMLAnchorElement>('.page-prospects .pp-name a.plink'));
+    const profile = name.hash;
+    name.click();
+    const rights = await until(() => $<HTMLAnchorElement>('.page-prospect a.pr-rights'));
+    expect(rights.hash).toBe('#/club/TOR');
+    expect($('.page-prospect p.back a')!.getAttribute('href')).toBe(source);
+    rights.click();
+    await until(() => $('.page-club'));
+    history.back();
+    const link = await until(() => $<HTMLAnchorElement>('.page-prospect p.back a'));
+    expect(location.hash).toBe(profile);
+    expect(link.hash).toBe(source);
+    expect(link.textContent).toBe('‹ Prospects');
+    link.click();
+    await until(() => $('.page-prospects'));
+    expect(location.hash).toBe(source);
+    expect($<HTMLSelectElement>('#pr-team')!.value).toBe('TOR');
+  });
+
   it('goes to the page he was opened from, labelled with its nav word, and keeps it from player to player', async () => {
     await start();
     await newGame();

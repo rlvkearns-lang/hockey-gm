@@ -293,17 +293,24 @@ function leaders(v: HomeView, me: string): HTMLElement {
     const rows = (list: Leader[]) => (list.length === 0 ? h('p', { class: 'empty' }, '—')
       : h('div', { class: 'rows' }, ...list.map((l) => h('div', { class: `r r-lead${l.club === me ? ' mine' : ''}` },
         h('span', { class: 'nm' }, playerLink(l.id, initialName(l.name))), h('span', { class: 'm' }, h('a', { href: clubHref(l.club) }, l.club), ` · ${l.gp} GP`), h('span', { class: 'b' }, l.value)))));
-    const scroller = h('div', { class: 'pages' }, ...lists.map((l) => h('div', { class: 'page' }, rows(l))));
-    const head = h('div', { class: 'board-head' });
+    const pages = lists.map(l => h('div', { class: 'page' }, rows(l)));
+    const scroller = h('div', { class: 'pages' }, ...pages);
+    const heading = h('a', { class: 'h-link', href: `#/stats/${q.who}`, onclick: () => presetStats(queries[page]!, plays[page]!) });
     const prev = h('button', { type: 'button', class: 'mini', 'aria-label': titles[0], onclick: () => go(0) }, '‹');
     const next = h('button', { type: 'button', class: 'mini', 'aria-label': titles[1], onclick: () => go(1) }, '›');
+    const head = h('div', { class: 'board-head' }, h('h2', null, heading), h('div', { class: 'pg-nav' }, prev, next));
     const dotButtons = titles.map((t, i) => h('button', { type: 'button', class: 'dot', 'aria-label': t, onclick: () => go(i) }));
     const el = h('div', { class: 'board', role: 'group', 'aria-roledescription': 'carousel' }, head, h('div', { class: 'dots' }, ...dotButtons), scroller);
     const draw = () => {
-      head.replaceChildren(statsHead(titles[page]!, queries[page]!, plays[page]!), h('div', { class: 'pg-nav' }, prev, next));
+      const active = document.activeElement;
+      heading.textContent = titles[page]!;
       prev.disabled = page === 0; next.disabled = page === 1;
       dotButtons.forEach((b, i) => b.setAttribute('aria-pressed', String(i === page)));
-      head.querySelector('.pg-nav')!.replaceChildren(prev, next);
+      // Keep focus on this board when an arrow becomes disabled or a row scrolls away.
+      if (active === prev || active === next) (page === 0 ? next : prev).focus({ preventScroll: true });
+      else if (dotButtons.some(b => b === active)) dotButtons[page]!.focus({ preventScroll: true });
+      else if (pages.some((p, i) => i !== page && p.contains(active))) heading.focus({ preventScroll: true });
+      pages.forEach((p, i) => p.toggleAttribute('inert', i !== page));
     };
     const put = (i: number, instant: boolean) => {
       const left = i * scroller.clientWidth;
@@ -338,7 +345,10 @@ function leaders(v: HomeView, me: string): HTMLElement {
       }).observe(scroller);
     }
     el.addEventListener('keydown', (e) => {
-      if (e.key === 'ArrowLeft') go(0); else if (e.key === 'ArrowRight') go(1);
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      go(e.key === 'ArrowLeft' ? 0 : 1);
     });
     draw();
     // A board remembered on its team page opens there, once it has a width.

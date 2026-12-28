@@ -549,6 +549,20 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   }
 
   /** The list of an offer or a block of Find a trade, in its own view. */
+  function offerLines(card: CardView, key: 'gives' | 'gets'): string[] {
+    const pieces = card.deal[key];
+    if (pieces.length !== card[key].length) return card[key];
+    return card[key].map((name, i) => {
+      const a = pieces[i];
+      return a?.kind === 'player' && a.keep ? name + ' · ' + Math.round(a.keep * 100) + '% retained' : name;
+    });
+  }
+
+  function offerStatus(card: CardView, lapsed: boolean) {
+    if (lapsed) return stateMark('lapsed');
+    return card.stale ? h('small', null, 'Unavailable') : stateMark('open', card.left);
+  }
+
   function offerSide(label: string, lines: string[]): HTMLElement {
     return h('span', { class: 'tr-offer-side' },
       h('span', { class: 'tr-offer-label' }, label),
@@ -558,10 +572,15 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   // Incoming offers are written from the other GM's perspective. Find
   // packages are written from ours. Keep the return on the same side.
   function compareOffers(list: Found, incoming?: OfferRow[]): HTMLElement {
-    const side = (title: string, assets: Asset[], names: string[]) =>
+    const sum = (values: number[] | undefined) => values?.reduce((total, value) => total + value, 0);
+    const number = (value: number | undefined, cls: string) =>
+      h('span', { class: cls + ' num' + (value !== undefined && value < 0 ? ' loss' : '') }, value === undefined ? '—' : String(value));
+    const side = (title: string, assets: Asset[], names: string[], values: number[] | undefined) =>
       h('div', { class: 'tr-compare-side' }, h('b', null, title + ' · ' + names.length),
-        h('ul', null, ...names.map((name, i) => h('li', null,
-          assetName(assets.length === names.length ? assets[i] : undefined, name, openTeam)))));
+        h('ul', null, names.length ? null : h('li', { class: 'faint' }, 'Future considerations'), ...names.map((name, i) => h('li', null,
+          h('span', { class: 'tr-compare-name' }, assetName(assets.length === names.length ? assets[i] : undefined, name, openTeam)),
+          number(values?.[i], 'tr-compare-value')))),
+        h('div', { class: 'tr-compare-total' }, h('b', null, 'Total value'), number(sum(values), 'tr-compare-sum')));
     return h('ol', { class: 'tr-compare', 'aria-label': 'All offers', tabindex: '0' },
       ...list.map(({ team: partner, card, draft }, i) => {
         const offer = incoming?.[i];
@@ -569,11 +588,20 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
         const out = mine ? 'gives' : 'gets';
         const back = mine ? 'gets' : 'gives';
         const lapsed = offer && gone.has(offer.id);
+        const complete = (key: 'gives' | 'gets') => {
+          const prices = card.values?.[key];
+          return prices && prices.length === card.deal[key].length && prices.length === card[key].length &&
+            prices.every(Number.isFinite);
+        };
+        const values = !lapsed && !card.stale && complete('gives') && complete('gets') ? card.values : undefined;
+        const receive = sum(values?.[back]), send = sum(values?.[out]);
+        const diff = receive === undefined || send === undefined ? undefined : receive - send;
         return h('li', { 'data-return': i, 'data-team': partner },
           h('div', { class: 'tr-source' }, teamHead(partner),
-            offer ? stateMark(lapsed ? 'lapsed' : 'open', card.left) : draft ? h('small', null, 'Draft') : null),
-          side('You receive', card.deal[back], card[back]),
-          side('You send', card.deal[out], card[out]),
+            offer ? offerStatus(card, !!lapsed) : card.stale ? h('small', null, 'Unavailable') : draft ? h('small', null, 'Draft') : null,
+            diff === undefined ? null : h('span', { class: 'tr-compare-net num' + (diff > 0 ? ' win' : diff < 0 ? ' loss' : '') }, 'Net ', signed(diff))),
+          side('You receive', card.deal[back], offerLines(card, back), values?.[back]),
+          side('You send', card.deal[out], offerLines(card, out), values?.[out]),
           h('button', { type: 'button', class: 'mini', 'data-act': 'load', disabled: busy || lapsed || card.stale,
             'aria-label': 'Load offer ' + (i + 1) + ' · ' + shortName(partner),
             onclick: () => {
@@ -592,13 +620,12 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     return h('section', { class: 'tr-offers panel' }, h('h2', null, `Offers to you · ${v.offers.length}`),
       v.offers.length > 1 ? h('a', { class: 'tr-compare-link', href: '#/trades/offers/compare' }, 'Compare all') : null,
       v.offers.length === 0 ? h('p', { class: 'muted' }, 'No active offers') : h('ul', { class: 'tr-list' }, ...v.offers.map((o) => {
-        const state = gone.has(o.id) ? 'lapsed' : 'open';
         return h('li', null, h('button', {
           type: 'button', class: `tr-offer${loaded === o.id ? ' on' : ''}`, 'data-act': 'offer-open', 'data-offer': o.id, 'data-msg': o.said === null ? null : o.said.id, 'aria-pressed': String(loaded === o.id), disabled: busy,
           onclick: () => { void loadOffer(o).then(paint); },
-        }, h('span', { class: 'tr-offer-head' }, teamHead(o.from), state === 'open' ? stateMark('open', o.card.left) : stateMark('lapsed')),
+        }, h('span', { class: 'tr-offer-head' }, teamHead(o.from), offerStatus(o.card, gone.has(o.id))),
         h('span', { class: 'tr-offer-sides' },
-          offerSide('You receive', o.card.gives), offerSide('You send', o.card.gets)),
+          offerSide('You receive', offerLines(o.card, 'gives')), offerSide('You send', offerLines(o.card, 'gets'))),
         h('span', { class: 'muted tr-gm-name' }, o.gm),
         h('span', { class: 'tr-line voice-text' }, o.said === null ? '' : wordsOf(live(o.said)))));
       })));
@@ -826,8 +853,10 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       }
       // Until the league prices fixed retention, its quotes stay intact.
       // A different percentage prepares a user draft, never an accepted bid.
-      void run(() => app.client.findTrade(assets), (r) => {
-        found = r.refused !== undefined ? null : (r.found ?? []).map(f => {
+      void run(() => app.client.findTrade(assets), async (r) => {
+        // Offers with the same outgoing package share our staff's valuation.
+        const prices = new Map<string, Promise<number[] | undefined>>();
+        found = r.refused !== undefined ? null : await Promise.all((r.found ?? []).map(async f => {
           let draft = false;
           const outgoing = f.card.deal.gives.map(a => {
             const rate = findKeep.get(keyOf(a));
@@ -835,12 +864,19 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
             draft = true;
             return withKeep(a, rate);
           });
-          const lines = f.card.gives.map((line, i) => {
-            const a = outgoing[i];
-            return a?.kind === 'player' && a.keep ? line + ' · ' + a.keep * 100 + '% retained' : line;
-          });
-          return { ...f, draft, card: { ...f.card, gives: lines, deal: { ...f.card.deal, gives: outgoing } } };
-        });
+          const deal = { ...f.card.deal, gives: outgoing };
+          let values = f.card.values;
+          if (draft) {
+            const key = JSON.stringify(outgoing);
+            if (!prices.has(key)) {
+              prices.set(key, app.client.get({ kind: 'dealCheck', deal })
+                .then(check => check.rows.gives.map(row => row.value)).catch(() => undefined));
+            }
+            const gives = await prices.get(key);
+            values = gives && values ? { gives, gets: values.gets } : undefined;
+          }
+          return { ...f, draft, card: { ...f.card, deal, values } };
+        }));
         findRule = r.refused ?? null;
         foundAt = 0;
       }, true);
@@ -898,7 +934,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       return h('li', { 'data-team': f.team },
         h('div', { class: 'tr-found-top' }, h('span', { class: 'tr-team-big tr-found-head' }, logoMark(f.team), h('b', { class: 'tc-name' }, f.teamName)),
           f.draft ? h('span', { class: 'tr-standing' }, 'Draft') : st === undefined ? null : h('span', { class: 'mono-line tr-standing' }, `${st.record} \u00b7 ${ordinal(st.rank)}`)),
-        tradeCard(f.card, { team: openTeam, load: () => { if (!busy) void loadDeal(f.team, f.card.deal, { gives: f.card.gives, gets: f.card.gets }).then(paint); } }, { busy, compare: true }));
+        tradeCard({ ...f.card, gives: offerLines(f.card, 'gives'), gets: offerLines(f.card, 'gets') }, { team: openTeam, load: () => { if (!busy) void loadDeal(f.team, f.card.deal, { gives: f.card.gives, gets: f.card.gets }).then(paint); } }, { busy, compare: true }));
     }));
     const at = h('span', { class: 'num tr-found-at', 'aria-live': 'polite', 'aria-atomic': 'true' });
     const markOffer = (i: number): void => {

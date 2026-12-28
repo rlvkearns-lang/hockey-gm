@@ -121,7 +121,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
   }
 
   /** A week is the same days one at a time (the state is the one a single call gives), stopping after the day that leaves a new offer to the GM, so it is not gone before he sees it. */
-  function simWeek(before: LeagueState, progress: (done: number, total: number) => void): LeagueState {
+  function simWeek(before: LeagueState, progress: (done: number, total: number) => void, archiveSpecialTeams: boolean): LeagueState {
     const first = nextGameDay(before);
     if (first === null) return before;
     const phase = before.phase;
@@ -133,7 +133,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       const d = nextGameDay(cur);
       if (d === null || d >= first + 7 || cur.phase !== phase) break;
       const base = done;
-      const next = simUntil(cur, sim, 'day', (n) => { done = base + n; progress(done, Math.max(done, total)); }, { archiveSpecialTeams: true });
+      const next = simUntil(cur, sim, 'day', (n) => { done = base + n; progress(done, Math.max(done, total)); }, { archiveSpecialTeams });
       if (next === cur) break;
       cur = next;
       if (offersNow(cur).some((o) => !known.has(o.id))) break;
@@ -396,7 +396,8 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
         if (before.offseason !== null) throw new Error('off-season: start the next season first');
         const t0 = now();
         const played0 = Object.keys(before.results).length;
-        state = settle(msg.stop === 'week' ? simWeek(before, progress) : simUntil(before, sim, msg.stop, progress, { archiveSpecialTeams: true }));
+        const archiveSpecialTeams = msg.archiveSpecialTeams === true;
+        state = settle(msg.stop === 'week' ? simWeek(before, progress, archiveSpecialTeams) : simUntil(before, sim, msg.stop, progress, { archiveSpecialTeams }));
         const reply: SimReply = { summary: summary(state), played: Object.keys(state.results).length - played0, ms: Math.round(now() - t0) };
         const alerts = simAlerts(before, state);
         if (alerts.offers.length || alerts.talks.length) reply.alerts = alerts;

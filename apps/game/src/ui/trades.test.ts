@@ -2091,9 +2091,50 @@ describe('comparing packages', () => {
     expect(count).toBeGreaterThan(1);
     await click(act(root, 'compare')[0]!);
     expect($$(root, '.tr-compare > li')).toHaveLength(count);
+    const first = $(root, '.tr-compare > li');
+    const [back, out] = $$(first, '.tr-compare-side');
+    expect(text(out!).match(/50% retained/g)).toHaveLength(1);
+    // Load the draft and compare with the builder's live valuation, including retention.
+    const displayed = [back!, out!].map(side => ({
+      total: text($(side, '.tr-compare-sum')),
+      pieces: $$(side, '.tr-compare-value').map(text),
+    }));
+    const net = text($(first, '.tr-compare-net'));
     await click($(root, '.tr-compare [data-act="load"]'));
     expect($<HTMLSelectElement>(root, '.tr-box.mine select[data-act="keep"]').value).toBe('50');
+    expect(displayed).toEqual([
+      { total: text($(root, '[data-get]')), pieces: theirBox(root).map(row => text($(row, '.tr-worth em'))) },
+      { total: text($(root, '[data-give]')), pieces: mineBox(root).map(row => text($(row, '.tr-worth em'))) },
+    ]);
+    expect(net).toBe('Net ' + (Number(displayed[0]!.total) - Number(displayed[1]!.total) > 0 ? '+' : '') +
+      String(Number(displayed[0]!.total) - Number(displayed[1]!.total)).replace('-', '−'));
     expect(commands(o, 'proposeTrade')).toHaveLength(0);
+  });
+
+  it('suppresses totals and net on incomplete or stale comparisons', async () => {
+    const o = open('offer');
+    const real = o.raw.client.get;
+    let stale = false;
+    o.raw.client.get = async (view: unknown) => {
+      const result = await real(view);
+      if ((view as { kind: string }).kind === 'trades') {
+        const card = (result as TradesView).offers[0]!.card;
+        const player = card.deal.gets.find(a => a.kind === 'player')!;
+        if (player.kind === 'player') player.keep = 0.25;
+        if (stale) card.stale = true;
+        else card.values!.gives.push(100);
+      }
+      return result;
+    };
+    for (stale of [false, true]) {
+      const root = await tradesAt(o, ['offers', 'compare']);
+      const first = $(root, '.tr-compare > li');
+      expect($(first, '.tr-compare-net')).toBeNull();
+      expect($$(first, '.tr-compare-sum').map(text)).toEqual(['—', '—']);
+      expect($<HTMLButtonElement>(first, '[data-act="load"]').disabled).toBe(stale);
+      expect(text(first).includes('Unavailable')).toBe(stale);
+      expect(text($$(first, '.tr-compare-side')[1]!).match(/25% retained/g)).toHaveLength(1);
+    }
   });
 
   it('keeps incoming packages in our perspective and never accepts on Load', async () => {
@@ -2105,6 +2146,11 @@ describe('comparing packages', () => {
     expect(text(out!)).toContain('You send');
     expect($$(back!, 'li')).toHaveLength(offer.card.gives.length);
     expect($$(out!, 'li')).toHaveLength(offer.card.gets.length);
+    const checked = check(o, offer.card.deal);
+    expect($$(back!, '.tr-compare-value').map(text)).toEqual(checked.rows.gives.map(x => String(x.value)));
+    expect($$(out!, '.tr-compare-value').map(text)).toEqual(checked.rows.gets.map(x => String(x.value)));
+    expect(text($(back!, '.tr-compare-sum'))).toBe(String(checked.give));
+    expect(text($(out!, '.tr-compare-sum'))).toBe(String(checked.get));
     await click($(root, '.tr-compare [data-act="load"]'));
     expect(mineBox(root)).toHaveLength(offer.card.deal.gets.length);
     expect(theirBox(root)).toHaveLength(offer.card.deal.gives.length);

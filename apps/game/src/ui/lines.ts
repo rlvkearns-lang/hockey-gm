@@ -370,7 +370,12 @@ export async function linesPage(app: App, root: HTMLElement, args: string[] = []
     return h('button', {
       type: 'button', class: `mini ${cls}`, 'data-scratch': o.id, 'aria-label': `${out ? 'Scratch' : 'Dress'} ${o.name} (${o.position})`,
       onclick: async (e: Event) => {
+        if (busy) return;
         const btn = e.currentTarget as HTMLButtonElement;
+        const focused = document.activeElement === btn;
+        const group = btn.closest<HTMLElement>('section.group')?.dataset.group;
+        const bench = btn.closest('details');
+        busy = true;
         btn.disabled = true;
         try {
           const res = await app.client.scratch(o.id, out);
@@ -380,11 +385,28 @@ export async function linesPage(app: App, root: HTMLElement, args: string[] = []
           app.status((out
             ? `${o.name} (${o.position}) scratched.${res.freed.length > 0 ? ` His place (${res.freed.join(', ')}) is the coach's to fill.` : ''}`
             : `${o.name} (${o.position}) is available again.`) + (short === null ? '' : ` ${short}.`));
-          app.refresh();
+          // Refresh the cards in place. Reopening the route closes the bench.
+          try { v = await app.client.get({ kind: 'lines' }); }
+          catch { if (body.isConnected) app.refresh(); return; }
+          if (bench?.open && group) benches.add(group as LineGroupKey);
+          picked = null;
+          alert.hidden = true;
+          const restore = focused && (document.activeElement === document.body || document.activeElement === btn);
+          draw();
+          if (restore) {
+            const panel = group ? body.querySelector(`section[data-group="${group}"]`) : null;
+            const target = panel?.querySelector<HTMLElement>(`[data-scratch="${o.id}"]`)
+              ?? panel?.querySelector<HTMLElement>(`[data-player="${o.id}"], [data-goalie="${o.id}"]`)
+              ?? panel?.querySelector<HTMLElement>('summary, [data-coach]')
+              ?? body.querySelector<HTMLElement>('.scratch-list [data-scratch]')
+              ?? switcher.querySelector<HTMLElement>('[aria-pressed=true]');
+            target?.focus();
+          }
         } catch (err) {
           app.status(`Not changed: ${(err as Error).message}`);
           btn.disabled = false;
-        }
+          if (focused && document.activeElement === document.body) btn.focus();
+        } finally { busy = false; }
       },
     }, out ? 'Scratch' : 'Dress');
   }

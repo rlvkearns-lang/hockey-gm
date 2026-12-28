@@ -187,7 +187,12 @@ export function cardView(st: LeagueState, card: TradeCard, state: CardView['stat
 
 /** A card made of a deal as it reads today (for what no message carries, in a league without talk). */
 export function cardOfDeal(st: LeagueState, deal: Deal, state: CardView['state'] = null): CardView {
-  return cardView(st, { deal, gives: deal.gives.map((a) => assetText(st, a)), gets: deal.gets.map((a) => assetText(st, a)) }, state);
+  const card = cardView(st, { deal, gives: deal.gives.map((a) => assetText(st, a)), gets: deal.gets.map((a) => assetText(st, a)) }, state);
+  if (state === 'open' && stale(st, deal)) card.stale = true;
+  if (!card.stale && (state === null || state === 'open')) {
+    card.values = { gives: deal.gives.map(a => valueOf(st, a)), gets: deal.gets.map(a => valueOf(st, a)) };
+  }
+  return card;
 }
 
 /** A GM's message as the page shows it: his words (the AI's when kept), and the ask while the AI has not written it. */

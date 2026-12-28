@@ -95,7 +95,8 @@ export type Request =
   /** `keep`: carry the user club's lines, units, goalie, scratches and tactics over from the game in progress. */
   | { type: 'new'; club: string; seed: number; keep?: boolean }
   | { type: 'load'; json: string }
-  | { type: 'sim'; stop: SimStop }
+  /** Home needs the rival PP counts after full box scores expire. Other callers keep the league's default archive. */
+  | { type: 'sim'; stop: SimStop; archiveSpecialTeams?: boolean }
   /** Begin the next season (only in the off-season); replies with the summary of its first day. */
   | { type: 'nextSeason' }
   | { type: 'setClub'; club: string; patch: ClubPatch }
@@ -806,7 +807,7 @@ export type TradeTeam = {
 };
 /** A trade as it was said: the lines as said (`gives`: what the sender's side gives), the deal, the offer's id when it is an offer, and where an offer stands (null for a card that is not an offer). */
 /** `left`: the days an open offer still waits (0: today), set on an open offer's card only. */
-export type CardView = { gives: string[]; gets: string[]; deal: Deal; offer?: number; state: 'open' | 'done' | 'declined' | 'lapsed' | null; left?: number; /** A package, counter or found deal that cannot be made as it stands (a piece is no longer where the card has it): no Load. */ stale?: true; /** An open offer while the window is shut: it cannot be accepted. */ shut?: true };
+export type CardView = { gives: string[]; gets: string[]; deal: Deal; /** Current values from our staff, in the order of the pieces, including retained salary. */ values?: { gives: number[]; gets: number[] }; offer?: number; state: 'open' | 'done' | 'declined' | 'lapsed' | null; left?: number; /** A package, counter or found deal that cannot be made as it stands (a piece is no longer where the card has it): no Load. */ stale?: true; /** An open offer while the window is shut: it cannot be accepted. */ shut?: true };
 /** A GM's message: the built-in or kept AI words; `ask` while the AI has not written it yet (its key and the prompt). */
 export type SaidLine = { id: number; who: string; text: string; ask: { k: string; prompt: string } | null };
 export type OfferRow = { id: number; from: string; fromName: string; gm: string; card: CardView; until: string; said: SaidLine | null };

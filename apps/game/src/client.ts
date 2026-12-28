@@ -128,7 +128,7 @@ export class Client {
   }
   newGame(club: string, seed: number, keep = false): Promise<Summary> { return this.game({ type: 'new', club, seed, keep }); }
   load(json: string): Promise<Summary> { return this.game({ type: 'load', json }); }
-  sim(stop: SimStop, progress?: (done: number, total: number) => void): Promise<SimReply> { return this.send({ type: 'sim', stop }, progress); }
+  sim(stop: SimStop, progress?: (done: number, total: number) => void): Promise<SimReply> { return this.send({ type: 'sim', stop, archiveSpecialTeams: true }, progress); }
   nextSeason(): Promise<Summary> { return this.send({ type: 'nextSeason' }); }
   setClub(club: string, patch: ClubPatch): Promise<Summary> { return this.send({ type: 'setClub', club, patch }); }
   scratch(player: string, scratched: boolean): Promise<ScratchReply> { return this.send({ type: 'scratch', player, scratched }); }

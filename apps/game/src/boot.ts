@@ -414,7 +414,9 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     // link. Explicitly choosing that player on the roster starts a new visit.
     const teamReturn = !linked && location.hash.startsWith('#/player/') &&
       (drawn?.startsWith('club/') || drawn?.startsWith('player/'));
-    if (stepping === null && (picker || log || teamReturn) && trail.list[trail.at - 1]?.where === location.hash.slice(2)) {
+    const prospectReturn = !linked && location.hash.startsWith('#/prospect/') &&
+      (drawn?.startsWith('club/') || drawn?.startsWith('talk/'));
+    if (stepping === null && (picker || log || teamReturn || prospectReturn) && trail.list[trail.at - 1]?.where === location.hash.slice(2)) {
       stepTrail(-1);
     }
     void route();

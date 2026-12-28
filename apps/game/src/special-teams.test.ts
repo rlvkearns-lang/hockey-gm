@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import leagueJson from '@hockey/data/league.json';
 import { loadFromJson, newLeague, saveToJson, simUntil, TUNING, type LeagueFile } from '@hockey/league';
 import { simulateQuick } from '@hockey/sim';
+import { Client } from './client';
 import { addDays } from './format';
 import { home, specialTeams } from './views';
 
@@ -25,6 +26,27 @@ function season(...boxes: Box[]) {
 }
 
 describe('Home special teams league ranks', () => {
+  it('the game client retains rival counts through Week, Day and reload without changing the results', async () => {
+    const file = leagueJson as unknown as LeagueFile;
+    const client = new Client({ file, makeWorker: () => { throw new Error('Offline'); } });
+    await client.newGame('VAN', 7);
+    for (const stop of ['week', 'week', 'day'] as const) {
+      const before = loadFromJson(await client.get({ kind: 'save' }));
+      const expected = simUntil(before, simulateQuick, stop, undefined, { archiveSpecialTeams: true });
+      await client.sim(stop);
+      const json = await client.get({ kind: 'save' });
+      expect(json).toBe(saveToJson(expected));
+    }
+    const saved = await client.get({ kind: 'save' });
+    const trimmed = Object.values(loadFromJson(saved).results).filter(g => g.trimmed);
+    expect(trimmed.length).toBeGreaterThan(0);
+    expect(trimmed.every(g => g.trimmed && g.pp?.length === 4)).toBe(true);
+    const ranks = (await client.get({ kind: 'home' })).specialTeams;
+    expect(ranks).toMatchObject({ ppRank: expect.any(Number), pkRank: expect.any(Number) });
+    await client.load(saved);
+    expect((await client.get({ kind: 'home' })).specialTeams).toEqual(ranks);
+  }, 60000);
+
   it('shares a place for equal rates and counts both tied teams ahead of the next team', () => {
     const st = season([0, 'VAN', 'TOR', 1, 4, 1, 5], [1, 'EDM', 'CGY', 2, 8, 2, 10], [2, 'SEA', 'WPG', 2, 5, 0, 3]);
     expect(home(st).specialTeams).toEqual({ goals: 1, chances: 4, allowed: 1, penalties: 5, ppRank: 2, pkRank: 2 });
