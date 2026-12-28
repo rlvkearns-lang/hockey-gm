@@ -1728,32 +1728,97 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 .pl-profile .pl-photo .logo {max-width:none;max-height:none}
 .pl-profile .pl-metrics strong {overflow-wrap:anywhere}
 
-/* Team and opponent rosters share the standings header and a full-width table. */
-.team-summary {display:flex;align-items:center;justify-content:space-between;gap:16px;background:var(--raised);padding:16px 22px;border-radius:10px;margin:18px 0}
+/* Team record and payroll follow the player overview's season strip. */
+.team-summary {display:flex;align-items:center;justify-content:space-between;gap:16px;background:var(--raised);padding:16px 22px;border-radius:10px;margin:18px 0 8px}
 .team-summary > .logo {width:66px;height:60px}
 .team-summary .kv {border:0;padding:0;display:flex;flex-direction:column;gap:4px}
-.team-summary .kv > span {font:500 11px var(--mono);color:var(--muted);text-transform:uppercase}
-.team-summary .kv b {text-align:left;font:600 clamp(17px,1.55vw,25px) var(--serif);text-transform:none}
+.team-summary .kv > span,.team-summary .mono-line {font:600 12px/1.2 var(--sans);color:var(--muted);text-transform:uppercase}
+.team-summary .kv b {text-align:left;font:600 clamp(17px,1.55vw,25px)/1.2 var(--serif);text-transform:none;font-variant-numeric:tabular-nums}
 .team-summary .team-payroll {min-width:240px}
 .team-payroll .kv {flex-direction:row;justify-content:space-between;align-items:baseline}
 .team-payroll .cap-meter {padding:0;margin:4px 0 0}
-.team-grid.roster-board {display:flex;flex-direction:column;align-items:stretch;gap:16px}
+.team-summary .team-payroll .cap-caption {font-weight:600;font-size:14px}
+.team-grid.roster-board {display:flex;flex-direction:column;align-items:stretch;gap:12px}
 .roster-board .side {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:16px;border:0;padding:0;order:-1}
 .roster-board .side .panel {margin:0;padding:0;border:0}
-.roster-board .side .panel:has(.dressed) {display:flex;gap:12px 24px;align-items:center;flex-wrap:wrap}
+.roster-board .side .panel:has(.dressed) {display:flex;gap:4px 24px;align-items:center;flex-wrap:wrap;padding:0 16px;min-height:44px}
 .roster-board .side .panel:has(.dressed) :is(h2,.kv) {margin:0;border:0;padding:0}
+.roster-board .side .panel:has(.dressed) :is(h2,.kv span) {font:600 12px/1.2 var(--sans);color:var(--muted)}
+.roster-board .side .panel:has(.dressed) .kv b {font:600 14px/1.2 var(--sans);text-transform:none}
+.roster-board .kv a {display:flex;align-items:center;min-height:44px;color:var(--accent)}
+.roster-board .side .kv {align-items:center}
 @media(max-width:1050px){
-  .team-summary {display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(240px,1.5fr)}
+  .team-summary {display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(240px,1.5fr);gap:10px}
   .team-summary > .logo {display:none}
   .team-summary .team-payroll {grid-column:4;grid-row:1/3}
 }
 @media(max-width:720px){
-  .team-summary {grid-template-columns:repeat(3,minmax(0,1fr));padding:14px;gap:14px 6px}
-  .team-summary .team-payroll {grid-column:1/-1;grid-row:auto}
-  .team-summary .kv > span {font-size:10px}
+  .team-summary {grid-template-columns:repeat(3,minmax(0,1fr));padding:10px 12px;gap:8px 4px;margin:8px 0}
+  .team-summary .kv {gap:1px}
+  .team-summary .team-payroll {grid-column:1/-1;grid-row:auto;min-width:0}
+  .team-summary .kv > span,.team-summary .mono-line {font-size:10px}
+  .team-summary .team-payroll .cap-caption {font-size:13px;gap:2px 6px}
+  .team-summary .cap-track {height:6px;margin-top:4px}
+  .team-payroll .cap-meter {margin-top:0}
+  .team-payroll .mono-line {display:block}
+  .team-grid.roster-board {gap:0}
+  .roster-board .side {margin:0}
+  .roster-board .side .panel:has(.dressed) {display:grid;grid-template-columns:1fr auto;gap:0 6px;padding:0 12px}
+  .roster-board .side .panel:has(.dressed) > h2:first-child {grid-area:1/1;align-self:start;margin-top:6px;pointer-events:none;text-transform:none}
+  .roster-board .side .panel:has(.dressed) .kv {display:flex;flex-direction:column;gap:2px;align-items:flex-start}
+  .roster-board .side .panel:has(.dressed) .kv:not(.dressed) {grid-area:1/1;justify-content:flex-end;min-height:44px}
+  .roster-board .side .panel:has(.dressed) .kv:not(.dressed) > span {position:absolute;clip-path:inset(50%)}
+  .roster-board .kv:not(.dressed) b:not(:has(a)),.roster-board .kv a {display:flex;align-items:center;min-height:44px;padding-top:16px}
+  .roster-board .side .alert {grid-column:1/-1}
 }
-.roster-board .side .panel:has(.dressed) {padding:10px 14px}
-.team-summary .team-payroll .cap-caption {font-weight:600;font-size:14px}
+@media(max-width:380px){
+  .team-summary {padding:7px 10px;gap:4px;margin:6px 0}
+  .team-summary .kv b {font-size:15px}
+  .team-summary .team-payroll .cap-caption {font-size:12px}
+  .roster-board .side .panel:has(.dressed) .kv b {font-size:13px}
+}
+
+/* Standings-style rows for both rosters. Leave the sort arrow out of the
+   column measurement so changing direction never nudges adjacent stats. */
+.roster-tables :is(.sort,.plink) {scroll-margin-block-start:84px}
+.roster-tables .table-wrap {border-radius:0;background:none;scroll-padding-inline-start:352px}
+.roster-tables .table-wrap:has(th[data-key="pot"]) {scroll-padding-inline-start:436px}
+.roster-tables table.data.roster thead th {padding:0;border-color:var(--line);font:700 12px/1 var(--sans);letter-spacing:normal}
+.roster-tables table.roster th button.sort {position:relative;box-sizing:border-box;min-height:44px;min-width:44px;padding-inline:9px;outline-offset:-3px}
+.roster-tables table.roster th[aria-sort] button.sort {color:var(--accent)}
+.roster-tables th[aria-sort] button::after {position:absolute;inset:auto 9px 2px;font-size:11px;line-height:1}
+.roster-tables table.roster tr.group th {padding:12px 9px;background:var(--raised);font-weight:700;letter-spacing:.08em}
+.roster-tables table.data.roster tbody td {padding:5px 9px;font:500 15px/1.2 var(--sans);font-variant-numeric:tabular-nums}
+.roster-tables table.data.roster td.stick-name {padding:0;white-space:normal}
+.roster-tables .stick-name .plink {display:flex;align-items:center;min-height:54px;padding:4px 9px;overflow-wrap:anywhere;font-weight:700;outline-offset:-3px}
+.roster-tables table.roster td.strong {font-weight:700}
+.roster-tables table.roster tr:not(.out,.reserve) td.strong:not(.stick) {color:var(--accent)}
+.roster-tables table.roster tr:is(:hover,:focus-within) td {background:var(--hover)}
+.roster-tables .st {font-size:12px}
+/* Keep a long badge list from stretching the visible row off screen. */
+.roster-tables table.data.roster .badges {flex-wrap:nowrap;max-width:none}
+[data-density="compact"] .roster-tables .stick-name .plink {min-height:44px}
+@media(max-width:900px){
+  .roster-tables {container-type:inline-size}
+  .roster-tables :is(.sort,.plink) {scroll-margin-block:0 64px}
+  .roster-board .roster-tables .table-wrap.xscroll {scroll-padding-inline-start:var(--name-width);--name-width:clamp(116px,100cqi - 218px,160px)}
+  /* Reserve # / position / overall (44 + 58 + 46). If all five stars
+     won't fit, start potential just past the edge instead of showing one. */
+  .roster-tables table.roster th:is([data-key="pos"],[data-key="gpos"]) button.sort {min-width:58px}
+  .roster-tables table.roster th[data-key="ovr"] button.sort {min-width:46px}
+  @container (width < 334px) {
+    .roster-board .roster-tables .table-wrap.xscroll {--name-width:max(110px,100cqi - 148px)}
+  }
+  .roster-tables table.data .stick.stick-name {width:var(--name-width) !important;min-width:var(--name-width) !important;max-width:var(--name-width) !important}
+  .roster-tables table.data.roster tbody td {font-size:14px;padding-inline:6px}
+  .roster-tables table.data.roster td.stick-name {padding:0}
+  .roster-tables table.roster th button.sort,.roster-tables .stick-name .plink {padding-inline:6px}
+  .roster-tables th[aria-sort] button::after {inset-inline:6px}
+  .roster-tables table.roster tbody tr.group th {padding:7px 6px}
+  .roster-tables table.data.roster td.stick:not(.num,.stick-name),.roster-tables table.data.roster td.stick-last {padding-inline:4px}
+  .roster-tables .stick-name .plink {min-height:48px}
+  .roster-tables table.roster :first-child.num,.roster-tables table.roster td.stick-last {text-align:center}
+}
 
 /* Summer market and in-season payroll */
 .draft-bar.market-summary {display:flex;flex-direction:row;align-items:center;flex-wrap:wrap;gap:16px;background:var(--raised);padding:20px 22px 14px;border:0;border-radius:10px 10px 0 0;margin:16px 0 0}
@@ -2894,6 +2959,13 @@ main:has(.page-prospects,.page-draft) {padding-inline:var(--pad)}
 
 .page-club .page-head {align-items:center}
 .page-club .page-head h1 {margin:0}
+.page-club .page-head .btn {display:grid;place-items:center;min-height:44px}
+@media(max-width:720px){
+  .page-club .page-head {margin-bottom:6px;gap:6px}
+  .page-club .page-head h1 {flex:1 1 60%;min-width:0;gap:8px;font-size:clamp(20px,5.6vw,30px);line-height:1.15;overflow-wrap:anywhere}
+  .page-club .page-head .logo {flex:none}
+  .page-club .club-lines {margin-bottom:4px}
+}
 .page-club .roster-board .side > .more {display:flex;gap:12px;align-items:center;flex-wrap:wrap;grid-column:1/-1;margin:0}
 .page-club .roster-board .side > .more a {padding-block:10px}
 .page-club .roster-board .side .panel:has(.list) {padding:14px 18px;background:var(--raised);border-radius:8px}

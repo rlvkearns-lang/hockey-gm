@@ -874,6 +874,7 @@ async function checkLaptopLineup(page, team) {
   if (team === 'VAN') await checkTradePackages(page);
   if (team === 'DET') {
     await checkShortProfiles(page);
+    await checkTeamRoster(page);
     await checkLaptopCalendarAndStandings(page);
   }
 }
@@ -1102,6 +1103,84 @@ async function checkShortProfiles(page) {
     }
     await page.locator('.page-player .back a').click();
     await players.first().waitFor();
+  }
+}
+
+// Use the populated season after checkShortProfiles. Verify both skaters
+// and goalies with the desktop frozen columns and the phone's pinned names.
+async function checkTeamRoster(page) {
+  for (const route of ['roster', 'club/MTL/roster']) {
+    await page.goto(game + '#/' + route);
+    const tables = page.locator('.roster-tables .table-wrap');
+    await tables.last().locator('a.plink').first().waitFor();
+    assert.equal(await tables.count(), 2);
+    for (const [width, height] of [[320, 568], [390, 844], [900, 720], [901, 720], [1440, 840]]) {
+      await page.setViewportSize({ width, height });
+      const targets = await positions(page, '.roster-tables :is(button.sort,a.plink)');
+      assert(targets.every(([, , w, h]) => w >= 44 && h >= 44), width + 'px short roster target');
+      assert(await tables.evaluateAll(wraps => wraps.every(wrap =>
+        [...wrap.querySelectorAll('a.plink,td.stick')].every(el => el.scrollWidth <= el.clientWidth + 1))),
+      width + 'px clipped name or rating');
+      if (route === 'roster' && width === 320) {
+        const [, y, , h] = (await positions(page, '.roster-tables a.plink'))[0];
+        assert(y + h <= height - await page.locator('.bbar').evaluate(bar => bar.offsetHeight),
+          'First player covered by mobile navigation');
+      }
+      for (const wrap of await tables.all()) {
+        await wrap.evaluate(el => { el.scrollLeft = el.scrollWidth; });
+        assert(await wrap.evaluate(el => {
+          const link = el.querySelector('a.plink').getBoundingClientRect();
+          const box = el.getBoundingClientRect();
+          return link.left >= box.left - 1 && link.right <= box.right + 1;
+        }), width + 'px player lost after scrolling to the last stat');
+        await wrap.evaluate(el => { el.scrollLeft = 0; });
+      }
+      const sort = tables.first().locator('[data-key=ovr] button');
+      for (const direction of ['descending', 'ascending']) {
+        await layoutCheck(page, width)('.roster-tables thead button', async () => {
+          await sort.click();
+          await tables.first().locator('[data-key=ovr][aria-sort=' + direction + ']').waitFor();
+        });
+      }
+      if (route === 'roster' && (width === 320 || width === 901)) {
+        const headers = tables.first().locator('button.sort');
+        await headers.first().focus();
+        const count = await headers.count();
+        for (const step of [1, -1]) {
+          for (let i = step === 1 ? 1 : count - 2; i >= 0 && i < count; i += step) {
+            await page.keyboard.press(step === 1 ? 'Tab' : 'Shift+Tab');
+            assert(await headers.nth(i).evaluate(button => {
+              const { left, top, width, height } = button.getBoundingClientRect();
+              return document.activeElement === button &&
+                button.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+            }), width + 'px roster header ' + i + ' lost keyboard focus or hidden');
+          }
+        }
+      }
+    }
+    // A reserve may not have played. Check his identity and OVR too,
+    // then compare the season strip for a skater with games recorded.
+    const rows = tables.first().locator('tbody tr:not(.group)');
+    const gp = await tables.first().locator('th[data-key=gp]').evaluate(th => th.cellIndex);
+    const links = await rows.evaluateAll((items, gp) => items.map(row => ({
+      href: row.querySelector('a.plink').getAttribute('href'),
+      name: row.querySelector('a.plink').textContent,
+      ovr: row.querySelector('td.strong.stick').textContent.replace(/\D/g, ''),
+      games: Number(row.cells[gp].textContent),
+    })), gp);
+    const played = links.find(link => link.games > 0 && link !== links[0]);
+    assert(played);
+    for (const { href, name, ovr, games } of [links[0], played]) {
+      const player = tables.first().locator('a.plink[href="' + href + '"]');
+      await player.click();
+      await page.locator('.pl-name h1').waitFor();
+      assert.equal(await page.locator('.pl-name h1').textContent(), name);
+      assert.equal((await page.locator('.pl-metrics .big-ovr strong').textContent()).replace(/\D/g, ''), ovr);
+      if (games) assert.equal(await page.locator('.pl-strip > div:nth-child(2) b').textContent(), String(games));
+      await page.locator('.page-player .back a').click();
+      await player.waitFor();
+      assert.equal(new URL(page.url()).hash, '#/' + route);
+    }
   }
 }
 

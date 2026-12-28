@@ -116,6 +116,13 @@ export async function rosterPage(app: App, root: HTMLElement, args: string[], ro
   ];
   const lineBoard = lines ? h('section', { class: 'club-lines', 'aria-label': 'Lines' }) : null;
   const tableBox = h('div', { class: 'roster-tables' });
+  // Tab can stop on a sliver of a column or behind the pinned names.
+  // Reveal the whole target without repositioning the table on pointer taps.
+  tableBox.addEventListener('focusin', ({ target }) => {
+    if (target instanceof HTMLElement && target.matches('button.sort:focus-visible, .plink:focus-visible')) {
+      target.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    }
+  });
   const keep = { onSorted: (key: string, desc: boolean) => { sort = { key, desc }; } };
   const drawTables = () => {
     const opts = { class: 'compact roster', rowClass, scroll: true, ...keep };
