@@ -1158,8 +1158,8 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .page-standings .standings table.data td.club-col {padding-block:5px}
   .page-standings .standings .has-logo .logo {height:54px}
   .page-standings .standings:not(.expanded) .has-logo .logo {width:68px;margin-inline:-9px}
-  :is(.page-standings,.page-stats,.page-schedule,.page-trades,.page-lines,.page-menu) .page-team-date {gap:clamp(30px,6vw,100px);font:700 17px var(--serif)}
-  :is(.page-standings,.page-stats,.page-schedule,.page-trades,.page-lines,.page-menu) .page-team-date .logo {width:72px;height:48px}
+  :is(.page-standings,.page-stats,.page-schedule,.page-trades,.page-lines,.page-menu,.page-records) .page-team-date {gap:clamp(30px,6vw,100px);font:700 17px var(--serif)}
+  :is(.page-standings,.page-stats,.page-schedule,.page-trades,.page-lines,.page-menu,.page-records) .page-team-date .logo {width:72px;height:48px}
 }
 @media (min-width:1200px) {
   .standings:not(.expanded) table.data {table-layout:fixed}
@@ -2693,10 +2693,10 @@ main:has(.page-prospects,.page-draft) {padding-inline:var(--pad)}
 .page-head h1 {font:700 clamp(30px,3vw,42px)/1.2 var(--serif);letter-spacing:normal;margin:0}
 .page-team-date {display:flex;align-items:center;gap:20px;text-transform:uppercase;font:600 14px var(--serif)}
 .page-team-date .logo {width:54px;height:36px}
-.page-playoffs .page-team-heading {gap:4px}
-.page-playoffs .season-tabs a {display:flex;align-items:center;min-height:44px}
+:is(.page-playoffs,.page-records) .page-team-heading {gap:4px}
+:is(.page-playoffs,.page-records) .season-tabs a {display:flex;align-items:center;min-height:44px}
 /* Keep keyboard focus clear of both navigation bars, including inside the tables. */
-html:has(.page-playoffs) {scroll-padding-block:86px}
+html:has(.page-playoffs,.page-records) {scroll-padding-block:86px}
 .page-playoffs :is(.clink,.sb-foot a,.back a,.sort,.series) {outline-offset:-2px}
 .po-picture {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.8fr);gap:3vw;--pad:6px}
 .page-playoffs .po-picture .panel {border:0;background:none;padding:0;margin:0}
@@ -2776,7 +2776,7 @@ html:has(.page-playoffs) {scroll-padding-block:86px}
 @media(max-width:640px){
   .page-team-date {gap:6px;font-size:12px}
   .page-team-date .logo {width:36px;height:24px}
-  .page-playoffs .page-team-heading h1 {font-size:clamp(24px,7vw,30px)}
+  :is(.page-playoffs,.page-records) .page-team-heading h1 {font-size:clamp(24px,7vw,30px)}
   .page-playoffs :is(.panel,.round) > h2 {font-size:19px;margin-bottom:10px}
   .po-picture {--pad:3px}
   .po-picture table.data td {font-size:14px}
@@ -3082,10 +3082,6 @@ html:has(.page-playoffs) {scroll-padding-block:86px}
 .page-saves :is(.btn,button,textarea,input[type=file]),.nav-settings-link,.preferences .btn {border-radius:6px}
 .page-saves .panel:last-of-type {border-top:2px solid var(--line-strong)}
 .page-settings .preferences {max-width:none}
-.page-records .history-team {display:inline-flex;gap:10px;align-items:center;min-height:36px}
-.history-team .logo {width:54px;height:36px}
-.page-records table.rec-table td {padding:11px 10px}
-.page-records .rec-table .in-save td {background:color-mix(in srgb,var(--accent) 10%,var(--bg))}
 @media(min-width:901px){
   .preferences {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px}
   .preferences :is(.page-head,.theme,.pace,[role=status]) {grid-column:1/-1;margin:0}
@@ -3102,9 +3098,6 @@ html:has(.page-playoffs) {scroll-padding-block:86px}
   .page-new .new-game #start {padding:13px 10px}
   .page-new .new-game .start-row {padding:8px 0}
   .page-new .selected-team strong {overflow-wrap:anywhere}
-  .page-records .history-team {white-space:normal;line-height:1.2;gap:4px}
-  .page-records .history-team .logo {width:40px;height:auto}
-  .page-records table.rec-table td {padding:8px 5px}
 }
 
 /* Opponent lines, pairs and goaltenders */
@@ -3216,3 +3209,85 @@ html:has(.page-playoffs) {scroll-padding-block:86px}
 .page-club .roster-board .side .panel h2 {margin:0 0 6px}
 .page-club .roster-board .side.after-roster {order:1}
 .page-club .club-lines {margin-bottom:16px}
+
+/* Records follow the standings table. Finalists belong to the season that supplied
+   them, so a new save does not show a column of empty historical results. */
+.history-team .logo {width:54px;height:36px;object-fit:contain}
+.page-records {--rec-row:54px}
+[data-density="compact"] .page-records {--rec-row:44px}
+.rec-history .table-wrap {background:none}
+.rec-controls {display:flex;align-items:center;gap:12px 24px;flex-wrap:wrap}
+.page-records .rec-search {flex:1;gap:10px;margin:0;font-variant-numeric:tabular-nums}
+.page-records .rec-search [role=status] {flex:0 0 6em;text-align:right}
+.page-records :is(.rec-search input,#rc-award) {
+  box-sizing:border-box;height:44px;padding:0 12px;border:1px solid var(--line-strong);border-radius:6px;
+  background-color:var(--raised);color:var(--text);font:500 16px var(--sans)
+}
+.page-records .rec-search input {width:min(100%,360px);flex-shrink:1}
+#rc-award {width:min(100%,340px)}
+.page-records .records-out {margin:0}
+.page-records table.rec-table {table-layout:fixed}
+.page-records table.rec-table th {
+  height:44px;padding:0 8px;border-color:var(--line);font:700 12px var(--sans);letter-spacing:.04em
+}
+.page-records table.rec-table td {
+  height:var(--rec-row);padding:3px 8px;white-space:normal;overflow-wrap:anywhere;
+  font:600 16px/1.25 var(--sans);font-variant-numeric:tabular-nums
+}
+.page-records .rec-table .plink {outline-offset:-2px}
+.page-records .rec-table .in-save td {background:color-mix(in srgb,var(--accent) 10%,var(--bg))}
+.page-records .rec-table .in-save td:first-child {box-shadow:inset 4px 0 var(--accent)}
+.rec-history th[data-key=season] {width:clamp(108px,16vw,215px)}
+.rec-history .rec-table td:first-child {font-weight:500}
+.rec-cup,.rec-result {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:2px 18px}
+.rec-result {min-height:44px}
+.rec-result .history-team {font-size:15px;font-weight:500}
+.rec-finalist {color:var(--muted);font:500 14px/1.35 var(--sans)}
+.rec-result + .rec-finalist {display:block;padding-bottom:8px}
+.rec-cup .rec-finalist {display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:center;gap:8px}
+.rec-cup > .history-team:only-child {grid-column:1/-1}
+.rec-history .history-team {display:flex;gap:14px;align-items:center}
+.rec-history .history-team .logo {flex:none}
+.page-records .phase-switch {margin:0}
+.page-records .phase-switch button {font:700 14px var(--sans);text-transform:none;letter-spacing:0}
+.page-records .phase-switch button:first-child {border-radius:6px 0 0 6px}
+.page-records .phase-switch button:last-child {border-radius:0 6px 6px 0}
+.page-records .records-lists {grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:18px}
+.page-records .records-lists h2 {margin:0}
+.page-records .records-lists :is(th,td).rank {width:34px;text-align:center}
+.page-records .records-lists table.rec-table :is(th,td) {padding-inline:3px}
+.page-records .records-lists th:last-child {width:84px;white-space:normal}
+.page-records .records-lists td.strong {font:700 20px/1 var(--serif);font-variant-numeric:tabular-nums}
+.page-records .records-lists tr:last-child td {border-bottom:0}
+.page-records .rec-player {display:grid;align-content:center;min-height:44px}
+.page-records .rec-detail {font:500 13px/1.2 var(--sans);margin-top:2px}
+@media(max-width:1100px){
+  .page-records .records-lists {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:800px){
+  .rec-controls {display:grid;grid-template-columns:1fr;gap:8px}
+  .page-records :is(.rec-search input,#rc-award) {width:100%}
+  .rec-cup,.rec-result {grid-template-columns:minmax(0,1fr)}
+  .rec-history .history-team {gap:6px}
+  .rec-history .history-team .logo {width:38px;height:26px}
+  .rec-finalist,.rec-result .history-team {color:var(--muted);font-size:13px}
+  .rec-result + .rec-finalist {padding:2px 0}
+  .rec-cup .rec-finalist {gap:4px}
+  .rec-finalist .logo {width:30px}
+  .rec-history table.rec-table td {padding-block:7px}
+}
+@media(max-width:699px){
+  .page-records .records-lists {grid-template-columns:minmax(0,1fr)}
+  .page-records .records-lists .panel {padding:14px}
+  .rec-history th[data-key=season] {width:78px}
+  .page-records table.rec-table :is(th,td) {padding-inline:5px;font-size:14px}
+  .page-records table.rec-table th {font-size:11px}
+  .page-records .rec-search input {padding-inline:7px}
+  .page-records .rec-search {gap:6px;font-size:12px}
+  .page-records .rec-search input::placeholder {font-size:14px}
+  .page-records .records-lists th:last-child {width:68px}
+  .page-records .records-lists :is(th,td).rank {width:24px}
+}
+@media(max-width:374px){
+  .page-records #rc-award:has(option[value="defD"]:checked) {padding-inline:6px;font-size:13px}
+}

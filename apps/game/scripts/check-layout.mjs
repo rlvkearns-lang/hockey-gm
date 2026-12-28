@@ -249,6 +249,63 @@ async function checkResults(page, width) {
       'Series score overlaps a crest on a narrow phone');
     await page.locator(reports).last().tap();
     await page.locator('.box-head').waitFor();
+
+    // The first completed season supplies actual finalists alongside the historical rows.
+    await page.goto(game + '#/records/champions');
+    await page.locator('.in-save .rec-finalist').waitFor();
+    await page.locator('a[href="#/records/awards"]').tap();
+    const winner = page.locator('.in-save .rec-result').first();
+    await winner.waitFor();
+    const team = await winner.locator('.history-team').getAttribute('data-code');
+    assert(team);
+    await page.locator('.rec-search input').fill(team);
+    assert(await winner.isVisible());
+    assert(await page.locator('.in-save .rec-finalist').first().isVisible());
+    await winner.tap();
+    await page.locator('.pl-strip').waitFor();
+    await page.locator('.back a').tap();
+    await page.locator('#rc-award').waitFor();
+    assert.equal(await page.locator('#rc-award').inputValue(), 'hart');
+    assert.equal(await page.locator('.rec-search input').inputValue(), team);
+  }
+}
+
+async function checkRecords(page, width) {
+  const fixed = layoutCheck(page, width);
+  const tabs = '.page-records .season-tabs a';
+  const fits = async () => {
+    const readable = await page.locator('.page-records :is(.table-wrap, th, td, .history-team, .plink)').evaluateAll(nodes =>
+      nodes.length > 0 && nodes.every(n => n.scrollWidth <= n.clientWidth + 1 && (!n.matches('.plink') || n.offsetHeight >= 44)));
+    assert(readable, width + 'px clipped history or small player link');
+  };
+  await page.goto(game + '#/records/champions');
+  await page.locator('.rec-cup').first().waitFor();
+  await fits();
+  await fixed(tabs, async () => {
+    await page.locator(tabs + '[href="#/records/awards"]').click();
+    await page.locator('#rc-award').waitFor();
+  });
+  const input = page.locator('.rec-search input');
+  const select = page.locator('#rc-award');
+  const controls = tabs + ', .rec-search input, #rc-award';
+  await fixed(controls, () => input.fill('1993-94'));
+  for (const award of ['presidents', 'defD', 'hart']) {
+    await fixed(controls, () => select.selectOption(award));
+    assert.equal(await input.inputValue(), '1993-94');
+  }
+  assert.equal(await page.locator('.rec-table tbody tr:visible').count(), 1);
+  await fixed(controls, () => input.fill(''));
+  await fits();
+  await fixed(tabs, async () => {
+    await page.locator(tabs + '[href="#/records/records"]').click();
+    await page.locator('.records-lists').waitFor();
+  });
+  const toggle = '.page-records .phase-switch button';
+  for (const [index, points] of [[1, '2857'], [0, '215']]) {
+    await fixed(tabs + ', ' + toggle, () => page.locator(toggle).nth(index).click());
+    assert.equal(await page.locator('.records-lists section').count(), 6);
+    assert.equal(await page.locator('.records-lists section').nth(2).locator('td.strong').first().textContent(), points);
+    await fits();
   }
 }
 
@@ -758,6 +815,7 @@ async function check(page, width) {
   });
 
   await checkPlayoffRace(page, width);
+  await checkRecords(page, width);
   for (const [route, label] of [['schedule', 'Calendar'], ['standings', 'Standings'], ['stats', 'Stats']]) {
     await page.goto(game + '#/' + route);
     const links = 'nav[aria-label="' + label + ' views"] a';
