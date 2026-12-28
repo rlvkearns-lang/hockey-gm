@@ -335,3 +335,47 @@ describe('words', () => {
     }
   });
 });
+
+describe('draft interviews', () => {
+  it('keeps the exchange on the board and profile without changing a report or the save', async () => {
+    const { call } = open(midSeason);
+    const board = call<DraftBoardView>({ type: 'get', view: { kind: 'draftBoard' } });
+    const player = board.rows.find(r => !r.real && !r.scouted)!;
+    const view = call<ProspectPanelView>({ type: 'get', view: { kind: 'prospectPanel', id: player.id } });
+    expect(view.interviewYear).toBe(board.year);
+    expect(view.report).toBeNull();
+    const save = () => call<string>({ type: 'get', view: { kind: 'save' } });
+    const before = save();
+    const panel = (card: boolean) => prospectPanel(view, { card, onStar: async () => {}, onSend: async () => {} });
+    const pickTab = (root: HTMLElement) => click(root.querySelector('[data-tab="interview"]')!);
+    const first = panel(false);
+    await pickTab(first);
+    const question = first.querySelector('.draft-interview button')!;
+    await click(question);
+    const reply = first.querySelector('.interview-reply')!.textContent!;
+    expect(reply).toContain(player.name);
+    expect(reply).toContain(question.textContent);
+    const next = first.querySelector('.draft-interview button')!;
+    await click(next);
+    const profile = panel(true);
+    await pickTab(profile);
+    expect(profile.querySelector('details')!.textContent).toContain(reply);
+    expect(profile.querySelector('.interview-reply')!.textContent).toContain(next.textContent);
+    expect(profile.querySelector('.draft-interview')!.textContent).not.toMatch(/null|undefined|OVR|potential/i);
+    expect(save()).toEqual(before);
+  });
+
+  it('uses actual goalie shots and opponents, never giving a drafted or real prospect a scripted voice', async () => {
+    const { call } = open(midSeason);
+    const board = call<DraftBoardView>({ type: 'get', view: { kind: 'draftBoard' } });
+    const goalie = board.rows.find(r => r.position === 'G' && !r.real && r.gp > 0)!;
+    const view = call<ProspectPanelView>({ type: 'get', view: { kind: 'prospectPanel', id: goalie.id } });
+    const panel = (v: ProspectPanelView) => prospectPanel(v, { onStar: async () => {}, onSend: async () => {} });
+    const root = panel(view);
+    await click(root.querySelector('[data-tab="interview"]')!);
+    const questions = root.querySelector('.draft-interview')!.textContent!;
+    expect(view.games.some(g => g.sa && questions.includes(g.sa + ' shots against ' + g.opponent))).toBe(true);
+    expect(panel({ ...view, real: true }).querySelector('[data-tab="interview"]')).toBeNull();
+    expect(panel({ ...view, row: { ...view.row, club: 'VAN' } }).querySelector('[data-tab="interview"]')).toBeNull();
+  });
+});

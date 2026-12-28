@@ -129,7 +129,11 @@ export type GameSlot = { id: string; day: number; date: string; home: string; aw
  * the score, winner, how it was decided, the goals, the stars and the seed (TrimmedResult).
  */
 export type TrimmedResult = Pick<SimResult, 'score' | 'winner' | 'decidedIn' | 'periods' | 'goals' | 'stars' | 'seed'>;
-export type GameRecord = { id: string; result: SimResult; trimmed?: undefined } | { id: string; result: TrimmedResult; trimmed: true };
+export type GameRecord = { id: string; result: SimResult; trimmed?: undefined } | {
+  id: string; result: TrimmedResult; trimmed: true;
+  /** Home's league ranks need the box totals after trimming. Absent in older archives. */
+  pp?: readonly [homeGoals: number, homeChances: number, awayGoals: number, awayChances: number];
+};
 
 /** A club's regular-season record, kept as running sums. `last`: one letter a game, oldest first (W, L, O). */
 export type ClubRecord = {

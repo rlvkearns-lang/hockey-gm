@@ -16,7 +16,7 @@ import { draftOver, boxView, clubScheduleView, clubTags, dayView, home, standing
 import { recordsView } from './views-records';
 import { draftDayView } from './views-draft';
 import { draftBoardView, prospectPanelView, prospectView, prospectsView, toggleStar } from './views-prospects';
-import { talkListView, talkThreadView } from './views-talk';
+import { simAlerts, talkListView, talkThreadView } from './views-talk';
 import { assetRow, cardOfDeal, dealCheck, saidLine, tradeTargets, tradesView } from './views-trade';
 import { staffPageView, staffPickerView } from './views-staff';
 import { offseasonView } from './views-growth';
@@ -133,7 +133,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       const d = nextGameDay(cur);
       if (d === null || d >= first + 7 || cur.phase !== phase) break;
       const base = done;
-      const next = simUntil(cur, sim, 'day', (n) => { done = base + n; progress(done, Math.max(done, total)); });
+      const next = simUntil(cur, sim, 'day', (n) => { done = base + n; progress(done, Math.max(done, total)); }, { archiveSpecialTeams: true });
       if (next === cur) break;
       cur = next;
       if (offersNow(cur).some((o) => !known.has(o.id))) break;
@@ -396,8 +396,10 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
         if (before.offseason !== null) throw new Error('off-season: start the next season first');
         const t0 = now();
         const played0 = Object.keys(before.results).length;
-        state = settle(msg.stop === 'week' ? simWeek(before, progress) : simUntil(before, sim, msg.stop, progress));
+        state = settle(msg.stop === 'week' ? simWeek(before, progress) : simUntil(before, sim, msg.stop, progress, { archiveSpecialTeams: true }));
         const reply: SimReply = { summary: summary(state), played: Object.keys(state.results).length - played0, ms: Math.round(now() - t0) };
+        const alerts = simAlerts(before, state);
+        if (alerts.offers.length || alerts.talks.length) reply.alerts = alerts;
         if (msg.stop === 'nextUserGame') {
           // The user's game this stop played: the latest of his that has a result now and had none before.
           let game: GameSlot | undefined;

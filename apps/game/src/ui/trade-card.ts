@@ -9,7 +9,7 @@ import { chip, h, playerLink, shortName } from './dom';
 import { logoMark } from './logos';
 import { prospectHref } from './prospects';
 
-export type CardActs = { accept?: () => void; decline?: () => void; work?: () => void; load?: () => void };
+export type CardActs = { accept?: () => void; decline?: () => void; work?: () => void; load?: () => void; team?: (id: string) => void };
 
 /** How long an open offer still waits, as a person reads it. */
 export const leftWord = (left: number): string => (left <= 0 ? 'Today' : left === 1 ? '1 day' : `${left} days`);
@@ -19,8 +19,16 @@ const STATE_WORD: Record<NonNullable<CardView['state']>, string> = { open: 'Open
 /** The rule's words that say an offer can never be taken now: the man or the offer is no longer there. */
 export const isGone = (words: string): boolean => /^(Not his|Gone|No such offer|His contract is ending)$/.test(words);
 
-/** A piece's name: a man links to his page, a prospect to his, a pick (or a piece we know nothing of) is plain words. */
-export function assetName(a: Asset | undefined, name: string): Node | string {
+/** The pick stays selectable. Only its original team's code opens the roster. */
+export function pickTeam(id: string, open: (id: string) => void): HTMLElement {
+  return h('button', { type: 'button', class: 'tr-pick-team', 'aria-label': shortName(id) + ' roster', onclick: () => open(id) }, id);
+}
+
+export function assetName(a: Asset | undefined, name: string, open?: (id: string) => void): Node | string {
+  if (a?.kind === 'pick' && open && name.endsWith('(' + a.original + ')')) {
+    return h('span', null, name.slice(0, -a.original.length - 2),
+      h('span', { class: 'tr-pick-origin' }, '(', pickTeam(a.original, open), ')'));
+  }
   if (a === undefined || name === '' || a.kind === 'pick') return name;
   return a.kind === 'player' ? playerLink(a.id, name) : h('a', { href: prospectHref(a.id), class: 'plink' }, name);
 }
@@ -44,7 +52,7 @@ export function tradeCard(card: CardView, acts: CardActs = {}, opts: { compare?:
   // A line is the words of the piece at the same place in the deal; a card whose lines and pieces do not match names nobody.
   const side = (team: string, lines: string[], pieces: Asset[]): HTMLElement => h('div', { class: 'tc-col' }, teamHead(team),
     h('div', { class: 'tc-sends' }, opts.compare ? `Sends · ${lines.length}` : 'Sends'),
-    h('ul', { class: 'tc-lines', 'aria-label': shortName(team) + ' sends' }, ...(lines.length === 0 ? [h('li', { class: 'faint' }, '—')] : lines.map((l, i) => h('li', null, assetName(pieces.length === lines.length ? pieces[i] : undefined, l))))));
+    h('ul', { class: 'tc-lines', 'aria-label': shortName(team) + ' sends' }, ...(lines.length === 0 ? [h('li', { class: 'faint' }, opts.compare ? 'Future considerations' : '—')] : lines.map((l, i) => h('li', null, assetName(pieces.length === lines.length ? pieces[i] : undefined, l, acts.team))))));
   const open = state === 'open';
   const btn = (act: string, label: string, run: (() => void) | undefined, primary = false): HTMLElement | null => (run === undefined ? null
     : h('button', { type: 'button', class: primary ? 'primary' : '', 'data-act': act, disabled: opts.busy === true || (act === 'accept' && card.shut === true), onclick: run }, label));

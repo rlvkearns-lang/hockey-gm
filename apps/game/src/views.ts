@@ -101,23 +101,40 @@ export function players(st: LeagueState): Map<string, { p: LeaguePlayer; club: s
 }
 
 /** Combine opportunities across regular-season boxes, without averaging game percentages. */
-function specialTeams(st: LeagueState, played: GameSlot[]): HomeView['specialTeams'] {
-  const totals = { goals: 0, chances: 0, allowed: 0, penalties: 0 };
-  let games = 0;
-  for (const slot of played) {
+export function specialTeams(st: LeagueState): HomeView['specialTeams'] {
+  const totals = new Map(st.clubs.map(c => [c.id, { gp: 0, goals: 0, chances: 0, allowed: 0, penalties: 0 }]));
+  function count(id: string, goals: number, chances: number, allowed: number, penalties: number) {
+    const team = totals.get(id);
+    if (!team) return;
+    team.gp++;
+    team.goals += goals;
+    team.chances += chances;
+    team.allowed += allowed;
+    team.penalties += penalties;
+  }
+  for (const slot of st.schedule) {
     if (slot.round !== undefined) continue;
     const rec = st.results[slot.id];
-    if (!rec || rec.trimmed) return null;
-    const t = rec.result.team;
-    if (!t?.home || !t.away) return null;
-    const [us, them] = slot.home === st.userClub ? [t.home, t.away] : [t.away, t.home];
-    totals.goals += us.ppGoals;
-    totals.chances += us.ppOpportunities;
-    totals.allowed += them.ppGoals;
-    totals.penalties += them.ppOpportunities;
-    games++;
+    if (!rec) continue;
+    const t = rec.trimmed ? null : rec.result.team;
+    const box = rec.trimmed ? rec.pp : t?.home && t.away
+      ? [t.home.ppGoals, t.home.ppOpportunities, t.away.ppGoals, t.away.ppOpportunities] as const : null;
+    if (!Array.isArray(box) || box.length !== 4 || !box.every(n => Number.isSafeInteger(n) && n >= 0)) continue;
+    const [hg, hc, ag, ac] = box;
+    count(slot.home, hg, hc, ag, ac);
+    count(slot.away, ag, ac, hg, hc);
   }
-  return games === st.records[st.userClub]!.gp && Object.values(totals).every(Number.isFinite) ? totals : null;
+  const us = totals.get(st.userClub);
+  if (!us || us.gp !== st.records[st.userClub]?.gp) return null;
+  const { goals, chances, allowed, penalties } = us;
+  const stats: NonNullable<HomeView['specialTeams']> = { goals, chances, allowed, penalties };
+  // Rank the exact rates. Ties share a place. Older saves can still show
+  // our own totals even when a rival's old box lacks opportunities.
+  for (const [team, row] of totals) if (row.gp !== st.records[team]?.gp) return stats;
+  const league = [...totals.values()];
+  if (chances) stats.ppRank = 1 + league.filter(t => t.chances && t.goals * chances > goals * t.chances).length;
+  if (penalties) stats.pkRank = 1 + league.filter(t => t.penalties && t.allowed * penalties < allowed * t.penalties).length;
+  return stats;
 }
 
 export function home(st: LeagueState): HomeView {
@@ -173,7 +190,7 @@ export function home(st: LeagueState): HomeView {
       .map((n) => ({ ...n, text: n.text.replace(/\bclub(s?)\b/g, 'team$1') }))
       .map((n) => (n.player !== undefined && who.has(n.player) ? { ...n, playerName: who.get(n.player)!.p.name } : n)),
     lastNight: lastNight(st),
-    specialTeams: specialTeams(st, played),
+    specialTeams: specialTeams(st),
     division: rows.filter((r) => r.division === division),
     divisionName: division,
     leaders: {

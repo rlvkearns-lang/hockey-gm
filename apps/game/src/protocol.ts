@@ -205,7 +205,12 @@ export type Summary = {
 };
 
 /** `game`: after Play next game, the id of the user's game it just played (the page opens its box score). */
-export type SimReply = { summary: Summary; played: number; ms: number; game?: string };
+export type SimReply = { summary: Summary; played: number; ms: number; game?: string; alerts?: SimAlerts };
+/** New, still actionable items at the end of this advance only. */
+export type SimAlerts = {
+  offers: { id: number; team: string }[];
+  talks: { who: string; name: string; about: string }[];
+};
 /** After a draft command: the top bar's summary and the Draft board as it stands (a refused pick: `refused` says why, nothing changed). */
 export type DraftReply = { summary: Summary; board: DraftBoardView; refused?: string; /** `draftStaffPick`: the name of the man the staff took. */ staffPick?: string };
 /** After a send: whether a scout is sent for him now. */
@@ -251,7 +256,7 @@ export type HomeView = {
   /** The last day's scores around the league. */
   lastNight: { date: string; games: GameLine[] } | null;
   /** Regular season, like the division table. Null when a box score is incomplete. */
-  specialTeams: { goals: number; chances: number; allowed: number; penalties: number } | null;
+  specialTeams: { goals: number; chances: number; allowed: number; penalties: number; ppRank?: number; pkRank?: number } | null;
   division: StandingRow[];
   divisionName: string;
   leaders: { points: Leader[]; goals: Leader[]; assists: Leader[]; savePct: Leader[]; rookies: Leader[] };
@@ -685,6 +690,8 @@ export type PanelGame = ProspectGame;
  * only, no written part); a man already picked has no note, facts or bust mark (the league's `report`). `games` is his last seven (empty from the summer step); `season` the cells of his line.
  */
 export type ProspectPanelView = {
+  /** Only fictional, unpicked members of the current class. */
+  interviewYear?: number;
   row: ProspectRow; headline: string[]; ourRank: number | null; consensus: number | null; report: Report | null; real: boolean;
   bio: { height: number; weight: number; shoots: 'L' | 'R' };
   games: PanelGame[]; season: { k: string; v: string }[]; league: { name: string; grade: string; ppg: string };

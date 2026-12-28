@@ -286,6 +286,7 @@ async function checkResults(page, width) {
     assert.equal(await page.locator('#rc-award').inputValue(), 'hart');
     assert.equal(await page.locator('.rec-search input').inputValue(), team);
     await checkRenewals(page);
+    await checkFreeAgents(page);
   }
 }
 
@@ -317,6 +318,45 @@ async function checkRenewals(page) {
     await cancel.tap();
     assert(await buy.evaluate(el => el === document.activeElement));
   }
+}
+
+// Keep the selected player and unsent bid together across table redraws
+// and when the offer moves between the sidebar and the player's row.
+async function checkFreeAgents(page) {
+  for (let day = 0; day < 4; day++) {
+    const next = page.locator('[data-act="resign-next"]');
+    const old = await next.elementHandle();
+    await next.tap();
+    await page.waitForFunction(el => !el.isConnected, old);
+  }
+  await page.locator('[data-act="open-fa"]').tap();
+  const form = page.locator('.fa-board .offer-form');
+  await form.waitFor();
+  const player = await form.getAttribute('data-man');
+  const hit = form.locator('input');
+  await hit.fill('10.125');
+  await page.locator('.fa th[data-key="age"] button').tap();
+  for (const width of [320, 390, 768, 1024, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.locator(width >= 1280 ? '.pb-side .offer-form' : '.fa tr.sel + .fa-form-row .offer-form').waitFor();
+    assert.equal(await form.getAttribute('data-man'), player);
+    assert.equal(await hit.inputValue(), '10.125');
+    const controls = await positions(page, '.fa-board :is(button,.plink,select,input[type=number])');
+    assert(controls.length && controls.every(([x, , w, h]) => x >= 0 && x + w <= width && h >= 44),
+      width + 'px inaccessible free agent controls');
+    assert(await page.locator('.fa-board .table-wrap').evaluate(el => el.scrollWidth <= el.clientWidth + 1),
+      width + 'px free agents need sideways scrolling');
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.fa-form-row .offer-form').waitFor();
+  await form.locator('[data-act="offer"]').tap();
+  const withdraw = form.locator('[data-act="withdraw"]');
+  await withdraw.waitFor();
+  assert.equal(await page.locator('.fa tr.mine.sel').getAttribute('data-id'), player);
+  assert.equal(await page.locator('.fa th[aria-sort]').getAttribute('data-key'), 'age');
+  await withdraw.tap();
+  await withdraw.waitFor({ state: 'detached' });
+  assert.equal(await page.locator('.fa tr.mine').count(), 0);
 }
 
 async function checkRecords(page, width) {
@@ -1308,6 +1348,23 @@ async function checkTradeOffers(page) {
   await onSecond();
   assert.equal(await second.getAttribute('data-team'), team);
   assert.equal(await page.locator('.tr-found-at').textContent(), '2 / ' + counts.length);
+  await page.locator('[data-act=compare]').click();
+  const packages = page.locator('.tr-compare > li');
+  await packages.first().waitFor();
+  assert.equal(await packages.count(), counts.length);
+  assert.deepEqual(await packages.evaluateAll(rows =>
+    rows.map(row => row.querySelectorAll('.tr-compare-side li').length)), counts);
+  const original = packages.nth(1).locator('.tr-pick-team').first();
+  const code = await original.textContent();
+  await original.click();
+  await page.waitForFunction(id => location.hash === '#/club/' + id, code);
+  await page.locator('.page-club').waitFor();
+  await page.goBack();
+  await packages.first().waitFor();
+  assert.equal(await packages.count(), counts.length);
+  assert.equal(await page.locator('.tr-find input:checked').count(), 2);
+  await page.locator('[data-act=compare]').click();
+  await onSecond();
   await page.keyboard.press('Escape');
   await page.locator('.tr-sheet').waitFor({ state: 'hidden' });
   assert.equal(await page.locator('.tr-find input:checked').count(), 2);

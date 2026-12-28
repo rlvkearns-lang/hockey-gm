@@ -9,6 +9,7 @@ import type { Focus } from '@hockey/league';
 import type { ProspectPanelView } from '../protocol';
 import { askScout, failed, flying, forgetAsked, isRefused, isWriting, sampleOf, setRefused, startClock, stopClock, timedOut } from '../ai-voice';
 import { hasMark, waitMark } from './voice-wait';
+import { draftInterview } from './draft-interview';
 import { h, stars } from './dom';
 
 const DASH = '—';
@@ -207,9 +208,11 @@ export function prospectPanel(v: ProspectPanelView, opts: PanelOptions): HTMLEle
   }, r.starred ? '★ Saved' : '☆ Save');
   const body = h('div', { class: 'pp-body' });
   const tabs = h('div', { class: 'pp-tabs', role: 'group', 'aria-label': 'Panel' });
+  let interviewing = false;
   const draw = (): void => {
-    for (const b of tabs.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.getAttribute('data-tab') === memory.tab));
-    body.replaceChildren(...(memory.tab === 'games' ? gamesPart(v) : report()));
+    const active = interviewing ? 'interview' : memory.tab;
+    for (const b of tabs.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.getAttribute('data-tab') === active));
+    body.replaceChildren(...(interviewing ? [draftInterview(v)] : memory.tab === 'games' ? gamesPart(v) : report()));
   };
   /** The trip: "Send a scout" with its menu of what to learn; once sent, "Scout sent · focus" with a menu to change it or cancel the trip. */
   const trip = (): HTMLElement[] => {
@@ -229,8 +232,13 @@ export function prospectPanel(v: ProspectPanelView, opts: PanelOptions): HTMLEle
     if (!r.scouted) return [h('div', { class: 'pp-unscouted' }, 'Not scouted'), ...trip()];
     return [...reportPart(v, opts), ...trip()];
   };
-  const tab = (key: 'report' | 'games', label: string) => h('button', { type: 'button', class: 'tb', 'data-tab': key, onclick: () => { memory.tab = key; draw(); } }, label);
+  const tab = (key: 'report' | 'games' | 'interview', label: string) => h('button', { type: 'button', class: 'tb', 'data-tab': key, onclick: () => {
+    interviewing = key === 'interview';
+    if (key !== 'interview') memory.tab = key;
+    draw();
+  } }, label);
   tabs.append(tab('report', 'Report'), tab('games', 'Games'));
+  if (v.interviewYear && !v.real && r.club === null) tabs.append(tab('interview', 'Interview'));
   draw();
   const type = r.scouted && !v.real ? r.type ?? '?' : r.type;
   const bio = opts.card ? type : [type, r.position, String(r.age), sizeText(v.bio.height, v.bio.weight), v.bio.shoots, r.team].filter(x => x !== null).join(' · ');

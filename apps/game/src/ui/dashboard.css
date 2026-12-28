@@ -1827,8 +1827,6 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 .market-summary .clock-main {font:600 20px/1.3 'Space Grotesk',sans-serif;font-variant-numeric:tabular-nums}
 .market-summary .draft-actions {margin-left:auto;flex-wrap:wrap}
 .market-summary + .cap-meter {background:var(--raised);border-radius:0 0 10px 10px;margin:0 0 20px;padding:12px 22px 18px;border-top:1px solid var(--line)}
-.fa-board .pb-table {background:var(--raised);border-radius:10px;min-width:0}
-.fa-board .pb-table table {width:100%}
 @media(max-width:700px) {
   .draft-bar.market-summary {padding:14px;gap:12px}
   .market-summary .logo {width:36px;height:36px;align-self:flex-start}
@@ -1840,6 +1838,112 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 @media(min-width:1280px) {
   .fa-board:has(.pb-side:empty) {grid-template-columns:minmax(0,1fr);grid-template-areas:"controls" "table"}
   .fa-board .pb-side:empty {display:none}
+}
+
+/* Free agents share the standings table rhythm. The asking price opens
+   the same editor in the side panel or directly below the selected row. */
+main:has(.page-free-agents) {padding-inline:var(--pad)}
+@media (min-width:1280px) {
+  .fa-board:has(.pb-side:not(:empty)) {grid-template-columns:minmax(0,1fr) clamp(286px,100% - 880px,360px)}
+}
+.page-free-agents .draft-actions:empty {display:none}
+.page-free-agents :is(.draft-actions button,.draft-actions a,.filters select,.filters .check,.fa-board button,.fa-board .plink,.fa-offer input,.fa-offer select) {
+  box-sizing:border-box;min-height:44px;scroll-margin-block:84px
+}
+.fa-board .filters .check,.fa-board .plink {display:inline-flex;align-items:center}
+.fa-board .pb-table {min-width:0;container-type:inline-size}
+.fa-board .table-wrap {background:none;border-radius:0}
+.fa-board table.fa {width:100%;font-variant-numeric:tabular-nums}
+.fa-board table.fa thead th {padding:0 4px;border-color:var(--line);font:700 12px/1 var(--sans);letter-spacing:normal}
+.fa-board table.fa th button.sort {position:relative;min-width:44px;min-height:44px;outline-offset:-2px}
+.fa-board table.fa th[aria-sort] button.sort {color:var(--accent)}
+.fa-board table.fa th[aria-sort] button::after {position:absolute;inset:auto 0 1px}
+.fa-board table.fa tr[data-id] td {padding:4px;font:500 14px/1.25 var(--sans);font-variant-numeric:tabular-nums}
+.fa-board table.fa tr[data-id] :is(.c-name,.c-mine) {white-space:normal;overflow-wrap:anywhere}
+.fa-board table.fa .c-name .plink {font-weight:700;outline-offset:-2px}
+.fa-board .c-from .chip.has-logo {align-items:center;height:auto}
+.fa-board table.fa .c-from .logo {width:32px;height:32px;object-fit:contain}
+.fa-board table.fa tr[data-id] .c-ovr {font-weight:700}
+.fa-board table.fa tr[data-id].sel td {background:color-mix(in srgb,var(--accent) 12%,var(--bg))}
+.fa-board table.fa tr:not([tabindex]) {cursor:auto}
+.fa-board .fa-terms {display:flex;align-items:center;gap:7px;background:none;border:none;padding:0;color:var(--accent);font:700 14px/1.2 var(--sans)}
+.fa-board .fa-terms::after {content:'›';width:16px;line-height:16px;font-size:18px;text-align:center}
+.fa-board .fa-terms[aria-expanded=true]::after {content:'▾';font-size:14px}
+.fa-board .pb-side {top:88px;max-height:calc(100dvh - 104px)}
+.fa-board .pb-side .pp {background:var(--raised);border:0;border-radius:10px}
+.fa-board .offer-form {gap:12px;scroll-margin-block:86px}
+.fa-board .of-head .plink {font:700 21px/1.15 'Space Grotesk',sans-serif;overflow-wrap:anywhere}
+.fa-board .of-head .muted {font-size:14px}
+.fa-board .of-ask,.fa-board .offer-left {font:600 15px/1.3 var(--sans)}
+.fa-board .fa-offer {flex-wrap:wrap;gap:8px;max-width:520px}
+.fa-board .fa-offer :is(select,input) {font-size:16px;width:84px}
+.fa-board .fa-offer input {width:96px}
+.fa-board .fa-offer .mini {flex:1 1 84px;font-size:14px}
+.fa-board .c-sign .mini {min-width:50px}
+.fa-board tr.fa-form-row .offer-form {padding:12px 16px;position:static;width:100%}
+@container (width >= 860px) {
+  .fa-board table.fa .c-name {min-width:128px;width:20%}
+  .fa-board table.fa .c-mine {width:14%;min-width:88px}
+  .fa-board table.fa .c-pos {padding-inline-start:12px}
+  .fa-board table.fa .c-offers {padding-inline-end:12px}
+  .fa-board table.fa tr[data-id] td {padding-block:8px}
+  .fa-board table.fa tr[data-id] td.c-name {font-size:16px}
+}
+@container (width >= 940px) {
+  .fa-board table.fa thead th {font-size:13px}
+  .fa-board table.fa tr[data-id] td {padding-block:10px;font-size:16px}
+  .fa-board table.fa tr[data-id] td.c-name {font-size:17px}
+  .fa-board table.fa .c-from .logo {width:42px;height:34px}
+  .fa-board .fa-terms {font-size:16px}
+}
+:where([data-density="compact"]) .fa-board table.fa tr[data-id] td {padding-block:4px}
+@container (width < 860px) {
+  .fa-board table.fa,.fa-board table.fa :is(thead,tbody,.fa-form-row,.fa-form-row td) {display:block}
+  .fa-board table.fa thead tr {display:flex;flex-wrap:wrap}
+  .fa-board table.fa thead th {flex:1 0 auto;display:block;padding:0;border:none;text-align:center}
+  .fa-board table.fa thead th:not(:has(button)) {display:none}
+  .fa-board table.fa tr[data-id] {
+    display:grid;align-items:center;gap:4px 10px;padding:4px 8px 8px;border-top:1px solid var(--line);
+    grid-template-columns:minmax(74px,1fr) 56px 64px 52px 56px 64px 90px;
+    grid-template-areas:"name name pos age type ovr pot" "from status ask ask ask offers offers" "mine mine mine mine mine sign sign"
+  }
+  .fa-board table.fa tr[data-id] td {padding:0;min-width:0;text-align:left;border:0;white-space:normal}
+  .fa-board table.fa tr[data-id] td:empty,.fa-board table.fa .c-offers:has(.faint) {display:none}
+  .fa-board table.fa tr[data-id].sel {background:color-mix(in srgb,var(--accent) 12%,var(--bg));box-shadow:inset 3px 0 var(--accent)}
+  .fa-board table.fa tr[data-id].sel td {background:none}
+  .fa-board table.fa tr[data-id] td:first-child {box-shadow:none}
+  .fa-board table.fa tr[data-id] td.c-name {grid-area:name;font-size:16px}
+  .fa-board table.fa td.c-pos {grid-area:pos}
+  .fa-board table.fa td.c-age {grid-area:age}
+  .fa-board table.fa td.c-type {grid-area:type}
+  .fa-board table.fa td.c-pot {grid-area:pot;justify-self:end}
+  .fa-board table.fa td.c-ovr {grid-area:ovr;justify-self:end}
+  .fa-board table.fa td.c-status {grid-area:status}
+  .fa-board table.fa td.c-from {grid-area:from}
+  .fa-board table.fa td.c-ask {grid-area:ask;justify-self:end}
+  .fa-board table.fa td.c-offers {grid-area:offers;justify-self:end}
+  .fa-board table.fa td.c-mine {grid-area:mine}
+  .fa-board table.fa td.c-sign {grid-area:sign;justify-self:end}
+  .fa-board table.fa td::before {font:600 11px/1 var(--sans);text-transform:uppercase;color:var(--muted);margin-right:4px}
+  .fa-board td.c-age::before {content:'Age'}
+  .fa-board td.c-ovr::before {content:'OVR'}
+  .fa-board td.c-offers::before {content:'Offers'}
+  .fa-board tr.mine td.c-mine::before {content:'Mine'}
+}
+@container (570px <= width < 860px) {
+  .fa-board table.fa tr[data-id]:has(.c-sign) {
+    grid-template-areas:"name name pos age type ovr pot" "from status ask ask ask offers sign" "mine mine mine mine mine mine mine"
+  }
+}
+@container (width < 570px) {
+  .fa-board table.fa thead tr {display:grid;grid-template-columns:repeat(5,1fr)}
+  .fa-board table.fa tr[data-id] {
+    gap:4px 6px;grid-template-columns:68px 46px minmax(0,1fr) 86px;
+    grid-template-areas:"name name name ovr" "pos age type pot" "from status ask ask" "offers offers sign sign" "mine mine mine mine"
+  }
+  .fa-board table.fa td.c-offers {justify-self:start}
+  .fa-board .fa-offer .mini {flex-basis:90px}
+  .fa-board table.fa .c-from .logo {width:24px;height:24px}
 }
 
 /* Keep the five seasons together. On phones the first salary comes right
@@ -3452,3 +3556,85 @@ html:has(.page-playoffs,.page-records) {scroll-padding-block:86px}
 @media(max-width:374px){
   .page-records #rc-award:has(option[value="defD"]:checked) {padding-inline:6px;font-size:13px}
 }
+
+/* Keep the popup outside the document flow and clear of phone navigation. */
+.gm-notices {position:fixed;z-index:19;right:20px;bottom:20px;width:min(360px,100% - 40px);display:grid;gap:8px;pointer-events:none}
+.gm-notice {display:flex;align-items:center;background:var(--raised);color:var(--text);border:1px solid var(--line-strong);border-left:3px solid var(--accent);box-shadow:0 6px 20px #0004;border-radius:8px;pointer-events:auto}
+.gm-notice a {flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:10px 12px;color:inherit;text-decoration:none}
+.gm-notice a > span {min-width:0;flex:1}
+.gm-notice a span span {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:500 14px/1.4 var(--sans)}
+.gm-notice strong {font:700 16px/1.25 var(--serif);color:var(--accent)}
+.gm-notice b {font-size:20px;color:var(--accent)}
+.gm-notice .logo {width:42px;height:36px;object-fit:contain}
+.gm-notice button {width:44px;height:44px;border:0;border-left:1px solid var(--line);background:none;color:var(--muted);font-size:22px;padding:0}
+.gm-notice :is(a,button):hover {background:var(--hover);color:var(--accent)}
+@media (max-width:999px) {
+  .gm-notices {right:10px;width:min(360px,100% - 20px);bottom:calc(70px + env(safe-area-inset-bottom,0px))}
+}
+
+.club-rates .league-rank {margin-inline-start:5px;font:700 12px/1 var(--sans);text-transform:none;color:var(--accent)}
+.club-rates summary > span {min-width:0}
+.club-rates summary::after {right:9px;width:5px;height:5px}
+@media (max-width:390px),(min-width:701px) and (max-width:1140px) {
+  .club-rates summary {font-size:10px}
+  .club-rates .league-rank {font-size:11px;margin-inline-start:3px}
+}
+
+.page-trades .tr-pick-origin {white-space:nowrap;display:inline-block}
+.page-trades .tr-pick-team {
+  display:inline-flex;align-items:center;justify-content:center;padding:0 3px;min-height:32px;min-width:38px;
+  font:inherit;color:var(--accent);border:none;background:transparent;text-decoration:underline;text-underline-offset:3px
+}
+.page-trades .tr-pick-team:hover {background:var(--hover)}
+.tr-find-retain {display:flex;align-items:center;flex:none;gap:8px;scroll-snap-align:start;padding-right:8px;border-right:1px solid var(--line)}
+.tr-selection .tr-find-retain button.mini {max-width:min(44vw,200px);scroll-snap-align:none}
+.tr-find-retain label {display:flex;align-items:center;gap:4px;text-align:center;font:600 13px/1.2 var(--sans)}
+.tr-find-retain select {min-height:44px;padding-inline:4px;font-size:16px}
+.tr-find-retain .num {display:block;color:var(--accent);font-size:12px}
+.tr-sheet-head [data-act=compare],.tr-compare-link,.tr-compare-head a {
+  display:inline-flex;align-items:center;justify-content:center;font:700 14px var(--sans);
+  min-height:44px;width:auto;flex:0 0 auto;color:var(--accent);padding-inline:10px
+}
+.tr-sheet:has(.tr-compare) .tr-sheet-box {width:min(1060px,100%)}
+.tr-compare-head {display:flex;align-items:center;justify-content:space-between}
+.tr-compare {margin:0;padding:0;list-style:none;min-height:0}
+.tr-sheet .tr-compare {overflow-y:auto;overscroll-behavior:contain;outline-offset:-2px}
+.tr-compare > li {
+  display:grid;grid-template-columns:minmax(140px,.85fr) repeat(2,minmax(0,1fr)) auto;
+  gap:12px;padding:16px 8px;border-bottom:1px solid var(--line);align-items:start
+}
+.tr-compare > li:is(:hover,:focus-within) {background:var(--hover)}
+.tr-compare .tr-source {display:grid;gap:6px;justify-items:start}
+.tr-compare .tc-team {display:flex;align-items:center;gap:6px;min-width:0}
+.tr-compare .logo {width:42px;height:34px;object-fit:contain}
+.tr-compare .tc-name {overflow-wrap:anywhere;font:700 17px/1.2 var(--serif)}
+.tr-compare :is(.tr-source small,.tr-compare-side b) {font:700 11px var(--sans);color:var(--muted);text-transform:uppercase}
+.tr-compare-side ul {list-style:none;padding:0;margin:6px 0 0}
+.tr-compare-side li {font:600 15px/1.35 var(--sans);overflow-wrap:anywhere}
+.tr-compare-side .plink {display:inline-flex;align-items:center;min-height:36px}
+.tr-compare button[data-act=load] {color:var(--accent);font:700 15px var(--sans);min-height:44px;min-width:64px}
+@media(max-width:760px) {
+  .tr-compare > li {grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;padding:10px 2px}
+  .tr-compare .tr-source {grid-column:1/-1;grid-row:1;padding-right:70px;align-self:center;display:flex;align-items:center;flex-wrap:wrap}
+  .tr-compare button[data-act=load] {grid-area:1/2;justify-self:end}
+  .tr-compare-side li {font-size:14px}
+  .tr-compare .tc-name {font-size:16px}
+}
+@media(max-width:510px) {
+  .tr-sheet-head:has([data-act=compare]) h2 {display:none}
+  .tr-sheet-head:has([data-act=compare]) {justify-content:space-between;gap:2px}
+  .tr-sheet-head [data-act=compare] {padding-inline:5px;font-size:13px}
+}
+@media(max-width:359px) {
+  .tr-sheet-head [data-act=compare] {white-space:normal;flex-basis:60px}
+}
+
+:is(.page-draft,.page-prospect) .pp-tabs:has([data-tab=interview]) {gap:clamp(12px,4vw,24px);flex-wrap:wrap}
+.draft-interview {display:grid;gap:8px;max-width:640px;overflow-wrap:anywhere}
+.draft-interview :is(summary,button) {min-height:44px;padding:10px;text-align:left;font:600 15px/1.4 var(--sans);color:var(--accent);white-space:normal}
+.draft-interview button {background:var(--bg);border:1px solid var(--line);border-radius:5px}
+.draft-interview button:hover {background:var(--hover)}
+.draft-interview p {margin:0 0 12px;font:500 16px/1.45 var(--sans)}
+.draft-interview b {display:block;font:700 13px/1.5 var(--sans);color:var(--muted)}
+.draft-interview p:nth-child(even) b {color:var(--accent)}
+.interview-reply {scroll-margin-block:100px}

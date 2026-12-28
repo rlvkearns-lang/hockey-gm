@@ -2078,3 +2078,36 @@ it('Trade block headings sort the displayed ratings and a profile visit keeps th
   expect($<HTMLInputElement>(fresh, search).value).toBe('');
   expect($<HTMLSelectElement>(fresh, sort).value).toBe('team');
 });
+
+describe('comparing packages', () => {
+  it('loads a retained draft from all Find results without sending it', async () => {
+    const o = open('start');
+    const star = trades(o, null).mine.players[0]!;
+    const root = await tradesAt(o, ['find']);
+    await click(act(root, 'find-pick').find(b => b.dataset.id === keyOf(star.asset))!);
+    pick($(root, '.tr-find-retain select'), '50%');
+    await click(act(root, 'find')[0]!);
+    const count = $$(root, '.tr-found > li').length;
+    expect(count).toBeGreaterThan(1);
+    await click(act(root, 'compare')[0]!);
+    expect($$(root, '.tr-compare > li')).toHaveLength(count);
+    await click($(root, '.tr-compare [data-act="load"]'));
+    expect($<HTMLSelectElement>(root, '.tr-box.mine select[data-act="keep"]').value).toBe('50');
+    expect(commands(o, 'proposeTrade')).toHaveLength(0);
+  });
+
+  it('keeps incoming packages in our perspective and never accepts on Load', async () => {
+    const o = open('offer');
+    const offer = trades(o, null).offers[0]!;
+    const root = await tradesAt(o, ['offers', 'compare']);
+    const [back, out] = $$(root, '.tr-compare-side');
+    expect(text(back!)).toContain('You receive');
+    expect(text(out!)).toContain('You send');
+    expect($$(back!, 'li')).toHaveLength(offer.card.gives.length);
+    expect($$(out!, 'li')).toHaveLength(offer.card.gets.length);
+    await click($(root, '.tr-compare [data-act="load"]'));
+    expect(mineBox(root)).toHaveLength(offer.card.deal.gets.length);
+    expect(theirBox(root)).toHaveLength(offer.card.deal.gives.length);
+    expect(commands(o, 'answerOffer')).toHaveLength(0);
+  });
+});

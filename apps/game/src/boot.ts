@@ -1,5 +1,6 @@
 import { inkOn } from './format';
 import { initAppearance, settingsPage } from './ui/settings';
+import { notifications } from './ui/notifications';
 /**
  * The page: starts the league engine (a worker, or the in-thread fallback), restores the autosave, draws the top bar
  * and routes the hash to a page. `boot` builds everything inside one call, so the tests can boot a page per test.
@@ -33,7 +34,7 @@ import { freeAgentsPage } from './ui/free-agents';
 import { lotteryPage } from './ui/lottery';
 import { forgetSelections, prospectsPage } from './ui/prospects';
 import { forgetStaffForm, staffPage } from './ui/staff';
-import { talkPage } from './ui/talk';
+import { showScoutThreads, talkPage } from './ui/talk';
 import { tradesPage } from './ui/trades';
 import { clearClock } from './draft-clock';
 import { dropRivalWait, holdForGame, releaseGame, showClock, startDraftClock, syncFromWorker } from './ui/draft-clock';
@@ -102,6 +103,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
   const syncStatusHome = () => statusHome.classList.toggle('has-status', statusEl.parentElement === statusHome && statusEl.textContent !== '');
   const setStatusText = (text: string) => { statusEl.textContent = text; syncStatusHome(); };
   const noticeEl = h('div', { class: 'notice', hidden: true });
+  const notices = notifications();
   const engineEl = h('div', { class: 'notice engine', role: 'status', hidden: true });
   resetStorageCheck();
   let restoring = false;
@@ -140,7 +142,12 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     storage: false,
     busy: false,
     from: null,
-    setSummary(s: Summary | null) { app.summary = s;
+    setSummary(s: Summary | null) {
+      const prior = app.summary;
+      app.summary = s;
+      if (!s || !prior || s.userClub !== prior.userClub || s.seed !== prior.seed ||
+          s.season !== prior.season || s.date !== prior.date || ['saves', 'new'].includes(parse().route)) notices.clear();
+      else notices.sync(s.unread, s.trade?.offers ?? 0);
       const primary = s && clubTag(s.userClub)?.colour;
       const palette = document.documentElement.style;
       if (s && primary) document.documentElement.dataset.teamTheme = s.userClub;
@@ -196,6 +203,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
 
   async function sim(stop: SimStop): Promise<void> {
     if (app.busy || app.summary === null) return;
+    notices.clear();
     app.busy = true;
     cards.hide();
     bar.setBusy(true);
@@ -206,6 +214,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     try {
       const r = await app.client.sim(stop, (done, total) => bar.progress(done, total));
       app.setSummary(r.summary);
+      if (r.alerts && !stopped) notices.show(r.alerts, r.summary.trade?.offers ?? 0);
       app.status(r.played === 0 ? (r.summary.phase === 'done' ? 'Season over' : '') : `Played ${r.played} game${r.played === 1 ? '' : 's'} in ${r.ms < 1000 ? `${r.ms} ms` : `${(r.ms / 1000).toFixed(1)} s`}.`);
       void autosave(r.summary);
       // Play next game: he has just played it, so show its box score. The other buttons stay where they are.
@@ -415,6 +424,10 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     if (a === null || a === undefined || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
     const href = a.getAttribute('href')!;
+    if (href === '#/talk' && notices.el.contains(a)) {
+      showScoutThreads(app);
+      if (parse().route === 'talk' && !parse().args.length) { app.refresh(); return; }
+    }
     // A page's own back link that points at the step right behind this one steps back, as a swipe does: no new step is added.
     if (a.closest('p.back') !== null && !app.busy && trail.at > 0 && trail.list[trail.at - 1]?.where === href.replace(/^#\/?/, '')) { stepTrail(-1); return; }
     app.go(href);
@@ -423,7 +436,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
   async function start(): Promise<void> {
     (opts.root ?? document.body).append(
       h('a', { class: 'skip', href: '#main', onclick: (e: Event) => { e.preventDefault(); main.focus(); } }, 'Skip to content'),
-      bar.rail, bar.el, bar.bbar, engineEl, noticeEl, statusHome, main);
+      bar.rail, bar.el, bar.bbar, engineEl, noticeEl, statusHome, main, notices.el);
     bar.update(null, '');
     main.append(h('p', { class: 'muted loading' }, 'Loading the league…'));
     try {
@@ -453,5 +466,5 @@ export async function boot(opts: BootOptions): Promise<() => void> {
   const stopAppearance = initAppearance();
   const stopClock = startDraftClock(app);
   await start();
-  return () => { stopped = true; stopAppearance(); stopGesture(); stopClock(); cards.stop(); bar.stop(); window.removeEventListener('hashchange', onHash); document.removeEventListener('click', onClick); useClient(null); };
+  return () => { stopped = true; notices.clear(); stopAppearance(); stopGesture(); stopClock(); cards.stop(); bar.stop(); window.removeEventListener('hashchange', onHash); document.removeEventListener('click', onClick); useClient(null); };
 }

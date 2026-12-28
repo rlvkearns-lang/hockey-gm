@@ -383,9 +383,9 @@ export async function homePage(app: App, root: HTMLElement): Promise<void> {
   const team = v.division.find(row => row.club === me);
   const pp = v.specialTeams;
   const percent = (n: number, d: number) => d ? (100 * n / d).toFixed(1) + '%' : '—';
-  const rates = [['Points', r.pts], ['Goals / GP', team?.gp ? (team.gf / team.gp).toFixed(2) : '—'],
-    ['Power play', pp ? percent(pp.goals, pp.chances) : '—'],
-    ['Penalty kill', pp ? percent(pp.penalties - pp.allowed, pp.penalties) : '—']] as const;
+  const rates = [['Points', r.pts, undefined], ['Goals / GP', team?.gp ? (team.gf / team.gp).toFixed(2) : '—', undefined],
+    ['Power play', pp ? percent(pp.goals, pp.chances) : '—', pp?.ppRank],
+    ['Penalty kill', pp ? percent(pp.penalties - pp.allowed, pp.penalties) : '—', pp?.pkRank]] as const;
   const extra = [
     ['Goal diff', 'Goal differential', team?.diff ?? '—'],
     ['GA / GP', 'Goals against per game', team?.gp ? (team.ga / team.gp).toFixed(2) : '—'],
@@ -398,7 +398,9 @@ export async function homePage(app: App, root: HTMLElement): Promise<void> {
       h('div', { class: 'col' }, division(v, me)),
       h('div', { class: 'col' }, scoring(v, me)),
       h('details', { class: 'club-rates' },
-        h('summary', { title: 'Regular season totals' }, ...rates.map(([k,n]) => h('span', null, k, h('strong', null, n)))),
+        h('summary', { title: 'Regular season totals' }, ...rates.map(([k,n,rank]) =>
+          h('span', null, k, rank ? h('small', { class: 'league-rank', title: 'League rank', 'aria-label': ord(rank) + ' in the league' }, ord(rank)) : null,
+            h('strong', null, n)))),
         h('div', { class: 'rate-detail' }, ...extra.map(([label, description, value]) =>
           h('span', null, h('span', { 'aria-hidden': 'true' }, label),
             h('span', { class: 'sr-only' }, description + ' '), h('strong', null, value))))),

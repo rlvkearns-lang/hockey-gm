@@ -3,10 +3,10 @@
  * a line's words are the AI's when they were kept (`ai ?? text`). A line carries `ai` only while the AI may still be asked for it: a scout's letter whose facts key is today's key, or a
  * line at the draft while that draft is open. A scout's `ability`, `leaning` and `sure` and a person's standing never reach a view.
  */
-import { aroundPick, cardState, earlier, offersNow, gmFrom, isThinLine, letterReport, personasOf, report, saidKey, staffView, talkToday, threadOf, threads, tradeOpen, type CompPlayer, type LeagueState, type Message, type Prospect, type Region } from '@hockey/league';
+import { aroundPick, cardState, earlier, offersNow, gmFrom, isRealProspect, isThinLine, letterReport, personasOf, report, saidKey, staffView, talkToday, threadOf, threads, tradeOpen, type CompPlayer, type LeagueState, type Message, type Prospect, type Region } from '@hockey/league';
 import { monthDay } from './format';
 import { isGmKind, isScoutKind, promptForMessage, type Before, type Facts } from './ai-voice';
-import type { TalkLine, TalkListView, TalkThreadView } from './protocol';
+import type { SimAlerts, TalkLine, TalkListView, TalkThreadView } from './protocol';
 import { classYear, ofOlderClass, stepLeft } from './views-prospects';
 import { cardView, gmPromptOf, leftOf } from './views-trade';
 
@@ -40,35 +40,68 @@ const NOTED = 'Noted.';
 
 function letterChoices(st: LeagueState, all: readonly Message[]) {
   // Buttons only under a scout's newest letter about a man (T.18), judged among the lines that can be answered: a draft line or a plain answer about him takes no buttons away.
-  const later = new Set<number>();
-  all.forEach((m, i) => { if (answerable(m) && all.slice(i + 1).some((x) => answerable(x) && x.prospect?.id === m.prospect!.id)) later.add(m.id); });
+  const latest = new Map<string, Map<string, number>>();
+  for (const m of all) {
+    if (!answerable(m)) continue;
+    let letters = latest.get(m.who);
+    if (!letters) latest.set(m.who, letters = new Map());
+    letters.set(m.prospect!.id, m.id);
+  }
   const byId = new Map((st.prospects ?? []).map((p) => [p.id, p] as const));
   const year = classYear(st), canSend = stepLeft(st);
   /** A letter's buttons: none once he is picked or out of the class; "See him again" only while a month step is still to come this season. */
   const choicesOf = (m: Message): TalkLine['choices'] => {
     const p = m.prospect === undefined ? undefined : byId.get(m.prospect.id);
-    if (later.has(m.id) || p === undefined || p.club !== null || p.year !== year || ofOlderClass(st, p)) return [];
-    return (m.choices ?? []).filter((c) => c.key !== 'again' || canSend).map((c) => ({ ...c }));
+    if (!p || p.club !== null || p.year !== year || latest.get(m.who)?.get(p.id) !== m.id) return [];
+    return (m.choices ?? []).filter((c) => c.key !== 'again' || (canSend && !isRealProspect(p))).map((c) => ({ ...c }));
   };
   return choicesOf;
 }
 
-export function talkListView(st: LeagueState): TalkListView {
-  const messages = new Map<string, Message[]>();
-  for (const m of st.talk?.messages ?? []) {
-    const group = messages.get(m.who);
-    if (group) group.push(m);
-    else messages.set(m.who, [m]);
+// Compare identities, not inbox counts. An older offer can expire on the
+// same day another arrives. A GM's offer also has a message, so count it once.
+export function simAlerts(before: LeagueState, st: LeagueState): SimAlerts {
+  const offers: SimAlerts['offers'] = [];
+  if (tradeOpen(st)) {
+    const known = new Set(offersNow(before).map(o => o.id));
+    for (const o of offersNow(st)) {
+      if (known.has(o.id)) continue;
+      known.add(o.id);
+      offers.push({ id: o.id, team: o.from });
+    }
   }
-  const waiting = (id: string): boolean => {
-    const group = messages.get(id) ?? [];
-    if (gmFrom(st, id) !== null) return group.some(m => m.kind === 'offer' && cardState(st, m) === 'open');
-    const choices = letterChoices(st, group);
-    return group.some(m => m.picked === undefined && answerable(m) && choices(m).length > 0);
-  };
+
+  // Message IDs increase even when old mail falls out of the history. Only a
+  // newer letter can supersede a new one, so the old threads need no scan.
+  const talks: SimAlerts['talks'] = [];
+  const messages = st.talk?.messages ?? [];
+  const first = before.talk?.next ?? 1;
+  let start = messages.length;
+  while (start > 0 && messages[start - 1]!.id >= first) start--;
+  const letters = messages.slice(start).filter(answerable);
+  if (!letters.length) return { offers, talks };
+  const choices = letterChoices(st, letters);
+  const seen = new Set<string>();
+  for (const m of letters.reverse()) {
+    if (m.read || m.picked !== undefined || seen.has(m.who)) continue;
+    if (st.sent?.includes(m.prospect!.id) || !choices(m).some(c => c.key !== 'noted')) continue;
+    seen.add(m.who);
+    talks.push({ who: m.who, name: who(st, m.who).name, about: m.prospect!.name });
+  }
+  return { offers, talks };
+}
+
+export function talkListView(st: LeagueState): TalkListView {
+  const messages = st.talk?.messages ?? [];
+  const choices = letterChoices(st, messages);
+  const waiting = new Set<string>();
+  for (const m of messages) {
+    if (m.picked !== undefined || waiting.has(m.who)) continue;
+    if (m.kind === 'offer' ? cardState(st, m) === 'open' : choices(m).length > 0) waiting.add(m.who);
+  }
   return {
     threads: threads(st).map((t) => ({
-      waiting: waiting(t.who), who: t.who, ...who(st, t.who), last: t.last.from === 'me' ? `You: ${shown(t.last)}` : t.last.picked === 'noted' ? `You: ${NOTED}` : shown(t.last), date: dateOf(st, t.last), unread: t.unread,
+      waiting: waiting.has(t.who), who: t.who, ...who(st, t.who), last: t.last.from === 'me' ? `You: ${shown(t.last)}` : t.last.picked === 'noted' ? `You: ${NOTED}` : shown(t.last), date: dateOf(st, t.last), unread: t.unread,
     })),
   };
 }

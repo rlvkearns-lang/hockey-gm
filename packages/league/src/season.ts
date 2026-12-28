@@ -225,8 +225,14 @@ export function pushNews(st: LeagueState, day: number, item: Omit<NewsItem, 'day
   if (st.news.length > TUNING.newsCap) st.news.length = TUNING.newsCap;
 }
 
-const trim = (g: GameRecord): GameRecord => ({
+const trim = (g: Extract<GameRecord, { trimmed?: undefined }>, archiveSpecialTeams: boolean): GameRecord => ({
   id: g.id, trimmed: true,
+  // Home can opt in to four counts before a rival's box goes away. The
+  // default archive and the simulation's result object stay unchanged.
+  ...(archiveSpecialTeams && g.result.team?.home && g.result.team?.away ? {
+    pp: [g.result.team.home.ppGoals, g.result.team.home.ppOpportunities,
+      g.result.team.away.ppGoals, g.result.team.away.ppOpportunities] as const,
+  } : {}),
   result: {
     score: g.result.score, winner: g.result.winner, decidedIn: g.result.decidedIn, periods: g.result.periods,
     goals: g.result.goals, stars: g.result.stars, seed: g.result.seed,
@@ -412,7 +418,7 @@ const isMine = (st: LeagueState, s: GameSlot) => s.home === st.userClub || s.awa
  * club's game alone when he has one that day (the day then stays open unless his was the last left). Returns the number
  * of games played; 0 when there is nothing left to play.
  */
-function playDay(st: LeagueState, sim: GameSimulator, mineOnly = false, staff = false): number {
+function playDay(st: LeagueState, sim: GameSimulator, mineOnly = false, staff = false, archiveSpecialTeams = false): number {
   const idx = dayIndex(st.schedule);
   const d = st.phase === 'done' ? null : firstDayFrom(idx, st.day);
   if (d === null) return 0;
@@ -454,7 +460,7 @@ function playDay(st: LeagueState, sim: GameSimulator, mineOnly = false, staff = 
       const g = st.results[s.id];
       if (g === undefined) continue;
       if (g.trimmed === true) break trimming;
-      st.results[s.id] = trim(g);
+      st.results[s.id] = trim(g, archiveSpecialTeams && s.round === undefined);
     }
   }
 
@@ -542,7 +548,7 @@ export function userGameAhead(st: LeagueState): boolean {
  * 'end' to the end of the playoffs. Stops cleanly when nothing is left; when no game was played, the same state comes back. `onProgress(done, total)` after each day, in
  * games (total is an estimate when it includes playoff games not yet scheduled).
  */
-export function simUntil(state: LeagueState, sim: GameSimulator, stop: SimStop, onProgress?: (done: number, total: number) => void, opts?: { staff?: boolean }): LeagueState {
+export function simUntil(state: LeagueState, sim: GameSimulator, stop: SimStop, onProgress?: (done: number, total: number) => void, opts?: { staff?: boolean; archiveSpecialTeams?: boolean }): LeagueState {
   // A date: every day before it is played and it becomes the current day, its games unplayed. Playoff games count once scheduled.
   let target: number | undefined;
   if (typeof stop === 'object') {
@@ -562,7 +568,7 @@ export function simUntil(state: LeagueState, sim: GameSimulator, stop: SimStop, 
     until = mine?.day;
   }
   const step = (mineOnly = false): boolean => {
-    const n = playDay(st, sim, mineOnly, opts?.staff === true);
+    const n = playDay(st, sim, mineOnly, opts?.staff === true, opts?.archiveSpecialTeams === true);
     if (n > 0) {
       done += n;
       onProgress?.(done, done + remaining(st, stop, until));

@@ -9,6 +9,7 @@ import { typeAbbr } from '../type-abbr';
 import type { Focus } from '@hockey/league';
 import type { ProspectPanelView, ProspectRow } from '../protocol';
 import { autosave } from '../store';
+import { clearInterviews } from './draft-interview';
 import { askAbout } from './talk';
 import type { App } from './app';
 import { h, stars } from './dom';
@@ -25,7 +26,7 @@ export type BoardState = { pos: 'All' | 'F' | 'D' | 'G'; league: string; show: S
 const boards: BoardState[] = [];
 export const newBoardState = (sort?: { key: string; desc: boolean }): BoardState => { const s: BoardState = { pos: 'All', league: 'All', show: 'all', view: 'scouting', sel: null, sort, first: sort }; boards.push(s); return s; };
 /** A new game or a loaded save: no man is chosen any more (a real prospect's id is the same in every game) and the sort is the page's own again. */
-export const forgetSelections = (): void => { for (const b of boards) { b.sel = null; b.sort = b.first; } };
+export const forgetSelections = (): void => { clearInterviews(); for (const b of boards) { b.sel = null; b.sort = b.first; } };
 
 const GROUP = (position: string): 'F' | 'D' | 'G' => (position === 'G' ? 'G' : position === 'LD' || position === 'RD' ? 'D' : 'F');
 const POSITIONS: [BoardState['pos'], string][] = [['All', 'All positions'], ['F', 'Forwards'], ['D', 'Defence'], ['G', 'Goalies']];

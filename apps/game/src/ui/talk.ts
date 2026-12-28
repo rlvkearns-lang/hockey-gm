@@ -36,6 +36,11 @@ function portrait(who: string, name: string): HTMLElement {
 type Filter = 'All' | 'Scouts' | 'GMs';
 const filters = new WeakMap<App, Filter>();
 
+// A grouped scout alert must still lead to the letters after browsing GMs.
+export function showScoutThreads(app: App): void {
+  filters.set(app, 'Scouts');
+}
+
 async function listPage(app: App, root: HTMLElement): Promise<void> {
   const v = await app.client.get({ kind: 'talkList' });
   root.append(root.tagName === 'ASIDE' ? h('h2', null, 'Talk') : teamHeading('Talk', v.threads.length ? app.summary : null));

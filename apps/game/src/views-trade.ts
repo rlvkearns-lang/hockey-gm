@@ -125,6 +125,13 @@ export function tradeTargets(st: LeagueState, team: string, assets: Asset[]): { 
       : b.kind === a.kind && a.id === b.id));
   if (wanted.length !== assets.length || wanted.some(r => r.blocked)) return { cards: [] };
   const targets = wanted.map(r => r.asset);
+  // The usual price search only considers nonempty payments. Check the
+  // exact selection first, including a pick selected with a bad contract.
+  // Only show a no-payment preview if the existing seller and rules agree.
+  if (targets.some(a => a.kind === 'player')) {
+    const exact: Deal = { from: st.userClub, to: team, gives: [], gets: targets };
+    if (answer(st, team, exact, { counter: false }).yes) return { cards: [cardOfDeal(st, exact)] };
+  }
   const single = targets[0];
   if (targets.length === 1 && single?.kind === 'player') {
     const deals = whatItTakes(st, single.id);

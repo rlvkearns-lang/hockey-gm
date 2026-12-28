@@ -173,6 +173,7 @@ export function prospectPanelView(st: LeagueState, id: string, past?: readonly C
   }
   return {
     row, headline, ourRank: v.scouted && !old ? v.ourRank : null, consensus: v.scouted && !old ? v.consensus : null,
+    ...(!real && p.club === null && p.year === classYear(st) ? { interviewYear: p.year } : {}),
     report: rep, real, ai, letter: t.letter, ask: t.ask,
     bio: { height: f.height, weight: f.weight, shoots: f.shoots },
     games: lastGames(st, p), season,
