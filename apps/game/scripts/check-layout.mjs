@@ -929,6 +929,7 @@ async function checkTradePackages(page) {
   assert.equal(await page.locator('.tr-box.theirs .tr-asset').count(), 2);
   await check('mixed');
   await checkTradeLists(page);
+  await checkTradeOffers(page);
 }
 
 // Player position, contract and points can all have different lengths.
@@ -1006,9 +1007,59 @@ async function checkLaptopCalendarAndStandings(page) {
   }
 }
 
-// Compare the shortest and longest forward names on the same roster after
-// playing enough games to fill Last five. Keep every real box score tappable.
-async function checkShortProfiles(page) {
+// Compare real returns with different numbers of players and picks.
+// The pager and Load stay visible even when the assets need to scroll.
+async function checkTradeOffers(page) {
+  await playThreeWeeks(page);
+  await page.goto(game + '#/trades/find');
+  for (const name of ['Tom Willander', '2027 1st (VAN)']) {
+    await page.locator('.tr-find li.tr-add-row').filter({ hasText: name }).locator('input').check();
+  }
+  await page.locator('[data-act=find]').click();
+  const slides = page.locator('.tr-found > li');
+  await slides.first().waitFor();
+  const counts = await slides.evaluateAll(items => items.map(item => item.querySelectorAll('.tc-lines li').length));
+  assert(new Set(counts).size > 1, 'Expected different package sizes');
+  for (const [width, height] of [[1440, 840], [1024, 720], [568, 320], [320, 568], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    const loads = await positions(page, '.tr-found [data-act=load]');
+    assert.equal(loads.length, counts.length);
+    assert(loads.every(([, y, , h]) => y === loads[0][1] && h >= 44 && y + h <= height),
+      width + 'px Load moved or was cut off');
+    const aligned = await slides.evaluateAll(items => items.every(item => {
+      const cols = item.querySelector('.tc-cols');
+      const [a, b] = cols.children;
+      return cols.scrollWidth <= cols.clientWidth + 1 && cols.clientHeight >= 44 &&
+        a.offsetTop === b.offsetTop && a.getBoundingClientRect().right <= b.getBoundingClientRect().left &&
+        [a, b].every(side => side.querySelector('.tc-sends').textContent === 'Sends · ' + side.querySelectorAll('li').length);
+    }));
+    assert(aligned, width + 'px packages overlap, stack or have incorrect counts');
+  }
+  const onSecond = () => page.waitForFunction(() => {
+    const track = document.querySelector('.tr-found');
+    return track && track.clientWidth && Math.abs(track.scrollLeft - track.clientWidth) <= 1;
+  });
+  await page.locator('[data-act=found-next]').click();
+  // A second press during a slide animation used to send us back one offer.
+  await page.keyboard.press('ArrowRight');
+  const index = await page.locator('.tr-found').evaluate(track => track.scrollLeft / track.clientWidth);
+  assert(Math.abs(index - 2) < 0.01, 'Rapid advance did not show the third offer');
+  await page.keyboard.press('ArrowLeft');
+  await onSecond();
+  const second = slides.nth(1);
+  const team = await second.getAttribute('data-team');
+  await second.locator('.tc-lines a').first().click();
+  await page.locator('.pl-strip').waitFor();
+  await page.goBack();
+  await onSecond();
+  assert.equal(await second.getAttribute('data-team'), team);
+  assert.equal(await page.locator('.tr-found-at').textContent(), '2 / ' + counts.length);
+  await page.keyboard.press('Escape');
+  await page.locator('.tr-sheet').waitFor({ state: 'hidden' });
+  assert.equal(await page.locator('.tr-find input:checked').count(), 2);
+}
+
+async function playThreeWeeks(page) {
   await page.locator('.mast a[href="#/home"]:not(.wordmark)').click();
   for (let week = 0; week < 3; week++) {
     const date = await page.locator('.week-wrap > time').elementHandle();
@@ -1017,6 +1068,12 @@ async function checkShortProfiles(page) {
     await date.waitForElementState('hidden');
     await page.locator('.home-grid').first().waitFor();
   }
+}
+
+// Compare the shortest and longest forward names on the same roster after
+// playing enough games to fill Last five. Keep every real box score tappable.
+async function checkShortProfiles(page) {
+  await playThreeWeeks(page);
   await page.locator('.mast a[href="#/lines"]').click();
   const players = page.locator('.even-board .slots-forwards .chip-name[data-go]');
   await players.first().waitFor();

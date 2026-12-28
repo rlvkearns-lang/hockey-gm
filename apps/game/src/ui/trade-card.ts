@@ -39,11 +39,11 @@ export function stateMark(state: NonNullable<CardView['state']>, left?: number):
  * One card. `state` overrides the card's own (a page that learned an offer is gone says so before the next view); the buttons show for an open offer (`accept`, `decline`, `work`) and for a card of
  * packages or a counter (`load`). A button is a real button; `busy` turns them off while a command is out.
  */
-export function tradeCard(card: CardView, acts: CardActs = {}, opts: { state?: CardView['state']; busy?: boolean; status?: HTMLElement | null } = {}): HTMLElement {
+export function tradeCard(card: CardView, acts: CardActs = {}, opts: { compare?: boolean; state?: CardView['state']; busy?: boolean; status?: HTMLElement | null } = {}): HTMLElement {
   const state = opts.state === undefined ? card.state : opts.state;
   // A line is the words of the piece at the same place in the deal; a card whose lines and pieces do not match names nobody.
   const side = (team: string, lines: string[], pieces: Asset[]): HTMLElement => h('div', { class: 'tc-col' }, teamHead(team),
-    h('div', { class: 'tc-sends' }, 'Sends'),
+    h('div', { class: 'tc-sends' }, opts.compare ? `Sends · ${lines.length}` : 'Sends'),
     h('ul', { class: 'tc-lines', 'aria-label': shortName(team) + ' sends' }, ...(lines.length === 0 ? [h('li', { class: 'faint' }, '—')] : lines.map((l, i) => h('li', null, assetName(pieces.length === lines.length ? pieces[i] : undefined, l))))));
   const open = state === 'open';
   const btn = (act: string, label: string, run: (() => void) | undefined, primary = false): HTMLElement | null => (run === undefined ? null
@@ -54,7 +54,8 @@ export function tradeCard(card: CardView, acts: CardActs = {}, opts: { state?: C
   const live = buttons.filter((b) => b !== null);
   return h('div', { class: `tc${state === null ? '' : ` tc-${state}`}`, ...(state === null ? {} : { 'data-state': state }), ...(card.offer === undefined ? {} : { 'data-offer': card.offer }) },
     state === null ? null : h('div', { class: 'tc-top' }, stateMark(state, card.left)),
-    h('div', { class: 'tc-cols' }, side(card.deal.from, card.gives, card.deal.gives), side(card.deal.to, card.gets, card.deal.gets)),
+    h('div', { class: 'tc-cols', ...(opts.compare ? { tabindex: '0', role: 'group', 'aria-label': 'Trade packages' } : {}) },
+      side(card.deal.from, card.gives, card.deal.gives), side(card.deal.to, card.gets, card.deal.gets)),
     live.length === 0 && (opts.status ?? null) === null ? null : h('div', { class: 'tc-foot' }, ...live, open && card.shut === true ? h('span', { class: 'tc-shut faint' }, 'Window closed') : null, opts.status ?? null));
 }
 

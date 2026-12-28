@@ -1519,31 +1519,70 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .tr-add-row .tr-add-value {font-size:12px;width:clamp(88px,26vw,116px)}
 }
 
-/* Find a trade keeps the offer controls above the independently scrolling packages. */
-.tr-sheet .tr-sheet-box {background:var(--bg);border-radius:12px}
+/* All offers share the same header and package tracks. Only the assets
+   scroll vertically, so a longer return cannot push Load off the sheet. */
+.tr-sheet {grid-template-rows:minmax(0,1fr)}
+.tr-sheet .tr-sheet-box {width:min(800px,100%);max-height:100%;background:var(--bg);border-radius:12px}
 .tr-sheet-head {border-bottom:1px solid var(--line);padding-bottom:8px}
 .tr-sheet-head h2 {font:600 clamp(16px,2vw,22px) var(--serif);text-transform:none;letter-spacing:normal}
 .tr-sheet-head button {flex:0 0 44px;width:44px;height:44px;padding:0;font-size:22px;border-radius:6px}
 .tr-sheet-head [data-act=found-close] {background:none;border-color:transparent}
 .tr-sheet-head button:enabled:hover {color:var(--accent);background:var(--hover)}
+.tr-found {
+  display:grid;grid-auto-flow:column;grid-auto-columns:100%;
+  grid-template-rows:auto minmax(0,1fr)
+}
+.tr-found > li {display:grid;grid-row:1/-1;grid-template-rows:subgrid;min-height:0}
+.tr-found-top {align-self:center}
 .tr-found .tr-found-head .logo {width:60px;height:42px;margin-inline:-8px;object-fit:contain}
 .tr-found .tr-found-head .tc-name {font:600 clamp(19px,3vw,26px)/1.2 var(--serif)}
-.tr-found .tc {padding:0;border:0;border-radius:0}
-.tr-found .tc-cols {gap:12px}
-.tr-found .tc-col {background:var(--raised);padding:14px;border:0}
-.tr-found .tc-lines li {padding:0;font-size:15px;line-height:1.4}
-.tr-found .tc-lines li:not(:has(a)),.tr-found .tc-lines a {display:block;padding-block:10px}
+.tr-found .tc {display:flex;flex-direction:column;min-height:0;padding:0;border:0;border-radius:0}
+.tr-found .tc-cols {
+  flex:1 1 auto;overflow-y:auto;overscroll-behavior-y:contain;gap:0 16px;
+  grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto auto 1fr
+}
+.tr-found .tc-cols:focus-visible {outline-offset:-2px}
+.tr-found .tc-col {
+  display:grid;grid-row:1/-1;grid-template-rows:subgrid;
+  background:var(--raised);padding:clamp(10px,3cqi,22px);border:0
+}
+.tr-found .tc-team .logo {width:48px;height:36px;object-fit:contain;margin-inline:-6px}
+.tr-found .tc-team .tc-name {font:600 clamp(15px,3cqi,22px)/1.2 var(--serif)}
+.tr-found .tc-sends {margin:12px 0 0}
+.tr-found .tc-lines li {padding:0;font-size:clamp(14px,3.6cqi,16px);line-height:1.4}
+.tr-found .tc-lines li:not(:has(a)),.tr-found .tc-lines a {
+  display:flex;align-items:center;min-height:44px;padding-block:6px
+}
 .tr-found .tc-lines a:hover {color:var(--accent)}
 .tr-found .tc-foot button {min-height:44px;font:600 16px var(--sans);border-radius:6px}
+@container trade-card (width < 450px) {
+  .tr-found .tc-cols {column-gap:8px}
+  .tr-found .tc-lines a {padding-block:2px}
+  .tr-found .tc-team {gap:4px}
+  .tr-found .tc-team .logo {width:32px;height:25px;margin-inline:-4px}
+  .tr-found .tc-sends {margin-top:8px}
+}
+@media(max-width:480px){
+  .tr-sheet {padding-inline:max(8px,env(safe-area-inset-left,0px)) max(8px,env(safe-area-inset-right,0px))}
+  .tr-sheet .tr-sheet-box {padding-inline:10px}
+  .tr-found-top {display:grid;gap:0}
+  .tr-found-top .tr-standing {padding-left:51px}
+}
 @media(max-width:365px){
+  .tr-found .tc-team {flex-direction:column;align-items:flex-start}
   .tr-sheet .tr-sheet-head,.tr-sheet .tr-sheet-nav {gap:2px}
   .tr-sheet .tr-found-at {min-width:38px;font-size:13px}
 }
-
 @media(max-height:480px){
-  .tr-sheet .tr-sheet-box {padding-block:8px}
+  .tr-sheet {padding-block:max(6px,env(safe-area-inset-top,0px)) max(6px,env(safe-area-inset-bottom,0px))}
+  .tr-sheet .tr-sheet-box {padding-block:6px}
+  .tr-found-top {margin-bottom:4px}
+  .tr-found .tr-found-head .logo {height:28px}
+  .tr-found .tc-team .logo {height:24px}
+  .tr-found .tc-lines li:not(:has(a)) {min-height:28px;padding-block:3px}
+  .tr-found .tc-foot {margin-top:6px}
   .tr-sheet-head {margin-bottom:6px;padding-bottom:4px}
-  .tr-found .tc-col {padding:8px}
+  .tr-found .tc-col {padding:4px 8px}
   .tr-found .tc-lines {margin-top:2px}
   .tr-found .tc-sends {margin-top:4px}
 }

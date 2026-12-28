@@ -825,20 +825,27 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       return h('li', { 'data-team': f.team },
         h('div', { class: 'tr-found-top' }, h('span', { class: 'tr-team-big tr-found-head' }, logoMark(f.team), h('b', { class: 'tc-name' }, f.teamName)),
           st === undefined ? null : h('span', { class: 'mono-line tr-standing' }, `${st.record} \u00b7 ${ordinal(st.rank)}`)),
-        tradeCard(f.card, { load: () => { if (!busy) void loadDeal(f.team, f.card.deal, { gives: f.card.gives, gets: f.card.gets }).then(paint); } }, { busy }));
+        tradeCard(f.card, { load: () => { if (!busy) void loadDeal(f.team, f.card.deal, { gives: f.card.gives, gets: f.card.gets }).then(paint); } }, { busy, compare: true }));
     }));
     const at = h('span', { class: 'num tr-found-at', 'aria-live': 'polite', 'aria-atomic': 'true' });
-    const show = (i: number, smooth: boolean): void => {
+    const markOffer = (i: number): void => {
       foundAt = Math.max(0, Math.min(list.length - 1, i));
       at.textContent = list.length === 0 ? '' : `${foundAt + 1} / ${list.length}`;
       prev.disabled = foundAt === 0; next.disabled = foundAt >= list.length - 1;
-      try { track.scrollTo({ left: foundAt * track.clientWidth, behavior: smooth ? 'smooth' : 'auto' }); } catch { /* not every host scrolls */ }
     };
-    const prev = h('button', { type: 'button', class: 'tr-step', 'data-act': 'found-prev', 'aria-label': 'Previous offer', onclick: () => show(foundAt - 1, true) }, '\u2039') as HTMLButtonElement;
-    const next = h('button', { type: 'button', class: 'tr-step', 'data-act': 'found-next', 'aria-label': 'Next offer', onclick: () => show(foundAt + 1, true) }, '\u203a') as HTMLButtonElement;
+    // Move immediately on a button or key press. Intermediate positions in
+    // a smooth scroll would undo the selection before the next press.
+    const show = (i: number): void => {
+      markOffer(i);
+      track.scrollLeft = foundAt * track.clientWidth;
+    };
+    const prev = h('button', { type: 'button', class: 'tr-step', 'data-act': 'found-prev', 'aria-label': 'Previous offer', onclick: () => show(foundAt - 1) }, '\u2039') as HTMLButtonElement;
+    const next = h('button', { type: 'button', class: 'tr-step', 'data-act': 'found-next', 'aria-label': 'Next offer', onclick: () => show(foundAt + 1) }, '\u203a') as HTMLButtonElement;
     track.addEventListener('scroll', () => {
       const w = track.clientWidth;
-      if (w > 0) { const i = Math.round(track.scrollLeft / w); if (i !== foundAt) { foundAt = i; at.textContent = `${i + 1} / ${list.length}`; prev.disabled = i === 0; next.disabled = i >= list.length - 1; } }
+      if (!w) return;
+      const index = Math.round(track.scrollLeft / w);
+      if (index !== foundAt) markOffer(index);
     });
     const close = (): void => {
       found = null;
@@ -859,10 +866,12 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       if (list.length && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
         e.preventDefault();
         track.focus({ preventScroll: true });
-        show(foundAt + (e.key === 'ArrowRight' ? 1 : -1), true);
+        show(foundAt + (e.key === 'ArrowRight' ? 1 : -1));
       } else if (e.key === 'Tab') {
         const stops = [...box.querySelectorAll<HTMLElement>('button:enabled, a[href], [tabindex="0"]')]
-          .filter(el => !track.contains(el) || el === track || track.children[foundAt]?.contains(el));
+          .filter(el => !track.contains(el) || el === track || track.children[foundAt]?.contains(el))
+          // A long list of picks can scroll even when it has no player links.
+          .filter(el => !el.matches('.tc-cols') || el.scrollHeight > el.clientHeight);
         if (!stops.length) return;
         e.preventDefault();
         const current = stops.indexOf(document.activeElement as HTMLElement);
@@ -877,7 +886,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     // before positioning the slide, or the counter and visible team disagree.
     const position = () => {
       if (!box.isConnected) return;
-      show(foundAt, false);
+      show(foundAt);
       const target = list.length === 0 ? box.querySelector<HTMLElement>('[data-act="found-close"]') : track;
       target?.focus({ preventScroll: true });
     };
