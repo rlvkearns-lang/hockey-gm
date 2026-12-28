@@ -8,6 +8,8 @@ export type App = {
   /** The current game's top-bar summary; null before a game is started or loaded. */
   summary: Summary | null;
   setSummary(s: Summary | null): void;
+  /** Retire just this conversation's notification after the worker confirms the read. */
+  onTalkRead?(who: string): void;
   /** Redraws the current route. */
   refresh(): void;
   /** Goes to a hash route. Returns true if the router will draw a replacement page. */

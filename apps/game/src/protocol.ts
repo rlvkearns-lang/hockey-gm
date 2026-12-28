@@ -754,7 +754,12 @@ export type ProspectView = ProspectRow & {
  * One of a scout's calls: the man, how he felt, where he went ("2027 R1 #14 TOR"), what he is now ("212 GP, 131 PTS, 81"; a goalie "58 GP, 31 W, 79"; null when he is not in the league) and `nowTeam`, the team he plays for, and whether it came good or bad (only once enough time has passed).
  * `said`: his words in the letter his feeling stood in; absent for a call kept before calls kept words.
  */
-export type StaffCall = { name: string; feeling: Feeling; pick: string; now: string | null; nowTeam: string | null; mark: 'good' | 'bad' | null; said?: string };
+export type StaffCall = {
+  name: string; feeling: Feeling; pick: string; now: string | null; nowTeam: string | null; mark: 'good' | 'bad' | null;
+  said?: string;
+  letterDate?: string;
+  profile?: { kind: 'player' | 'prospect'; id: string };
+};
 export type StaffPageView = {
   scouts: { id: string; name: string; region: string; views: number; players: number; trips: { id: string; name: string; focus: Focus | null }[]; owed: number; month: number; canPick: boolean; /** His calls, newest first. */ calls: StaffCall[] }[];
   auto: boolean; canSend: boolean;

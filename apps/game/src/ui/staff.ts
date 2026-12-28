@@ -6,9 +6,10 @@
  */
 import type { Focus } from '@hockey/league';
 import type { StaffCall, StaffPageView, StaffPickerView } from '../protocol';
+import { monthDay } from '../format';
 import { autosave } from '../store';
 import type { App } from './app';
-import { chip, h, teamHeading } from './dom';
+import { chip, h, playerHref, teamHeading } from './dom';
 import { FOCUS_WORD, gemMark } from './prospect-panel';
 import { prospectHref } from './prospects';
 
@@ -150,7 +151,11 @@ export async function staffPage(app: App, root: HTMLElement): Promise<void> {
    */
   const callLine = (c: StaffCall): HTMLElement => h('div', { class: 'call' },
     h('span', { class: 'call-feel' }, c.feeling === 'must' || c.feeling === 'for' ? feel(gemMark('gem', 16, 'Liked'), 'Liked') : c.feeling === 'bust' ? feel(gemMark('bust', 16, 'Doubted'), 'Doubted') : null),
-    h('span', { class: 'call-man' }, c.name, h('span', { class: 'call-pick' }, c.pick)),
+    h('span', { class: 'call-man' },
+      c.profile ? h('a', { class: 'plink', href: c.profile.kind === 'player' ? playerHref(c.profile.id) : prospectHref(c.profile.id) }, c.name) : c.name,
+      h('span', { class: 'call-pick' }, c.pick),
+      c.letterDate
+        ? h('time', { class: 'call-date', datetime: c.letterDate }, `Letter · ${monthDay(c.letterDate)}, ${c.letterDate.slice(0, 4)}`) : null),
     h('span', { class: 'call-now num' }, c.nowTeam === null ? null : chip(c.nowTeam), c.now ?? (c.nowTeam === null ? 'Not in the league' : 'Prospect')),
     c.mark === null ? h('span', null) : tick(c.mark),
     c.said === undefined ? null : h('span', { class: 'call-said' }, c.said));

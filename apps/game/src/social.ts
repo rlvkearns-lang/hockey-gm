@@ -5,6 +5,7 @@
  * stream on the item's id and the save's seed, so a save always shows the same posts.
  */
 import type { LeagueState, NewsItem } from '@hockey/league';
+import { listOf } from '@hockey/league/src/trade';
 import { addDays, splitClub } from './format';
 import { fightCount } from './penalty-words';
 import type { SocialPost } from './protocol';
@@ -15,7 +16,7 @@ export type Kind =
   | 'star' | 'hatTrick' | 'bigNight' | 'shutout' | 'winStreak' | 'loseStreak'
   | 'fight' | 'brawl' | 'ejection' | 'penaltyShot' | 'pimMark'
   | 'milestone' | 'clinch' | 'eliminated' | 'seriesWon' | 'seriesLost' | 'champion' | 'retire' | 'rookie'
-  | 'lotteryFirst' | 'lotteryUp' | 'pick';
+  | 'lotteryFirst' | 'lotteryUp' | 'pick' | 'trade';
 
 /**
  * An account: a handle, a temperament and, for each kind it speaks about, at least four wordings ({tokens} are filled in;
@@ -66,6 +67,13 @@ export const VOICES: Voice[] = [
     rookie: ['New man on the roster: {p}, {a}. Ready to earn it.', '{p} joins the {t} at {a}. Show him the ropes.', 'Welcome {p}, {a}, to the {t}.', 'The {t} sign {p}, {a}. Every roster needs new legs.'],
   } },
   { handle: '@PuckOverGlass', temperament: 'pessimist', says: {
+    trade: [
+      '{kept} to the {b} for {back}. Why did the {a} have to keep salary too?',
+      'The {a} gave up {sent} for {back} from the {b}? I would have held out.',
+      'The {b} get {sent}. The {a} get {back}. I like the {b} side better.',
+      'The {a} sent {sent} to the {b}. Would you settle for {back}?',
+      '{sent} to the {b}, {back} to the {a}. I have my doubts.',
+    ],
     fight: ['{p} fights in the {t} game against the {o}. That cannot end well.', 'A fight in the {t}-{o} game, {p} in the middle of it. Of course.', '{p} drops the gloves. The game is already a mess.', 'Fighting major for {p}. The {t} game is getting ugly.'],
     ejection: ['{p} is ejected. The {c} will miss him, and so will the bench.', '{p} gets thrown out. That will not help the {c}.', 'Ejected: {p}. The {c} do themselves no favours.', 'The {c} lose {p} to an ejection. Of course.'],
     loss: ['The {t} lose {w}-{l} to the {o}. Of course they do.', '{o} {w}, {t} {l}. I saw that coming.', 'Lost to the {o}, {w}-{l}. The wheels are never far off.', '{w}-{l} loss. The {t} found a new way to disappoint.'],
@@ -79,6 +87,13 @@ export const VOICES: Voice[] = [
     seriesLost: ['The {t} lose the series {sc} to the {o}. Predictable.', 'Out in round {r}, {sc} to the {o}. That is that.', 'The {o} take the series {sc}. The {t} fall short again.', 'The season ends in round {r}. The {t} lose {sc}.'],
   } },
   { handle: '@RinkRatRadio', temperament: 'radio host', says: {
+    trade: [
+      'The {b} get {sent} for a {pick}. Would you take the pick if you ran the {a}?',
+      'The {a} trade {sent} to the {b} for {back}. Who wins that one?',
+      '{sent} to the {b}, {back} to the {a}. Which side are you taking?',
+      'The {b} get {sent} from the {a} for {back}. Would you pay that?',
+      'Would you trade {sent} for {back}? The {a} just did it with the {b}.',
+    ],
     lotteryFirst: ['The {t} win the draft lottery and the first pick.', 'Lottery result: the {t} pick first.', 'First pick of the draft goes to the {t}.', 'The {t} come out of the lottery with the first pick.'],
     lotteryUp: ['The {t} move up to {n} in the draft lottery.', 'Lottery result: the {t} now pick {n}.', 'Up to {n} for the {t} after the lottery.', 'The {t} jump to {n} in the order.'],
     pick: ['With the {n} pick, the {t} select {p}, {pos}.', 'The {t} take {p}, {pos}, {n} overall.', '{n} overall: the {t} select {p}.', 'Round {r}: the {t} select {p}, {pos}.'],
@@ -147,6 +162,40 @@ function hashString(s: string): number {
 const MAX = 120;
 const fill = (t: string, ctx: Record<string, string | number>): string => t.replace(/\{(\w+)\}/g, (_, k: string) => String(ctx[k] ?? ''));
 
+// News carries no trade ID. Match the whole public announcement, including
+// the summer clock. Two different picks can have the same public wording.
+const tradeKey = (n: Pick<NewsItem, 'day' | 'date' | 'stamp' | 'step' | 'club' | 'text'>) =>
+  JSON.stringify([n.day, n.date, n.stamp, n.step, n.club, n.text]);
+
+function publicTrades(st: LeagueState): Map<string, Ev | null> {
+  const index = new Map<string, Ev | null>();
+  const teams = new Map(st.clubs.map(c => [c.id, c.name]));
+  for (const r of st.trade?.done ?? []) {
+    if (r.season !== st.season || !Number.isSafeInteger(r.id) || r.id < 1 || !Number.isSafeInteger(r.stamp) || !r.step) continue;
+    if (!Number.isInteger(r.day) || r.day < 0 || r.day > st.day || r.date !== addDays(st.start, r.day)) continue;
+    const from = teams.get(r.from), to = teams.get(r.to);
+    if (!from || !to || r.from === r.to || !Array.isArray(r.gives) || !Array.isArray(r.gets)) continue;
+    if (!r.gives.length && !r.gets.length) continue;
+    if ([...r.gives, ...r.gets].some(m => typeof m?.text !== 'string' || !m.text.trim())) continue;
+    const sent = listOf(r.gives), back = listOf(r.gets);
+    const club = r.to === st.userClub ? r.to : r.from;
+    const key = tradeKey({ ...r, club, text: `${from} trade ${sent} to ${to} for ${back}` });
+    // Describe a one-sided deal from the team that actually moved an asset.
+    const reverse = r.gives.length === 0;
+    const outgoing = reverse ? r.gets : r.gives, incoming = reverse ? r.gives : r.gets;
+    const give = reverse ? back : sent, receive = reverse ? sent : back;
+    index.set(key, index.has(key) ? null : {
+      id: `trade:${r.id}`, kind: 'trade', date: r.date, mine: club === st.userClub,
+      ctx: {
+        a: splitClub(reverse ? to : from).nick, b: splitClub(reverse ? from : to).nick, sent: give, back: receive,
+        ...(outgoing.some(m => m.kind === 'player' && (m.keep ?? 0) > 0) ? { kept: give } : {}),
+        ...(incoming.length === 1 && incoming[0]!.kind === 'pick' ? { pick: receive } : {}),
+      },
+    });
+  }
+  return index;
+}
+
 function events(st: LeagueState): Ev[] {
   const me = st.userClub;
   const nick = new Map(st.clubs.map((c) => [c.id, splitClub(c.name).nick]));
@@ -197,11 +246,17 @@ function events(st: LeagueState): Ev[] {
     for (const r of st.offseason.rookies) if (r.club === me) out.push({ id: `rookie:${r.id}`, kind: 'rookie', date: today, mine: true, ctx: { p: r.name, a: r.age, t: nickOf(me) } });
   }
 
+  let trades: ReturnType<typeof publicTrades> | undefined;
   for (const n of st.news as NewsItem[]) {
     const mine = n.club === me;
     const t = nickOf(me);
     const base = { date: n.date, mine };
     switch (n.kind) {
+      case 'trade': {
+        const deal = (trades ??= publicTrades(st)).get(tradeKey(n));
+        if (deal) out.push(deal);
+        break;
+      }
       case 'result': {
         const slot = n.game === undefined ? undefined : slots.get(n.game);
         const rec = n.game === undefined ? undefined : st.results[n.game];

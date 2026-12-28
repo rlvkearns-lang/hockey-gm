@@ -10,8 +10,9 @@ export function notifications() {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let previous: HTMLElement | null = null;
   let offerCount = 0;
+  const pending = new Map<string, SimAlerts['talks'][number]>();
   const pause = () => clearTimeout(timer);
-  const clear = () => { pause(); el.replaceChildren(); previous = null; };
+  const clear = () => { pause(); pending.clear(); el.replaceChildren(); previous = null; };
   const resume = () => {
     pause();
     if (el.childElementCount && !el.contains(document.activeElement) && !el.matches(':hover')) timer = setTimeout(clear, 12000);
@@ -26,11 +27,12 @@ export function notifications() {
 
   function dismiss(row: Element, restore: boolean) {
     if (row.parentElement !== el) return;
-    const focused = restore && row.contains(document.activeElement);
+    if (row.getAttribute('data-group') === 'talks') pending.clear();
+    const focused = row.contains(document.activeElement);
     row.remove();
-    if (focused) (el.querySelector('a') ?? previous)?.focus();
-    if (!el.childElementCount) previous = null;
-    resume();
+    if (focused && restore) (el.querySelector('a') ?? previous)?.focus();
+    if (!el.childElementCount) { previous = null; pause(); }
+    else if (focused) resume();
   }
   el.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
@@ -46,6 +48,29 @@ export function notifications() {
     el.append(row);
   }
 
+  // Update the existing controls so a focused link or dismiss button stays put.
+  function updateTalks() {
+    const row = el.querySelector('[data-group="talks"]');
+    const talks = [...pending.values()];
+    const first = talks[0];
+    if (!first) {
+      if (row) dismiss(row, true);
+      return;
+    }
+    const title = talks.length === 1 ? first.name : talks.length + ' talks need a reply';
+    const detail = talks.length === 1 ? first.about : talks.map(t => t.name).join(' · ');
+    const href = talks.length === 1 ? '#/talk/' + encodeURIComponent(first.who) : '#/talk';
+    if (!row) return item('talks', title, detail, href);
+    row.querySelector('a')!.setAttribute('href', href);
+    row.querySelector('strong')!.textContent = title;
+    row.querySelector('span span')!.textContent = detail;
+    row.querySelector('button')!.setAttribute('aria-label', 'Dismiss ' + title);
+  }
+
+  function readTalk(who: string) {
+    if (pending.delete(who)) updateTalks();
+  }
+
   function show({ offers, talks }: SimAlerts, total: number) {
     clear();
     offerCount = total;
@@ -55,12 +80,8 @@ export function notifications() {
         offers.length === 1 ? shortName(first.team) : [...new Set(offers.map(o => o.team))].join(' · '),
         offerLink(total), first.team);
     }
-    const talk = talks[0];
-    if (talk) {
-      item('talks', talks.length === 1 ? talk.name : talks.length + ' talks need a reply',
-        talks.length === 1 ? talk.about : talks.map(t => t.name).join(' · '),
-        talks.length === 1 ? '#/talk/' + encodeURIComponent(talk.who) : '#/talk');
-    }
+    for (const talk of talks) if (!pending.has(talk.who)) pending.set(talk.who, talk);
+    updateTalks();
     resume();
   }
 
@@ -83,5 +104,5 @@ export function notifications() {
     const talk = el.querySelector('[data-group="talks"]');
     if (talk && unread === 0) dismiss(talk, true);
   }
-  return { el, show, sync, clear };
+  return { el, show, sync, readTalk, clear };
 }

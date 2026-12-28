@@ -6,22 +6,22 @@ Read [The point](superpowers/the-point.md) and the notes on [people](superpowers
 
 ## Director handoff
 
-On each redesign run, check this list against the working branch and take the first unfinished task that can proceed. Record a blocker beside a dependent task and continue with the next independent one. Assign separate files and tests to each worker. The integration owner handles shared types, routing, worker messages and styles. Mark a task complete only after reviewing the diff and recording the checks and remaining gaps here.
+On each redesign run, check this list against the working branch and take the first unfinished task that can proceed. Record a blocker beside a dependent task and continue with the next independent one. Assign separate files and tests to each worker. The integration owner handles shared types, routing, worker messages and styles. Review the diff and record checks and remaining gaps in the [redesign checklist](redesign.md). As each worker finishes, give them the next independent item immediately. A commit is a checkpoint within a run. Keep going until the approved queue is complete, only dependencies remain, or a run limit requires a handoff.
 
 ### Redesign queue
 
 These tasks can run in parallel. Paths start at `apps/game/src/`. Each owner adds focused tests alongside their files.
 
-- [ ] **1 · Prospect panel** — In `ui/prospect-panel.ts`, offer the existing scout question from Interview when `ask` and `onAsk` are available. Keep the interview private. Verify one explicit click opens the correct scout’s thread, a refusal stays visible and returning preserves the session transcript.
-- [ ] **2 · Talks** — In `ui/talk.ts`, let the GM jump to an earlier message about the same prospect in the same thread. Match a non-null prospect ID. Check repeated names, missing history and keyboard focus. Revisiting a message must not send another question.
-- [ ] **3 · Staff** — In `views-staff.ts` and `ui/staff.ts`, show the scout’s letter date beside the saved words and actual pick. Link only to a known prospect or player. Coordinate optional fields on `StaffCall` in `protocol.ts` with integration first. Check older calls without quotes, goalie wins and unavailable players.
-- [ ] **4 · League coverage** — In `social.ts`, follow an actual trade from public news to one reaction. Verify team and asset details against the recorded deal. Skip ambiguous matches. Check duplicate events and ensure private scouting and interview details stay out.
+- [x] **1 · Prospect panel** — In `ui/prospect-panel.ts`, offer the existing scout question from Interview when `ask` and `onAsk` are available. Keep the interview private. Verify one explicit click opens the correct scout’s thread, a refusal stays visible and returning preserves the session transcript.
+- [x] **2 · Talks** — In `ui/talk.ts`, let the GM jump to an earlier message about the same prospect in the same thread. Match a non-null prospect ID. Check repeated names, missing history and keyboard focus. Revisiting a message must not send another question.
+- [x] **3 · Staff** — In `views-staff.ts` and `ui/staff.ts`, show the scout’s letter date beside the saved words and actual pick. Link only to a known prospect or player. Coordinate optional fields on `StaffCall` in `protocol.ts` with integration first. Check older calls without quotes, goalie wins and unavailable players.
+- [x] **4 · League coverage** — In `social.ts`, follow an actual trade from public news to one reaction. Verify team and asset details against the recorded deal. Skip ambiguous matches. Check duplicate events and ensure private scouting and interview details stay out.
 
 ## What the code supports
 
 - **Scouting and Talks.** In `packages/league/src/`, `scout-letters.ts` compares prior observations in `movedSince` and records the GM’s choice in `answerLetter`. In the game, `views-prospects.ts` uses `talkOf` to match the lead’s letter to current findings. Ask goes to the scout with the most viewings. These can be different people.
-- **Draft history.** In `scout-draft.ts`, `afterPick` saves qualifying scout letters against actual selections, including automatic picks. A draft-table comment alone is insufficient. `callsOf` combines career and current regular-season totals. Staff already shows picks and available quotes and results. Its `callView` drops the letter date and prospect ID.
-- **Public coverage.** `socialPosts` rebuilds posts from current events. `draftLines` covers revealed lottery moves, first-round picks and the GM’s later selections. `trade.ts` writes trade news, which the social feed currently skips. In `offseason.ts`, `startNextSeason` retains Talk history but resets the draft, results and news.
+- **Draft history.** In `scout-draft.ts`, `afterPick` saves qualifying scout letters against actual selections, including automatic picks. A draft-table comment alone is insufficient. `callsOf` combines career and current regular-season totals. Staff shows the pick and career results. For saved quotes, `callView` also passes the letter date and a profile link when available.
+- **Public coverage.** `socialPosts` rebuilds posts from current events. `draftLines` covers revealed lottery moves, first-round picks and the GM’s later selections. Trade coverage matches the full public announcement to a unique completed deal. Offers, unmatched news and ambiguous records stay out. A trade can miss the ticker when all wordings exceed 120 characters or the other-team quota is full. In `offseason.ts`, `startNextSeason` retains Talk history but resets the draft, results and news.
 
 ## Draft interviews
 

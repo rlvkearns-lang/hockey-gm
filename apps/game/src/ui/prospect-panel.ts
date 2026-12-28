@@ -212,7 +212,13 @@ export function prospectPanel(v: ProspectPanelView, opts: PanelOptions): HTMLEle
   const draw = (): void => {
     const active = interviewing ? 'interview' : memory.tab;
     for (const b of tabs.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.getAttribute('data-tab') === active));
-    body.replaceChildren(...(interviewing ? [draftInterview(v)] : memory.tab === 'games' ? gamesPart(v) : report()));
+    if (interviewing) {
+      body.replaceChildren(draftInterview(v));
+      const scout = asking(v, opts);
+      if (scout) body.prepend(scout);
+    } else {
+      body.replaceChildren(...(memory.tab === 'games' ? gamesPart(v) : report()));
+    }
   };
   /** The trip: "Send a scout" with its menu of what to learn; once sent, "Scout sent · focus" with a menu to change it or cancel the trip. */
   const trip = (): HTMLElement[] => {

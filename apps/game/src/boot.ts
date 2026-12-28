@@ -142,6 +142,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     storage: false,
     busy: false,
     from: null,
+    onTalkRead: notices.readTalk,
     setSummary(s: Summary | null) {
       const prior = app.summary;
       app.summary = s;

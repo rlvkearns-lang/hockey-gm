@@ -68,3 +68,64 @@ it('pauses under the pointer and cancels the old timeout on replacement', () => 
   vi.advanceTimersByTime(10000);
   expect(links()).toEqual([]);
 });
+
+const lee = { who: 's2', name: 'Lee', about: 'Alex' };
+
+it('removes only the read thread, keeping focus and the trade notice when other mail remains unread', () => {
+  notices.show({ offers, talks: [lee, scout, lee] }, 2);
+  const trade = notices.el.querySelector('[data-group="offers"] a')!;
+  const talk = notices.el.querySelector('[data-group="talks"]')!;
+  const link = talk.querySelector('a')!;
+  const dismiss = talk.querySelector('button')!;
+  link.focus();
+  notices.readTalk('gm:TOR');
+  expect(talk.querySelector('strong')!.textContent).toBe('2 talks need a reply');
+  expect(link.getAttribute('href')).toBe('#/talk');
+  notices.readTalk(lee.who);
+  notices.readTalk(lee.who);
+  notices.sync(6, 2);
+  vi.advanceTimersByTime(15000);
+  expect(document.activeElement).toBe(link);
+  expect(links()).toEqual(['#/trades/offers/compare', '#/talk/a%2Fb']);
+  expect(talk.querySelector('strong')!.textContent).toBe(scout.name);
+  expect(talk.querySelector('span span')!.textContent).toBe(scout.about);
+  expect(dismiss.getAttribute('aria-label')).toBe('Dismiss Sam');
+  notices.readTalk(scout.who);
+  expect(links()).toEqual(['#/trades/offers/compare']);
+  expect(document.activeElement).toBe(trade);
+});
+
+it('updates the grouped count in place and leaves keyboard focus on the dismiss button', () => {
+  notices.show({ offers: [], talks: [scout, lee, { ...lee, who: 's3', name: 'Max' }] }, 0);
+  const dismiss = notices.el.querySelector('button')!;
+  dismiss.focus();
+  notices.readTalk(scout.who);
+  expect(document.activeElement).toBe(dismiss);
+  expect(dismiss.getAttribute('aria-label')).toBe('Dismiss 2 talks need a reply');
+  expect(links()).toEqual(['#/talk']);
+  expect(notices.el.textContent).toContain('Lee · Max');
+  dismiss.click();
+  notices.readTalk(lee.who);
+  expect(links()).toEqual([]);
+});
+
+it('does not extend a trade timeout or revive expired, replaced or cleared alerts', () => {
+  notices.show({ offers, talks: [lee, scout] }, 2);
+  vi.advanceTimersByTime(10000);
+  notices.readTalk(lee.who);
+  notices.readTalk(scout.who);
+  vi.advanceTimersByTime(2000);
+  expect(links()).toEqual([]);
+  notices.show({ offers: [], talks: [lee, scout] }, 0);
+  vi.advanceTimersByTime(12000);
+  notices.readTalk(lee.who);
+  expect(links()).toEqual([]);
+  notices.show({ offers: [], talks: [lee, scout] }, 0);
+  notices.show(alerts, 2);
+  notices.readTalk(lee.who);
+  expect(links()).toEqual(['#/trades/offers/compare', '#/talk/a%2Fb']);
+  notices.clear();
+  notices.readTalk(scout.who);
+  expect(links()).toEqual([]);
+  expect(vi.getTimerCount()).toBe(0);
+});

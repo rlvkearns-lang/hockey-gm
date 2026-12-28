@@ -172,6 +172,8 @@ async function threadPage(app: App, root: HTMLElement, who: string, refreshList:
       : loadable ? { load } : {}, { state, busy, status: offer && (state === 'open' || said.has(c.offer!)) ? status : null });
   };
   const draw = (): void => {
+    // Each thread is drawn oldest first. Keep the last row for this prospect, including our own replies.
+    const latest = new Map<string, HTMLElement>();
     let day = '';
     body.replaceChildren(...v.lines.map((l) => {
       const showDay = !!l.date && day !== l.date;
@@ -187,16 +189,28 @@ async function threadPage(app: App, root: HTMLElement, who: string, refreshList:
             void answer(l, c.key, status).finally(() => { b.disabled = false; });
           },
         }, c.label)), status);
-      return h('div', { class: `tl ${l.mine ? 'tl-me' : 'tl-them'}`, 'data-msg': l.id },
+      const id = l.prospect?.id;
+      const earlier = id ? latest.get(id) : undefined;
+      if (earlier) earlier.tabIndex = -1;
+      const row = h('div', { class: `tl ${l.mine ? 'tl-me' : 'tl-them'}`, 'data-msg': l.id },
         h('span', { class: showDay ? 'tl-date' : 'tl-date repeated' }, l.date),
         h('div', { class: 'tl-said' },
           l.yes === undefined ? null : h('span', { class: `tr-mark ${l.yes ? 'yes' : 'no'}`, role: 'img', 'aria-label': l.yes ? 'Yes' : 'No' }, l.yes ? '\u2713' : '\u2715'),
           h('div', { class: 'tl-text' }, wordsOf(l))),
         l.prospect === null ? null : h('div', { class: 'tl-meta' },
-          l.prospect.id === null ? h('span', { class: 'tl-man' }, l.prospect.name) : h('a', { class: 'plink tl-man', href: href(l.prospect.id) }, l.prospect.name)),
+          l.prospect.id === null ? h('span', { class: 'tl-man' }, l.prospect.name) : h('a', { class: 'plink tl-man', href: href(l.prospect.id) }, l.prospect.name),
+          earlier ? h('button', {
+            type: 'button', class: 'tl-earlier', 'aria-label': `Earlier message about ${l.prospect.name}`,
+            onclick: () => {
+              earlier.focus({ preventScroll: true });
+              earlier.scrollIntoView?.({ block: 'center' });
+            },
+          }, 'Earlier message') : null),
         l.cards === undefined || l.cards.length === 0 ? null : h('div', { class: 'tl-cards' }, ...l.cards.map((c) => cardOf(l, c))),
         l.men === undefined || l.men.length === 0 ? null : h('ul', { class: 'tl-men' }, ...l.men.map((m) => h('li', null, h('b', null, m.name), h('span', { class: 'badge' }, m.wants)))),
         choices);
+      if (id) latest.set(id, row);
+      return row;
     }));
   };
   /** A choice: the worker answers, or refuses in a few words that stay beside the buttons; the page stays as it was. */
@@ -216,9 +230,12 @@ async function threadPage(app: App, root: HTMLElement, who: string, refreshList:
 
   draw();
   // Opening a thread reads it.
-  {
-    try { const r = await app.client.talkRead(who); app.setSummary(r.summary); if (app.summary !== null) void autosave(app.summary); } catch { /* it stays unread */ }
-  }
+  try {
+    const r = await app.client.talkRead(who);
+    app.setSummary(r.summary);
+    if (r.refused === undefined) app.onTalkRead?.(who);
+    if (app.summary !== null) void autosave(app.summary);
+  } catch { /* it stays unread */ }
   void askLines(app, root, v.lines);
 }
 

@@ -346,10 +346,11 @@ describe('draft interviews', () => {
     expect(view.report).toBeNull();
     const save = () => call<string>({ type: 'get', view: { kind: 'save' } });
     const before = save();
-    const panel = (card: boolean) => prospectPanel(view, { card, onStar: async () => {}, onSend: async () => {} });
+    const panel = (card: boolean) => prospectPanel(view, { card, onAsk: async () => null, onStar: async () => {}, onSend: async () => {} });
     const pickTab = (root: HTMLElement) => click(root.querySelector('[data-tab="interview"]')!);
     const first = panel(false);
     await pickTab(first);
+    expect(first.querySelector('.pp-ask')).toBeNull();
     const question = first.querySelector('.draft-interview button')!;
     await click(question);
     const reply = first.querySelector('.interview-reply')!.textContent!;
@@ -363,6 +364,45 @@ describe('draft interviews', () => {
     expect(profile.querySelector('.interview-reply')!.textContent).toContain(next.textContent);
     expect(profile.querySelector('.draft-interview')!.textContent).not.toMatch(/null|undefined|OVR|potential/i);
     expect(save()).toEqual(before);
+  });
+
+  it('keeps the interview private and only asks the assigned scout on a separate click', async () => {
+    const { app, call } = open(midSeason);
+    const board = call<DraftBoardView>({ type: 'get', view: { kind: 'draftBoard' } });
+    const id = board.rows.find(r => !r.real && r.scouted)!.id;
+    const view = call<ProspectPanelView>({ type: 'get', view: { kind: 'prospectPanel', id } });
+    const sent: string[] = [];
+    const routes: string[] = [];
+    app.go = hash => { routes.push(hash); };
+    app.client.talkAsk = async prospect => {
+      sent.push(prospect);
+      return call({ type: 'talkAsk', prospect });
+    };
+    const profile = async () => {
+      const root = await page(prospectPage, app, [id]);
+      await click(root.querySelector('[data-tab="interview"]')!);
+      return root;
+    };
+    const root = await profile();
+    await click(root.querySelector('.draft-interview button')!);
+    const reply = root.querySelector('.interview-reply')!.textContent;
+    expect(sent).toEqual([]);
+    const ask = root.querySelector('.pp-ask')!;
+    expect(ask.textContent).toBe('Ask ' + view.ask!.last);
+    await click(ask);
+    expect(sent).toEqual([id]);
+    expect(routes).toEqual(['#/talk/' + encodeURIComponent(view.ask!.who)]);
+    const back = await profile();
+    expect(back.querySelector('.interview-reply')!.textContent).toBe(reply);
+    expect(sent).toEqual([id]);
+    app.client.talkAsk = async () => ({ summary: app.summary!, refused: 'On a trip' });
+    await click(back.querySelector('.pp-ask')!);
+    expect(back.querySelector('.pp-ask-status')!.textContent).toBe('On a trip');
+    expect(back.querySelector('.interview-reply')!.textContent).toBe(reply);
+    expect(routes).toHaveLength(1);
+    const noCallback = prospectPanel(view, { onStar: async () => {}, onSend: async () => {} });
+    await click(noCallback.querySelector('[data-tab="interview"]')!);
+    expect(noCallback.querySelector('.pp-ask')).toBeNull();
   });
 
   it('uses actual goalie shots and opponents, never giving a drafted or real prospect a scripted voice', async () => {
