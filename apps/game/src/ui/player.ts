@@ -343,7 +343,7 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
     h('strong', { class: String(value).replaceAll(' ', '').length > 7 ? 'long-value' : null }, value));
   const banner = h('div', { class: 'pl-banner' }, portrait(v), h('div', { class: 'pl-bio' },
     h('div', { class: 'mono-line' }, `${v.freeAgent ? 'Free agent' : clubName(v.club)}　/　#${v.number}`),
-    h('div', { class: 'pl-name' }, h('h1', null, v.name)),
+    h('div', { class: 'pl-name' }, h('h1', { style: '--letters:' + v.name.length }, v.name)),
     v.style ? h('div', { class: 'pl-type' }, v.styleLabel ?? v.style.primary) : null,
     h('div', { class: 'pl-details' }, ...[positionLabel(v), `${v.age} yrs`, hand, height(v.heightCm), `${Math.round(v.weightKg * 2.2046)} lb`]
       .map(detail => h('span', null, detail))),

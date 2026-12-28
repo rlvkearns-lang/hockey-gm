@@ -871,6 +871,49 @@ async function checkLaptopLineup(page, team) {
       }
     }
   }
+  if (team === 'DET') await checkShortProfiles(page);
+}
+
+// Compare the shortest and longest forward names on the same roster after
+// playing enough games to fill Last five. Keep every real box score tappable.
+async function checkShortProfiles(page) {
+  await page.locator('.mast a[href="#/home"]:not(.wordmark)').click();
+  for (let week = 0; week < 3; week++) {
+    const date = await page.locator('.week-wrap > time').elementHandle();
+    await page.locator('.advance summary').click();
+    await page.locator('.advance button[data-stop=week]').click();
+    await date.waitForElementState('hidden');
+    await page.locator('.home-grid').first().waitFor();
+  }
+  await page.locator('.mast a[href="#/lines"]').click();
+  const players = page.locator('.even-board .slots-forwards .chip-name[data-go]');
+  await players.first().waitFor();
+  const names = await players.evaluateAll(items => items.map(el => el.title).sort((a, b) => a.length - b.length));
+  const anchors = new Map();
+  for (const name of [names[0], names.at(-1)]) {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await players.and(page.getByTitle(name, { exact: true })).click();
+    await page.locator('.pl-strip').waitFor();
+    assert.equal(await page.locator('.pl-name h1').textContent(), name);
+    for (const [width, height] of [[320, 640], [390, 844], [720, 900], [981, 720], [1024, 720], [1280, 720], [1440, 720], [1440, 840]]) {
+      await page.setViewportSize({ width, height });
+      const controls = await positions(page, '.pl-metrics, .pl-profile .profile-nav, .pl-strip');
+      const key = width + ' × ' + height;
+      if (!anchors.has(key)) anchors.set(key, controls);
+      assert.deepEqual(controls, anchors.get(key), key + ' profile shifted with a longer name');
+      const [, y, , h] = controls[2];
+      const bar = await page.locator('.bbar').evaluate(el => el.offsetHeight);
+      assert(y + h <= height - bar, key + ' season totals hidden behind navigation');
+      if (width < 981) continue;
+      const [panel] = await positions(page, '.pl-overview');
+      assert(panel[1] + panel[3] <= height, key + ' overview cut off');
+      const links = await positions(page, '.recent-games a.recent-line');
+      assert.equal(links.length, 5);
+      assert(links.every(([, , , h]) => h >= 44), key + ' short game link');
+    }
+    await page.locator('.page-player .back a').click();
+    await players.first().waitFor();
+  }
 }
 
 async function runAt(run, width, height) {

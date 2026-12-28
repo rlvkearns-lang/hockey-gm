@@ -672,9 +672,15 @@ main:has(> .page-player) {padding-top:0}
 }
 .pl-profile .pl-bio {flex:1 1 280px;overflow-wrap:anywhere}
 .pl-profile .pl-name h1 {--name-size:clamp(28px,3.34vw,48px);font:700 var(--name-size)/1.12 var(--serif); letter-spacing:normal; margin:4px 0}
-/* Size the heading to the space left by the portrait and metrics. */
+/* Reserve the same line height beside the portrait even when a long
+   surname needs smaller type. Allow wrapping at the readability floor. */
 .pl-profile:not(.retired) .pl-bio {container-type:inline-size}
-.pl-profile:not(.retired) .pl-name h1 {font-size:min(var(--name-size),max(19px,8.6cqi));text-wrap:balance}
+.pl-profile:not(.retired) .pl-name h1 {
+  --name-line:min(var(--name-size),max(19px,8.6cqi));
+  font-size:min(var(--name-line),max(16px,165cqi / var(--letters)));
+  line-height:calc(1.12 * var(--name-line));
+  text-wrap:balance;
+}
 /* Size the banner columns by viewport, independent of tier, cap precision and trend. */
 .pl-metrics {
   display:grid;width:clamp(390px,37.5vw,552px);gap:clamp(6px,.8vw,12px);
@@ -863,7 +869,8 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .pl-profile .pl-photo {width:clamp(68px,9vw,88px);height:78px}
   .pl-profile .pl-bio {flex-basis:175px}
   .pl-profile .pl-name h1 {--name-size:clamp(23px,3.3vw,32px)}
-  .pl-profile .pl-details {font-size:12px;gap:4px 9px}
+  .pl-profile .pl-banner {column-gap:clamp(8px,10vw - 64px,12px)}
+  .pl-profile .pl-details {font-size:12px;gap:4px clamp(5px,10vw - 67px,9px)}
   .pl-metrics {width:clamp(312px,41vw,390px);--metric-size:clamp(16px,2vw,19px)}
   .pl-profile .profile-nav {font-size:clamp(13px,1.7vw,15px);--tab-pad:clamp(4px,4vw - 25px,.85vw)}
   .pl-profile {--type-size:clamp(12px,5.4cqi,13px)}
@@ -920,6 +927,31 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .recent-line {font-size:13px}
   .recent-line.labels {font-size:10px}
   .pl-profile .skill-line {font-size:13px; gap:5px}
+}
+
+/* Team-Colours pp. 1–2. Budget the short desktop height for the back
+   link, all seven skills, the five box scores and the team facts. */
+@media (min-width:981px) and (max-height:839px) {
+  .pl-profile {
+    --profile-pad:clamp(8px,8vh - 50px,16px);
+    .pl-banner {padding-block:var(--profile-pad)}
+    .pl-photo {height:clamp(98px,12vh + 12px,112px);width:clamp(104px,9vw,132px)}
+    .pl-photo img:not(.logo) {top:calc(-1 * var(--profile-pad));height:calc(100% + 2 * var(--profile-pad))}
+    .pl-name h1 {--name-size:clamp(28px,min(3.34vw,5.6vh),48px);margin-block:2px}
+    .profile-nav {margin-block:0 12px}
+    .pl-strip {padding-block:var(--profile-pad);margin-bottom:12px}
+    .pl-strip b {margin-top:4px}
+    .pl-overview > :is(section,aside) {padding-block:clamp(12px,8vh - 46px,20px)}
+    .pl-overview > :is(section,aside) > h2 {font-size:clamp(20px,1.65vw,24px);margin-bottom:6px}
+    .skill-line {padding-block:clamp(5px,3vh - 17px,8px)}
+    @media(max-width:1023px) {
+      .skill-line {grid-template-columns:minmax(0,1.85fr) minmax(0,1fr) 2ch 2ch}
+    }
+    .recent-line.labels {min-height:28px}
+    a.recent-line {min-height:44px}
+    .pl-facts .kvs {margin-top:4px}
+    .pl-facts .kv {min-height:32px}
+  }
 }
 
 /* Performance calendar and division tables */
@@ -1540,11 +1572,12 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .pl-profile .pl-strip .strip-team b {margin-top:0}
 }
 @media(max-width:610px){
-  .pl-profile .pl-strip {grid-template-columns:repeat(4,minmax(0,1fr));padding:12px 8px;gap:10px 4px}
+  .pl-profile .pl-strip {grid-template-columns:repeat(4,minmax(0,1fr));padding:8px;gap:6px 4px}
+  .pl-profile .pl-strip > div:not(.strip-team) {display:grid;gap:3px}
+  .pl-profile .pl-strip b {margin-top:0}
   .pl-profile .pl-strip .mono-line {font-size:10px}
-  .pl-profile .pl-strip > div b {font-size:17px}
+  .pl-profile .pl-strip > div b {font-size:clamp(14px,4vw,17px)}
   .pl-profile .skater-strip {grid-template-columns:repeat(6,minmax(0,1fr));column-gap:2px}
-  .pl-profile .skater-strip > div b {font-size:clamp(14px,4vw,17px)}
 }
 /* Team-Colours pp. 1–2. Keep all four figures and both rows of skater
    totals together on small screens. Awards can add a ninth view. */
@@ -1557,10 +1590,10 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .pl-profile:not(.retired) .pl-banner:not(:has(.pl-photo)) {grid-template-columns:minmax(0,1fr)}
   .pl-profile:not(.retired) .pl-bio {display:contents}
   .pl-profile:not(.retired) .pl-photo {grid-area:1/1/3/2;width:70px;height:70px}
-  .pl-profile:not(.retired) .pl-name {min-height:2.24em;font-size:clamp(21px,6vw,28px)}
-  .pl-profile:not(.retired) .pl-name h1 {font-size:inherit;margin:0}
+  .pl-profile:not(.retired) .pl-name {container-type:inline-size;min-height:2.24em;font-size:clamp(21px,6vw,28px)}
+  .pl-profile:not(.retired) .pl-name h1 {font-size:min(1em,max(17px,240cqi / var(--letters)));line-height:1.12;margin:0}
   .pl-profile:not(.retired) :is(.pl-type,.pl-details,.pl-metrics) {grid-column:1/-1}
-  .pl-profile:not(.retired) .pl-metrics {margin-top:10px}
+  .pl-profile:not(.retired) .pl-metrics {margin-top:6px}
   .pl-profile:not(.retired) .pl-details {justify-content:space-between}
 }
 @media (width < 380px) {
@@ -1571,6 +1604,8 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .pl-profile .profile-nav .trade-man {grid-area:3/3}
   .pl-profile .profile-nav button {padding-inline:0}
   .pl-profile .pl-banner {padding:12px;gap:10px}
+  .pl-profile:not(.retired) .pl-banner {column-gap:8px}
+  .pl-profile:not(.retired) .pl-photo {width:60px;height:60px}
   .pl-profile .pl-details {font-size:12px;column-gap:6px}
   .pl-profile .pl-metrics {column-gap:4px;--metric-size:15px}
   .pl-profile .pl-strip .mono-line {font-size:clamp(9px,2.8vw,10px)}
