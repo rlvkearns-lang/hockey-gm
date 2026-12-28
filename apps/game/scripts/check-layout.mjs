@@ -928,6 +928,41 @@ async function checkTradePackages(page) {
   await add('theirs', '2029 3rd (TOR)');
   assert.equal(await page.locator('.tr-box.theirs .tr-asset').count(), 2);
   await check('mixed');
+  await checkTradeLists(page);
+}
+
+// Player position, contract and points can all have different lengths.
+// The columns should line up even when the table becomes a two-line card.
+async function checkTradeLists(page) {
+  const widths = [320, 390, 701, 768, 977, 980, 1024, 1169, 1440];
+  for (const [route, list] of [['blocks', '.tr-others'], ['find', '.tr-find'], ['add/block', '.tr-addpage']]) {
+    await page.goto(game + '#/trades/' + route);
+    await page.locator(list).waitFor();
+    const block = route === 'blocks';
+    const stats = block ? '.tr-market-stats' : '.tr-add-meta';
+    for (const width of widths) {
+      const key = route + ' at ' + width + 'px';
+      await page.setViewportSize({ width, height: width < 701 ? 844 : 720 });
+      const ratings = await positions(page, list + ' ' + stats + (block ? ' strong' : ' .tr-col-ovr'));
+      const points = await positions(page, list + ' ' + stats + (block ? ' .tr-market-points > :last-child' : ' .tr-col-p'));
+      assert(ratings.length > 1 && ratings.length === points.length, key + ' player stats missing');
+      for (const column of [ratings, points]) {
+        const centers = column.map(([x,,w]) => x + w / 2);
+        assert(Math.max(...centers) - Math.min(...centers) <= 1, key + ' player stats misaligned');
+      }
+      const overflow = await page.locator(list + ' :is(.tr-market-table,.tr-add-scroll)').evaluateAll(
+        tables => tables.some(el => el.scrollWidth > el.clientWidth + 1));
+      assert(!overflow, key + ' list overflow');
+      if (width < 980) continue;
+      if (block) {
+        assert(await page.locator(list + ' [data-metric=ovr]').isVisible(), key + ' no column headings');
+      } else if (route === 'find') {
+        const tools = await positions(page, '.tr-find-team select, .tr-find [data-act=find], .tr-find input[type=search]');
+        assert.equal(tools.length, 3);
+        assert(tools.every(([, y,, h]) => y === tools[0][1] && h >= 44), key + ' Find controls wrapped');
+      }
+    }
+  }
 }
 
 // Reuse the three weeks of results. Cover four, five and six calendar rows
