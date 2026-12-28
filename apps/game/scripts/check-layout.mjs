@@ -1105,6 +1105,48 @@ async function checkShortProfiles(page) {
   }
 }
 
+// Open Menu through both navigation bars. All destinations should be in
+// reach without scrolling on a small portrait phone and a wide landscape one.
+async function checkMenu(page) {
+  await page.goto(game);
+  await page.locator('#start').tap();
+  await page.locator('.home-grid').first().waitFor();
+  const controls = '.page-menu .menu-list :is(a,button)';
+  for (const [width, height] of [[320, 568], [390, 844], [667, 375], [768, 1024], [844, 390], [896, 414], [1024, 720], [1440, 720]]) {
+    await page.setViewportSize({ width, height });
+    const menu = page.locator((width > 900 ? '.mast' : '.bbar') + ' a[href="#/menu"]');
+    await menu.click();
+    await page.locator('.page-menu .nav-settings-link').waitFor();
+    assert.equal(await menu.getAttribute('aria-current'), 'page');
+    const rows = await positions(page, controls);
+    const floor = height - await page.locator('.bbar').evaluate(bar => bar.offsetHeight);
+    assert.equal(rows.length, 14);
+    assert(rows.every(([, y, w, h]) => w >= 44 && h >= 44 && y + h <= floor),
+      width + 'px Menu shortcuts too small or behind navigation');
+    assert(await page.locator(controls).evaluateAll(items => items.every(item => {
+      const { left, top, width, height } = item.getBoundingClientRect();
+      return item.scrollWidth <= item.clientWidth + 1 &&
+        [4, width - 4].every(x => item.contains(document.elementFromPoint(left + x, top + height / 2)));
+    })), width + 'px Menu rows clipped or covered');
+    await layoutCheck(page, width)(controls, async () => {
+      await page.locator('.page-menu .nav-settings-link').tap();
+      await page.locator('.preferences').waitFor();
+      await menu.click();
+      await page.locator('.page-menu .nav-settings-link').waitFor();
+    });
+
+    await page.locator('.page-menu a[href="#/roster"]').tap();
+    await page.locator('.page-roster .team-tabs').waitFor();
+    const fixed = layoutCheck(page, width);
+    for (const route of ['lines', 'tactics', 'roster']) {
+      await fixed('.team-tabs a', async () => {
+        await page.locator('.team-tabs a[href="#/' + route + '"]').tap();
+        await page.locator('.page-' + route + ' .team-tabs a[aria-current="page"]').waitFor();
+      });
+    }
+  }
+}
+
 async function runAt(run, width, height) {
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 1000 });
   try {
@@ -1118,6 +1160,8 @@ async function runAt(run, width, height) {
 }
 
 try {
+  await runAt(checkMenu, 390, 844);
+  console.log('Menu navigation passed');
   for (const team of ['VAN', 'MTL', 'DET']) {
     await runAt(page => checkLaptopLineup(page, team), 1280, 720);
     console.log('Laptop Lineup passed for ' + team);

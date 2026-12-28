@@ -17,8 +17,8 @@ export async function tacticsPage(app: App, root: HTMLElement): Promise<void> {
   let v: TacticsView = await app.client.get({ kind: 'tactics' });
   const body = h('div', { class: 'tactics' });
   const alert = h('div', { class: 'alert', role: 'alert', hidden: true });
-  root.append(h('div', { class: 'page-head' }, h('h1', null, 'Tactics'), logoMark(v.club, 'm')),
-    teamTabs('tactics'), alert, body);
+  root.append(h('div', { class: 'page-head' }, h('h1', null, 'Tactics'),
+    teamTabs('tactics'), app.statusEl, logoMark(v.club, 'm')), alert, body);
 
   const current = (): Tactics => v.own ?? v.defaults;
   const valueOf = (c: TacticChoice): string => (current() as unknown as Record<string, string | undefined>)[c.key] ?? c.default;
