@@ -369,7 +369,7 @@ export type RosterView = {
 
 /** `style`: his type, "secondary primary" ("Playmaker Sniper"), the primary alone when pure, null for a goalie or a man with none. `record`: a goalie's "W-L-OTL · .917" once he has played, else ''. */
 export type LineOption = {
-  id: string; name: string;
+  id: string; name: string; nhlId?: number;
   /** Display label, primary first (e.g. RW/LW). The actual slot has its own label. */
   position: string; /** Which hand: his `shoots`; a goalie's catching hand. */ shoots: 'L' | 'R'; overall: number; points: number; record: string; style: string | null; scratched: boolean; potential: Potential | null; trend: Trend;
   /** This season as the Stats page counts it (0 before a game); a goalie's `gp` is his games, `wins` his wins and `svPct` his save % (".917", '' before a shot faced); skaters have wins 0 and ''. */

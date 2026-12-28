@@ -164,6 +164,7 @@ export function linesView(st: LeagueState, clubId: string = st.userClub): LinesV
     const s = sk.get(p.id), g = gt.get(p.id), c = p.contract;
     return {
       playoffs: playoffLine(p.id),
+      ...(p.nhlId > 0 ? { nhlId: p.nhlId } : {}),
       id: p.id, name: p.name, position: positionLabel(p), shoots: isGoalie(p) ? (p.catches ?? 'L') : p.shoots, overall: wholeRating(p.overall), points: s?.p ?? 0, record: goalieLine(g), style: isGoalie(p) ? null : styleLabel(p.style), scratched: scratched.has(p.id), potential: potentialOf(st, p.id), trend: trendOf(st, p.id),
       age: p.age, gp: s?.gp ?? g?.gp ?? 0, g: s?.g ?? 0, a: s?.a ?? 0, wins: g?.w ?? 0, gaa: g?.gp ? decimal(g.gaa, 2) : '', svPct: g === undefined || g.sa === 0 ? '' : pct3(g.savePct),
       contract: contractShape(c),

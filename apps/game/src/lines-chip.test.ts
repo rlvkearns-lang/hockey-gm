@@ -55,6 +55,32 @@ function flick(el: Element, x0: number, x1: number, ms: number, y1 = 100): void 
   touch(el, 'touchend', x1, y1, 5000 + ms);
 }
 
+describe('Lineup portraits', () => {
+  it('matches skaters, reserves and goalies to NHL identities and keeps the crest on failure', async () => {
+    await open(0);
+    const view = await client().get({ kind: 'lines' });
+    const players = [...view.skaters, ...view.goalies];
+    const cards = $$('.even-board .chip:not(.rotate)');
+    expect(cards.length).toBeGreaterThan(20);
+    expect($('.rotate .line-portrait')).toBeNull();
+    for (const card of cards) {
+      const id = card.dataset.player || card.dataset.goalie;
+      const player = players.find(p => p.id === id)!;
+      const frame = card.querySelector('.line-portrait')!;
+      const photo = frame.querySelector<HTMLImageElement>('img:not(.logo)')!;
+      expect(player.nhlId).toBeGreaterThan(0);
+      expect(photo.src).toBe('https://assets.nhle.com/mugs/nhl/latest/' + player.nhlId + '.png');
+      expect(photo.draggable).toBe(false);
+      expect(frame.querySelector('[data-team-logo="VAN"]')).not.toBeNull();
+      const success = Boolean(card.dataset.goalie);
+      photo.dispatchEvent(new Event(success ? 'load' : 'error'));
+      expect(frame.childElementCount).toBe(1);
+      expect(frame.contains(photo)).toBe(success);
+      expect(frame.querySelector('.logo') !== null).toBe(!success);
+    }
+  });
+});
+
 describe('the numbers on a Lines chip', () => {
   it('a skater\'s last row reads N GP · N G · N A · N P, a goalie\'s N GP · N W · .917, and the first row no longer has pts', async () => {
     await open();

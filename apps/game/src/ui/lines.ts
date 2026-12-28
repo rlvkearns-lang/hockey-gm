@@ -9,7 +9,7 @@
 import { keepCardTaps } from './profile-taps';
 import type { ClubPatch } from '@hockey/league';
 import type { LineGroup, LineGroupKey, LineOption, LinesView } from '../protocol';
-import { logoMark } from './logos';
+import { playerThumbnail } from './portrait';
 import { initialName, money, yrs } from '../format';
 import { autosave } from '../store';
 import type { App } from './app';
@@ -284,7 +284,9 @@ export async function linesPage(app: App, root: HTMLElement, args: string[] = []
     if (!o) return h('span', { class: 'chip-name' }, fallback);
     return h('span', { class: 'chip-name', 'data-go': o.id, title: o.name }, compact ? initialName(o.name) : o.name);
   };
+  const portrait = (o: LineOption) => playerThumbnail(v.club, o.nhlId, 'line-portrait');
   const chipFace = (o: LineOption | undefined, fallback: string, compact: boolean, ...tags: (Node | null)[]) => [
+    o ? portrait(o) : null,
     h('span', { class: o && !compact ? 'chip-row full-face' : 'chip-row' }, chipName(o, fallback, compact), o === undefined ? null : h('span', { class: 'chip-meta' }, ...faceMeta(o)), ...tags),
     o?.style || o?.potential ? h('span', { class: 'chip-sub' }, h('span', { class: 'chip-style' }, o.style ?? ''), o.potential ? potStars(o.potential.stars, o.potential, 'chip-pot') : null) : null,
     o === undefined ? null : statRow(o),
@@ -408,7 +410,7 @@ export async function linesPage(app: App, root: HTMLElement, args: string[] = []
       },
     }, id === null
       ? [h('span', { class: 'chip-row' }, h('span', { class: 'chip-name' }, 'Coach rotates')), h('span', { class: 'chip-style' }, `${starter?.name ?? '—'} starts${backup ? `, ${backup.name} one in ${v.goalie.backupEvery}` : ''}`)]
-      : [logoMark(v.club, 'm'), ...chipFace(o, id!, !expanded),
+      : [...chipFace(o, id!, !expanded),
           o && role(o) ? h('span', { class: 'keeper-role' }, role(o)) : null]);
     // Sitting a goalie out or dressing him: only with a third goalie or a scratched one (two dressed goalies leave nothing to choose).
     const row = (o: LineOption) => {
@@ -426,7 +428,7 @@ export async function linesPage(app: App, root: HTMLElement, args: string[] = []
     return h('section', { class: 'scratch-list' },
       h('div', { class: 'group-head' }, h('h2', null, 'Scratches · ' + out.length), h('a', { href: '#/roster' }, 'Team ›')),
       ...out.map((o) => h('div', { class: 'scratch-row' },
-        playerLink(o.id, o.name), h('span', { class: 'chip-meta' }, ...faceMeta(o)), statRow(o), scratchButton(o, 'dress'))));
+        h('span', { class: 'scratch-player' }, portrait(o), playerLink(o.id, o.name)), h('span', { class: 'chip-meta' }, ...faceMeta(o)), statRow(o), scratchButton(o, 'dress'))));
   }
 
   function draw(): void {

@@ -36,6 +36,24 @@ function layoutCheck(page, width) {
   };
 }
 
+// Failed or disabled photo requests leave a crest in the same place as the headshot.
+async function checkLinePortraits(page, width) {
+  const cards = page.locator('.lines :is(.chip[data-player]:not([data-player=""]),.goalie-chip:not(.rotate)):visible');
+  const bad = await cards.evaluateAll(nodes => nodes.filter(card => {
+    const frame = card.querySelector('.line-portrait');
+    if (!frame?.querySelector('img.logo')) return true;
+    const face = frame.getBoundingClientRect();
+    const row = card.closest('.slot-body') ?? card;
+    return face.width < 28 || face.height < 28 ||
+      [...row.querySelectorAll('.chip-name,.chip-meta strong,.line-readout,.lock')].some(el => {
+        const r = el.getBoundingClientRect();
+        return face.left < r.right - 1 && face.right > r.left + 1 &&
+          face.top < r.bottom - 1 && face.bottom > r.top + 1;
+      });
+  }).map(card => card.getAttribute('aria-label')));
+  assert.deepEqual(bad, [], width + 'px missing or overlapping Lineup portrait');
+}
+
 // Exercise late-season digit counts without changing the game or its save.
 async function checkSkaterTotals(page, width) {
   const totals = page.locator('.even-board .slot-body .line-totals:not([aria-hidden])');
@@ -553,6 +571,7 @@ async function check(page, width) {
         if (width <= 720) assert(box.x === prev.x && box.y >= prev.y + prev.height);
       }
     }
+    await checkLinePortraits(page, width);
     await cycle('.chips-switch button', toolbar + ', ' + slots + ' .slot-body, ' + slots + ' .chip-meta strong');
     await page.locator('.chips-switch button').first().click();
     const first = page.locator(slots + ' .chip').first();
@@ -569,6 +588,7 @@ async function check(page, width) {
     if (expanded) await fixed(toolbar, () => details.click());
     await cycle('.chips-switch button', toolbar + ', ' + cards);
     await page.locator('.chips-switch button').first().click();
+    await checkLinePortraits(page, width);
     await checkSkaterTotals(page, width);
     // Team-Colours p. 3 puts LD above RD, including when Details is open.
     // Small screens can stack whole pairs but must keep partners together.
@@ -635,6 +655,7 @@ async function check(page, width) {
         const gap = first.y - button.y - button.height;
         assert(gap >= 0 && gap <= 16, width + 'px bench opened away from its button');
       }
+      await checkLinePortraits(page, width);
       await cycle('.chips-switch button', toolbar + ', .line-bench[open] .chip, .line-bench[open] .chip-meta strong');
       await page.locator('.chips-switch button').first().click();
       await fixed(stable, async () => {
@@ -998,6 +1019,7 @@ async function checkLaptopLineup(page, team) {
     await page.setViewportSize({ width, height });
     const rows = await positions(page, '.even-board .slot-body, .even-board .goalie-chip');
     assert.equal(rows.length, 18 + await goalies.count() + 1);
+    await checkLinePortraits(page, width);
     assert(rows.every(([, y, , h]) => y + h <= height && h >= 44),
       team + ' ' + width + 'px lineup below the fold or short target');
     for (const group of ['forwards', 'defence']) {

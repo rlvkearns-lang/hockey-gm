@@ -6,7 +6,7 @@
 import { keepCardTaps } from './profile-taps';
 import { positionsOf } from '../positions';
 import './trade-block.css';
-import { showPhotos } from './settings';
+import { playerThumbnail } from './portrait';
 import type { Asset, Deal } from '@hockey/league';
 import { capM, money, signed } from '../format';
 import type { AssetRow, CardView, DealCheck, OfferRow, SaidLine, TradeReply, TradesView, TradeTeam } from '../protocol';
@@ -42,17 +42,6 @@ const cols: { key: string; label: string; of: (r: AssetRow) => number | string }
   { key: 'a', label: 'A', of: (r) => r.player?.a ?? 0 },
   { key: 'p', label: 'PTS', of: (r) => r.player?.pts ?? 0 },
 ];
-
-function tradePortrait(r: AssetRow, team: string): HTMLElement {
-  const frame = h('span', { class: 'tr-portrait', 'aria-hidden': 'true' }, logoMark(team, 'm'));
-  if (r.player?.photo && showPhotos()) {
-    const image = h('img', { loading: 'lazy', alt: '', referrerpolicy: 'no-referrer' });
-    image.onload = () => frame.replaceChildren(image);
-    image.src = 'https://assets.nhle.com/mugs/nhl/latest/' + r.player.photo + '.png';
-    frame.append(image);
-  }
-  return frame;
-}
 
 // Keep native keyboard selection and profile links independent of the rest of the card.
 function selectAsset(event: Event): void {
@@ -606,7 +595,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     const name = assetName(row.asset, row.text);
     if (name instanceof HTMLElement) name.classList.add('tr-name');
     return h('div', { class: 'tr-market-player' },
-      tradePortrait(row, team),
+      playerThumbnail(team, row.player?.photo, 'tr-portrait'),
       h('div', { class: 'tr-row-main' }, h('b', null, name), teamHead(team, 'tr-code')),
       assetValue(row, scale),
       p ? h('div', { class: 'tr-market-stats num' },
@@ -941,7 +930,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       });
     };
     const name = (r: AssetRow): HTMLElement => h('span', { class: 'tr-add-name' },
-      r.player ? tradePortrait(r, o.t.id) : null,
+      r.player ? playerThumbnail(o.t.id, r.player.photo, 'tr-portrait') : null,
       h('span', { class: 'tr-add-title' }, assetName(r.asset, r.text)),
       o.onBlock.has(idOf(r)) ? h('span', { class: 'tr-dot block', role: 'img', 'aria-label': 'On the block', title: 'On the block' }) : null,
       r.player?.clause ? h('span', { class: 'badge tr-clause-badge' }, r.player.clause) : null,
