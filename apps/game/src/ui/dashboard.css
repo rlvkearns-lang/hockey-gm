@@ -650,7 +650,13 @@ html {scrollbar-gutter:stable}
   .pl-profile .pl-photo:has(img:not(.logo)) {align-self:flex-end;overflow:visible}
   .pl-profile .pl-photo img:not(.logo) {height:calc(100% + 32px);top:-16px}
 }
-.pl-profile .pl-photo .logo {width:100%; height:100%; transform:scale(1.55)}
+/* The crests include transparent padding. Match the 200px SVG canvas in
+   the 132px desktop slot without clipping the tips of taller marks. */
+.pl-profile .pl-photo:has(> .logo) {overflow:visible}
+.pl-profile .pl-photo .logo {
+  width:100%;height:100%;max-width:none;max-height:none;
+  transform:scale(1.515);pointer-events:none
+}
 main:has(> .page-player) {padding-top:0}
 .page-player > .back {margin:0}
 .page-player > .back a {display:inline-flex;align-items:center;min-height:44px;padding-right:16px}
@@ -943,6 +949,7 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
     --profile-pad:clamp(8px,8vh - 50px,16px);
     .pl-banner {padding-block:var(--profile-pad)}
     .pl-photo {height:clamp(98px,12vh + 12px,112px);width:clamp(104px,9vw,132px)}
+    .pl-photo .logo {transform:scale(1.36)}
     .pl-photo img:not(.logo) {top:calc(-1 * var(--profile-pad));height:calc(100% + 2 * var(--profile-pad))}
     .pl-name h1 {--name-size:clamp(28px,min(3.34vw,5.6vh),48px);margin-block:2px}
     .profile-nav {margin-block:0 12px}
@@ -1732,7 +1739,6 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .recent-line {font-size:12px}
 }
 .pl-profile .alumni-facts {display:flex;flex-wrap:wrap;gap:12px 32px;margin:16px 0}
-.pl-profile .pl-photo .logo {max-width:none;max-height:none}
 .pl-profile .pl-metrics strong {overflow-wrap:anywhere}
 
 /* Team record and payroll follow the player overview's season strip. */

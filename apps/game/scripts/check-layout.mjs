@@ -1,11 +1,16 @@
 // Run after build:single with Playwright installed: node apps/game/scripts/check-layout.mjs
+// For the private offline build add --headshots /path/to/index.html.
+// Add --portraits-only for just the Lineup and Team logos checks.
 // Exercise the real controls in disposable, offline games. Compare document coordinates
 // so scrolling a control into view is not mistaken for a change to the layout.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const game = new URL('../dist-single/index.html', import.meta.url).href;
+const { values } = parseArgs({ options: { headshots: { type: 'string' }, 'portraits-only': { type: 'boolean' } } });
+const game = values.headshots ? pathToFileURL(values.headshots).href : new URL('../dist-single/index.html', import.meta.url).href;
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 
 async function positions(page, selector) {
@@ -36,22 +41,112 @@ function layoutCheck(page, width) {
   };
 }
 
-// Failed or disabled photo requests leave a crest in the same place as the headshot.
-async function checkLinePortraits(page, width) {
+// An embedded photo must replace the crest. With requests blocked on the
+// standard build, or Team logos selected, the crest itself must render.
+async function checkLinePortraits(page, width, photos = Boolean(values.headshots)) {
   const cards = page.locator('.lines :is(.chip[data-player]:not([data-player=""]),.goalie-chip:not(.rotate)):visible');
-  const bad = await cards.evaluateAll(nodes => nodes.filter(card => {
+  assert(await cards.count(), 'No Lineup players to check');
+  const selector = photos ? 'img[src^="data:image/webp;base64,"]:not(.logo)' : 'img.logo[data-team-logo]';
+  await cards.evaluateAll(async (nodes, selector) => {
+    await Promise.all(nodes.map(async card => {
+      const image = card.querySelector('.line-portrait > ' + selector);
+      if (!image) throw new Error('Missing ' + selector + ' for ' + card.getAttribute('aria-label'));
+      // Exercise lazy pictures below the fold without moving the viewport.
+      if (!image.complete) image.loading = 'eager';
+      await image.decode();
+    }));
+    await new Promise(resolve => requestAnimationFrame(resolve));
+  }, selector);
+  const bad = await cards.evaluateAll((nodes, selector) => nodes.filter(card => {
     const frame = card.querySelector('.line-portrait');
-    if (!frame?.querySelector('img.logo')) return true;
+    const image = frame?.querySelector(selector);
+    if (!image?.complete || !image.naturalWidth || !image.naturalHeight ||
+      !image.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return true;
     const face = frame.getBoundingClientRect();
+    const picture = image.getBoundingClientRect();
     const row = card.closest('.slot-body') ?? card;
     return face.width < 28 || face.height < 28 ||
+      ['left', 'top', 'right', 'bottom'].some(edge => Math.abs(face[edge] - picture[edge]) > 1) ||
       [...row.querySelectorAll('.chip-name,.chip-meta strong,.line-readout,.lock')].some(el => {
         const r = el.getBoundingClientRect();
         return face.left < r.right - 1 && face.right > r.left + 1 &&
           face.top < r.bottom - 1 && face.bottom > r.top + 1;
       });
-  }).map(card => card.getAttribute('aria-label')));
+  }).map(card => card.getAttribute('aria-label')), selector);
   assert.deepEqual(bad, [], width + 'px missing or overlapping Lineup portrait');
+}
+
+async function checkPortraitSettings(page, width) {
+  await page.goto(game);
+  await page.locator('.pick:has(input[value="VAN"])').click();
+  await page.locator('#seed').fill('7');
+  await page.locator('#start').click();
+  await page.locator('.home-grid').first().waitFor();
+  for (const logos of [false, true]) {
+    if (logos) {
+      await page.goto(game + '#/settings');
+      await page.locator('.setting-option:has(input[value="logos"])').click();
+      await page.locator('.setting-option:has(input[value="light"])').click();
+    }
+    await page.goto(game + '#/lines');
+    const board = page.locator('.even-board');
+    await board.waitFor();
+    assert.equal(await board.locator('.slot-body .chip:visible').count(), 18);
+    assert.equal(await board.locator('.goalie-chip:not(.rotate):visible').count(), 3);
+    for (const group of ['forwards', 'defence']) {
+      const bench = board.locator('section[data-group="' + group + '"] .line-bench');
+      await bench.locator('summary').click();
+      await bench.locator('.tray-chip').first().waitFor();
+    }
+    await checkLinePortraits(page, width, Boolean(values.headshots) && !logos);
+    if (logos) assert.equal(await board.locator('.line-portrait img:not(.logo)').count(), 0);
+    await board.locator('.slot-body .chip-name[data-go]').first().click();
+    const photo = Boolean(values.headshots) && !logos;
+    const portrait = page.locator('.pl-photo > ' + (photo ? 'img[src^="data:image/webp;base64,"]' : 'img.logo'));
+    await portrait.waitFor();
+    await portrait.evaluate(image => image.decode());
+    await checkProfilePortrait(portrait);
+  }
+}
+
+async function checkProfilePortrait(portrait) {
+  const clipped = await portrait.evaluate(image => {
+    if (!image.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return true;
+    const frame = image.parentElement;
+    const banner = frame.closest('.pl-banner');
+    const box = image.getBoundingClientRect();
+    const bounds = banner.getBoundingClientRect();
+    const name = banner.querySelector('h1').getBoundingClientRect();
+    const crop = getComputedStyle(frame).overflow === 'visible' ? bounds : frame.getBoundingClientRect();
+    const left = Math.max(bounds.left, crop.left);
+    const right = Math.min(bounds.right, crop.right, name.left);
+    const top = Math.max(bounds.top, crop.top);
+    const bottom = Math.min(bounds.bottom, crop.bottom);
+    if (!image.classList.contains('logo')) {
+      return box.left < left - 1 || box.right > right + 1 || box.top < top - 1 || box.bottom > bottom + 1;
+    }
+    // The bundled 960 × 640 SVGs have transparent margins. Only their
+    // painted pixels need to fit between the banner edge and the name.
+    const canvas = document.createElement('canvas');
+    canvas.width = 960;
+    canvas.height = 640;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const scale = Math.min(box.width / canvas.width, box.height / canvas.height);
+    const x0 = box.left + (box.width - canvas.width * scale) / 2;
+    const y0 = box.top + (box.height - canvas.height * scale) / 2;
+    let pixels = 0;
+    for (let i = 0; i < data.length / 4; i++) {
+      if (data[4 * i + 3] < 128) continue;
+      const x = x0 + (i % canvas.width + 0.5) * scale;
+      const y = y0 + (Math.floor(i / canvas.width) + 0.5) * scale;
+      if (x < left || x >= right || y < top || y > bottom) return true;
+      pixels++;
+    }
+    return pixels === 0;
+  });
+  assert(!clipped, 'Hidden, clipped or overlapping profile portrait');
 }
 
 // Exercise late-season digit counts without changing the game or its save.
@@ -1743,7 +1838,7 @@ async function runAt(run, width, height) {
   }
 }
 
-try {
+async function checkLayouts() {
   for (const width of [390, 1440]) await runAt(checkProfileReturn, width, 844);
   console.log('Matchup, Tickers and Lineup profile returns passed');
   await runAt(checkKeyboard, 390, 844);
@@ -1765,6 +1860,14 @@ try {
     await runAt(check, width, height);
     console.log('Layout passed at ' + width + ' × ' + height);
   }
+}
+
+try {
+  for (const [width, height] of [[320, 844], [390, 844], [1440, 844], [1440, 720]]) {
+    await runAt(checkPortraitSettings, width, height);
+  }
+  console.log('Lineup portraits, both benches and Team logos passed');
+  if (!values['portraits-only']) await checkLayouts();
 } finally {
   await browser.close();
 }

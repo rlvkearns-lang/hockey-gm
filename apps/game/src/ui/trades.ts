@@ -96,7 +96,14 @@ type Found = { draft?: boolean; team: string; teamName: string; card: CardView; 
 // A profile or builder detour only. Replacing the summary (sim, trade, load, new game)
 // invalidates the preview without writing anything to the save.
 type BlockView = { query: string; sort: string; ascending: boolean };
-type AssetSelection = { keys: string[]; view: TableView; query: string };
+type AssetSelection = { keys: string[]; view: TableView; query: string; stripLeft: number; focusedRow: string | undefined };
+// Only return to the row when a keyboard user opened it directly. Results
+// and Compare all manage their own focus outside the picker.
+function inspectedRow(event: MouseEvent): string | undefined {
+  if (event.detail !== 0 || !(event.target instanceof Element)) return;
+  const link = event.target.closest('a.plink, .tr-pick-team');
+  if (link === document.activeElement) return link?.closest<HTMLElement>('.tr-add-row')?.dataset.key;
+}
 const profileReturns = new WeakMap<App, { summary: App['summary']; pageTop: number } & (
   | { page: 'build'; draft: string; answer: Answer }
   | { page: 'blocks'; team: string; mine: BlockView; others: BlockView; mineTop: number; scroll: number }
@@ -197,6 +204,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       compareTop = returning.top;
     }
   }
+  const selection = () => root.querySelector<HTMLElement>('.tr-selection .tr-package');
   const rememberFind = (e: MouseEvent): void => {
     if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || !(e.target instanceof Element)) return;
     const link = e.target.closest('a.plink, .tr-pick-team, button[data-act="load"]');
@@ -205,7 +213,8 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     const index = slide?.parentElement ? Array.from(slide.parentElement.children).indexOf(slide)
       : Number(link.closest<HTMLElement>('[data-return]')?.dataset.return ?? foundAt);
     profileReturns.set(app, { page: 'find', other: findOther, summary: app.summary, pageTop: window.scrollY, keys: [...findTicked], view: { ...findView },
-      query: findQuery, offers: found, index, retention: new Map(findKeep), compare, top: link.closest('.tr-compare')?.scrollTop ?? compareTop });
+      query: findQuery, stripLeft: selection()?.scrollLeft ?? 0, focusedRow: inspectedRow(e),
+      offers: found, index, retention: new Map(findKeep), compare, top: link.closest('.tr-compare')?.scrollTop ?? compareTop });
   };
   /** The deal's own address: its offer, its team, or the plain one. */
   const dealAddress = (): string => (origin !== null ? `#/trades/offer/${origin}` : team === null ? '#/trades' : `#/trades/${team}`);
@@ -806,9 +815,21 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   function selectionStrip(t: TradeTeam, keys: Set<string>, controls?: (row: AssetRow) => HTMLElement | null, onRemove?: () => void) {
     const node = h('div', { class: 'tr-package', role: 'group', 'aria-label': 'Selected assets' });
     const refresh = (): void => {
-      node.replaceChildren(...rowsOf(t).filter(r => keys.has(keyOf(r.asset))).map(r => {
+      node.replaceChildren(...rowsOf(t).filter(r => keys.has(keyOf(r.asset))).map((r, index) => {
         const remove = h('button', { type: 'button', class: 'mini', disabled: busy, 'aria-label': 'Remove ' + r.text,
-          onclick: () => { keys.delete(keyOf(r.asset)); onRemove?.(); paint(); } }, r.text, ' ×');
+          onclick: (event: Event) => {
+            // A tap on the last asset must not open the phone keyboard.
+            const keyboard = event instanceof MouseEvent && event.detail === 0 && document.activeElement === remove;
+            keys.delete(keyOf(r.asset));
+            onRemove?.();
+            paint();
+            if (!keyboard) return;
+            // Keep keyboard editing in the strip, even when the row is filtered out.
+            const buttons = selection()?.querySelectorAll('button');
+            const next = buttons?.[index] ?? buttons?.[index - 1] ?? root.querySelector<HTMLInputElement>('.tr-selection input[type=search]');
+            next?.focus({ preventScroll: true });
+            next?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+          } }, r.text, ' ×');
         const extra = controls?.(r);
         return extra ? h('div', { class: 'tr-find-retain' }, remove, extra) : remove;
       }));
@@ -1154,7 +1175,6 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       const button = event.currentTarget as HTMLElement;
       const picker = o.act === 'find-pick' ? '#trade-find:not([hidden]) .tr-find' : '#trade-add .tr-addpage';
       const panel = root.querySelector(picker);
-      const left = panel?.querySelector('.tr-package')?.scrollLeft ?? 0;
       // The same column occurs in several groups. Sorting preserves heading
       // order, and filtering preserves chip order even when groups disappear.
       const options = button.hasAttribute('data-chip') ? '[data-chip]' : '[data-sort]';
@@ -1164,7 +1184,6 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       paint();
       const next = root.querySelector(picker);
       if (!next) return;
-      if (left) next.querySelector<HTMLElement>('.tr-package')!.scrollLeft = left;
       if (index < 0) return;
       const target = collapsed ? next.querySelector<HTMLElement>(`[data-act="${disclosure}"]`) : next.querySelectorAll<HTMLElement>(options)[index];
       target?.focus();
@@ -1257,7 +1276,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       if (busy || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey ||
           !(e.target instanceof Element) || !e.target.closest('a.plink, .tr-pick-team')) return;
       profileReturns.set(app, { page: side, partner: team, summary: app.summary, pageTop: window.scrollY,
-        keys: [...ticked], view: { ...addView }, query: addQuery });
+        keys: [...ticked], view: { ...addView }, query: addQuery, stripLeft: selected.node.scrollLeft, focusedRow: inspectedRow(e) });
     }, true);
     filterAssets(panel, t, search, empty, value => { addQuery = value; });
     return panel;
@@ -1350,6 +1369,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     try { y = window.scrollY; } catch { /* no window */ }
     // What the redraw keeps: the inner scroll of each scrolling list and the control that has the focus.
     const restoreScrolls = keepScrolls(root, SCROLLERS);
+    const stripLeft = selection()?.scrollLeft ?? 0;
     const active = document.activeElement instanceof HTMLElement && root.contains(document.activeElement) ? focusKey(document.activeElement) : null;
     const pages: { id: Section; label: string; href: string }[] = [
       { id: 'build', label: 'Build trade', href: dealAddress() },
@@ -1382,9 +1402,19 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       const snapshot = pageReturn;
       pageReturn = undefined;
       const panel = panels.find(p => !p.hidden);
-      if (snapshot.pageTop) requestAnimationFrame(() => {
-        if (panel?.isConnected && snapshot.summary === app.summary && profileReturns.get(app) === snapshot)
-          window.scrollTo(0, snapshot.pageTop);
+      const left = 'stripLeft' in snapshot ? snapshot.stripLeft : 0;
+      const key = 'focusedRow' in snapshot ? snapshot.focusedRow : undefined;
+      if (snapshot.pageTop || left || key) requestAnimationFrame(() => {
+        if (!panel?.isConnected || snapshot.summary !== app.summary || profileReturns.get(app) !== snapshot) return;
+        const strip = selection();
+        if (left && strip) strip.scrollLeft = left;
+        if (snapshot.pageTop) window.scrollTo(0, snapshot.pageTop);
+        // The router focuses the page title on mount. Leave any subsequent
+        // focus change (including a header menu) alone.
+        if (key && (document.activeElement === document.body || document.activeElement === root.querySelector('h1'))) {
+          const row = [...panel.querySelectorAll<HTMLElement>('.tr-add-row')].find(r => r.dataset.key === key);
+          if (row && !row.closest('[hidden]')) row.querySelector<HTMLElement>('a.plink, .tr-pick-team')?.focus({ preventScroll: true });
+        }
       });
     }
     if (section === 'blocks' && !addTo) {
@@ -1411,6 +1441,8 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     }
     if (y > 0) { try { window.scrollTo(0, y); } catch { /* not every host scrolls */ } }
     restoreScrolls();
+    const strip = selection();
+    if (strip && stripLeft) strip.scrollLeft = stripLeft;
     if (active !== null) { const el = [...root.querySelectorAll<HTMLElement>('[data-act], [data-filter]')].find((e) => focusKey(e) === active); try { el?.focus({ preventScroll: true }); } catch { /* ignore */ } }
     // The AI is asked for each GM's line on the page that has not had it, once; the writing mark stays until it comes (the built-in words if it does not).
     const lines = [...v.offers.map((o) => o.said), ans?.said ?? null].filter((s): s is SaidLine => s !== null && s.ask !== null).map(live);
