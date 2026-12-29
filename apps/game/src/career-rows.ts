@@ -64,10 +64,11 @@ function playoffLine(st: LeagueState, id: string, goalie: boolean, year: number)
 export function careerRows(st: LeagueState, real: CareersFile | undefined, id: string): PlayerView['career'] {
   const player = st.clubs.flatMap((c) => c.players).find((x) => x.id === id)
     ?? st.freeAgents?.find((f) => f.player.id === id)?.player;
-  const position = player?.position ?? st.offseason?.retired.find((r) => r.id === id)?.position ?? st.alumni?.[id]?.position ?? '';
+  const position = player?.position ?? st.offseason?.retired.find((r) => r.id === id)?.position
+    ?? st.offseason?.released?.find((r) => r.id === id)?.position ?? st.alumni?.[id]?.position;
   const goalie = position === 'G';
   const sim = st.careers?.[id];
-  // This season's books, while the season is open (a closed season is already in `careers`).
+  // A closed season normally comes from the career archive.
   const now: CareerBook | undefined = st.offseason === null ? seasonLines(st)[id] : undefined;
   const nowSplit = st.offseason === null ? seasonSplits(st)[id] ?? [] : [];
   const simSplit = st.careerSplits?.[id] ?? [];
@@ -90,12 +91,19 @@ export function careerRows(st: LeagueState, real: CareersFile | undefined, id: s
     if (part !== null) rows.push(part);
     for (const l of sim?.[which] ?? []) season(l, seasonLabel(l[0]), 'sim', simSplit);
     for (const l of now?.[which] ?? []) season(l, 'This season', 'now', nowSplit);
-    if (which === 'p') {
-      const year = Number(st.season.slice(0, 4));
-      if (!lines.some(l => l[0] === year)) {
+    const year = Number(st.season.slice(0, 4));
+    if (!lines.some(l => l[0] === year)) {
+      const open = st.offseason === null;
+      if (which === 'p') {
         const line = playoffLine(st, id, goalie, year);
-        const open = st.offseason === null;
         if (line !== null) season(line, open ? 'This season' : seasonLabel(year), open ? 'now' : 'sim', []);
+      } else if (!open && (goalie ? st.stats.regular.goalies : st.stats.regular.skaters)[id]?.gp) {
+        // An older summer save can still have the finished season's stats without its career row.
+        const line = seasonLines(st)[id]?.r[0];
+        if (line) {
+          const parts = simSplit.some(x => x[0] === year) ? simSplit : seasonSplits(st)[id] ?? [];
+          season(line, seasonLabel(year), 'sim', parts);
+        }
       }
     }
     if (lines.length === 0) return rows;

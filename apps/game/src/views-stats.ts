@@ -14,8 +14,12 @@ const GOALIE_KEYS = ['name', 'club', 'gp', 'gs', 'w', 'l', 'otl', 'sa', 'saves',
 const RATES = { skaters: ['pPerGp', 'shootingPct', 'toiPerGame', 'faceoffPct'], goalies: ['savePct', 'gaa'] };
 const FORWARD = new Set(['C', 'LW', 'RW']), DEFENCE = new Set(['LD', 'RD']);
 
-function value(r: Row, key: string): number | string {
-  if (key === 'pPerGp') { const s = r as SkaterTotal; return s.gp === 0 ? 0 : s.p / s.gp; }
+function value(r: Row, key: string): number | string | null {
+  if ('shots' in r) {
+    if (key === 'pPerGp') return r.gp === 0 ? null : r.p / r.gp;
+    if (key === 'shootingPct' && r.shots === 0) return null;
+    if (key === 'faceoffPct' && r.faceoffsWon + r.faceoffsLost === 0) return null;
+  }
   return (r as unknown as Record<string, number | string>)[key] ?? 0;
 }
 
@@ -44,8 +48,11 @@ export function statsView(st: LeagueState, q: StatsQuery): StatsView {
   const dir = q.desc ? -1 : 1;
   const order = pool.map((r, i) => [r, i] as const).sort(([a, ia], [b, ib]) => {
     const x = value(a, sort), y = value(b, sort);
+    // Blank percentages follow measured results, including 0%, in either direction.
+    if (x === null || y === null) return x === y ? ia - ib : x === null ? 1 : -1;
     const c = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y));
-    return c * dir || ia - ib;
+    // Match both Home boards when tied goalies straddle the fifth spot.
+    return c * dir || (sort === 'savePct' ? b.gp - a.gp : 0) || ia - ib;
   }).map(([r], place) => ({ r, place: place + 1 }));
   const shown = q.club === undefined || q.club === '' ? order : order.filter((o) => o.r.club === q.club);
   const total = shown.length;

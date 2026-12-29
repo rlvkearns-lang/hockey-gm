@@ -69,6 +69,46 @@ it('keeps the unsigned Home goalie’s name, team, shots and saves in Stats', ()
   expect(view.rows.find(row => row.id === id)).toMatchObject({ id, name, club, gp, sa, saves: sv, ga, w });
 });
 
+function unsignedRookies(age = 25, priorGames = 25) {
+  const { st, before } = summer();
+  // Only the two unsigned players qualify. The summer career totals include this season's game.
+  st.careerBase = {};
+  for (const team of st.clubs) for (const p of team.players) st.careerBase[p.id] = [100, 0, 0];
+  for (const entry of st.freeAgents!) {
+    const { player } = entry;
+    entry.player = { ...player, age };
+    const line = st.stats.regular.skaters[player.id] ?? st.stats.regular.goalies[player.id]!;
+    st.careerBase[player.id] = [priorGames + line.gp, 0, 0];
+    st.gamesBefore[player.id] = priorGames + line.gp;
+  }
+  const rookies = (who: StatsQuery['who']) => statsView(st, {
+    who, club: 'VAN', sort: who === 'skaters' ? 'p' : 'w', desc: true, page: 0, playoffs: false, rookies: true,
+  }).rows;
+  return { st, before, rookies };
+}
+
+it('keeps the unsigned rookie on both Home scoring boards for the season just played', () => {
+  const { st, before } = unsignedRookies();
+  const after = home(st);
+  expect(after.leaders.rookies).toEqual([before.teamLeaders.points[0]]);
+  expect(after.teamLeaders.rookies).toEqual(after.leaders.rookies);
+});
+
+it.each(['skaters', 'goalies'] as const)('keeps unsigned rookie %s in Stats with and without career totals', who => {
+  const { st, before, rookies } = unsignedRookies();
+  const { id, name, club, gp } = who === 'skaters' ? before.topScorers[0]! : before.teamLeaders.savePct[0]!;
+  expect(rookies(who)).toMatchObject([{ id, name, club, gp }]);
+  delete st.careerBase;
+  expect(rookies(who).find(row => row.id === id)).toMatchObject({ id, name, club, gp });
+});
+
+it.each([[26, 25], [25, 26]])('excludes unsigned veterans at age %i with %i prior games', (age, games) => {
+  const { st, rookies } = unsignedRookies(age, games);
+  expect(home(st).leaders.rookies).toEqual([]);
+  expect(rookies('skaters')).toEqual([]);
+  expect(rookies('goalies')).toEqual([]);
+});
+
 it('preserves roster identities and recorded stats when the free agent pool is absent', () => {
   const { st, before } = summer();
   delete st.freeAgents;

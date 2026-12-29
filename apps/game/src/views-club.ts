@@ -428,6 +428,14 @@ function draftedOf(d: LeaguePlayer['drafted'] | undefined, id: string): { drafte
   return /^\d+$/.test(id) ? { drafted: null } : {};
 }
 
+/** Older saves can record a release only on this summer's list. */
+function departure(st: LeagueState, id: string) {
+  const left = st.alumni?.[id]?.left;
+  if (left === 'unsigned') return { unsigned: true };
+  if (left === 'released' || st.offseason?.released?.some(r => r.id === id)) return { released: true };
+  return {};
+}
+
 /** What the Player page shows of a man who retired this summer: what the summary knows, nothing of ratings or lines. */
 function retiredView(st: LeagueState, r: OffseasonPlayer, real?: CareersFile, records?: RecordsFile): PlayerView {
   const nhlId = st.alumni?.[r.id]?.nhlId ?? (/^\d+$/.test(r.id) ? Number(r.id) : undefined);
@@ -435,7 +443,7 @@ function retiredView(st: LeagueState, r: OffseasonPlayer, real?: CareersFile, re
     id: r.id, name: r.name, number: 0, position: r.position, age: r.age, shoots: 'L', catches: null, heightCm: 0, weightKg: 0,
     overall: wholeRating(r.overall), club: r.club, mine: r.club === st.userClub, style: null, badges: [], status: 'reserve', slot: null,
     potential: null, trend: null, contract: null, ratings: [], ...profileHistory(st, r.id, nhlId),
-    real: null, career: careerRows(st, real, r.id), retired: true, ...(st.alumni?.[r.id]?.left === 'released' ? { released: true } : st.alumni?.[r.id]?.left === 'unsigned' ? { unsigned: true } : {}), awards: [...awardRows(st.awards, r.id), ...realAwardRows(records, nhlId)],
+    real: null, career: careerRows(st, real, r.id), retired: true, ...departure(st, r.id), awards: [...awardRows(st.awards, r.id), ...realAwardRows(records, nhlId)],
     ...draftedOf(st.alumni?.[r.id]?.drafted, r.id),
     regular: null, playoffs: null, log: [], logCovers: 'recent',
   };
@@ -613,5 +621,5 @@ export function playerCard(st: LeagueState, id: string): PlayerCard {
   }
   const gone = retiredOf(st, id);
   if (gone === undefined) throw new Error(`no player ${id} in the league`);
-  return { id: gone.id, name: gone.name, number: 0, position: gone.position, shoots: 'L', age: gone.age, club: gone.club, overall: wholeRating(gone.overall), trend: null, retired: true, ...(st.alumni?.[gone.id]?.left === 'released' ? { released: true } : st.alumni?.[gone.id]?.left === 'unsigned' ? { unsigned: true } : {}), potential: null, contract: null, season: null, categories: [] };
+  return { id: gone.id, name: gone.name, number: 0, position: gone.position, shoots: 'L', age: gone.age, club: gone.club, overall: wholeRating(gone.overall), trend: null, retired: true, ...departure(st, gone.id), potential: null, contract: null, season: null, categories: [] };
 }
