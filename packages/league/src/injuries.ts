@@ -1,4 +1,4 @@
-/** A skater keeps his appearance and all ice time up to his departure.
+/** A player keeps his appearance and all ice time up to his departure.
  * Only subsequent games can be missed. */
 import type { ContactPlay, SimTeam } from '@hockey/sim';
 import type { PlayerDef } from '@hockey/engine';
@@ -82,6 +82,7 @@ export function assessGame(st: LeagueState, slot: GameSlot, seed: number, home: 
   const players = new Map([...home.players, ...away.players].map(p => [p.id, p]));
   const cases = new Map<string, Injury>();
   const pending = new Set<string>();
+  const goalies = new Set<string>();
   function observe(play: ContactPlay) {
     const chance = roll();
     if (chance >= risk[play.kind] * 1.8 || cases.has(play.id)) return;
@@ -98,7 +99,9 @@ export function assessGame(st: LeagueState, slot: GameSlot, seed: number, home: 
       elapsed: play.elapsed, kind: play.kind, id: p.id, name: p.name, other: play.other,
       ...findings(play.kind, days, roll()), cleared: slot.day + days, missed: [],
     });
-    if (play.kind !== 'save' && p.position !== 'G') pending.add(p.id);
+    if (play.kind === 'save') {
+      if (p.position === 'G') goalies.add(p.id);
+    } else if (p.position !== 'G') pending.add(p.id);
   }
   // Contacts within a stretch can arrive out of clock order. Only the
   // simulator knows whether there's another change before the game ends.
@@ -106,10 +109,19 @@ export function assessGame(st: LeagueState, slot: GameSlot, seed: number, home: 
     const c = cases.get(id);
     if (pending.has(id) && c && !c.exit) c.exit = { period, elapsed };
   }
+  function onChange(id: string, replacement: string, period: number, elapsed: number) {
+    const c = cases.get(id);
+    if (!goalies.has(id) || c?.kind !== 'save' || c.exit || cases.has(replacement)) return;
+    const team = c.team === slot.home ? home : away;
+    if (!team.scratches?.includes(replacement) && team.players.some(p => p.id === replacement && p.position === 'G')) {
+      c.exit = { period, elapsed, replacement };
+    }
+  }
   function finish() {
     pending.clear();
+    goalies.clear();
     for (const c of cases.values()) file(st.health!, c);
     return cases.values();
   }
-  return { observe, withdrawals: { pending, onExit }, finish };
+  return { observe, withdrawals: { pending, onExit }, relief: { pending: goalies, onChange }, finish };
 }

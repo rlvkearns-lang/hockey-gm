@@ -2,7 +2,7 @@
  * View-model builders: plain functions from a LeagueState to what one page shows (see protocol.ts). Run in the worker,
  * so the main thread only ever receives these trimmed, named, structured-clone-safe objects.
  */
-import { deadlineDay, unreadCount, goalieTotals, lotteryShown, marketProblems, offersNow, skaterTotals, standings, tradeOpen, userGameAhead, type GameSlot, type GoalieTotal, type LeaguePlayer, type LeagueState, type NewsItem, type NamedStop, type OffseasonPlayer, type SkaterTotal } from '@hockey/league';
+import { deadlineDay, unreadCount, goalieTotals, lotteryShown, marketProblems, offersNow, skaterTotals, standings, tradeOpen, userGameAhead, type GameSlot, type GoalieTotal, type Injury, type LeaguePlayer, type LeagueState, type NewsItem, type NamedStop, type OffseasonPlayer, type SkaterTotal } from '@hockey/league';
 import { todayOf } from './today';
 import type { SimResult } from '@hockey/sim';
 import { penaltyItem } from './penalty-words';
@@ -405,14 +405,30 @@ export function boxView(st: LeagueState, id: string): BoxView {
     scoring.push({ period: periodLabel(p, playoff), goals });
   }
   // Keep the box as it was reported that night, even after a diagnosis or trade.
+  const exitOf = (c: Injury) => {
+    if (!c.exit) return;
+    const time = { period: periodLabel(c.exit.period, playoff), clock: clock(c.exit.elapsed) };
+    if (c.kind !== 'save') return time;
+    const backup = c.exit.replacement;
+    if (!backup || backup === c.id || backup === c.other) return;
+    const confirmed = rec.trimmed
+      ? Array.isArray(rec.relief) && rec.relief.some(pair =>
+        Array.isArray(pair) && pair.length === 2 && pair[0] === c.id && pair[1] === backup)
+      : rec.result.goalies.some(g => g.id === c.id && !g.relief && g.saves > 0 && clubOf(g.side) === c.team)
+        && rec.result.goalies.some(g => g.id === backup && g.relief === true && g.toi > 0 && clubOf(g.side) === c.team);
+    if (confirmed) return { ...time, replacement: { id: backup, name: name(backup) } };
+  };
   const injuries = st.health?.cases.filter(c => c.game === id)
     .sort((a, b) => a.period - b.period || a.elapsed - b.elapsed)
-    .map(c => ({
-      team: c.team, id: c.id, name: c.name, period: periodLabel(c.period, playoff), clock: clock(c.elapsed),
-      ...(c.exit && c.kind !== 'save' ? { exit: { period: periodLabel(c.exit.period, playoff), clock: clock(c.exit.elapsed) } } : {}),
-      play: c.kind === 'block' ? 'Blocked a shot by' : c.kind === 'hit' ? 'Hit by' : 'Save on',
-      other: c.other, otherName: name(c.other), region: c.region,
-    }));
+    .map(c => {
+      const exit = exitOf(c);
+      return {
+        team: c.team, id: c.id, name: c.name, period: periodLabel(c.period, playoff), clock: clock(c.elapsed),
+        ...(exit ? { exit } : {}),
+        play: c.kind === 'block' ? 'Blocked a shot by' : c.kind === 'hit' ? 'Hit by' : 'Save on',
+        other: c.other, otherName: name(c.other), region: c.region,
+      };
+    });
   const base = {
     ...(injuries?.length ? { injuries } : {}),
     id, date: slot.date, label: playoff ? `Round ${slot.round}, game ${id.split('-G')[1] ?? ''}` : null,
@@ -447,6 +463,7 @@ export function boxView(st: LeagueState, id: string): BoxView {
   const goalies = { home: [] as BoxGoalie[], away: [] as BoxGoalie[] };
   for (const g of full.goalies) {
     goalies[g.side].push({
+      ...(g.relief === true ? { relief: true } : {}),
       id: g.id, name: name(g.id), number: who.get(g.id)?.p.number ?? 0, shotsAgainst: g.shotsAgainst, saves: g.saves,
       goalsAgainst: g.goalsAgainst, savePct: g.shotsAgainst === 0 ? 0 : g.saves / g.shotsAgainst, toi: g.toi, decision: g.decision, pim: g.pim ?? 0,
     });

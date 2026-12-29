@@ -134,6 +134,8 @@ export type GameSlot = { id: string; day: number; date: string; home: string; aw
 export type TrimmedResult = Pick<SimResult, 'score' | 'winner' | 'decidedIn' | 'periods' | 'goals' | 'stars' | 'seed'>;
 export type GameRecord = { id: string; result: SimResult; trimmed?: undefined } | {
   id: string; result: TrimmedResult; trimmed: true;
+  /** Retain the actual goalie changes after the full lines age out. */
+  relief?: [starter: string, replacement: string][];
   /** Home's league ranks need the box totals after trimming. Absent in older archives. */
   pp?: readonly [homeGoals: number, homeChances: number, awayGoals: number, awayChances: number];
 };
@@ -303,7 +305,7 @@ export type Injury = {
   day: number; period: number; elapsed: number; other: string;
   kind: 'block' | 'hit' | 'save'; region: 'Upper body' | 'Lower body';
   /** Actual departure, in seconds from the start of the period. Separate from the contact. */
-  exit?: { period: number; elapsed: number };
+  exit?: { period: number; elapsed: number; replacement?: string };
   diagnosis: string; cleared: number; missed: string[];
 };
 export type Health = {

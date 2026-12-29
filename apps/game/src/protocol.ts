@@ -302,7 +302,7 @@ export type PenaltyItem = {
   clock: string; club: string; player: string; playerId: string; call: string; minutes: string;
   servedBy: { id: string; name: string } | null; ejected: boolean; answered: boolean; shot: 'scored' | 'saved' | null;
 };
-export type BoxGoalie = { id: string; name: string; number: number; shotsAgainst: number; saves: number; goalsAgainst: number; savePct: number; toi: number; decision: 'W' | 'L' | 'OTL' | null; pim: number };
+export type BoxGoalie = { relief?: true; id: string; name: string; number: number; shotsAgainst: number; saves: number; goalsAgainst: number; savePct: number; toi: number; decision: 'W' | 'L' | 'OTL' | null; pim: number };
 export type BoxGoal = {
   clock: string; side: 'home' | 'away'; club: string;
   scorer: string; scorerId: string; assists: string[]; assistIds: string[];
@@ -314,7 +314,7 @@ export type BoxGoal = {
   gwg: boolean;
 };
 export type BoxView = {
-  injuries?: { id: string; name: string; team: string; period: string; clock: string; play: string; other: string; otherName: string; region: string; exit?: { period: string; clock: string } }[];
+  injuries?: { id: string; name: string; team: string; period: string; clock: string; play: string; other: string; otherName: string; region: string; exit?: { period: string; clock: string; replacement?: { id: string; name: string } } }[];
   id: string; date: string; label: string | null;
   home: string; away: string;
   score: { home: number; away: number };

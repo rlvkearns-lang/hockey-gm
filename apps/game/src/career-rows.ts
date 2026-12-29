@@ -63,7 +63,9 @@ function playoffLine(st: LeagueState, id: string, goalie: boolean, year: number)
 /** The table of `id` (a man on a team or one who has retired); `real` is the careers file, absent when the page has none. */
 export function careerRows(st: LeagueState, real: CareersFile | undefined, id: string): PlayerView['career'] {
   const player = st.clubs.flatMap((c) => c.players).find((x) => x.id === id)
-    ?? st.freeAgents?.find((f) => f.player.id === id)?.player;
+    ?? st.freeAgents?.find((f) => f.player.id === id)?.player
+    // Game links still open a reserve's profile after his assignment ends.
+    ?? Object.values(st.health?.reserves ?? {}).flat().find(p => p.id === id);
   const position = player?.position ?? st.offseason?.retired.find((r) => r.id === id)?.position
     ?? st.offseason?.released?.find((r) => r.id === id)?.position ?? st.alumni?.[id]?.position;
   const goalie = position === 'G';

@@ -5,7 +5,7 @@
 import type { Side, TeamDef } from '@hockey/engine';
 import type { KINDS } from './ratings';
 
-// Event evidence for post-game assessment. No medical RNG in the scoring stream.
+// Event evidence for medical assessment. No medical RNG in the scoring stream.
 export type ContactPlay = {
   kind: 'save' | 'hit' | 'block'; side: Side; id: string; other: string;
   period: number; elapsed: number; shot?: ShotKind;
@@ -36,10 +36,13 @@ export type SimSetup = {
   home: SimTeam; away: SimTeam; seed: number; kind: 'regular' | 'playoff'; heat?: number;
   /** Keep five-on-five results for this side's forward lines and defence pairs. */
   trackUnits?: Side;
-  /** Observe credited blocks as they happen, without keeping a play log in the box score. */
+  /** Observe credited hits, blocks and saves. */
   onContact?: (play: ContactPlay) => void;
   /** Contact observers may queue a skater. Confirm departure only when play continues. */
   withdrawals?: { pending: Set<string>; onExit: (id: string, period: number, elapsed: number) => void };
+  /** A goalie injury only becomes a departure once a dressed backup enters. */
+  relief?: { pending: Set<string>; onChange: (id: string, replacement: string, period: number, elapsed: number) => void };
+  /** Observe credited blocks without keeping a play log in the box score. */
   onBlock?: (play: BlockPlay) => void;
 };
 
@@ -64,6 +67,8 @@ export type SimSkaterLine = {
 };
 
 export type SimGoalieLine = {
+  /** Absence means a start, including in older boxes. */
+  relief?: true;
   id: string; side: Side;
   shotsAgainst: number; saves: number; goalsAgainst: number;
   /** Seconds in net. */

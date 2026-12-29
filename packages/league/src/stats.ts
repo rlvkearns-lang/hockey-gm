@@ -21,8 +21,8 @@ export function addGame(book: StatBook, r: SimResult, club: { home: string; away
   }
   for (const l of r.goalies) {
     const g = (book.goalies[l.id] ??= newGoalie(club[l.side]));
-    // One goalie a side per game in the stats sim: he started it.
-    g.gp++; g.gs++;
+    g.gp++;
+    if (!l.relief) g.gs++;
     if (l.decision === 'W') g.w++;
     else if (l.decision === 'L' || (l.decision === 'OTL' && playoff)) g.l++;
     else if (l.decision === 'OTL') g.otl++;

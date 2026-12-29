@@ -112,7 +112,7 @@ export async function rosterPage(app: App, root: HTMLElement, args: string[], ro
     cap, until,
     stat('sa', 'SA', 'Shots against', (s) => s.shotsAgainst),
     stat('sv', 'SV', 'Saves', (s) => s.saves),
-    stat('svp', 'SV%', 'Save percentage', (s) => s.savePct, (s) => (s.gp > 0 ? pct3(s.savePct) : '')),
+    stat('svp', 'SV%', 'Save percentage', (s) => s.savePct, (s) => (s.shotsAgainst > 0 ? pct3(s.savePct) : '')),
     stat('gaa', 'GAA', 'Goals against a game', (s) => s.gaa, (s) => (s.gp > 0 ? decimal(s.gaa, 2) : ''), { ascFirst: true }),
     stat('so', 'SO', 'Shutouts', (s) => s.shutouts),
   ];

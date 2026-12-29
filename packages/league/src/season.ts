@@ -232,8 +232,20 @@ export function pushNews(st: LeagueState, day: number, item: Omit<NewsItem, 'day
   if (st.news.length > TUNING.newsCap) st.news.length = TUNING.newsCap;
 }
 
+// Preserve the evidence of a substitution after the goalie lines are gone.
+function reliefPairs(goalies: SimResult['goalies']): { relief?: [string, string][] } {
+  const relief: [string, string][] = [];
+  for (const g of goalies) {
+    if (!g.relief || g.toi <= 0) continue;
+    const starter = goalies.find(p => p.side === g.side && !p.relief);
+    if (starter) relief.push([starter.id, g.id]);
+  }
+  return relief.length ? { relief } : {};
+}
+
 const trim = (g: Extract<GameRecord, { trimmed?: undefined }>, archiveSpecialTeams: boolean): GameRecord => ({
   id: g.id, trimmed: true,
+  ...reliefPairs(g.result.goalies),
   // Home can opt in to four counts before a rival's box goes away. The
   // default archive and the simulation's result object stay unchanged.
   ...(archiveSpecialTeams && g.result.team?.home && g.result.team?.away ? {
@@ -277,7 +289,7 @@ function playGame(st: LeagueState, slot: GameSlot, sim: GameSimulator, clubs: Ma
   const assessment = st.health && assessGame(st, slot, seed, hp.team, ap.team);
   const blocks = watch?.get(slot.id)?.blocks;
   const result = sim({
-    ...(assessment ? { onContact: assessment.observe, withdrawals: assessment.withdrawals } : {}),
+    ...(assessment ? { onContact: assessment.observe, withdrawals: assessment.withdrawals, relief: assessment.relief } : {}),
     ...(blocks ? { onBlock: play => blocks.push(play) } : {}),
     ...(trackUnits ? { trackUnits } : {}), home: hp.team, away: ap.team, seed, kind: playoff ? 'playoff' : 'regular', heat: gameHeat(slot, home, away) });
   st.results[slot.id] = { id: slot.id, result };

@@ -110,3 +110,56 @@ advance('2027-11-10');
 reload();
 assert.ok(state().health!.cases.some(c => c.season === state().season));
 console.log('After rollover', state().season, state().records.NYI?.gp, 'games', roster().length, 'players');
+
+// Toronto's opener. Replay the identical save without this particular
+// substitution, keeping the medical finding and every other change live.
+h = fresh();
+call({ type: 'new', seed: 9, club: 'TOR', injuries: true });
+const toronto = save();
+const opener = () => call({ type: 'sim', stop: 'nextUserGame', archiveSpecialTeams: true });
+opener();
+const pulled = state().health!.cases.find(x => x.team === 'TOR' && x.kind === 'save' && x.exit?.replacement);
+assert.ok(pulled?.exit?.replacement);
+const backup = pulled.exit.replacement;
+const torBox = () => {
+  const record = state().results[pulled.game]!;
+  assert.ok(!record.trimmed);
+  return record.result.goalies;
+};
+const goalieEvent = () => get({ kind: 'box', id: pulled.game }).injuries!.find(x => x.id === pulled.id)!;
+const event = goalieEvent();
+const lines = torBox();
+const starter = lines.find(x => x.id === pulled.id)!;
+const relief = lines.find(x => x.id === backup)!;
+assert.ok(relief.relief && relief.toi > 0);
+assert.equal(state().stats.regular.goalies[backup]?.gs, 0);
+assert.equal(state().stats.regular.goalies[backup]?.gp, 1);
+assert.equal(state().stats.regular.goalies[pulled.id]?.gs, 1);
+assert.equal(event.region, pulled.region);
+assert.ok(event.exit && !JSON.stringify(event).includes(pulled.diagnosis));
+const withBackup = save();
+h = fresh(setup => simulateQuick({ ...setup, onContact(play) {
+  setup.onContact?.(play);
+  if (play.id === pulled.id) setup.relief?.pending.delete(pulled.id);
+} }));
+call({ type: 'load', json: toronto });
+opener();
+const stayed = torBox().find(x => x.id === pulled.id)!;
+assert.ok(stayed.toi > starter.toi);
+assert.equal(torBox().some(x => x.id === backup), false);
+assert.equal(goalieEvent().exit, undefined);
+assert.deepEqual({ ...goalieEvent(), exit: event.exit }, event);
+reload(withBackup);
+assert.deepEqual(torBox(), lines);
+assert.deepEqual(goalieEvent(), event);
+console.log('Toronto', event, { starter, relief, stayed });
+advance('2026-11-15');
+reload();
+assert.deepEqual(torBox(), lines);
+const absence = state().health!.cases.find(x => x.game === pulled.game && x.id === pulled.id)!;
+assert.ok(!absence.missed.includes(pulled.game));
+for (const missed of absence.missed) {
+  const record = state().results[missed]!;
+  assert.ok(!record.trimmed && !record.result.goalies.some(g => g.id === pulled.id));
+}
+console.log('Toronto after reload', state().records.TOR?.gp, 'games, missed', absence.missed.length);

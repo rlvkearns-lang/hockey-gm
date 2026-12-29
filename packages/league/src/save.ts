@@ -18,16 +18,19 @@ export function saveToJson(state: LeagueState): string {
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 
-/** The next change is in this period or at the start of the next one.
+/** A goalie change can wait for the extra attacker to come off.
  * A carried absence can outlive its season's schedule and box scores. */
 function validExit(c: Injury, season: string, slots: Map<string, GameSlot>, results: Record<string, unknown>): boolean {
   const x = c.exit;
   if (x === undefined) return true;
   const { period, overtime } = SIM_TUNING;
-  if (!isObj(x) || Object.keys(x).length !== 2 || c.kind === 'save' || c.missed.includes(c.game)
-    || c.period < 1 || c.elapsed < 0 || c.elapsed >= period.seconds
+  const goalie = c.kind === 'save';
+  if (!isObj(x) || Object.keys(x).length !== (goalie ? 3 : 2) || c.missed.includes(c.game)
+    || c.period < 1 || c.elapsed < 0 || c.elapsed > period.seconds
     || !Number.isSafeInteger(x.period) || !Number.isFinite(x.elapsed) || x.elapsed < 0 || x.elapsed >= period.seconds
     || !(x.period === c.period && x.elapsed >= c.elapsed || x.period === c.period + 1 && x.elapsed === 0)) return false;
+  if (goalie && (typeof x.replacement !== 'string' || !x.replacement.trim()
+    || x.replacement === c.id || x.replacement === c.other)) return false;
   if (c.season !== season) return c.day < 0;
   const slot = slots.get(c.game), box = results[c.game];
   if (!slot || slot.day !== c.day || !isObj(box) || !isObj(box.result)
@@ -36,11 +39,18 @@ function validExit(c: Injury, season: string, slots: Map<string, GameSlot>, resu
   if (!side) return false;
   if (slot.round === undefined && x.period > period.count &&
     (x.period !== period.count + 1 || x.elapsed > overtime.regularSeconds ||
-      x.elapsed === overtime.regularSeconds && box.result.decidedIn !== 'shootout')) return false;
-  if (box.trimmed === true) return true;
-  const skaters = box.result.skaters;
-  return Array.isArray(skaters) && skaters.some(p => p?.side === side && p.id === c.id && (c.kind !== 'block' || p.blocks > 0))
-    && skaters.some(p => p?.side !== side && p?.id === c.other && (c.kind !== 'hit' || p.hits > 0));
+      x.elapsed === overtime.regularSeconds && (goalie || box.result.decidedIn !== 'shootout'))) return false;
+  if (box.trimmed === true) {
+    return !goalie || Array.isArray(box.relief) && box.relief.some(pair =>
+      Array.isArray(pair) && pair.length === 2 && pair[0] === c.id && pair[1] === x.replacement);
+  }
+  const { skaters, goalies } = box.result;
+  const opponent = side === 'home' ? 'away' : 'home';
+  if (!Array.isArray(skaters) || !skaters.some(p => p?.side === opponent && p.id === c.other &&
+    (c.kind === 'hit' ? p.hits > 0 : !goalie || p.shots > 0))) return false;
+  if (!goalie) return skaters.some(p => p?.side === side && p.id === c.id && (c.kind !== 'block' || p.blocks > 0));
+  return Array.isArray(goalies) && goalies.some(p => p?.side === side && p.id === c.id && !p.relief && p.saves > 0)
+    && goalies.some(p => p?.side === side && p.id === x.replacement && p.relief === true && p.toi > 0);
 }
 
 /**

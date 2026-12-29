@@ -1317,3 +1317,9 @@ The Features and Routes lists above track current status. Earlier entries below 
 - [x] Verified GitHub and local director checkpoint 5870e26bcf8287cb31446512bbd6c21520b18271. Credited hits and blocks now affect later shifts, special teams and shootout eligibility. Box score separates contact and exit. No retroactive exits in old saves. Coach reviews the substitution actually sent, even with absences.
 - [x] Reviewed the combined changes. [Islanders replay, controlled comparisons, tests and limitations](living-league-direction.md#december-29--skater-exits-and-coach-trials-after-5870e26). Standalone build and strict replay checks passed. The browser harness initially read the prior game before redraw.
 - [ ] Goalies still need backup and credit handling. Full regressions unfinished. Outstanding PR dependencies unchanged.
+
+### December 29 · Verified goalie substitutions
+
+- [x] Verified parent d7d41d1895977c227f9045ebaabacc76ce3064b3 on GitHub. Draft #2 still targets season 96702f394e03742a76804fa4d8af4aed20ffa531. No PR integrated. [Toronto replay and paired results](living-league-direction.md#december-29--goalie-relief-after-d7d41d1).
+- [x] Separate appearances and starts. Full and trimmed boxes link the actual replacement. Roster, Stats and box distinguish no shots from no saves. Recall profiles show goalie career figures. Strict scripts, paired seasons, medical career, standalone build and replacement navigation passed.
+- [ ] Full suites still running. Trade timing again exceeded 250 ms under load (321 ms), after a passing isolated run. No bar changed. Next check recall identities after summer and in Social. Goalie frequency and emergency depth remain open.

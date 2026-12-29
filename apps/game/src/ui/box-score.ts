@@ -64,7 +64,8 @@ export async function boxScorePage(app: App, root: HTMLElement, args: string[]):
     ...v.injuries.map(i => h('li', null, eventTime(`${i.period} ${i.clock}`, i.team),
       h('span', { class: 'goal-text' }, h('b', null, playerLink(i.id, i.name)), i.region,
         h('span', { class: 'muted' }, ' · ', i.play, ' ', playerLink(i.other, i.otherName)),
-        i.exit ? [h('br'), `Left game · ${i.exit.period} ${i.exit.clock}`] : null))))));
+        i.exit ? [h('br'), `Left game · ${i.exit.period} ${i.exit.clock}`] : null,
+        i.exit?.replacement ? [h('br'), 'In net · ', playerLink(i.exit.replacement.id, i.exit.replacement.name)] : null))))));
   if (v.trimmed) {
     root.append(scoring,
       h('p', { class: 'note' }, 'Summary only'));
@@ -115,12 +116,13 @@ export async function boxScorePage(app: App, root: HTMLElement, args: string[]):
   ], rows, { class: 'compact box-skaters', scroll: true });
   const goalieTable = (rows: BoxGoalie[]) => sortableTable<BoxGoalie>([
     { key: 'num', label: '#', value: (r) => r.number, render: (r) => (r.number > 0 ? String(r.number) : '') },
-    { key: 'name', class: 'box-name', label: 'Goalie', value: (r) => r.name, align: 'left', render: (r) => playerLink(r.id, r.name) },
+    { key: 'name', class: 'box-name', label: 'Goalie', value: (r) => r.name, align: 'left',
+      render: (r) => [playerLink(r.id, r.name), r.relief ? h('small', { class: 'muted', style: 'padding-inline:var(--pad)' }, ' Relief') : null] },
     { key: 'dec', label: 'Dec', title: 'Decision', value: (r) => r.decision ?? '', align: 'left' },
     { key: 'sa', label: 'SA', title: 'Shots against', value: (r) => r.shotsAgainst },
     { key: 'ga', label: 'GA', title: 'Goals against', value: (r) => r.goalsAgainst },
     { key: 'sv', label: 'SV', title: 'Saves', value: (r) => r.saves },
-    { key: 'svp', class: 'strong', label: 'SV%', title: 'Save percentage', value: (r) => r.savePct, render: (r) => pct3(r.savePct) },
+    { key: 'svp', class: 'strong', label: 'SV%', title: 'Save percentage', value: (r) => r.savePct, render: (r) => r.shotsAgainst > 0 ? pct3(r.savePct) : '' },
     { key: 'pim', label: 'PIM', title: 'Penalty minutes', value: (r) => r.pim },
     { key: 'toi', label: 'TOI', title: 'Ice time', value: (r) => r.toi, render: (r) => toi(r.toi) },
   ], rows, { class: 'compact box-goalies', scroll: true });

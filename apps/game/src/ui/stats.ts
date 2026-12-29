@@ -77,7 +77,7 @@ function goalieColumns(): Column<GoalieTotal>[] {
     { key: 'sa', label: 'SA', title: 'Shots against', value: (r) => r.sa },
     { key: 'saves', label: 'SV', title: 'Saves', value: (r) => r.saves },
     { key: 'ga', label: 'GA', title: 'Goals against', value: (r) => r.ga },
-    { key: 'savePct', label: 'SV%', title: 'Save percentage', value: (r) => r.savePct, render: (r) => pct3(r.savePct) },
+    { key: 'savePct', label: 'SV%', title: 'Save percentage', value: (r) => r.savePct, render: (r) => r.sa > 0 ? pct3(r.savePct) : '' },
     { key: 'gaa', label: 'GAA', title: 'Goals against a game (60 minutes)', value: (r) => r.gaa, render: (r) => decimal(r.gaa, 2), ascFirst: true },
     { key: 'shutouts', label: 'SO', title: 'Shutouts', value: (r) => r.shutouts },
     { key: 'toi', label: 'TOI', title: 'Ice time', value: (r) => r.toi, render: (r) => toi(r.toi) },

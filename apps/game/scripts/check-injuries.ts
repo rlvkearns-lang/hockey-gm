@@ -24,12 +24,24 @@ function season(seed: number, injuries: boolean) {
   const minutes = { opening: usage(), depth: usage(), emergency: usage() };
   const start = performance.now();
   const cpu = process.cpuUsage();
+  let relief = 0;
   let reserveHits = 0, reserveTime = 0, totalTime = 0;
   const end = simUntil(st, setup => {
     const box = simulateQuick(setup);
     games++;
     for (const side of ['home', 'away'] as const) {
       const line = box.team[side];
+      const goalies = box.goalies.filter(g => g.side === side);
+      const replacements = goalies.filter(g => g.relief);
+      relief += replacements.length;
+      assert.equal(goalies.filter(g => !g.relief).length, 1);
+      assert.ok(replacements.length <= 1 && replacements.every(g => g.toi > 0));
+      assert.equal(goalies.filter(g => g.decision !== null).length, 1);
+      assert.equal(goalies.some(g => g.decision === 'W'), side === box.winner);
+      if (replacements.length) assert.ok(goalies.every(g => !g.shutout));
+      const opponent = box.team[side === 'home' ? 'away' : 'home'];
+      assert.equal(goalies.reduce((n,g) => n + g.goalsAgainst, 0), opponent.goals - opponent.enGoals);
+      assert.equal(goalies.reduce((n,g) => n + g.shotsAgainst, 0), opponent.shots - opponent.enGoals);
       goals += line.goals; shots += line.shots; hits += line.hits; blocks += line.blocks;
       pim += line.pim; pp += line.ppOpportunities; ppg += line.ppGoals;
       assert.equal(box.skaters.filter(p => p.side === side).length, 18);
@@ -54,7 +66,13 @@ function season(seed: number, injuries: boolean) {
   const used = process.cpuUsage(cpu);
   assert.equal(games, 1344);
   const cases = end.health?.cases ?? [];
-  const departed = cases.filter(c => c.exit);
+  const departed = cases.filter(c => c.exit && !c.exit.replacement);
+  const changes = cases.filter(c => c.exit?.replacement);
+  assert.equal(relief, changes.length);
+  assert.ok(changes.every(c => c.kind === 'save' && c.id !== c.exit!.replacement && !c.missed.includes(c.game)));
+  const totals = Object.values(end.stats.regular.goalies);
+  assert.equal(totals.reduce((n, g) => n + g.gs, 0), games * 2);
+  assert.equal(totals.reduce((n, g) => n + g.gp, 0), games * 2 + relief);
   if (injuries) {
     assert.ok(departed.length > 0);
     assert.ok(departed.every(c => c.kind !== 'save' && !c.missed.includes(c.game)));
@@ -68,7 +86,7 @@ function season(seed: number, injuries: boolean) {
   assert.equal(Object.values(minutes).reduce((n, group) => n + group.ppGoals, 0), ppg);
   const per = (n: number) => +(n / games).toFixed(3);
   return { seed, injuries, games, lost, perTeam: lost / 32, perSide: per(lost / 2), cases: cases.length,
-    exits: departed.length, skaterCases: cases.filter(c => c.kind !== 'save').length,
+    relief, exits: departed.length, skaterCases: cases.filter(c => c.kind !== 'save').length,
     exitsByTeam: new Set(departed.map(c => c.team)).size,
     goals: per(goals), shots: per(shots), hits: per(hits), blocks: per(blocks), pim: per(pim),
     pp: +(100 * ppg / pp).toFixed(2), save: +(sv / sa).toFixed(4), recalls, teams: teams.size, seconds: +seconds.toFixed(2),
