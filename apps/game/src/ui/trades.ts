@@ -996,7 +996,8 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
         list.length === 0 ? h('p', { class: 'empty' }, 'No offers') : results));
     // Tab through the visible offer only. Offscreen cards also contain links and Load buttons.
     box.addEventListener('keydown', (e: KeyboardEvent) => {
-      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      // The player preview handles Tab first when its link is available.
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
       if (!compare && list.length && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
         e.preventDefault();
         track.focus({ preventScroll: true });

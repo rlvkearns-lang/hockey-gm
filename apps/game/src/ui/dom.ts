@@ -3,6 +3,11 @@ import { inkOn, splitClub } from '../format';
 import type { ClubTag, Summary } from '../protocol';
 import { logoMark } from './logos';
 
+/** Ordinary mouse, keyboard or touch activation handled by the in-game router. */
+export function isPlainClick(e: MouseEvent): boolean {
+  return !e.defaultPrevented && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
+}
+
 export function teamDate(date: string, title?: string): HTMLElement {
   return h('time', { datetime: date, title }, new Date(date + 'T00:00:00Z').toLocaleDateString('en-GB',
     { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }));

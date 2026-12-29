@@ -10,7 +10,7 @@
 import { positionLabel } from '../positions';
 import { money, termsText, yrs } from '../format';
 import type { PlayerCard, ProspectPanelView } from '../protocol';
-import { chip, h, handMark, playerHref, potStars, trendMark } from './dom';
+import { chip, h, handMark, isPlainClick, playerHref, potStars, trendMark } from './dom';
 import { barWidth } from './player';
 import { sizeText } from './prospect-panel';
 
@@ -223,8 +223,18 @@ export function playerCards(deps: CardDeps): PlayerCards {
   const onUp = () => { mouseDown = false; };
   const onClick = (e: MouseEvent) => {
     if (e.target instanceof Node && card.contains(e.target)) {
-      // The card's own link: the page opens (boot follows it) and the card goes.
-      if (e.target instanceof Element && e.target.closest('.pc-name-link') !== null) hideNow();
+      const link = e.target instanceof Element && e.target.closest('a.pc-name-link');
+      if (!link) return;
+      const source = anchor;
+      hideNow();
+      // The preview lives outside Trades. Follow the original name so its
+      // panel can remember the selection, retention and quote before leaving.
+      if (isPlainClick(e) && source?.isConnected && source.matches('.page-trades a.plink') &&
+          source.getAttribute('href') === link.getAttribute('href')) {
+        e.preventDefault();
+        swallowUntil = -Infinity;
+        source.click();
+      }
       return;
     }
     // The click that ends a hold is not a click on the link.

@@ -1,5 +1,5 @@
 import type { SimAlerts } from '../protocol';
-import { h, shortName } from './dom';
+import { h, isPlainClick, shortName } from './dom';
 import { logoMark } from './logos';
 
 const offerLink = (count: number) => count > 1 ? '#/trades/offers/compare' : '#/trades/offers';
@@ -41,10 +41,15 @@ export function notifications() {
   });
 
   function item(group: 'offers' | 'talks', title: string, detail: string, href: string, team?: string) {
-    const row = h('div', { class: 'gm-notice', 'data-group': group },
-      h('a', { href, onclick: () => queueMicrotask(() => dismiss(row, false)) }, team ? logoMark(team) : null,
-        h('span', null, h('strong', null, title), h('span', null, detail)), h('b', { 'aria-hidden': 'true' }, '›')),
+    const link = h('a', { href }, team ? logoMark(team) : null,
+      h('span', null, h('strong', null, title), h('span', null, detail)), h('b', { 'aria-hidden': 'true' }, '›'));
+    const row = h('div', { class: 'gm-notice', 'data-group': group }, link,
       h('button', { type: 'button', 'aria-label': 'Dismiss ' + title, onclick: () => dismiss(row, true) }, '×'));
+    link.addEventListener('click', e => {
+      // Only dismiss for the plain activation handled by the in-game router.
+      if (!isPlainClick(e)) return;
+      queueMicrotask(() => dismiss(row, false));
+    });
     el.append(row);
   }
 

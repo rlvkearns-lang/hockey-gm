@@ -12,7 +12,7 @@ import type { Summary } from './protocol';
 import { autosave, loadAutosave, resetStorageCheck, storageAvailable } from './store';
 import type { App, Page } from './ui/app';
 import { boxScorePage } from './ui/box-score';
-import { clear, clubTag, clubName, h, setClubTags } from './ui/dom';
+import { clear, clubTag, clubName, h, isPlainClick, setClubTags } from './ui/dom';
 import { homePage } from './ui/home';
 import { menuPage } from './ui/menu';
 import { NAV, topBar } from './ui/nav';
@@ -424,10 +424,11 @@ export async function boot(opts: BootOptions): Promise<() => void> {
   // In-page links go through app.go, so they work where the host will not change the address.
   const onClick = (e: MouseEvent) => {
     const a = (e.target as Element | null)?.closest?.('a[href^="#/"]');
-    if (a === null || a === undefined || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (a === null || a === undefined || !isPlainClick(e)) return;
     e.preventDefault();
     const href = a.getAttribute('href')!;
-    if (href === '#/talk' && notices.el.contains(a)) {
+    // A native tap can run the dismissal microtask before this event reaches document.
+    if (href === '#/talk' && e.composedPath().includes(notices.el)) {
       showScoutThreads(app);
       if (parse().route === 'talk' && !parse().args.length) { app.refresh(); return; }
     }

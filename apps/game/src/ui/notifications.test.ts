@@ -41,6 +41,19 @@ it('dismisses the clicked group after routing and leaves other notifications ava
   expect(links()).toEqual(['#/talk']);
 });
 
+it('keeps focused alerts when modified or non-primary clicks bypass in-game navigation', async () => {
+  notices.el.addEventListener('click', e => e.preventDefault());
+  for (const link of notices.el.querySelectorAll('a')) {
+    link.focus();
+    for (const keys of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }, { button: 2 }]) {
+      link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...keys }));
+      await Promise.resolve();
+      expect(links()).toEqual(['#/trades/offers/compare', '#/talk/a%2Fb']);
+      expect(document.activeElement).toBe(link);
+    }
+  }
+});
+
 it('pauses on keyboard focus, moves to the next row and returns focus after Escape', () => {
   const origin = document.createElement('button');
   document.body.prepend(origin);

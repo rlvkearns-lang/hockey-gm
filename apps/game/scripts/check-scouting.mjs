@@ -25,14 +25,49 @@ async function check(team, seed, play) {
   }
 }
 
-async function interview(page, find) {
-  for (let i = 0; i < 5; i++) {
+async function advanceWeeks(find, weeks) {
+  for (let i = 0; i < weeks; i++) {
     const today = await find('.week-wrap > time').elementHandle();
     await find('.advance summary').click();
     await find('.advance button[data-stop=week]').click();
     await today.waitForElementState('hidden');
     await find('.home-grid').first().waitFor();
   }
+}
+
+async function alerts(page, find) {
+  // Open a GM thread so the Talks list can be filtered to exclude scouts.
+  await page.goto(game.href + '#/trades/ANA');
+  await find('[data-act=add-theirs]').tap();
+  await find('.tr-add-row input:enabled').first().check();
+  await find('[data-act=add-done]').tap();
+  await find('[data-act=ask]').tap();
+  await find('.tr-answer[data-kind=ask]').waitFor();
+  await page.goto(game.href + '#/home');
+  await page.setViewportSize({ width: 568, height: 302 });
+  await advanceWeeks(find, 9);
+  const alert = find('.gm-notice a[href="#/talk"]');
+  await alert.waitFor();
+  await find('.advance summary').tap();
+  for (const stop of ['deadline', 'seasonEnd']) {
+    assert(await find('.advance button[data-stop=' + stop + ']').evaluate(button => {
+      const r = button.getBoundingClientRect();
+      return button.contains(document.elementFromPoint(r.right - 10, r.bottom - 8));
+    }), stop + ' covered by alert');
+  }
+  await find('.advance summary').tap();
+  await page.goto(game.href + '#/talk');
+  await page.getByRole('button', { name: 'GMs', exact: true }).tap();
+  assert.equal(await find('.talk-row.waiting:visible').count(), 0);
+  // Native input can dismiss the row before the click reaches document.
+  await alert.tap();
+  await find('.talk-filters button[aria-pressed=true]').filter({ hasText: 'Scouts' }).waitFor({ timeout: 5000 });
+  assert.equal(await find('.talk-row.waiting:visible').count(), 2);
+  console.log('Landscape Advance controls and grouped scout alert from GMs passed');
+}
+
+async function interview(page, find) {
+  await advanceWeeks(find, 5);
   await page.goto(game.href + '#/draft');
   await find('select[aria-label=Show]').first().selectOption('scouted');
   await find('table.prospects tbody tr[data-id] a.plink').first().click();
@@ -77,6 +112,7 @@ async function trade(page, find) {
 }
 
 try {
+  await check('VAN', 7, alerts);
   await check('VAN', 5, interview);
   await check('SJS', 7, trade);
 } finally {

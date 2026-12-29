@@ -23,13 +23,50 @@ try {
     await find('.tr-find li.tr-add-row').filter({ hasText: name }).locator('input').check();
   }
   await find('.tr-find-retain select').first().selectOption({ label: '50%' });
+  const preview = find('#pc-card .pc-name-link');
+  const prospect = find('.tr-find .tr-add-name a[href^="#/prospect/"]').first();
+  // Scrolling dismisses a card. Let the scroll event finish before previewing.
+  async function center(link) {
+    await link.evaluate(el => {
+      el.scrollIntoView({ block: 'center' });
+      return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
+  }
+  await center(prospect);
+  await prospect.hover();
+  const destination = await prospect.getAttribute('href');
+  await preview.click({ timeout: 5000 });
+  await page.waitForURL(url => url.hash === destination);
+  await find('.page-prospect').waitFor();
+  await page.goBack();
+  await prospect.waitFor();
+  assert.equal(await find('.tr-find input:checked').count(), 2);
+  assert.equal(await find('.tr-find-retain select').first().inputValue(), '50%');
   // The profile's return link can skip a teammate, so native history alone
   // cannot put the GM back on the same row of the original package.
   await page.setViewportSize({ width: 390, height: 844 });
   const skater = find('.tr-find .tr-add-name a.plink').filter({ hasText: 'Brock Boeser' });
-  await skater.evaluate(a => a.scrollIntoView({ block: 'center' }));
+  await center(skater);
   const top = await page.evaluate(() => window.scrollY);
   assert(top > 0);
+  // A long press opens the preview outside the trade panel. Following its
+  // name must save the same package as tapping the underlying link.
+  const touch = await page.context().newCDPSession(page);
+  const point = await skater.evaluate(el => {
+    const r = el.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  });
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+  await preview.waitFor({ timeout: 5000 });
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await touch.detach();
+  await preview.tap();
+  await find('.pl-banner').waitFor();
+  await page.goBack();
+  await skater.waitFor();
+  assert.equal(await find('.tr-find input:checked').count(), 2);
+  assert.equal(await find('.tr-find-retain select').first().inputValue(), '50%');
+  await page.waitForFunction(y => Math.abs(window.scrollY - y) <= 1, top);
   await skater.tap();
   const original = await find('.pl-banner').elementHandle();
   await find('.pl-mate a.plink').first().tap();
@@ -61,6 +98,20 @@ try {
     }
     assert.equal(sides[0].sum - sides[1].sum, net);
   }
+  // Keyboard users can Tab into the preview while comparing offers.
+  const player = rows.nth(1).locator('a.plink').last();
+  const comparison = await rows.allInnerTexts();
+  await page.keyboard.press('Tab');
+  await center(player);
+  await player.focus();
+  await preview.waitFor({ timeout: 5000 });
+  await page.keyboard.press('Tab');
+  assert(await preview.evaluate(link => link === document.activeElement));
+  await page.keyboard.press('Enter');
+  await find('.pl-banner').waitFor();
+  await page.goBack();
+  await rows.first().waitFor();
+  assert.deepEqual(await rows.allInnerTexts(), comparison);
   for (const [width, height] of [[1440, 840], [1024, 720], [768, 768], [568, 320], [390, 844], [320, 568]]) {
     await page.setViewportSize({ width, height });
     const fits = await rows.evaluateAll(items => items.every(row =>
