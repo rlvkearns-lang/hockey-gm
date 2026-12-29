@@ -507,16 +507,20 @@ export function playerView(st: LeagueState, id: string, real?: CareersFile, reco
   const goalie = isGoalie(p);
   const line = (playoffs: boolean): SkaterTotal | GoalieTotal | null =>
     (goalie ? goalieTotals(st, { club: club!.id, playoffs }) : skaterTotals(st, { club: club!.id, playoffs })).find((x) => x.id === id) ?? null;
+  const regular = line(false), playoffs = line(true);
+  const games = (regular?.gp ?? 0) + (playoffs?.gp ?? 0);
   const dep = deployment(club);
   const log: GameLogRow[] = [];
   for (const s of st.schedule) {
-    if (s.home !== club.id && s.away !== club.id) continue;
+    // Keep existing matchups. For rivals, add prior-team games only in the recent window.
+    if (club.id !== st.userClub && s.home !== club.id && s.away !== club.id && s.day < st.day - TUNING.keepFullDays) continue;
     const rec = st.results[s.id];
     if (rec === undefined || rec.trimmed === true) continue;
     const r = rec.result;
-    const side = s.home === club.id ? 'home' : 'away';
     const sk = r.skaters.find((x) => x.id === id), gl = r.goalies.find((x) => x.id === id);
-    if (sk === undefined && gl === undefined) continue;
+    // A player may have played against his current team before a trade.
+    const side = sk?.side ?? gl?.side;
+    if (side !== 'home' && side !== 'away') continue;
     const ours = r.score[side], theirs = r.score[side === 'home' ? 'away' : 'home'];
     const outcome = ours > theirs ? 'W' : r.decidedIn !== 'regulation' && s.round === undefined ? 'OTL' : 'L';
     const suffix = r.decidedIn === 'overtime' ? ' OT' : r.decidedIn === 'shootout' ? ' SO' : '';
@@ -542,10 +546,10 @@ export function playerView(st: LeagueState, id: string, real?: CareersFile, reco
     ratings: ratingGroups(st, p, attributePotentials(st, p), attributeWas(st, p), ratingsBefore(st, p)),
     ...profileHistory(st, p.id, p.nhlId),
     real: p.real, career: careerRows(st, real, p.id), awards: [...awardRows(st.awards, p.id), ...realAwardRows(records, p.nhlId)],
-    regular: line(false), playoffs: line(true),
+    regular, playoffs,
     ...teamsOf(st, id, club.id),
     log: log.reverse(),
-    logCovers: club.id === st.userClub ? 'all' : 'recent',
+    logCovers: club.id === st.userClub && log.length === games ? 'all' : 'recent',
   };
 }
 

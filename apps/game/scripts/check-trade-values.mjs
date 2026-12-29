@@ -120,6 +120,34 @@ try {
     assert(fits, width + 'px comparison overflow');
   }
 
+  // A short screen scrolls the package and the list independently. Inspect
+  // the pick's original roster, then return through its power play tab.
+  await page.setViewportSize({ width: 320, height: 302 });
+  const list = find('.tr-compare');
+  const scroll = (locator, y) => locator.evaluate((el, top) => {
+    el.scrollTop = top;
+    return el.scrollTop;
+  }, y);
+  const listY = await scroll(list, 292);
+  assert(listY > 0);
+  await find('[data-act=compare]').tap();
+  await find('[data-act=found-next]').tap();
+  const details = find('.tr-found .tc-cols').nth(1);
+  const detailsY = await scroll(details, 1000);
+  assert(detailsY > 0);
+  await details.locator('.tr-pick-team').tap();
+  await find('.cl-nav a[href$="/powerPlay"]').tap();
+  await find('.cl-nav a[aria-current][href$="/powerPlay"]').waitFor();
+  await page.goBack();
+  await find('.cl-nav a[aria-current][href="#/club/VAN"]').waitFor();
+  await page.goBack();
+  await find('.tr-found-at').filter({ hasText: '2 / ' }).waitFor();
+  assert.equal(await details.evaluate(el => el.scrollTop), detailsY);
+  await find('[data-act=compare]').tap();
+  await list.waitFor();
+  assert.equal(await list.evaluate(el => el.scrollTop), listY);
+  await page.setViewportSize({ width: 320, height: 568 });
+
   // Inspect a player on a phone, then check the loaded draft against the same quote.
   const second = rows.nth(1);
   const before = await second.innerText();

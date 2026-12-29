@@ -5,7 +5,7 @@
  */
 import type { Asset, Deal } from '@hockey/league';
 import type { CardView } from '../protocol';
-import { chip, h, playerLink, shortName } from './dom';
+import { chip, h, isPlainClick, playerLink, shortName } from './dom';
 import { logoMark } from './logos';
 import { prospectHref } from './prospects';
 
@@ -21,7 +21,9 @@ export const isGone = (words: string): boolean => /^(Not his|Gone|No such offer|
 
 /** The pick stays selectable. Only its original team's code opens the roster. */
 export function pickTeam(id: string, open: (id: string) => void): HTMLElement {
-  return h('button', { type: 'button', class: 'tr-pick-team', 'aria-label': shortName(id) + ' roster', onclick: () => open(id) }, id);
+  const button = h('button', { type: 'button', class: 'tr-pick-team', 'aria-label': shortName(id) + ' roster' }, id);
+  button.addEventListener('click', e => { if (isPlainClick(e)) open(id); });
+  return button;
 }
 
 export function assetName(a: Asset | undefined, name: string, open?: (id: string) => void): Node | string {

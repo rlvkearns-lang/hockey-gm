@@ -416,7 +416,12 @@ export async function boot(opts: BootOptions): Promise<() => void> {
       (drawn?.startsWith('club/') || drawn?.startsWith('player/'));
     const prospectReturn = !linked && location.hash.startsWith('#/prospect/') &&
       (drawn?.startsWith('club/') || drawn?.startsWith('talk/'));
-    if (stepping === null && (profileBack || log || teamReturn || prospectReturn) && trail.list[trail.at - 1]?.where === location.hash.slice(2)) {
+    // A pick's original team opens a roster, where the GM may also visit
+    // special teams. Native Back should unwind each of those visits once.
+    const rosterReturn = !linked && drawn?.startsWith('club/') &&
+      (location.hash.startsWith('#/club/') || /^#\/trades(?:\/|$)/.test(location.hash));
+    if (stepping === null && (profileBack || log || teamReturn || prospectReturn || rosterReturn) &&
+        trail.list[trail.at - 1]?.where === location.hash.slice(2)) {
       stepTrail(-1);
     }
     void route();

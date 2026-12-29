@@ -206,10 +206,12 @@ function seasonStrip(v: PlayerView, season?: string): HTMLElement | null {
       ['TOI/GP', line.gp ? toi(line.toiPerGame) : '—'],
       ['FO%', line.faceoffsWon + line.faceoffsLost ? decimal(100 * line.faceoffPct, 1) : '—'], ['Hits', line.hits], ['Blocks', line.blocks]];
   const phase = line === v.playoffs ? 'Playoffs' : 'Regular season';
+  // A trade moves the combined regular-season line to the player's new team.
+  const team = line === v.regular && v.teams && v.teams.length > 1 ? 'TOT' : line.club;
   return h('div', { class: 'pl-strip' + ('saves' in line ? '' : ' skater-strip'), role: 'group', 'aria-label': phase },
     h('div', { class: 'strip-team', title: phase },
       h('span', { class: 'mono-line' }, line === v.playoffs ? phase : season || phase),
-      h('b', null, line.club)),
+      h('b', null, team)),
     ...stats.map(([key, val]) => h('div', null, h('span', { class: 'mono-line' }, key), h('b', { class: 'num' }, val))));
 }
 
@@ -223,9 +225,9 @@ function skillLine(item: PlayerView['ratings'][number]['items'][number]): HTMLEl
 
 function recentGames(v: PlayerView): HTMLElement {
   const recent = [...v.log].sort((a,b) => b.date.localeCompare(a.date)).slice(0,5);
-  const heading = h('h2', null, v.logCovers === 'all' ? 'Last five' : 'Last seven days');
+  const heading = h('h2', null, v.logCovers === 'all' ? 'Last five' : 'Recent games');
   const first = recent[0];
-  if (!first) return h('section', null, heading, h('p', { class: 'empty' }, 'No games recorded'));
+  if (!first) return h('section', null, heading, h('p', { class: 'empty' }, v.logCovers === 'all' ? 'No games recorded' : 'No game logs available'));
   // Only share the month heading when it applies to every row.
   const month = recent.every(g => g.date.slice(0,7) === first.date.slice(0,7))
     ? monthDay(first.date).slice(0,3) : null;
@@ -397,8 +399,8 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
     { key: 'toi', label: 'TOI', value: (r) => r.toi, render: (r) => toi(r.toi) },
   ];
   const log = section('Game log',
-    v.logCovers === 'all' ? null : h('p', { class: 'empty' }, 'Last seven days'),
-    sortableTable(logCols, v.log, { class: 'compact player-log', scroll: true, empty: v.logCovers === 'all' ? 'No games played yet.' : 'No games in the last seven days.' }));
+    v.logCovers === 'all' ? null : h('p', { class: 'empty' }, 'Available games'),
+    sortableTable(logCols, v.log, { class: 'compact player-log', scroll: true, empty: v.logCovers === 'all' ? 'No games played yet.' : 'No game logs available' }));
 
   root.append(
     h('p', { class: 'back' }, h('a', { href: app.from?.hash ?? (v.freeAgent !== undefined ? '#/free-agents' : v.mine ? '#/roster' : `#/club/${v.club}`) }, '‹ ', app.from?.label ?? (v.freeAgent !== undefined ? 'Free agents' : v.mine ? 'Your team' : clubName(v.club)))),

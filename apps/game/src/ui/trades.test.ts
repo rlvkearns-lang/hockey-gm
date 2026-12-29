@@ -2116,6 +2116,47 @@ it('Trade block headings sort the displayed ratings and a profile visit keeps th
 });
 
 describe('comparing packages', () => {
+  it('restores separate Details and Compare all scroll positions after inspecting a pick’s original team', async () => {
+    const o = open('start');
+    const root = await tradesAt(o, ['find']);
+    const player = trades(o, null).mine.players.find(r => r.text === 'Tom Willander')!;
+    for (const key of [keyOf(player.asset), 'k:2027:1:VAN']) {
+      await click(act(root, 'find-pick').find(b => b.dataset.id === key)!);
+    }
+    pick($(root, '.tr-find-retain select'), '50%');
+    await click(act(root, 'find')[0]!);
+    await click(act(root, 'compare')[0]!);
+    const quotes = $$(root, '.tr-compare > li').map(text);
+    $(root, '.tr-compare').scrollTop = 344;
+    await click(act(root, 'compare')[0]!);
+    $(root, '.tr-found .tc-cols').scrollTop = 42;
+    await click(act(root, 'found-next')[0]!);
+    const offer = $$(root, '.tr-found > li')[1]!;
+    $(offer, '.tc-cols').scrollTop = 96;
+    await click($(offer, '.tr-pick-team'));
+    expect(o.went.at(-1)).toBe('#/club/VAN');
+
+    const back = document.createElement('div');
+    await tradesPage(o.app, back, ['find']);
+    document.body.replaceChildren(back);
+    await new Promise(requestAnimationFrame);
+    expect(text($(back, '.tr-found-at'))).toMatch(/^2 \/ /);
+    const details = $$(back, '.tr-found .tc-cols').map(el => el.scrollTop);
+    await click(act(back, 'compare')[0]!);
+    expect($$(back, '.tr-compare > li').map(text)).toEqual(quotes);
+    expect(commands(o, 'findTrade')).toHaveLength(1);
+    expect({ details, compare: $(back, '.tr-compare').scrollTop }).toEqual({
+      details: [42, 96, ...quotes.slice(2).map(() => 0)], compare: 344,
+    });
+    await click(act(back, 'compare')[0]!);
+    expect($$(back, '.tr-found .tc-cols').map(el => el.scrollTop)).toEqual(details);
+    await click(act(back, 'found-close')[0]!);
+    await click(act(back, 'find')[0]!);
+    expect($$(back, '.tr-found .tc-cols').map(el => el.scrollTop)).toEqual(quotes.map(() => 0));
+    await click(act(back, 'compare')[0]!);
+    expect($(back, '.tr-compare').scrollTop).toBe(0);
+  });
+
   it('loads a retained draft from all Find results without sending it', async () => {
     const o = open('start');
     const star = trades(o, null).mine.players[0]!;

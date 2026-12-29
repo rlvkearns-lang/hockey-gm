@@ -92,7 +92,7 @@ async function interview(page, find) {
   console.log('Interview, scout, keyboard jump and phone return passed');
 }
 
-async function trade(page, find) {
+async function acquireVatrano(page, find) {
   await page.goto(game.href + '#/trades/find');
   await find('[data-act=find-team]').selectOption('ANA');
   await find('.tr-find li.tr-add-row').filter({ hasText: 'Frank Vatrano' }).locator('input').check();
@@ -103,6 +103,34 @@ async function trade(page, find) {
   await find('.tr-box.theirs .tr-asset').first().waitFor();
   await find('[data-act=propose]').tap();
   await find('.tr-box.theirs .tr-asset').waitFor({ state: 'detached' });
+}
+
+async function tradedPlayer(page, find) {
+  await advanceWeeks(find, 3);
+  await page.goto(game.href + '#/trades/find');
+  await find('[data-act=find-team]').selectOption('ANA');
+  const player = find('.tr-find a.plink').filter({ hasText: 'Frank Vatrano' });
+  const profile = await player.getAttribute('href');
+  const gameLog = async () => {
+    await page.goto(game.href + profile + '/game-log');
+    await find('.player-log tbody tr').first().waitFor();
+    return find('.player-log tbody tr').evaluateAll(rows => rows.map(row => [
+      row.querySelector('a.res').hash, row.querySelector('.opp').textContent, row.querySelector('a.res').textContent,
+    ]));
+  };
+  const before = await gameLog();
+  assert(before.length > 0);
+  await acquireVatrano(page, find);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(game.href + profile);
+  assert.match(await find('.pl-bio').innerText(), /San Jose/i);
+  assert.equal(await find('.strip-team b').innerText(), 'TOT');
+  assert.deepEqual(await gameLog(), before);
+  console.log('Acquired player kept his earlier opponents and results on mobile');
+}
+
+async function trade(page, find) {
+  await acquireVatrano(page, find);
   await page.goto(game.href + '#/home');
   const text = await find('.tkr-social .tkr-text').first().innerText();
   for (const fact of ['Ducks', 'Sharks', 'Frank Vatrano', 'future considerations']) {
@@ -115,6 +143,7 @@ try {
   await check('VAN', 7, alerts);
   await check('VAN', 5, interview);
   await check('SJS', 7, trade);
+  await check('SJS', 7, tradedPlayer);
 } finally {
   await browser.close();
 }

@@ -196,6 +196,34 @@ describe('the Trades address', () => {
     expect(location.hash).toBe('#/standings');
   });
 
+  it('native Back through the original team of a pick returns to Find once, with the pick still selected', async () => {
+    await start();
+    await newGame();
+    location.hash = '#/standings';
+    await until(() => $('.page-standings'));
+    location.hash = '#/trades/find';
+    const team = await until(() => $<HTMLButtonElement>('.tr-find .tr-pick-team'));
+    const row = team.closest('li')!;
+    const pick = row.querySelector<HTMLInputElement>('input')!;
+    pick.click();
+    const key = pick.dataset.id;
+    expect(key).toBeTruthy();
+    const roster = '#/club/' + team.textContent;
+    row.querySelector<HTMLButtonElement>('.tr-pick-team')!.click();
+    const powerPlay = await until(() => $<HTMLAnchorElement>('.cl-nav a[href$="/powerPlay"]'));
+    expect(location.hash).toBe(roster);
+    powerPlay.click();
+    await until(() => $('.cl-nav a[aria-current][href$="/powerPlay"]'));
+    history.back();
+    await until(() => $('.cl-nav a[aria-current][href="' + roster + '"]'));
+    history.back();
+    await until(() => $('.tr-find'));
+    expect($<HTMLInputElement>('.tr-find li input:checked')?.dataset.id).toBe(key);
+    backKey();
+    await until(() => location.hash !== '#/trades/find');
+    expect(location.hash).toBe('#/standings');
+  });
+
   it('Trade on a player page: Trades draws with him in the deal and his team in the address; Back lands on his page once, its back link as it was', async () => {
     await start();
     await newGame();

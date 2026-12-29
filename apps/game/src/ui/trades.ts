@@ -92,7 +92,7 @@ const focusKey = (e: HTMLElement): string => [e.dataset.act ?? (e.hasAttribute('
 type Answer = { kind: 'propose' | 'ask' | 'moving' | 'accept' | 'rule'; yes?: boolean; said?: SaidLine; refused?: string; counter?: AssetRow; packages?: CardView[]; men?: { id: string; name: string; wants: string }[] };
 /** The small red mark of a contract that weighs on him. */
 const overMark = (over: boolean | undefined): HTMLElement | null => (over === true ? h('span', { class: 'tr-over', role: 'img', 'aria-label': 'Contract' }, '$') : null);
-type Found = { draft?: boolean; team: string; teamName: string; card: CardView }[];
+type Found = { draft?: boolean; team: string; teamName: string; card: CardView; detailsTop?: number }[];
 // A profile detour only. Replacing the summary (sim, trade, load, new game)
 // invalidates the preview without writing anything to the save.
 type AssetSelection = { keys: string[]; view: TableView; query: string };
@@ -203,7 +203,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     const index = slide?.parentElement ? Array.from(slide.parentElement.children).indexOf(slide)
       : Number(link.closest<HTMLElement>('[data-return]')?.dataset.return ?? foundAt);
     profileReturns.set(app, { page: 'find', other: findOther, summary: app.summary, pageTop: window.scrollY, keys: [...findTicked], view: { ...findView },
-      query: findQuery, offers: found, index, retention: new Map(findKeep), compare, top: link.closest('.tr-compare')?.scrollTop ?? 0 });
+      query: findQuery, offers: found, index, retention: new Map(findKeep), compare, top: link.closest('.tr-compare')?.scrollTop ?? compareTop });
   };
   /** The deal's own address: its offer, its team, or the plain one. */
   const dealAddress = (): string => (origin !== null ? `#/trades/offer/${origin}` : team === null ? '#/trades' : `#/trades/${team}`);
@@ -1015,14 +1015,24 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
         stops[nextIndex]?.focus();
       }
     });
-    box.addEventListener('click', rememberFind, true);
+    box.addEventListener('click', (e) => {
+      // Details can scroll inside each offer. Keep each offset with its quote
+      // before switching views or opening a roster or profile.
+      if (!compare && e.target instanceof Element && e.target.closest('[data-act="compare"], a.plink, .tr-pick-team')) {
+        track.querySelectorAll<HTMLElement>('.tc-cols').forEach((cols, i) => { list[i]!.detailsTop = cols.scrollTop; });
+      }
+      rememberFind(e);
+    }, true);
     box.addEventListener('click', (e) => { if (e.target === box) close(); });
     // Back from a profile draws into a detached page. Wait for its real width
     // before positioning the slide, or the counter and visible team disagree.
     const position = () => {
       if (!box.isConnected) return;
       if (compare) results.scrollTop = compareTop;
-      else show(foundAt);
+      else {
+        show(foundAt);
+        track.querySelectorAll<HTMLElement>('.tc-cols').forEach((cols, i) => { cols.scrollTop = list[i]!.detailsTop ?? 0; });
+      }
       const target = list.length === 0 ? box.querySelector<HTMLElement>('[data-act="found-close"]') : results;
       target?.focus({ preventScroll: true });
     };

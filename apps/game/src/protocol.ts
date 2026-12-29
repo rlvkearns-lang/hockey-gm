@@ -465,7 +465,7 @@ export type PlayerView = {
   /** The teams he has played for this season, in order, his team now last; only when more than one. */
   teams?: string[];
   log: GameLogRow[];
-  /** 'all': every game (the user club's box scores are all kept); 'recent': only the last seven days. */
+  /** 'all': every appearance is accounted for. 'recent': available box scores only, possibly including older games against the user's team. */
   logCovers: 'all' | 'recent';
 };
 
