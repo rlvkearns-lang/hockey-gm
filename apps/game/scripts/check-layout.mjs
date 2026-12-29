@@ -1591,6 +1591,69 @@ async function checkLeagueStats(page) {
 
 // Open Menu through both navigation bars. All destinations should be in
 // reach without scrolling on a small portrait phone and a wide landscape one.
+async function checkProfileReturn(page, width) {
+  const phone = width < 1000;
+  const activate = target => phone ? target.tap() : target.click();
+  const nav = page.locator(phone ? '.bbar' : '.mast');
+  await page.goto(game);
+  await page.locator('.pick:has(input[value="VAN"])').click();
+  await page.locator('#seed').fill('7');
+  await page.locator('#start').click();
+
+  const teams = page.locator('.next-game .matchup-marks a.fixture');
+  await teams.first().waitFor();
+  const day = await teams.first().getAttribute('href');
+  assert.match(day, /^#\/schedule\/\d{4}-\d\d-\d\d$/);
+  assert.equal(await teams.nth(1).getAttribute('href'), day);
+  const expected = await teams.locator('strong').allTextContents();
+  await activate(teams.nth(1));
+  await page.locator('.page-schedule h2.day').waitFor();
+  assert.equal(new URL(page.url()).hash, day);
+  const matchup = page.locator('.scores .scoreboard').first();
+  assert.deepEqual(await matchup.locator('.sb-club').evaluateAll(links => links.map(a => a.hash)),
+    expected.map(id => '#/club/' + id));
+
+  const lines = nav.locator('a[href="#/lines"]');
+  await activate(lines);
+  const benches = page.locator('.even-board details.line-bench');
+  await benches.first().locator('summary').waitFor();
+  const centre = page.locator('.even-board .slots-forwards .slot-body .chip').nth(1);
+  await centre.press('Enter');
+  const picked = page.locator('.even-board .slots-forwards .chip.picked');
+  await picked.waitFor();
+  const ticker = page.locator('.ticker-toggle');
+  await ticker.press('Enter');
+  await page.locator('#ticker-panel:focus').waitFor();
+  await page.keyboard.press('Escape');
+  assert(await ticker.evaluate(button => button === document.activeElement));
+  assert.equal(await ticker.getAttribute('aria-expanded'), 'false');
+  assert.equal(await picked.count(), 1);
+  await page.locator('.advance summary').press('Enter');
+  await page.locator('.advance[open] button[data-stop=day]').press('Escape');
+  assert.equal(await page.locator('.advance[open]').count(), 0);
+  assert.equal(await picked.count(), 1);
+  await page.keyboard.press('Escape');
+  assert.equal(await picked.count(), 0);
+
+  for (const group of ['forwards', 'defence']) {
+    await activate(page.locator('.even-board section[data-group="' + group + '"] .line-bench summary'));
+  }
+  const open = page.locator('.even-board details.line-bench[open]');
+  assert.equal(await open.count(), 2);
+  await activate(open.locator('.chip-name[data-go]').first());
+  await page.locator('.pl-banner').waitFor();
+  if (phone) await page.goBack();
+  else await activate(page.locator('.page-player .back a'));
+  await benches.first().locator('summary').waitFor();
+  assert.equal(await open.count(), 2, 'Lineup lost the open benches on return from a profile');
+  assert.equal(await page.locator('.even-board .chip.picked, .even-board .tray-scratch').count(), 0);
+  await activate(nav.locator('a[href="#/home"]:not(.wordmark)').first());
+  await teams.first().waitFor();
+  await activate(lines);
+  await benches.first().locator('summary').waitFor();
+  assert.equal(await open.count(), 0, 'A new Lineup visit inherited an old bench');
+}
+
 async function checkKeyboard(page) {
   await page.goto(game);
   await page.locator('.pick:has(input[value="VAN"])').click();
@@ -1681,6 +1744,8 @@ async function runAt(run, width, height) {
 }
 
 try {
+  for (const width of [390, 1440]) await runAt(checkProfileReturn, width, 844);
+  console.log('Matchup, Tickers and Lineup profile returns passed');
   await runAt(checkKeyboard, 390, 844);
   console.log('Home and Lineup keyboard navigation passed');
   await runAt(checkMenu, 390, 844);

@@ -359,7 +359,7 @@ describe('the Trades address', () => {
 });
 
 describe('the owner\'s pages', () => {
-  it('finishing a page load keeps focus in Advance if it was opened during the wait', async () => {
+  it.each(['Advance', 'Tickers'])('finishing a page load keeps focus in %s if it was opened during the wait', async control => {
     await start();
     await newGame();
     const c = client();
@@ -377,6 +377,20 @@ describe('the owner\'s pages', () => {
     try {
       location.hash = '#/trades';
       await until(() => waiting);
+      if (control === 'Tickers') {
+        const toggle = $<HTMLButtonElement>('.topbar .ticker-toggle')!;
+        toggle.focus();
+        toggle.click();
+        const panel = $('#ticker-panel')!;
+        expect(document.activeElement === panel).toBe(true);
+        resume();
+        await until(() => $('main .page-trades .tr-deal'));
+        expect(document.activeElement === panel).toBe(true);
+        panel.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        expect(toggle.getAttribute('aria-expanded')).toBe('false');
+        expect(document.activeElement).toBe(toggle);
+        return;
+      }
       const advance = $<HTMLDetailsElement>('.topbar .advance')!;
       const summary = advance.querySelector('summary')!;
       summary.click();

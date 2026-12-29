@@ -2,7 +2,7 @@
  * Home, the night edition: a strip of the next seven days, then three columns (the next game as a headline, the last
  * result and the news; the division; the club's scoring and the league leaders) and last night's finals as a ticker.
  */
-import { dayHead, ord, initialName, monthDay, record } from '../format';
+import { dateLong, dayHead, ord, initialName, monthDay, record } from '../format';
 import type { HomeView, Leader, ScorerRow } from '../protocol';
 import type { App } from './app';
 import { clubHref, clubName, h, isPlainClick, playerLink, shortName, teamDate } from './dom';
@@ -121,9 +121,13 @@ function headline(v: HomeView): HTMLElement {
     const when = m.game.date === v.summary.date ? 'Today' : `Next game · ${dayHead(m.game.date)}`;
     return h('section', { class: 'panel next-game' },
       topRow(when, m.game.label ? h('span', { class: 'round-tag' }, roundLabel(m.game.label)) : seasonTag(v)),
-      h('div', { class: 'matchup-marks' }, ...[m.game.away, m.game.home].map((club, i) =>
-        h('a', { class: 'fixture', href: '#/schedule', title: clubName(club) },
-          logoMark(club, 'l'), h('strong', null, club), h('span', null, i ? m.homeRecord : m.awayRecord)))),
+      h('div', { class: 'matchup-marks' }, ...[m.game.away, m.game.home].map((club, i) => {
+        const standing = i ? m.homeRecord : m.awayRecord;
+        const opponent = i ? `home vs ${m.game.away}` : `away at ${m.game.home}`;
+        return h('a', { class: 'fixture', href: `#/schedule/${m.game.date}`, title: clubName(club),
+          'aria-label': `${club} ${standing}, ${opponent}, ${dateLong(m.game.date)}` },
+          logoMark(club, 'l'), h('strong', null, club), h('span', null, standing));
+      })),
       formFive(v),
       lastGame(v), h('a', { class: 'lineup-link', href: '#/lines' }, 'Lineup  ›'));
   }
@@ -222,6 +226,15 @@ function division(v: HomeView, me: string): HTMLElement {
   return panel;
 }
 
+/** Keep the compact row and its preview card, but distinguish namesakes when read aloud. */
+function scorerLink(p: Leader | ScorerRow): HTMLElement {
+  const short = initialName(p.name);
+  const link = playerLink(p.id, short);
+  const name = short === p.name ? short : `${short}, ${p.name}`;
+  link.setAttribute('aria-label', `${name}, ${p.position}, ${p.club}`);
+  return link;
+}
+
 /** Which numbers the club's scoring panel shows; kept while the page is open. */
 let scoringMode: 'season' | 'last5' = 'season';
 
@@ -237,7 +250,7 @@ function scoring(v: HomeView, me: string): HTMLElement {
       if (!p) return h('div', { class: 'r-pl scoring-empty', 'aria-hidden': i ? 'true' : null },
         i ? null : h('span', null, 'No games yet'));
       return h('div', { class: 'r r-pl' },
-        h('span', { class: 'nm' }, playerLink(p.id, initialName(p.name))),
+        h('span', { class: 'nm' }, scorerLink(p)),
         ...[p.gp,p.g,p.a].map(n => h('span', { class: 'm' }, n)), h('span', { class: 'b' }, p.p));
     }));
   const games = recentGames(v);
@@ -294,7 +307,7 @@ function leaders(v: HomeView, me: string, summary: App['summary']): HTMLElement 
     let target: number | null = null, settle = 0;
     const rows = (list: Leader[]) => (list.length === 0 ? h('p', { class: 'empty' }, '—')
       : h('div', { class: 'rows' }, ...list.map((l) => h('div', { class: `r r-lead${l.club === me ? ' mine' : ''}` },
-        h('span', { class: 'nm' }, playerLink(l.id, initialName(l.name))), h('span', { class: 'm' }, h('a', { href: clubHref(l.club) }, l.club), ` · ${l.gp} GP`), h('span', { class: 'b' }, l.value)))));
+        h('span', { class: 'nm' }, scorerLink(l)), h('span', { class: 'm' }, h('a', { href: clubHref(l.club) }, l.club), ` · ${l.gp} GP`), h('span', { class: 'b' }, l.value)))));
     const pages = lists.map(l => h('div', { class: 'page' }, rows(l)));
     const scroller = h('div', { class: 'pages' }, ...pages);
     const heading = h('a', { class: 'h-link', href: `#/stats/${q.who}` });

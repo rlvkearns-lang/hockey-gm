@@ -55,6 +55,8 @@ function writeDetails(app: App, expanded: boolean): void {
 /** Remember the Stats choice across Advance and profile visits for this team's season. */
 type Phase = 'regular' | 'playoffs';
 const phaseByApp = new WeakMap<App, { club: string; season?: string; seed?: number; phase: Phase }>();
+/** A profile detour keeps just the open benches from the current Lineup visit. */
+const benchesByApp = new WeakMap<App, { from: App['from']; summary: App['summary']; open: Set<LineGroupKey> }>();
 /** The chip's last row, as parts: "12 GP", "4 G", "7 A"; a goalie's "9 GP", "6 W", ".917"; the contract's "$7.5M", "3 yrs", "UFA". */
 function lastParts(o: LineOption, side: Side, phase: Phase = 'regular'): string[] {
   if (side === 'contract') return o.contract === null ? ['—'] : [money(o.contract.capHit), yrs(o.contract.yearsLeft), o.contract.expiry];
@@ -67,6 +69,11 @@ function lastParts(o: LineOption, side: Side, phase: Phase = 'regular'): string[
 }
 
 export async function linesPage(app: App, root: HTMLElement, args: string[] = []): Promise<void> {
+  const previous = benchesByApp.get(app);
+  const restore = previous && app.from && previous.from === app.from && previous.summary === app.summary;
+  const benches = new Set<LineGroupKey>(restore ? previous.open : []);
+  const visit = { from: app.from, summary: app.summary, open: benches };
+  benchesByApp.set(app, visit);
   let v: LinesView = await app.client.get({ kind: 'lines' });
   const body = h('div', { class: 'lines' });
   keepCardTaps(body, '.chip', '.chip-name[data-go]');
@@ -76,7 +83,6 @@ export async function linesPage(app: App, root: HTMLElement, args: string[] = []
   head.append(teamTabs('lines'));
   root.append(head, alert, body);
 
-  const benches = new Set<LineGroupKey>();
   const byId = () => new Map([...v.skaters, ...v.goalies].map((o) => [o.id, o]));
 
   let side: Side = readSide();
@@ -134,6 +140,7 @@ export async function linesPage(app: App, root: HTMLElement, args: string[] = []
       picked = null;
       unitView = id;
       app.replaceAddress?.(id === 'even' ? '#/lines' : `#/lines/${id}`, root);
+      visit.from = app.from;
       for (const sibling of switcher.children) sibling.setAttribute('aria-pressed', String(sibling === button));
       draw();
       button.focus({ preventScroll: true });
@@ -260,11 +267,14 @@ export async function linesPage(app: App, root: HTMLElement, args: string[] = []
     h('span', { class: 'chip-extra' }, ' · ', handMark(o.position, o.shoots), ` · ${o.age}y`),
   ];
   /** What the chip's last row says, for a screen reader: "12 GP, 4 G, 7 A" or "$7.5M, 3 yrs, UFA". */
-  const ariaOf = (o: LineOption) => `${o.position} ${o.overall}, ${handWords(o.position, o.shoots)}, age ${o.age}, ${lastParts(o, side, phase).join(', ')}${o.position === 'G' && side === 'stats' ? ', ' + goalieRates(o) : ''}`;
-  /** A chip's inside: a row (name, numbers, tags) and, under it, the man's type in small grey text. */
-  const goalieRates = (o: LineOption) => {
-    const totals = phase === 'playoffs' ? o.playoffs : o;
-    return `SV% ${totals?.svPct || '—'} · GAA ${totals?.gaa || '—'}`;
+  const ariaOf = (o: LineOption) => {
+    const parts = lastParts(o, side, phase);
+    if (o.position === 'G' && side === 'stats') {
+      const totals = phase === 'playoffs' ? o.playoffs : o;
+      // Replace the card's unlabelled save percentage with both named rates.
+      if (totals) parts[2] = `SV% ${totals.svPct || '—'} · GAA ${totals.gaa || '—'}`;
+    }
+    return `${o.position} ${o.overall}, ${handWords(o.position, o.shoots)}, age ${o.age}, ${parts.join(', ')}`;
   };
   // Size the card to its tallest readout. Only the selected one is visible or announced.
   const readout = (o: LineOption, mode: Phase | 'contract') => {
@@ -385,7 +395,7 @@ export async function linesPage(app: App, root: HTMLElement, args: string[] = []
           app.status((out
             ? `${o.name} (${o.position}) scratched.${res.freed.length > 0 ? ` His place (${res.freed.join(', ')}) is the coach's to fill.` : ''}`
             : `${o.name} (${o.position}) is available again.`) + (short === null ? '' : ` ${short}.`));
-          // Refresh the cards in place. Reopening the route closes the bench.
+          // Refresh the cards in place to preserve focus on the action.
           try { v = await app.client.get({ kind: 'lines' }); }
           catch { if (body.isConnected) app.refresh(); return; }
           picked = null;
@@ -470,16 +480,22 @@ export async function linesPage(app: App, root: HTMLElement, args: string[] = []
     }
   }
 
-  function draw(disabledAction?: HTMLButtonElement): void {
-    details.disabled = unitView !== 'even' && unitView !== 'all';
-    body.classList.toggle('compact-lines', !expanded);
-    lineup = lineupOf(v);
-    // A save can finish before the browser dispatches a bench's toggle event.
+  function rememberBenches(): void {
     for (const bench of body.querySelectorAll<HTMLDetailsElement>('details.line-bench')) {
       const group = bench.closest<HTMLElement>('section.group')!.dataset.group as LineGroupKey;
       if (bench.open) benches.add(group);
       else benches.delete(group);
     }
+  }
+  body.addEventListener('toggle', rememberBenches, true);
+
+  function draw(disabledAction?: HTMLButtonElement): void {
+    details.disabled = unitView !== 'even' && unitView !== 'all';
+    body.classList.toggle('compact-lines', !expanded);
+    lineup = lineupOf(v);
+    // A save can finish before the browser dispatches a bench's toggle event.
+    rememberBenches();
+    visit.summary = app.summary;
     const groups = v.groups.map(groupPanel);
     const allCoach = v.groups.every((g) => g.coach) && v.goalie.own === null && Object.keys(lineup.locks).length === 0;
     reset.disabled = allCoach;

@@ -51,6 +51,57 @@ describe('Home regular-season rates', () => {
   });
 });
 
+it.each([0, 1])('opens Tickers without losing the keyboard path back to the toggle (click detail %i)', detail => {
+  const st = fresh();
+  const bar = topBar(() => {}, () => {});
+  document.body.append(bar.el);
+  try {
+    bar.update(summary(st), 'lines');
+    bar.setTickers(tickersView(st));
+    const toggle = bar.el.querySelector<HTMLButtonElement>('.ticker-toggle')!;
+    const panel = bar.el.querySelector('#ticker-panel')!;
+    toggle.focus();
+    toggle.dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    // Keyboard activation skips the unrelated Play and Advance controls. Pointer use leaves focus alone.
+    if (detail === 0) expect(panel.contains(document.activeElement)).toBe(true);
+    else expect(document.activeElement).toBe(toggle);
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(panel.classList.contains('expanded')).toBe(false);
+    expect(document.activeElement).toBe(toggle);
+  } finally {
+    bar.stop();
+    bar.el.remove();
+  }
+});
+
+it('keeps Escape from clearing a Lineup selection when closing a header control', () => {
+  const st = fresh();
+  const bar = topBar(() => {}, () => {});
+  let escapes = 0;
+  bar.el.addEventListener('keydown', e => { if (e.key === 'Escape') escapes++; });
+  const escape = (target: Element) => target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  try {
+    bar.update(summary(st), 'lines');
+    bar.setTickers(tickersView(st));
+    const toggle = bar.el.querySelector<HTMLButtonElement>('.ticker-toggle')!;
+    const advance = bar.el.querySelector<HTMLDetailsElement>('.advance')!;
+    toggle.click();
+    escape(bar.el.querySelector('#ticker-panel .tkr-min')!);
+    advance.open = true;
+    escape(advance.querySelector('summary')!);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(advance.open).toBe(false);
+    expect(escapes).toBe(0);
+    escape(toggle);
+    escape(advance.querySelector('summary')!);
+    expect(escapes).toBe(2);
+  } finally {
+    bar.stop();
+  }
+});
+
 it('keeps one social band and its current post across Home and other pages', () => {
   const st = simUntil(fresh(), simulateQuick, 'week');
   const bar = topBar(() => {}, () => {});

@@ -321,10 +321,10 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     const page = ROUTES[r] ?? newGamePage;
     if (r !== 'player' && r !== 'prospect' && r !== 'new') {
       const label = r === 'club' ? 'Roster' : NAV.find((n) => n.route === r)?.label ?? TITLES[r] ?? r;
-      // A profile detour belongs to the same market visit. Keep its identity
-      // so unsent terms can return without leaking into a fresh visit.
+      // Keep open benches and unsent terms through a profile detour.
+      // A fresh visit gets its own identity.
       const hash = `#/${[r, ...args].join('/')}`;
-      if ((r !== 'contracts' && r !== 'free-agents') || app.from?.hash !== hash) app.from = { hash, label };
+      if ((r !== 'contracts' && r !== 'free-agents' && r !== 'lines') || app.from?.hash !== hash) app.from = { hash, label };
     }
     const where = [r, ...args].join('/');
     const man = r === 'player' || r === 'prospect';
@@ -387,9 +387,9 @@ export async function boot(opts: BootOptions): Promise<() => void> {
       const h1 = root.querySelector('h1');
       if (h1 !== null) {
         h1.setAttribute('tabindex', '-1');
-        // The new header is usable while the worker loads the page. Moving
-        // focus out of Advance here would close a menu that just opened.
-        if (!bar.el.querySelector('.advance:is([open], :focus-within)')) {
+        // The new header is usable while the worker loads the page. Keep
+        // focus in Advance or Tickers if the user got there in the meantime.
+        if (!bar.el.querySelector('.advance:is([open], :focus-within), .ticker-toggle:focus, #ticker-panel:focus-within')) {
           try { h1.focus({ preventScroll: true }); } catch { /* ignore */ }
         }
       }

@@ -4,6 +4,7 @@ import leagueJson from '@hockey/data/league.json';
 import type { LeagueFile } from '@hockey/league';
 import type { FromWorker, HomeView, Request, StatsQuery } from '../protocol';
 import { createHandler } from '../worker';
+import { dateLong } from '../format';
 import { homePage } from './home';
 import { statsPage } from './stats';
 import type { App } from './app';
@@ -66,6 +67,46 @@ it('links each final to its own box and All scores to the date, skipping unfinis
     .toEqual([['VAN4', 'EDM3'], ['LAK3', 'ANA2']]);
   expect(root.querySelector('.ticker > .tk-label')?.getAttribute('datetime')).toBe(date);
   expect(root.querySelector('.ticker > .tk-all')?.getAttribute('href')).toBe('#/schedule/' + date);
+});
+
+it('opens the exact upcoming game day from either team, even across months', async () => {
+  const game = { id: 'next', date: '2026-11-02', away: 'SEA', home: 'VAN' };
+  const matchup = { game, homeRecord: '6-3-1', awayRecord: '4-5-1' };
+  const root = document.createElement('div');
+  const client = { get: async () => ({ ...home, summary: { ...home.summary, date: '2026-10-31' }, matchup }) };
+  await homePage({ ...app, client } as unknown as App, root);
+  const sides = [...root.querySelectorAll('.matchup-marks a.fixture')];
+  expect(sides).toHaveLength(2);
+  for (const [i, side] of sides.entries()) {
+    expect(side.getAttribute('href')).toBe('#/schedule/' + game.date);
+    const label = side.getAttribute('aria-label');
+    expect(label).toContain(dateLong(game.date));
+    expect(label).toContain(i ? 'home' : 'away');
+    expect(label).toContain(i ? matchup.homeRecord : matchup.awayRecord);
+    expect(label).toContain('SEA');
+    expect(label).toContain('VAN');
+  }
+});
+
+it('distinguishes namesakes by position and club on scoring and leader links without widening rows', async () => {
+  const players = ['C', 'D'].map(position => ({ id: 'named-' + position, position, club: 'VAN', name: 'Elias Pettersson',
+    gp: 1, g: 1, a: 0, p: 1, plusMinus: 1, value: '1' }));
+  const root = document.createElement('div');
+  const client = { get: async () => ({ ...home, topScorers: players, last5: { ...home.last5, scorers: players },
+    leaders: { ...home.leaders, points: players }, teamLeaders: { ...home.teamLeaders, points: players } }) };
+  await homePage({ ...app, client } as unknown as App, root);
+  for (const p of players) {
+    const links = root.querySelectorAll<HTMLAnchorElement>(`a.plink[href="#/player/${p.id}"]`);
+    expect(links).toHaveLength(4);
+    for (const a of links) {
+      expect(a.textContent).toBe('E. Pettersson');
+      const label = a.getAttribute('aria-label');
+      expect(label).toContain(a.textContent);
+      expect(label).toContain(p.name);
+      expect(label).toContain(p.position);
+      expect(label).toContain(p.club);
+    }
+  }
 });
 
 describe('Home headings', () => {

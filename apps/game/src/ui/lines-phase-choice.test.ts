@@ -62,6 +62,24 @@ it('keeps an explicit Regular season choice after a profile return and Advance i
   expect(stats()).toContain('77 GP');
 });
 
+it('announces each goalie rate once for the selected phase and omits rates on Contract', async () => {
+  const app = makeApp();
+  const goalie = { ...view.goalies[0]!, gp: 42, wins: 21, svPct: '.917', gaa: '2.40',
+    playoffs: { gp: 3, g: 0, a: 0, wins: 2, svPct: '.931', gaa: '1.90' } };
+  app.client = { get: async () => ({ ...view, goalies: [goalie] }) } as unknown as App['client'];
+  await open(app);
+  const label = () => root.querySelector('.goalie-chip:not(.rotate)')!.getAttribute('aria-label')!;
+  expect(label()).toContain('3 GP, 2 W, SV% .931 · GAA 1.90');
+  expect(label().split('.931')).toHaveLength(2);
+  root.querySelectorAll<HTMLButtonElement>('.chips-phase button')[1]!.click();
+  expect(label()).toContain('42 GP, 21 W, SV% .917 · GAA 2.40');
+  expect(label().split('.917')).toHaveLength(2);
+  const buttons = root.querySelectorAll<HTMLButtonElement>('.chips-switch button');
+  buttons[1]!.click();
+  expect(label()).not.toMatch(/SV%|GAA/);
+  buttons[0]!.click();
+});
+
 it.each(['team', 'season', 'seed', 'app'])('starts with playoff stats after switching %s', async change => {
   const previous = await chooseRegular();
   const app = change === 'app' ? makeApp() : previous;

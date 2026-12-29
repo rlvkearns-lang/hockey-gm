@@ -115,7 +115,10 @@ export function topBar(onSim: (stop: SimStop) => void, onStart: () => void): Top
   const advance = h('details', { class: 'advance' }, h('summary', null, 'Advance ›'), h('div', { class: 'advance-body' }, sims));
   const controls = h('div', { class: 'sim-controls' }, advance);
   advance.addEventListener('keydown', e => {
-    if (e.key === 'Escape') { advance.open = false; advance.querySelector('summary')?.focus(); }
+    if (e.key !== 'Escape' || !advance.open) return;
+    e.stopPropagation(); // Leave the picked player in Lineup alone.
+    advance.open = false;
+    advance.querySelector('summary')?.focus();
   });
   advance.addEventListener('focusout', e => {
     if (e.relatedTarget instanceof Node && !advance.contains(e.relatedTarget)) advance.open = false;
@@ -123,18 +126,26 @@ export function topBar(onSim: (stop: SimStop) => void, onStart: () => void): Top
   sims.addEventListener('click', () => { advance.open = false; });
   const toggle = h('button', { type: 'button', class: 'ticker-toggle', 'aria-expanded': 'false',
     'aria-controls': 'ticker-panel', title: 'Calendar and social posts' }, 'Tickers');
-  const panel = h('div', { id: 'ticker-panel' }, barId.el, tk.cal, tk.band, tk.chips);
+  const panel = h('div', { id: 'ticker-panel', role: 'region', 'aria-label': 'Tickers', tabindex: '-1' },
+    barId.el, tk.cal, tk.band, tk.chips);
   const showPanel = (open: boolean) => {
     toggle.setAttribute('aria-expanded', String(open));
     panel.classList.toggle('expanded', open);
   };
-  toggle.addEventListener('click', () => showPanel(!panel.classList.contains('expanded')));
-  panel.addEventListener('keydown', e => {
-    if (e.key === 'Escape') {
-      showPanel(false);
-      toggle.focus();
-    }
+  toggle.addEventListener('click', e => {
+    const open = !panel.classList.contains('expanded');
+    showPanel(open);
+    // Keyboard activation skips Play and Advance on the way into the panel.
+    if (open && e.detail === 0) panel.focus();
   });
+  const closeTickers = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape' || !panel.classList.contains('expanded')) return;
+    e.stopPropagation();
+    showPanel(false);
+    toggle.focus();
+  };
+  toggle.addEventListener('keydown', closeTickers);
+  panel.addEventListener('keydown', closeTickers);
   const el = h('header', { class: 'topbar' },
     h('div', { class: 'bar' }, links, toggle, controls), panel,
     bar,
