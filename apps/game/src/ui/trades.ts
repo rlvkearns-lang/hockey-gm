@@ -108,7 +108,7 @@ const profileReturns = new WeakMap<App, { summary: App['summary']; pageTop: numb
   | { page: 'build'; draft: string; answer: Answer }
   | { page: 'blocks'; team: string; mine: BlockView; others: BlockView; mineTop: number; scroll: number }
   | { page: 'compare' }
-  | (AssetSelection & { page: 'find'; other: TradeTeam | null; offers: Found | null; index: number; retention: Map<string, number>; compare: boolean; top: number })
+  | (AssetSelection & { page: 'find'; loaded: boolean; other: TradeTeam | null; offers: Found | null; index: number; retention: Map<string, number>; compare: boolean; top: number })
   | (AssetSelection & { page: AddTo; partner: string | null })
 )>();
 
@@ -172,16 +172,23 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   let findQuery = '';
   let addQuery = '';
   let returning = profileReturns.get(app);
+  if (returning?.page === 'find' && returning.loaded && !readTradeDraft(app, gameKey)) returning = undefined;
   let pageReturn: typeof returning;
+  let releaseSource: (() => void) | undefined;
   // Concurrent route draws can finish out of order. Consume the snapshot
   // on interaction with the mounted page, not in a discarded render.
   if (returning) {
     const snapshot = returning;
     const release = () => { if (profileReturns.get(app) === snapshot) profileReturns.delete(app); };
-    root.addEventListener('click', release, { capture: true, once: true });
-    root.addEventListener('input', release, { capture: true, once: true });
     // Tabbing through a loaded deal or using Alt+Left leaves the source list intact.
     const loadedDeal = section === 'build' && !addTo && (snapshot.page === 'blocks' || snapshot.page === 'find');
+    // Looking at players, expanding team needs or clicking Find again should
+    // keep the comparison. Invalidate it when the builder changes the draft.
+    if (loadedDeal && snapshot.page === 'find' && snapshot.loaded) releaseSource = release;
+    else {
+      root.addEventListener('click', release, { capture: true, once: true });
+      root.addEventListener('input', release, { capture: true, once: true });
+    }
     if (!loadedDeal) root.addEventListener('keydown', release, { capture: true, once: true });
   }
   if (section === 'blocks' && returning?.page === 'blocks' && returning.summary === app.summary) {
@@ -212,7 +219,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     const slide = link.closest('.tr-found > li');
     const index = slide?.parentElement ? Array.from(slide.parentElement.children).indexOf(slide)
       : Number(link.closest<HTMLElement>('[data-return]')?.dataset.return ?? foundAt);
-    profileReturns.set(app, { page: 'find', other: findOther, summary: app.summary, pageTop: window.scrollY, keys: [...findTicked], view: { ...findView },
+    profileReturns.set(app, { page: 'find', loaded: link.matches('button[data-act="load"]'), other: findOther, summary: app.summary, pageTop: window.scrollY, keys: [...findTicked], view: { ...findView },
       query: findQuery, stripLeft: selection()?.scrollLeft ?? 0, focusedRow: inspectedRow(e),
       offers: found, index, retention: new Map(findKeep), compare, top: link.closest('.tr-compare')?.scrollTop ?? compareTop });
   };
@@ -225,7 +232,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   const save = (): void => { saveTradeDraft(app, gameKey, { team, gives, gets, loaded, origin, labels: [...labels] }); };
   // The same players at different retained salaries are a different proposal.
   const answerDraft = (): string => JSON.stringify([team, origin, loaded, gives, gets]);
-  const keep = (): void => { save(); say(); };
+  const keep = (): void => { releaseSource?.(); save(); say(); };
   let leaving = false;
   // Never expose a temporary, interactive copy of a tab before the router
   // replaces it. A quick first tap on that copy would lose the new selection.
@@ -252,7 +259,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     try { if (window.scrollY > 0) window.scrollTo(0, 0); } catch { /* not every host scrolls */ }
   }
   /** The deal is done with (cleared, made or declined): no draft, and no offer in the address. */
-  const drop = (): void => { origin = null; forgetTradeDraft(); say(); };
+  const drop = (): void => { releaseSource?.(); origin = null; forgetTradeDraft(); say(); };
   const dealOf = (): Deal => ({ from: user, to: team!, gives, gets });
   const refetch = async (t: string | null): Promise<void> => { v = await app.client.get({ kind: 'trades', with: t }); };
 

@@ -5,7 +5,7 @@
  */
 import { positionLabel } from './positions';
 import {
-  answer, assetText, assetValue, blockOf, counterFor, offerForAll, whatItTakes, directionIn, cardState, talkToday, cannotTrade, capNext, deadlineDay, firstSeasonOf, gmFrom, gmHeld, gmOf, heldFor, needsOf, noGo, offersNow, picksOf, shownAge, threadOf, tradeOpen, tradeStamp, wontSell, teamPays, upperFor, waives, TUNING,
+  answer, assetText, assetValue, blockOf, cheaperPickOffer, counterFor, offerForAll, whatItTakes, directionIn, cardState, talkToday, cannotTrade, capNext, deadlineDay, firstSeasonOf, gmFrom, gmHeld, gmOf, heldFor, needsOf, noGo, offersNow, picksOf, shownAge, threadOf, tradeOpen, tradeStamp, wontSell, teamPays, upperFor, waives, TUNING,
   medicalReport, type Asset, type ClubState, type Deal, type LeaguePlayer, type LeagueState, type Message, type MovedAsset, type OwnedPick, type TradeCard, type TradeRecord,
 } from '@hockey/league';
 import { GM_KINDS, isGmKind, promptForGm, type GmFacts } from './ai-voice';
@@ -183,10 +183,18 @@ export function tradeTargets(st: LeagueState, team: string, assets: Asset[]): Vi
     // helper what one asset would cover the request, then check the seller's
     // actual response. This is a draft for the user, never a sent offer.
     const price = counterFor(st, team, deal);
-    if (!price) return { cards: [] };
+    if (!price) {
+      const pair = cheaperPickOffer(st, deal);
+      return { cards: pair ? [cardOfDeal(st, pair)] : [] };
+    }
     deal.gives = [price];
   }
-  return answer(st, team, deal, { counter: false }).yes ? { cards: [cardOfDeal(st, deal)] } : { cards: [] };
+  if (!answer(st, team, deal, { counter: false }).yes) return { cards: [] };
+  // Keep the original available. Two smaller picks can cost less than
+  // one early pick even when the other team would accept either.
+  const alternative = targets.length > 1 ? cheaperPickOffer(st, deal) : undefined;
+  const options = alternative ? [alternative, deal] : [deal];
+  return { cards: options.map(d => cardOfDeal(st, d)) };
 }
 
 function tradeTeam(st: LeagueState, id: string): TradeTeam {

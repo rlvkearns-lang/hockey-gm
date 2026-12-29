@@ -21,18 +21,18 @@ Each row names the source of truth, its consumers and the gap to investigate. Re
 | New game, team choice, settings, menu | Roster files, seed, team, local preferences | Schedule, staff, theme, portraits, draft pace, navigation | No employment or expansion arc |
 | Saves, import, export and autosave | League state and career files | Resume one career, rebuild views | Browser settings and timers are separate |
 | Home, calendar, alerts, advance | Schedule, scores, phase, new letters and offers | Matchup, sim stops, inbox links, leaders | No general assistant handling rules |
-| Team, opponents, lineup and tactics | Contracts, availability, units, locks and coach | Dressed roster, usage, special teams, promises, shared 5-on-5 minutes, attempts and goals by phase | One-game requests for reserves with open promises. No mentoring or staff turnover. Old games without shifts cannot show pair results |
+| Team, opponents, lineup and tactics | Contracts, availability, units, locks and coach | Dressed roster, usage, special teams, promises, shared 5-on-5 minutes, attempts and goals by phase | One-game requests for reserves with open promises. A rookie can ask to stay with a veteran after a sustained run. No mentoring or staff turnover. Old games without shifts cannot show pair results |
 | Games and box scores | Coach plan, ratings, events, penalties, fights, observed blocks | Standings, player logs, team rates, news, development and coach assessment of an actual late stop | Postgame medical findings. No mid-shift exits or board coordinates |
-| Injuries and cover | Credited hits, shots blocked, saves, durability and time | Box, private report, healthy lineup, recalled players, role clock, trade price, needs and contract term | Emergency one-season minimum deals are cap exempt. No full farm league, LTIR or playing hurt |
+| Injuries and cover | Credited hits, shots blocked, saves, durability and time | Box, private report, healthy lineup, recalled players, role clock, trade price, needs and contract term | Recalls keep their identity if an arrival needs their number. Emergency one-season minimum deals are cap exempt. No full farm league, LTIR or playing hurt |
 | Standings and playoffs | Results, tiebreaks and series | Seeding, elimination, Cup and lottery | No persistent rivalries |
 | Stats, profiles, previews, development | Game logs, form, career splits, growth, contracts | Rankings, valuation, role decisions, alumni | Recent changes lack a long-term training or mentorship story |
 | Records, awards, milestones, retirements | Results, career totals and history | Profiles, news and summer recap | Playoff-only seasons now survive. No post-career jobs |
 | Prospects, board, watch list | Generated class, real records, junior games, stars | Regional viewing, reports, draft choices and rights | No farm-team assignments |
 | Staff, trips, reports and letters | Focus, scout capacity, prior viewings, estimates | Confidence, comparisons, Talks, board, draft calls and staff track record | Only the returning scout answers. A scout without enough evidence can decline to judge |
-| Interviews | Fictional class, actual junior games, makeup and GM questions | Private dated notes, optional scout checks, draft calls, later NHL role conversations | All six responses checked against saved meetings. Short phrases can recur. No interview with a real player |
+| Interviews | Fictional class, actual junior games, makeup and GM questions | Private dated notes, optional scout checks, draft calls, later NHL role conversations | All six responses checked against saved meetings. Goalies discuss their own view of the forecheck and reset. Short phrases can recur. No interview with a real player |
 | Lottery, draft, pick trading, clock and delegation | Finish, lottery, pick owners, rankings and letters | Rights, staff calls, public reactions, entry deals | Full order is separate in PR 6 |
 | Talks and voice | Private messages, choices, memories, known facts | Return trips, replies, trade actions, changing standing | Coach trust moves after a trial or a real overrule. No mentorship or trade protection promises |
-| Trade block, needs, Find and Compare | Direction, healthy depth, contracts, picks, valuations, scouting | Offers, cap projections and editable packages | Find leads with compensation on a salary dump if both sides agree. Fixed outgoing bids overlap PRs 4 and 5 |
+| Trade block, needs, Find and Compare | Direction, healthy depth, contracts, picks, valuations, scouting | Offers, cap projections and editable packages | Find leads with compensation when both teams agree. Acquire compares one or two picks against the seller’s price for a bundle. Fixed outgoing bids overlap PRs 4 and 5 |
 | Proposals, incoming calls, deadline, history | Legal assets, cap, clauses and rival decisions | Transfers, retained salary, team splits, GM messages and news | No negotiation over waiving a clause |
 | Contracts, qualifying, buyouts, re-signing | Expiry, rights, demands, absences, mood and cap | Offers, counters, salary obligations, market access | Auto and staff respect refusals and qualifying rights. Prior terms in Talks await PR 8 coordination |
 | Free agency | Available players, bids, needs and cap | Signings, rosters, market news and history | No lasting role commitments |
@@ -114,14 +114,50 @@ A separate controlled Boston test made a goalie worth a sixth after four team ga
 - In this pass, the roster test read an optional scratches list without a guard. The new contract marker import preceded its export. Both are corrected. A test fixture needed to prepare the actual recall pool after voluntary scratches stopped creating recalls. An early runner used incompatible worker limits, and another started before its dependency existed. The phone check first stopped at an opponent's injury. Replaying to the exact game verified Ritchie's profile and Lines at 390 px. No test threshold was changed.
 - The new broad run caught two failures in trade-ai. The injury module imported the calendar through the trade module, creating a circular import. The solver bypassed the injected roster refusals in those tests. Extracting the unchanged calendar into season-day made both cases pass in isolation. The complete suites were still running at the checkpoint.
 
+## December 29 · Director review after 4579439
+
+The branch and the tracking ref matched draft PR 2 at `4579439a12d484231e863b771db0b080458b024c`. The common season base was `96702f394e03742a76804fa4d8af4aed20ffa531`. Native pull failed TLS verification. Used GitHub for the branch check. Reviewed all eight open PRs. No new integration, merge or publication. The separate local comparison worktree changes dashboard CSS only.
+
+### What the GM can decide
+
+- **Interview.** The seed 7 goalie group exposed skater answers late in the interview order. Griffin was talking about a shift and Jackson about the next line. Goalie alternatives stay with the view from the net, the rim, a reset after a goal and what the defence sees. No saved answer was rewritten. The same private scout check on Čermák still took Žák away from other work. Five viewings instead of seven, a different read from Dawson and a draft call that survived the summer. Skipping the check preserved capacity. No public access to that conversation.
+- **Buy or walk away.** San Jose seed 3, Find, Anaheim, Frank Vatrano at 50% plus Anaheim’s 2027 seventh. San Jose can keep its 2029 first by sending its 2028 second and 2029 third. The Sharks’ displayed outgoing totals were 41 versus 36, for only 8 coming back. The first is still available. Both clear Anaheim’s price and the league rules. Neither is a recommendation to pay. Taking the full contract still permits no payment. Asking for Anaheim’s 2027 first and second together exposed a second gap. No single payment covered it, but the 2028 and 2029 firsts did. The search is bounded to one or two picks. It sends no message and moves nothing until the GM acts.
+- **Revisit.** Loading an offer, clicking in the builder and checking a player used to lose the other quotes. Reopening Find now restores the comparison, position and salary split without another call. An edit, clear, lost draft or changed league summary invalidates it.
+- **Cover.** In the controlled Vancouver test a temporary goalie and an incoming Luneau both wore 67. The reserve now takes an unused number and keeps his identity on reload. Clearance ends the recall. In the separate Islanders replay Ritchie missed nine games, returned, and the career ran through the draft, summer, reload and 17 games of the next season.
+
+- **Keep a pair together.** In the November Islanders replay, letting Joel Lindgren sit provoked a private challenge about the broken promise. Locking him at fourth-line RW gave him 5,012 five-on-five seconds with Pierre Engvall across the ten games. He asked to stay with Engvall. Replaying on the first line named Mathew Barzal instead (7,766 seconds). The initial pass missed Engvall because the growth sample had just one game. The completed career book had 380. Use only that book. No evidence means no named partner.
+- **Limit.** A kept promise, a willing rookie who played the last game, and an available current veteran with 200 prior regular NHL games can surface that request. Require at least 600 recorded seconds over three or more distinct games spanning a week. Count the same two forwards even if the third changes. Silence, ignoring the request or a missing archive adds no new penalty. The veteran has made no commitment. There is no development bonus.
+
+### Injury review
+
+Run `node --import tsx apps/game/scripts/check-injuries.ts 17 27 37 47 57 67 77 87 22 32 42 52`. Twelve pairs, 32,256 regular games, 18 skaters per side, every team with missed games in every enabled season. Mean loss was 265.58 games per team or 3.162 per team game against the NHL reference of 3.03 above. No scoring or injury probabilities changed.
+
+| Per game unless marked | Off | On |
+|---|---:|---:|
+| Goals | 6.137 | 6.145 |
+| Shots | 54.99 | 54.78 |
+| Hits | 41.25 | 42.84 |
+| Blocks | 29.50 | 29.96 |
+| PIM | 18.33 | 18.85 |
+| Power play, mean season % | 21.63 | 22.50 |
+
+In the four even-seed pairs, group hits and PP goals reconciled to every season total. Opening skaters went from 40.33 to 36.63 hits a game. Opening spares moved from 1.01 to 5.72 and emergency players contributed 0.62. The spares accounted for 1.7% then 9.2% of skater time. They hit more often per minute than the opening group. They also went from 26 to 156 shorthanded seconds per game across both teams, but took just 22 power-play seconds. More depth penalty killing is a lead to investigate, not proof of the conversion change. The first eight pairs had warm median wall times of 6.17 seconds off and 7.87 on after dropping the first pair. Odd seeds ran on first. Avoid drawing a precise speed conclusion until alternating both orders without other jobs.
+
+### Verification and handoff
+
+- Installed from cache, ran workspace typecheck and built a single HTML file with 804 local portraits. Chromium offline verified the retained pair, comparison and builder at 320, 390 and 1440 px, including profile and return via Find. At 390 px the injury report and Lines agreed. The portrait check passed. The final career-book correction only affects private role messages.
+- Focused league run passed 83 of 87 while the partner source changed during the run. Four partner assertions saw no veteran. In a fresh process the six partner and four promise tests all passed. The trade suite included the original two refusal regressions. No test limits changed.
+- The first app run passed 26 of 28. The San Jose test rig used original pick ownership and offered a 2027 second that was unavailable in the game. Corrected the new fixture to load actual traded picks. All 34 related Find, return and retention cases passed. The draft clock passed all ten. A simulated drag showed a player card during the loaded run. All ten hold tests passed on their own. No established cause or input code change.
+- Final broad suites launched with two workers each. Check `/tmp/d38league-all`, `/tmp/d38game-all` and their .status files in this checkout. A missing exit code is inconclusive. Recheck before acceptance.
+
 ## Ordered work for the next run
 
 Treat 2+ as repeated handoffs. Check current PRs and live ownership again. The branch push grants no permission to merge or publish. Work through the first independent task while a dependency is open.
 
 | Owner and priority | Handoffs | Dependency and next move |
 |---|---|---|
-| Director and simulation worker · review injury drift | 0 | Recheck hits and special teams with a longer paired run and isolated timings. Before an in-game exit, implement safe mid-shift replacement and goalie substitution in the active simulator. Preserve credited events. |
-| Director and trade worker · outgoing fixed offers | 2+ | PRs 1 and 2 overlap. PR 5 combines earlier redesign with PR 4. Check Shop with the same fixed splits after reconciliation. Avoid accepting a draft or duplicating their solver. On Acquire, counterFor may only find a single expensive payment for a retained bundle. Compare cheaper legal alternatives. |
+| Director and simulation worker · injury exits | 1 | Separate the contact from actual departure. Hits may be emitted after attempts in the same stretch. Replace skaters at the next unit selection, including special teams, OT and shootout. Goalies need backup deployment, separate starts, decision and shutout credit first. Compare depth penalty killing and alternating timings. |
+| Director and trade worker · outgoing fixed offers | 2+ | PRs 1 and 2 overlap. PR 5 combines earlier redesign with PR 4. Check Shop with the same fixed splits after reconciliation. Avoid accepting a draft or duplicating their solver. Acquire now handles a two-pick fallback. Keep this separate from outgoing bids. |
 | People worker · negotiations | 2+ | PR 8 owns persistent terms. Keep one player identity and one record of terms. Map its about.name and the existing prospect.name on the same private player thread before any authorized integration. Recheck delegation at expiry. |
-| Lineup worker · mentorship | 2+ | A one-night request and measured minutes do not establish mentoring. Check sustained shared shifts, the people involved, whether either will actually help and what development evidence they can remember. Keep slot ownership and goalie choices consistent after roster changes. |
+| Lineup worker · mentorship | 2+ | Actual shared minutes now inform a private request. Next, let the GM ask the named veteran privately, with a real decline or skip, no implied consent and a recheck on injury or departure. Only later observed work can justify any development claim. |
 | Director · other open work | 2 | PR 3 is planning, PR 6 owns full draft order and PR 7 owns player search. Compare routes after changes. Keep public rumour sources separate from private knowledge. |

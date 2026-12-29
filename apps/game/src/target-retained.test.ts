@@ -1,7 +1,8 @@
-import { answer, assetValue, capNext } from '@hockey/league';
+import { answer, assetValue, capNext, newLeague, saveToJson } from '@hockey/league';
 import { expect, it } from 'vitest';
 import type { TradeReply, Views } from './protocol';
-import { rig } from './ui/test-rig';
+import { picksFile } from './picks-file';
+import { FILE, PROS, rig } from './ui/test-rig';
 import { gmFactsOf, tradeTargets, tradesView } from './views-trade';
 
 it.each([0, 0.25, 0.5] as const)('keeps Anaheim’s share of Vatrano’s contract (%s) from preview to the signed deal', keep => {
@@ -68,4 +69,44 @@ it('prices the chosen share on the same player when a pick joins the request', (
     expect(deal.gets).toEqual([target, pick]);
     expect(answer(st, 'ANA', deal, { counter: false }).yes).toBe(true);
   }
+});
+
+// The regular rig starts with every team's own picks. Load actual traded
+// pick ownership so the available bids match the standalone game.
+function sharks() {
+  const r = rig();
+  const st = newLeague(FILE, 'SJS', 3, {
+    growth: true, market: true, trades: true, prospects: PROS, picks: picksFile, talk: true, injuries: true,
+  });
+  r.call({ type: 'load', json: saveToJson(st) });
+  return r;
+}
+
+it('lets San Jose keep its first without changing the requested pick or salary split', () => {
+  const r = sharks();
+  const pick = (year: number, round: number, original = 'SJS') => ({ kind: 'pick', year, round, original } as const);
+  const assets = [{ kind: 'player', id: '8478366', keep: 0.5 } as const, pick(2027, 7, 'ANA')];
+  const preview = () => r.call<Views['tradeTargets']>({ type: 'get', view: { kind: 'tradeTargets', team: 'ANA', assets } });
+  const cards = preview().cards;
+  expect(cards.map(c => c.deal.gives)).toEqual([[pick(2028, 2), pick(2029, 3)], [pick(2029, 1)]]);
+  const costs = cards.map(({ deal }) => {
+    expect(deal.gets).toEqual(assets);
+    const check = r.call<Views['dealCheck']>({ type: 'get', view: { kind: 'dealCheck', deal } });
+    expect(check.problem).toBeNull();
+    return check.give;
+  });
+  expect(costs[0]).toBeLessThan(costs[1]!);
+  expect(r.call<TradeReply>({ type: 'proposeTrade', deal: cards[0]!.deal }).yes).toBe(true);
+  r.call({ type: 'load', json: r.call<string>({ type: 'get', view: { kind: 'save' } }) });
+  expect(preview().cards).toEqual([]);
+  expect(tradesView(r.handler.state()!, 'ANA').mine.picks.map(p => p.asset)).toContainEqual(pick(2029, 1));
+});
+
+it('quotes two picks if no single payment covers the requested pair', () => {
+  const r = sharks();
+  const pick = (year: number, round: number, original = 'SJS') => ({ kind: 'pick', year, round, original } as const);
+  const assets = [pick(2027, 1, 'ANA'), pick(2027, 2, 'ANA')];
+  const { cards } = tradeTargets(r.handler.state()!, 'ANA', assets);
+  expect(cards.map(c => c.deal.gives)).toContainEqual([pick(2028, 1), pick(2029, 1)]);
+  expect(cards[0]!.deal.gets).toEqual(assets);
 });

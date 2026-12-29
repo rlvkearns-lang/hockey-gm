@@ -24,7 +24,20 @@ function shortage(st: LeagueState, club: ClubState) {
 export function prepareReserves(st: LeagueState, club: ClubState): void {
   if (!st.health || st.offseason) return;
   const need = shortage(st, club);
-  const pool = st.health.reserves[club.id] ?? [];
+  let pool = st.health.reserves[club.id] ?? [];
+  // A new signing or trade can claim a previous recall's number even
+  // when no extra cover is needed. Keep the player and the old save intact.
+  if (pool.some(p => club.players.some(q => q.number === p.number))) {
+    const occupied = new Set(club.players.map(p => p.number));
+    const used = new Set([...occupied, ...pool.map(p => p.number)]);
+    pool = pool.map(p => {
+      if (!occupied.has(p.number)) return p;
+      const number = drawNumber(streamOf(st.seed, p.id, 'replacement-jersey'), p.position, used);
+      used.add(number);
+      return { ...p, number };
+    });
+    st.health.reserves[club.id] = pool;
+  }
   for (const p of pool) if (!injuryFor(st, p.id)) need[groupOf(p.position)]--;
   if (need.F <= 0 && need.D <= 0 && need.G <= 0) return;
   const taken = new Set(st.clubs.flatMap(c => c.players.map(p => p.name)));

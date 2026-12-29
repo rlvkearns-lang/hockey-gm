@@ -1,7 +1,7 @@
 // node --import tsx apps/game/scripts/check-injuries.ts [seed ...]
 // Paired careers, same staff settings and play engine. Count regular season only.
 import assert from 'node:assert/strict';
-import { newLeague, simUntil, skaterTotals, goalieTotals } from '@hockey/league';
+import { coachSetup, newLeague, simUntil, skaterTotals, goalieTotals } from '@hockey/league';
 import { simulateQuick } from '@hockey/sim';
 import { leagueFile } from '../src/league-file';
 import { prospectsFile } from '../src/prospects-file';
@@ -13,6 +13,15 @@ function season(seed: number, injuries: boolean) {
     market: true, trades: true, picks: picksFile, talk: true, injuries });
   let games = 0, goals = 0, shots = 0, blocks = 0, hits = 0, pim = 0, pp = 0, ppg = 0, recalls = 0, sa = 0, sv = 0;
   const teams = new Set<string>();
+  // Freeze the starting lineup before a single injury or trade. A veteran
+  // spare is a different source of replacement minutes from an emergency call.
+  const starters = new Set<string>();
+  for (const club of st.clubs) {
+    const { lines } = coachSetup(club, { backToBack: false, gameSeed: 0 });
+    for (const id of [...lines.forwards.flat(), ...lines.defence.flat()]) starters.add(id);
+  }
+  const usage = () => ({ seconds: 0, hits: 0, ppSeconds: 0, pkSeconds: 0, ppGoals: 0 });
+  const minutes = { opening: usage(), depth: usage(), emergency: usage() };
   const start = performance.now();
   const cpu = process.cpuUsage();
   let reserveHits = 0, reserveTime = 0, totalTime = 0;
@@ -26,6 +35,12 @@ function season(seed: number, injuries: boolean) {
       assert.equal(box.skaters.filter(p => p.side === side).length, 18);
     }
     for (const p of box.skaters) {
+      const group = p.id.startsWith('emergency-') ? minutes.emergency : starters.has(p.id) ? minutes.opening : minutes.depth;
+      group.seconds += p.toi;
+      group.hits += p.hits;
+      group.ppSeconds += p.toiPp;
+      group.pkSeconds += p.toiSh;
+      group.ppGoals += p.ppGoals;
       totalTime += p.toi;
       if (p.id.startsWith('emergency-')) { reserveHits += p.hits; reserveTime += p.toi; }
     }
@@ -42,12 +57,14 @@ function season(seed: number, injuries: boolean) {
   const lost = cases.reduce((a, c) => a + c.missed.length, 0);
   if (injuries) assert.equal(new Set(cases.filter(c => c.missed.length).map(c => c.team)).size, 32);
   assert.ok([...skaterTotals(end), ...goalieTotals(end)].every(p => !p.name.startsWith('emergency-')));
+  assert.equal(Object.values(minutes).reduce((n, group) => n + group.hits, 0), hits);
+  assert.equal(Object.values(minutes).reduce((n, group) => n + group.ppGoals, 0), ppg);
   const per = (n: number) => +(n / games).toFixed(3);
   return { seed, injuries, games, lost, perTeam: lost / 32, perSide: per(lost / 2), cases: cases.length,
     goals: per(goals), shots: per(shots), hits: per(hits), blocks: per(blocks), pim: per(pim),
     pp: +(100 * ppg / pp).toFixed(2), save: +(sv / sa).toFixed(4), recalls, teams: teams.size, seconds: +seconds.toFixed(2),
     cpuSeconds: +((used.user + used.system) / 1e6).toFixed(2),
-    reserveHits, hitTotal: hits, reserveTime: +(100 * reserveTime / totalTime).toFixed(2) };
+    minutes, opportunities: pp, conversions: ppg, reserveHits, hitTotal: hits, reserveTime: +(100 * reserveTime / totalTime).toFixed(2) };
 }
 const seeds = process.argv.slice(2).map(Number);
 for (const seed of seeds.length ? seeds : [3, 7, 14]) {

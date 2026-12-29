@@ -280,6 +280,35 @@ export function counterFor(st: LeagueState, t: string, deal: Deal): Asset | unde
   return undefined;
 }
 
+/** One or two picks for a bundle in Acquire, below any existing quote.
+ * Keep the targets and the seller's exact salary shares fixed. Compare costs
+ * through our scouts' eyes, and check the seller and league rules as usual. */
+export function cheaperPickOffer(st: LeagueState, deal: Deal): Deal | undefined {
+  const { from, to, gets, gives } = deal;
+  if (from !== st.userClub || gets.length < 2) return;
+  // An empty payment is an unpriced request. Never add picks if the seller
+  // already accepts it, nor repair an invalid or stale quote behind the GM's back.
+  const accepted = answer(st, to, deal, { counter: false }).yes;
+  if (gives.length ? !accepted : accepted || cannotTrade(st, deal) !== null) return;
+  const picks = ownAssets(st, from).filter(a => a.kind === 'pick');
+  let cost = gives.length ? gives.reduce((sum, a) => sum + val(st, from, a), 0) : Infinity;
+  let best: Deal | undefined;
+  function consider(payment: Asset[], price: number) {
+    if (price >= cost || !enough(weigh(st, to, gets, payment))) return;
+    const candidate = { ...deal, gives: payment };
+    if (!answer(st, to, candidate, { counter: false }).yes) return;
+    best = candidate;
+    cost = price;
+  }
+  // Prefer a single pick if two would cost exactly the same.
+  for (const pick of picks) consider([pick], val(st, from, pick));
+  for (const [i, first] of picks.entries()) {
+    const price = val(st, from, first);
+    for (const second of picks.slice(i + 1)) consider([first, second], price + val(st, from, second));
+  }
+  return best;
+}
+
 /** The answer of the team `clubId` (one of the deal's two teams) to the deal as proposed to it. */
 export function answer(st: LeagueState, clubId: string, deal: Deal, opts?: { floor?: boolean; counter?: false }): Answer {
   if (clubId !== deal.from && clubId !== deal.to) throw new Error('No such team');

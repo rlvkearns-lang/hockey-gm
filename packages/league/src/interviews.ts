@@ -317,24 +317,47 @@ function topics(st: LeagueState, p: Prospect, played: number): Record<Focus, Top
       : (game ? `After ${game.toi} against ${night},` : `Back on the bench with ${p.team},`);
     const partner = goalie ? 'your D' : defender ? 'your partner' : p.position === 'C' ? 'your winger' : 'your centre';
     if (self.lead + self.loyal > 0) {
+      // The goalie sees a forecheck from the other side of the play. Keep
+      // his alternate answers about that read, even late in a draft class.
+      if (goalie) {
+        const response = talkative ? 'I’d tell them which side I can see the forechecker on. They’re going back for it with their backs turned.'
+          : tools.puckHandling! > 0 ? 'I’d ask them which side they want me leaving it on when I stop a rim.'
+          : 'I’d probably listen. They can tell me if I’m late calling for the rim.';
+        return {
+          subject: 'how he talks to teammates',
+          first: vary(ask(`${occasion} what would you talk over with ${partner}?`, response),
+            ['I’d ask how early they hear me on a rim.', 'What they want me to do if I get out behind the net.',
+              'Whether they want me to stop it every time.', 'How close they want me to leave it to the boards.',
+              'When I should come out and play it myself.', 'Who makes the call if we both get there together.'],
+            [talkative ? 'I can tell them which shoulder the pressure’s coming over.' : 'I don’t want to be yelling three things at once.',
+              'If I’m leaving it I want to be back in my net before they turn up ice.', 'I’m worried about getting in their way behind the net.',
+              'I’d hate to leave it right on somebody’s backhand.', 'I’d rather know before I get all the way out there.',
+              'With my mask on it’s hard to tell how much they hear.']),
+          next: vary(ask(`And if ${partner} saw it differently?`,
+            self.temper > 1 ? 'I’d argue it. From my crease I’ve got a pretty good look at who’s coming in.'
+              : 'I’d get them to walk me through it. What can they see that I can’t from my net?'),
+            [self.temper > 0 ? 'I’d argue my side first.' : 'I’d let them talk first.', 'I’d ask if they can even see me.',
+              'I’d take a few rims with them after practice.', 'I’d ask our other goalie what he calls.',
+              'I’d get one of them to stand in my crease.', 'I’d try skating back for one myself.'],
+            [self.team > 0 ? 'I’m fine trying it their way.' : 'I’d still want one try my way.', 'Maybe I’m coming out too late.',
+              'I don’t want one guy expecting a pass and the other expecting me to leave it.', 'We need one call we can all hear.',
+              'They might have more time than I think.', 'It looks different from behind the net.']),
+        };
+      }
       const response = game && game.g > 0 && self.ego > 0 ? `I’d want to see that ${night} goal again. Did he know where I’d end up or did it just work out?`
-        : game && !goalie && !game.s && self.quiet > 0.2 ? `I didn’t get one on net against ${night}. I’d ask him where he’d have wanted me to go for a pass.`
+        : game && !game.s && self.quiet > 0.2 ? `I didn’t get one on net against ${night}. I’d ask him where he’d have wanted me to go for a pass.`
         : game && game.a > 0 && self.team > 0 ? 'I’d want to know if he likes the puck out ahead of him or if he wants it in his feet.'
         : talkative
-        ? goalie ? 'I’d tell them which side I can see around the screen. Sometimes I’ve got two of our own sweaters blocking me.'
-          : defender ? 'Which shoulder I want the call over when I go back for it. I’d sooner hear it twice than guess.'
+        ? defender ? 'Which shoulder I want the call over when I go back for it. I’d sooner hear it twice than guess.'
           : p.position === 'C' && tools.faceoffs! > 0 && self.lead > 0.2 ? 'Where I’m pulling the draw. On my backhand I like him coming right through.'
           : game && !game.s ? `I didn’t get a shot against ${night}. I’d ask if he can even see me when I go to the far post.`
           : 'Tell him where my stick’s going to be. If I want it across the seam I have to call it before he turns.'
-        : goalie ? tools.puckHandling! > 0 ? 'I’d ask them which side they want me leaving it on when I stop a rim.' : 'I’d probably listen. They can tell me if I’m late calling for the rim.'
-          : self.loyal > 0.8 ? 'I’d ask if he wants me closer when he’s under pressure. I don’t want him having to eat one on the boards.' :
+        : self.loyal > 0.8 ? 'I’d ask if he wants me closer when he’s under pressure. I don’t want him having to eat one on the boards.' :
           'I’d ask if I’m showing up late for that little pass off the wall. It’s hard to tell from my side.';
       return {
         subject: 'how he talks to teammates',
         first: vary(ask(`${occasion} what would you talk over with ${partner}?`, response),
-          goalie ? ['I’d ask how early they hear me on a rim.', 'What they want me to do if I get out behind the net.',
-            'Whether they want me to stop it every time.', 'How close they want me to leave it to the boards.']
-              : defender ? ['I’d ask which side he wants me on when he’s under pressure.', 'I’d ask how far apart he wants us on a breakout.',
+          defender ? ['I’d ask which side he wants me on when he’s under pressure.', 'I’d ask how far apart he wants us on a breakout.',
                 'Whether he wants the reverse on his forehand.', 'I’d ask when he wants me to come behind the net.',
                 'If he wants me calling out how many are coming.']
               : [p.position === 'C' ? 'Where he wants me coming through on a breakout.' : 'Whether he wants me down below the hash marks on a breakout.',
@@ -349,7 +372,7 @@ function topics(st: LeagueState, p: Prospect, played: number): Record<Focus, Top
             'It’s hard for me to tell when I’ve got someone right on me.']),
         next: vary(ask(`And if ${partner} saw it differently?`,
           self.temper > 1 ? `I’d probably argue it. Easier if we’ve got the ${night} tape in front of us.`
-            : `Put the ${night} tape on and stop it before the puck comes around. I want to see what was open from ${goalie ? 'their' : 'his'} side.`),
+            : `Put the ${night} tape on and stop it before the puck comes around. I want to see what was open from his side.`),
           [self.temper > 0 ? 'I’d argue my side first.' : 'I’d probably let it go for a shift.', talkative ? 'I’d talk it through right there.' : 'I’d wait till we’re off the ice.',
             'I’d ask what I missed.', 'I’d get a couple pucks out after practice.', 'I’d want to stand where he was standing.',
             'I’d run it by our coach.', 'I’d draw it on the glass.', 'I’d ask for another crack at it.', 'I’d get us both looking at the same replay.',
@@ -363,7 +386,7 @@ function topics(st: LeagueState, p: Prospect, played: number): Record<Focus, Top
     }
     const mistake = goalie ? 'You let in one you want back.' : defender ? 'Your rim gets picked off.' : 'You turn it over at their blue line.';
     const job = goalie
-      ? tools.poise! > 0 ? 'working out which way their centre’s going to pull the draw' : self.quiet > 0 ? 'getting my breathing under control' : 'calling out who’s next over the boards'
+      ? tools.poise! > 0 ? 'finding the middle of my crease again' : self.quiet > 0 ? 'getting my breathing under control' : 'telling our D I want the next shot'
       : defender
         ? tools.strength! > 0 ? 'moving their guy out of the crease' : self.lead > 0 ? 'calling out who’s got the back door' : 'finding the nearest stick in the slot'
         : p.position === 'C' && self.team > 0 ? 'picking up the late man'
@@ -377,13 +400,13 @@ function topics(st: LeagueState, p: Prospect, played: number): Record<Focus, Top
       subject: 'his response to mistakes',
       first: vary(ask(`${mistake} What do you do next?`, response),
         goalie ? [reset ? 'I’d be staring at the scoreboard.' : 'I’d look down at the ice for a second.', 'I’d skate out to the hash marks.',
-          'I’d take my mask off and get a drink.', 'I’d go around the net once.']
+          'I’d get a drink and tap both posts.', 'I’d go around the net once.']
             : defender ? [reset ? 'I’d be tempted to chase it up the wall.' : 'I’d count how many they’ve got down low.', 'I’d turn back to the net.',
               'I’d yell for my partner to stay home.', 'I’d look over my shoulder for the back door.', 'I’m looking for the guy coming off the wall.']
             : [reset ? 'I’d be trying to get it right back.' : 'I’d look to see how many we’ve got back.', 'I’d turn and sprint.',
           'I’m checking who else is caught deep.', 'I’d call out where I lost it.', 'My first couple strides have to be toward our net.',
           'I’d try to get inside their guy.', 'I’d check where our D are.', 'I’m going back through the middle.'],
-          goalie ? ['Then I’d pick out who’s taking the next draw.', 'I’d want a nice easy one from outside to get me back in it.',
+          goalie ? ['Then I’d scrape the snow out of my crease.', 'I’d want a nice easy one from outside to get me back in it.',
           'I’d tell our D that one’s mine.', 'I need to get my feet moving before they come at me again.']
             : [talkative ? 'I’d tell our goalie I’ve got the late guy.' : 'I’d try to take away the pass without getting in my goalie’s way.',
           'I can’t let them get a second guy through the middle.', 'I’d try to get a stick on the next pass.',
@@ -393,7 +416,10 @@ function topics(st: LeagueState, p: Prospect, played: number): Record<Focus, Top
       next: vary(ask(reset ? 'Who can get through to you then?' : 'Who gets the first look at that clip with you?',
         self.quiet > 0 ? `Nobody for a bit. I want to work it out before I sit down with ${goalie ? 'our D' : defender ? 'my partner' : 'my line'}.`
           : `I’d grab ${goalie ? 'the two guys in front of me' : defender ? 'my partner' : 'the high forward'}. Was I the only one who read it that way?`),
-        [self.quiet > 0 ? 'Probably just one of the older guys.' : 'I’d get the captain.', 'Our coach.', 'Somebody who was on the ice with me.',
+        goalie ? [self.quiet > 0 ? 'Just our other goalie.' : 'I’d grab the captain.', 'Our coach.', 'One of our D.',
+          'I’d go to the guy who takes shots on me in warmup.', 'Somebody who saw it from the bench.', 'The assistant coach.',
+          'One of the guys who kills penalties.']
+        : [self.quiet > 0 ? 'Probably just one of the older guys.' : 'I’d get the captain.', 'Our coach.', 'Somebody who was on the ice with me.',
           'The last guy off before my shift.', 'Whoever was coming over the boards next.', 'Somebody who’ll tell me straight.',
           'One of the guys who kills penalties.', 'I’d want somebody who saw the whole thing from the bench.', 'The guy next to me at practice.',
           'The assistant coach.'],

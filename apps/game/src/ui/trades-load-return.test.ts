@@ -72,7 +72,7 @@ function setup(listed: AssetRow[] = []) {
     await new Promise(requestAnimationFrame);
     return root;
   };
-  return { go, targets, findTrade, render };
+  return { app, go, targets, findTrade, render };
 }
 
 afterEach(() => {
@@ -173,6 +173,54 @@ it('returns from Details Load to the second quote, its scroll and the retained s
   expect(get<HTMLSelectElement>(back, '.tr-find-retain select').value).toBe('50%');
   expect(findTrade).toHaveBeenCalledTimes(1);
   expect(targets).not.toHaveBeenCalled();
+});
+
+async function loadComparedBundle() {
+  const context = setup();
+  const find = await context.render('find');
+  get(find, '.tr-find [data-id="p:VAN One"]').click();
+  get(find, '.tr-find [data-id="k:2027:1:VAN"]').click();
+  change(find, '.tr-find-retain select', '50%');
+  get(find, '[data-act=find]').click();
+  await settle();
+  get(find, '[data-act=compare]').click();
+  get(find, '.tr-compare').scrollTop = 48;
+  get(find, '.tr-compare li[data-team=BOS] [data-act=load]').click();
+  await settle();
+  const builder = await context.render('BOS');
+  return { ...context, builder };
+}
+
+it('keeps both prices through inspecting a loaded player and reopening the Find tab', async () => {
+  const { render, go, builder, findTrade } = await loadComparedBundle();
+  get(builder, 'h1').click();
+  const link = get(builder, '.tr-box.theirs a.plink');
+  link.addEventListener('click', e => e.preventDefault());
+  link.click();
+  const revisit = await render('BOS');
+  get(revisit, '[data-tab=find]').click();
+  expect(go).toHaveBeenLastCalledWith('#/trades/find');
+  const back = await render('find');
+  expect(back.querySelectorAll('.tr-compare > li')).toHaveLength(2);
+  expect(get(back, '.tr-compare').scrollTop).toBe(48);
+  expect(get<HTMLSelectElement>(back, '.tr-find-retain select').value).toBe('50%');
+  get(back, '[data-act=compare]').click();
+  await settle();
+  expect(get(back, '.tr-found-at').textContent).toBe('2 / 2');
+  expect(findTrade).toHaveBeenCalledTimes(1);
+});
+
+it.each(['remove', 'retain', 'clear', 'replace summary', 'forget draft'])('drops a loaded Find comparison after %s', async action => {
+  const { app, render, builder } = await loadComparedBundle();
+  get(builder, 'h1').click();
+  if (action === 'replace summary') app.setSummary({ ...app.summary! });
+  else if (action === 'forget draft') forgetTradeDraft();
+  else if (action === 'retain') change(builder, '.tr-box.mine [data-act=keep]', '25');
+  else get(builder, '[data-act=' + action + ']').click();
+  await settle();
+  const back = await render('find');
+  expect(back.querySelector('.tr-sheet')).toBeNull();
+  expect(back.querySelector('.tr-find input:checked')).toBeNull();
 });
 
 it.each([

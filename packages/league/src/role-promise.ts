@@ -3,6 +3,7 @@
 import { reviewTrial, type CoachRequest, type TrialBlock } from './coach-request';
 import { injuryFor } from './injuries';
 import { interviewFor } from './interviews';
+import { rolePartner } from './role-partner';
 import { firstYear } from './labels';
 import { personalityOf } from './makeup';
 import { TWO_WORD_NICKS } from './scout-draft';
@@ -164,7 +165,13 @@ function respond(st: LeagueState, r: RolePromise): LeagueState {
   const opponent = opponentOf(st, last);
   const played = appearance(st, last, r.id);
   const run = r.dressed === 10 ? 'I played all ten.' : `I got into ${r.dressed} of the ten.`;
-  const text = kept ? (played ? `${run} I’d like to stay in after the ${opponent} game.`
+  // Minutes can prompt a request from the rookie. They cannot tell us
+  // whether the veteran is willing to help, or what either has learned.
+  const partner = kept && played ? rolePartner(st, r) : undefined;
+  const text = partner ? (partner.games === 10 ? `I got shifts with ${partner.name} in all ten games. `
+    : `${run} I got shifts with ${partner.name} in ${partner.games} of them. `) +
+    (me.team > me.ego ? 'Could we stay together a little longer?' : 'I’d like to watch a few of those shifts with him.')
+    : kept ? (played ? `${run} I’d like to stay in after the ${opponent} game.`
     : `I know I sat against the ${opponent}. I still got my ${r.dressed} games. Thanks for giving me the run.`)
     : r.dressed === 0 ? `I was still out against the ${opponent}. I sat all ten since we talked. You said I’d get at least six. What changed?`
       : played ? `Even counting the ${opponent} game, I only got ${r.dressed}. I thought we’d agreed on six.`

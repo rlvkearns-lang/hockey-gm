@@ -233,6 +233,16 @@ for (const deliver of [false, true]) {
   assert.equal(thread.name, profile().name);
   assert.equal(thread.job, 'Player');
   assert.equal(done.outcome, deliver ? 'kept' : 'broken');
+  const requestText = thread.lines.at(-1)!.text;
+  if (deliver) {
+    // Verify the player's reference independently against the ten boxes.
+    for (const id of done.games) {
+      const box = state().results[id]!;
+      assert.ok(!box.trimmed);
+      assert.ok(box.result.units?.some(u => u.seconds > 0 && u.ids.includes(rookie) && u.ids.includes('8478115')));
+    }
+    assert.match(requestText, /Pierre Engvall in all ten games/);
+  } else assert.doesNotMatch(requestText, /Engvall/);
   assert.equal(moodOf(state(), rookie), base + (deliver ? 1 : -1));
   if (!deliver) assert.deepEqual(state().records, normal);
   assert.ok(thread.lines.every(m => m.ai === null && !JSON.stringify(socialPosts(state(), 100)).includes(m.text)));
