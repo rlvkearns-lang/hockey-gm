@@ -34,6 +34,7 @@ function start() {
       get: async (view: unknown) => r.call({ type: 'get', view } as never),
       talkRead: async (who: string) => r.call({ type: 'talkRead', who }),
       promiseRole,
+      askCoach: async (player: string, key: string) => r.call({ type: 'askCoach', player, key }),
     },
   } as unknown as App;
   return { ...r, app, team, promiseRole, go, status };
@@ -91,4 +92,31 @@ it('leaves an outdated offer unsent when the lineup changed', async () => {
   expect(status).toHaveBeenCalledWith('The lineup has changed');
   expect(go).not.toHaveBeenCalled();
   expect(autosave).not.toHaveBeenCalled();
+});
+
+it('takes a separate private request to the head coach and follows his answer back to the lines', async () => {
+  const { app, team, go, call } = start();
+  const kid = team.players.find(p => p.id === id)!;
+  kid.overall = 55;
+  const notes = await page(playerPage, app, [id, 'notes']);
+  await click(notes.querySelector('[data-act=promise-role]')!);
+  const screen = () => page(talkPage, app, [encodeURIComponent(who)]);
+  const request = '[data-act=ask-coach]';
+  expect((await screen()).querySelector(request)).toBeNull();
+  team.scratches = team.scratches.filter(p => p !== id);
+  const button = (await screen()).querySelector<HTMLButtonElement>(request)!;
+  expect(button.textContent).toMatch(/^Ask coach · /);
+  vi.mocked(autosave).mockClear(); // Exclude marking the player thread as read.
+  button.click();
+  await click(button);
+  expect(autosave).toHaveBeenCalledOnce();
+  expect(go).toHaveBeenLastCalledWith('#/talk/coach%3AVAN');
+  const coach = call<TalkThreadView>({ type: 'get', view: { kind: 'talkThread', who: 'coach:VAN' } });
+  expect(coach.lines.map(l => l.mine)).toEqual([true, false]);
+  expect(coach.lines.every(l => l.ai === null && !l.choices.length)).toBe(true);
+  const back = await page(talkPage, app, ['coach%3AVAN']);
+  expect(back.querySelector('h1 a')?.getAttribute('href')).toBe('#/lines');
+  expect(back.querySelector('.tl-them .tl-text')?.textContent).toContain(name);
+  expect(back.textContent).not.toContain('three on two');
+  expect((await screen()).querySelector(request)).toBeNull();
 });

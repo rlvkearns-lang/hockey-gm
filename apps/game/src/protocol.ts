@@ -135,6 +135,7 @@ export type Request =
   /** Answer a letter by one of its choices (`key` is the choice's key); a refused answer changes nothing and the reply says why in a few words. */
   | { type: 'talkAnswer'; msg: number; key: string }
   /** Ask the scout who knows a man best what he makes of him; a refusal says why in a few words. `who` is the scout asked. */
+  | { type: 'askCoach'; player: string; key: string }
   | { type: 'promiseRole'; player: string; key: string }
   | { type: 'startDraft' }
   | { type: 'interviewOptions'; prospect: string; key: string }
@@ -157,7 +158,7 @@ export type Request =
   | { type: 'signFreeAgent'; player: string }
   /** Trades: put a deal to a team (it answers at once; yes carries it out), ask what a man would take, ask who a team is moving, find every team's best offer for one of the GM's men, answer an offer to the GM, set a man on or off the GM's block. Each replies `TradeReply`. */
   | { type: 'proposeTrade'; deal: Deal }
-  | { type: 'whatItTakes'; player: string }
+  | { type: 'whatItTakes'; player: string; keep?: 0 | 0.25 | 0.5 }
   | { type: 'whoMoving'; team: string }
   | { type: 'findTrade'; assets: Asset[] }
   /** `offer` is the offer's id (a request's own `id` is taken by the message envelope). */
@@ -400,6 +401,7 @@ export type LineGroupKey = 'forwards' | 'defence' | 'powerPlay' | 'penaltyKill' 
 export type LineGroup = { key: LineGroupKey; label: string; coach: boolean; units: { label: string; slots: LineSlot[] }[] };
 export type UnitResults = NonNullable<import('@hockey/sim').SimResult['units']>;
 export type LinesView = {
+  control?: ClubPatch['lineControl'];
   together?: { regular: UnitResults; playoffs: UnitResults };
   club: string;
   skaters: LineOption[]; goalies: LineOption[];
@@ -796,7 +798,7 @@ export type TalkLine = {
   /** A GM's line: what it is (`offer`, `proposal`, `answer`, `ask`, `packages`, `moving`), the trade cards it carries, what he decided, the man asked about, the men he would move. Absent on a scout's line. */
   kind?: string; cards?: CardView[]; yes?: boolean; reason?: string; about?: { id: string; name: string }; men?: { id: string; name: string; wants: string }[];
 };
-export type TalkThreadView = { who: string; name: string; job: string; lines: TalkLine[] };
+export type TalkThreadView = { coachOffer?: { key: string; label: string }; who: string; name: string; job: string; lines: TalkLine[] };
 /** After `talkRead`, `talkAnswer`, `talkAsk`: the summary (the unread number), and why nothing was done when it was refused. */
 export type TalkReply = { summary: Summary; refused?: string; /** `talkAsk`: the scout asked. */ who?: string };
 /** After `talkAi`: whether the words were kept. */

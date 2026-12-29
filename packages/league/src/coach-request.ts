@@ -1,0 +1,176 @@
+/** A request to dress a reserve for one specific game. The player's private
+ * words don't go to the bench. Only a GM asking the coach can change the plan. */
+import type { BlockPlay } from '@hockey/sim';
+import { coachSetup, lockKey } from './coach';
+import { personalityOf } from './makeup';
+import { remember, say, standingWith, todayOf } from './talk';
+import type { RolePromise } from './role-promise';
+import type { ClubState, LeagueState } from './types';
+
+export type TrialBlock = { game: string; play: BlockPlay };
+export type CoachRequest = { game: string; out: string; accepted: boolean };
+
+function trialSlot(position: string) {
+  const d = position.endsWith('D');
+  return { group: d ? 'defence' as const : 'forwards' as const, index: d ? 2 : 3,
+    slot: (d ? ['LD', 'RD'] : ['LW', 'C', 'RW']).indexOf(position) };
+}
+
+function opening(team: ClubState, id: string) {
+  const kid = team.players.find(p => p.id === id);
+  if (!kid || kid.position === 'G' || team.scratches.includes(id)) return;
+  const { group, index, slot } = trialSlot(kid.position);
+  if (team.lines?.[group].flat().some(Boolean)) return;
+  const lines = coachSetup(team, { backToBack: false, gameSeed: 0 }).lines;
+  if (lines.forwards.flat().includes(id) || lines.defence.flat().includes(id)) return;
+  const unit = lines[group][index];
+  if (!unit) return;
+  const out = team.players.find(p => p.id === unit[slot]);
+  if (!out || out.position.endsWith('D') !== (group === 'defence')) return;
+  if (Object.values(team.locks ?? {}).includes(out.id) ||
+      Object.values(team.units ?? {}).some(rows => rows.flat().includes(out.id))) return;
+  return { kid, out, unit, slot, lines };
+}
+
+function option(st: LeagueState, id: string) {
+  if (st.phase !== 'regular' || st.offseason) return;
+  const roles = st.talk?.roles;
+  const role = roles?.find(r => r.id === id && r.team === st.userClub && r.season === st.season && !r.outcome);
+  if (!role || role.coach || role.dressed >= 6) return;
+  const game = role.games[role.played];
+  if (!game || roles!.some(r => r.team === role.team && r.season === role.season && r.coach?.game === game && r.coach.accepted && !r.outcome)) return;
+  const slot = st.schedule.find(g => g.id === game && !g.round && (g.home === role.team || g.away === role.team));
+  const team = st.clubs.find(t => t.id === role.team);
+  if (!team || team.lineControl === 'manual' || !slot || st.results[game]) return;
+  const spot = opening(team, id);
+  if (!spot) return;
+  const opponent = slot.home === team.id ? slot.away : slot.home;
+  const key = [team.id, st.season, todayOf(st), game, id, ...spot.unit].join('|');
+  return { ...spot, role, game, key, opponent };
+}
+
+export function coachOffer(st: LeagueState, id: string) {
+  const o = option(st, id);
+  return o && { key: o.key, label: 'Ask coach · ' + o.opponent };
+}
+
+// Only count the actual group on the ice. Missing archives aren't bad shifts.
+function recent(st: LeagueState, unit: string[]) {
+  let seconds = 0, shots = 0, against = 0;
+  const games = st.schedule.filter(g => g.round === undefined && (g.home === st.userClub || g.away === st.userClub)
+    && st.results[g.id]).sort((a, b) => b.day - a.day).slice(0, 5);
+  for (const g of games) {
+    const box = st.results[g.id]!;
+    if (box.trimmed) continue;
+    for (const row of box.result.units ?? []) {
+      if (row.ids.length !== unit.length || !unit.every(id => row.ids.includes(id))) continue;
+      seconds += row.seconds;
+      shots += row.attemptsFor;
+      against += row.attemptsAgainst;
+    }
+  }
+  if (seconds >= 600 && shots + against > 0) return { shots, against };
+}
+
+function opponentName(st: LeagueState, id: string): string {
+  const team = st.clubs.find(c => c.id === id);
+  return team ? 'the ' + team.name : id;
+}
+
+export function askCoach(st: LeagueState, id: string, key: string): LeagueState {
+  const o = option(st, id);
+  if (!o || o.key !== key || !st.talk) return st;
+  const { role, game, kid, out, unit } = o;
+  const opponent = opponentName(st, o.opponent);
+  const who = 'coach:' + role.team;
+  const evidence = recent(st, unit);
+  const coach = personalityOf(st.seed, who);
+  // A coach may protect a unit that's carrying play. Give a natural fit
+  // a longer look when a winger or defender has been filling the other side.
+  const tilt = evidence ? (evidence.against - evidence.shots) / (evidence.shots + evidence.against) : 0;
+  const fit = out.position === kid.position ? 0 : 2;
+  const patience = 4 + fit + 5 * tilt - coach.loyal + 3 * standingWith(st, who);
+  const accepted = out.overall - kid.overall <= patience;
+  const coachRequest = { game, out: out.id, accepted };
+  const roles = st.talk.roles!.map(r => r === role ? { ...r, coach: coachRequest } : r);
+  const prospect = { id, name: kid.name };
+  const me = say({ ...st, talk: { ...st.talk, roles } }, { who, prospect, from: 'me', kind: 'role',
+    text: `Can you get ${kid.name} in against ${opponent}? I’d like to see him in ${out.name}’s spot.` });
+  const pair = unit.length === 2 ? 'pair' : 'line';
+  const reason = evidence && Math.abs(tilt) >= 0.1 && accepted === (tilt > 0)
+    ? `With that ${pair} out there we’re at ${evidence.shots} attempts for and ${evidence.against} against lately at five-on-five. ` : '';
+  const reply = accepted
+    ? `I’ll sit ${out.name} for this one. Let’s see how ${kid.name} handles ${opponent}.`
+    : `I’m sticking with ${out.name} against ${opponent}. I don’t want to break up that ${pair} for ${kid.name}.`;
+  const answer = say(me, { who, prospect, from: 'them', kind: 'role', text: reason + reply });
+  return remember(answer, who, { what: 'asked', about: id, weight: -0.2 });
+}
+
+/** Project the same single substitution for previews and the actual box.
+ * Never persist a lock. A trade, scratch or a GM's own unit takes precedence. */
+export function coachRoster(st: LeagueState, team: ClubState, game?: string): ClubState {
+  if (team.id !== st.userClub || team.lineControl === 'manual' || st.phase !== 'regular') return team;
+  const r = st.talk?.roles?.find(x => x.team === team.id && !x.outcome && x.season === st.season
+    && x.coach?.accepted && x.coach.game === x.games[x.played]);
+  if (!r?.coach || (game !== undefined && r.coach.game !== game) || st.results[r.coach.game]) return team;
+  const spot = opening(team, r.id);
+  if (!spot || spot.out.id !== r.coach.out) return team;
+  spot.unit[spot.slot] = r.id;
+  return { ...team, lines: spot.lines };
+}
+
+/** A single night isn't a verdict on the player. The coach can remember
+ * a good suggestion or question another push after a bad outing. No box,
+ * a changed lineup, or nothing that stood out means no claim either way. */
+export function reviewTrial(st: LeagueState, role: RolePromise, blocks?: TrialBlock[]): LeagueState {
+  const request = role.coach;
+  if (!request || role.team !== st.userClub || st.season !== role.season) return st;
+  // Settled on the same day, before the roster changes. A GM override
+  // can put the very same two names in and out without taking our plan.
+  const team = st.clubs.find(c => c.id === role.team);
+  if (!team || team.lineControl === 'manual') return st;
+  const box = st.results[request.game];
+  const slot = st.schedule.find(g => g.id === request.game);
+  if (!slot || !box || box.trimmed) return st;
+  const line = box.result.skaters.find(p => p.id === role.id && slot[p.side] === role.team);
+  if (!line || line.toi <= 0) return st;
+  const who = 'coach:' + role.team;
+  const opponent = opponentName(st, slot.home === role.team ? slot.away : slot.home);
+  if (!request.accepted) {
+    // Only a GM's choice on the actual game sheet can overrule a refusal.
+    const kid = team.players.find(p => p.id === role.id);
+    const incumbent = team.players.find(p => p.id === request.out);
+    if (!kid || !incumbent) return st;
+    const { group, index, slot: spot } = trialSlot(kid.position);
+    // A displaced veteran may still have dressed on another line.
+    const picked = team.lines?.[group][index]?.[spot] === role.id ||
+      team.locks?.[lockKey(group, index, spot)] === role.id;
+    if (!picked || coachSetup(team, { gameSeed: 0, backToBack: false }).lines[group][index]?.[spot] !== role.id) return st;
+    const response = say(st, { who, from: 'them', kind: 'role', prospect: { id: role.id, name: role.name },
+      text: `You asked me about ${role.name} and I said I wanted ${incumbent.name} in that spot against ${opponent}. If you’re picking the lineup, I’d like to know that up front.` });
+    return remember(response, who, { what: 'overruled', about: role.id, weight: -0.3 });
+  }
+  if (box.result.skaters.some(p => p.id === request.out) || opening(team, role.id)?.out.id !== request.out) return st;
+  // A goal or a costly turnover can stand on its own. Give the coach
+  // a defensive read too, only when he saw the shot and knows who took it.
+  const rival = slot.home === role.team ? slot.away : slot.home;
+  const stop = line.blocks > 0 && blocks?.find(({ game, play: p }) =>
+    game === request.game && p.blocker === role.id && p.side === line.side &&
+    ((p.period === 3 && p.elapsed >= 900 && p.elapsed <= 1200 && (p.margin === 0 || p.margin === 1)) ||
+      (p.period === 4 && box.result.periods >= 4 && p.elapsed >= 0 && p.elapsed <= 300 && p.margin === 0)) &&
+    box.result.skaters.some(s => s.id === p.shooter && slot[s.side] === rival && s.attempts > 0));
+  const shooter = stop && st.clubs.find(c => c.id === rival)?.players.find(p => p.id === stop.play.shooter);
+  const points = line.goals + line.assists;
+  const costly = line.giveaways >= 2 && line.takeaways === 0;
+  const text = points > 0
+    ? (line.goals ? `You wanted ${role.name} in. I’ll take a goal against ${opponent} any night.`
+      : `You were right about giving ${role.name} a look. He helped set one up against ${opponent}.`)
+    : costly
+      ? `I gave ${role.name} a look against ${opponent}. It’s the ${line.giveaways} giveaways that stick with me. I need him to take better care of the puck.`
+      : shooter && stop
+        ? `Did you see ${role.name} block ${shooter.name}’s shot ${stop.play.period > 3 ? 'in overtime' : stop.play.margin ? 'late with a one-goal lead' : 'late in a tie game'}? That’s a shift I can use.`
+        : undefined;
+  if (!text) return st;
+  const out = say(st, { who, from: 'them', kind: 'role', prospect: { id: role.id, name: role.name }, text });
+  return remember(out, who, { what: 'trial', about: role.id, weight: points ? 0.3 : costly ? -0.1 : 0.15 });
+}

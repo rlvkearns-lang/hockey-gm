@@ -12,6 +12,7 @@
  * Each game's seed comes from the league seed and the game id only (util.ts gameSeed), so results do not depend on the
  * order of play or on how the season was chunked.
  */
+import { coachRoster, type TrialBlock } from './coach-request';
 import { settleRoles } from './role-promise';
 import { TUNING as SIM_TUNING, type GameSimulator, type SimResult } from '@hockey/sim';
 import { coachPlan } from './coach';
@@ -250,12 +251,12 @@ function gameHeat(slot: GameSlot, home: ClubState, away: ClubState): number {
   return heat;
 }
 
-function playGame(st: LeagueState, slot: GameSlot, sim: GameSimulator, clubs: Map<string, ClubState>, playedYesterday: Set<string>, archive = false): void {
+function playGame(st: LeagueState, slot: GameSlot, sim: GameSimulator, clubs: Map<string, ClubState>, playedYesterday: Set<string>, archive = false, blocks?: TrialBlock[]): void {
   const playoff = slot.round !== undefined;
   const seed = gameSeed(st.seed, slot.id);
   const home = clubs.get(slot.home)!, away = clubs.get(slot.away)!;
-  const hp = coachPlan(home, { backToBack: playedYesterday.has(home.id), gameSeed: seed });
-  const ap = coachPlan(away, { backToBack: playedYesterday.has(away.id), gameSeed: seed ^ 0x68e31da4 });
+  const hp = coachPlan(coachRoster(st, home, slot.id), { backToBack: playedYesterday.has(home.id), gameSeed: seed });
+  const ap = coachPlan(coachRoster(st, away, slot.id), { backToBack: playedYesterday.has(away.id), gameSeed: seed ^ 0x68e31da4 });
   for (const [club, plan] of [[home, hp], [away, ap]] as const) {
     if (club.id !== st.userClub || plan.notes.length === 0) continue;
     const text = `Lines: ${plan.notes.join('; ')}`;
@@ -264,7 +265,9 @@ function playGame(st: LeagueState, slot: GameSlot, sim: GameSimulator, clubs: Ma
   // The game client opts into the richer game archive. Only its own team
   // needs shift data. Headless sims retain their original setup and result.
   const trackUnits = !archive ? null : slot.home === st.userClub ? 'home' : slot.away === st.userClub ? 'away' : null;
-  const result = sim({ ...(trackUnits ? { trackUnits } : {}), home: hp.team, away: ap.team, seed, kind: playoff ? 'playoff' : 'regular', heat: gameHeat(slot, home, away) });
+  const result = sim({
+    ...(blocks ? { onBlock: play => blocks.push({ game: slot.id, play }) } : {}),
+    ...(trackUnits ? { trackUnits } : {}), home: hp.team, away: ap.team, seed, kind: playoff ? 'playoff' : 'regular', heat: gameHeat(slot, home, away) });
   st.results[slot.id] = { id: slot.id, result };
   const winner = result.winner === 'home' ? slot.home : slot.away;
 
@@ -440,10 +443,15 @@ function playDay(st: LeagueState, sim: GameSimulator, mineOnly = false, staff = 
   const mine = unplayed.filter((s) => isMine(st, s));
   const todo = mineOnly && mine.length > 0 ? mine : unplayed;
   const certainBefore = st.phase === 'regular' ? playoffCertainty(st) : null;
-  for (const slot of todo) playGame(st, slot, sim, clubs, yesterday, archiveSpecialTeams);
+  // Watch only a promised trial. The observer lives for this day and
+  // never goes in a game sheet or save. Quick sim sees the same play.
+  const watching = mine.length && st.talk?.roles?.some(r => !r.outcome && r.coach?.accepted &&
+    r.team === st.userClub && r.season === st.season && mine.some(slot => slot.id === r.coach!.game));
+  const blocks: TrialBlock[] | undefined = watching ? [] : undefined;
+  for (const slot of todo) playGame(st, slot, sim, clubs, yesterday, archiveSpecialTeams, blocks && isMine(st, slot) ? blocks : undefined);
   if (mine.length && st.talk?.roles?.some(r => !r.outcome)) {
     // Use the date of the actual game even if Quick Sim skipped off days.
-    st.talk = settleRoles({ ...st, day: d }).talk!;
+    st.talk = settleRoles({ ...st, day: d }, blocks).talk!;
   }
   if (todo.length < unplayed.length) {
     // The day stays open: no stars, no trimming, nothing scheduled. Only the clinch news, which follows from what has been played.

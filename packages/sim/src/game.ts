@@ -262,7 +262,7 @@ export function simulateQuick(setup: SimSetup): SimResult {
   const h = H.state, a = A.state;
   const heat = Math.min(T.heat.max, 1 + (setup.heat ?? 0));
   const g: GameState = {
-    home: h, away: a, goals: [], rng: createRng(0), faceoffNext: true, w: [0, 0, 0, 0, 0, 0], scored: false, whistle: null,
+    home: h, away: a, goals: [], onBlock: setup.onBlock, rng: createRng(0), faceoffNext: true, w: [0, 0, 0, 0, 0, 0], scored: false, whistle: null,
     periodF: { call: 1, rough: 1, fight: 1, idx: 0 }, heat, heatStart: heat, playoff: setup.kind === 'playoff',
   };
   const c: Ctx = { seed: setup.seed, g, H, A, penalties: [], stretch: 0 };

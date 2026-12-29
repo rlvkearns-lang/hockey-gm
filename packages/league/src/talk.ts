@@ -48,7 +48,7 @@ export type Message = {
   /** A scout's `draft` line of an older save that the pick was early for his man (Task 15): wait for a later pick (`next`) or move down (`down`). Read, never written now (Task 17). */
   early?: 'next' | 'down';
 };
-export type MemoKind = 'keptRole' | 'brokeRole' | 'heard' | 'sentBack' | 'tookHis' | 'passedHis' | 'tookHisBust' | 'asked';
+export type MemoKind = 'overruled' | 'trial' | 'keptRole' | 'brokeRole' | 'heard' | 'sentBack' | 'tookHis' | 'passedHis' | 'tookHisBust' | 'asked';
 export type Memo = { date: string; what: MemoKind; about?: string; weight: number };
 /** A scout's call: who, how he felt, the date of the letter that feeling stood in, where the man went; `said` the words of that letter as the GM read them (absent in an older save). */
 export type Call = { scout: PersonId; prospect: string; name: string; feeling: Feeling; date: string; pick: { year: number; round: number; overall: number; team: string }; said?: string };
@@ -244,6 +244,8 @@ export function talkFromSaved(x: unknown): TalkState {
           || !Array.isArray(r.games) || r.games.length !== 10 || new Set(r.games).size !== 10
           || r.games.some(g => typeof g !== 'string') || !Number.isInteger(r.played) || r.played < 0 || r.played > 10
           || !Number.isInteger(r.dressed) || r.dressed < 0 || r.dressed > r.played
+          || (r.coach !== undefined && (!r.coach || !r.games.includes(r.coach.game) || typeof r.coach.accepted !== 'boolean'
+            || typeof r.coach.out !== 'string' || !r.coach.out || r.coach.out === r.id))
           || (r.outcome !== undefined && (!['kept', 'broken', 'traded'].includes(r.outcome) || typeof r.settled !== 'string'))) {
         return bad('has an invalid role promise');
       }

@@ -27,7 +27,7 @@ import type { Rng } from './rng';
 import { shotChance } from './overtime';
 import { KINDS, ONE_TIMER, REBOUND, TIP, unitAttack, unitDefence, up, type GoalieRates, type SkaterRates } from './ratings';
 import { TUNING } from './tuning';
-import type { GoalSummary, SimGoalieLine, SimSkaterLine, SimTeamLine, Strength } from './types';
+import type { GoalSummary, SimGoalieLine, SimSetup, SimSkaterLine, SimTeamLine, Strength } from './types';
 
 const T = TUNING;
 
@@ -64,6 +64,7 @@ export type GameState = {
   home: TeamState;
   away: TeamState;
   goals: GoalSummary[];
+  onBlock?: SimSetup['onBlock'];
   rng: Rng;
   faceoffNext: boolean;
   /** Scratch weights for picks (no allocation in play). */
@@ -276,8 +277,13 @@ function attempt(g: GameState, att: TeamState, def: TeamState, period: number, c
   if (def.n > 0 && rng.next() < T.block.base[kind]! * s.blockedF * unitMean(def, blockF) * def.tactics.block * en) {
     const blocker = pickOn(g, def, blockW);
     if (blocker >= 0) {
-      lineAt(def, blocker).blocks++;
+      const line = lineAt(def, blocker);
+      line.blocks++;
       def.totals.blocks++;
+      g.onBlock?.({
+        side: def.side, blocker: line.id, shooter: lineAt(att, shooter).id, kind: KINDS[kind]!,
+        period, elapsed: clock, margin: def.score - att.score,
+      });
       return;
     }
   }

@@ -35,6 +35,16 @@ export function assetName(a: Asset | undefined, name: string, open?: (id: string
   return a.kind === 'player' ? playerLink(a.id, name) : h('a', { href: prospectHref(a.id), class: 'plink' }, name);
 }
 
+/** The list of an offer or a block of Find a trade, in its own view. */
+export function offerLines(card: CardView, key: 'gives' | 'gets'): string[] {
+  const pieces = card.deal[key];
+  if (pieces.length !== card[key].length) return card[key];
+  return card[key].map((name, i) => {
+    const a = pieces[i];
+    return a?.kind === 'player' && a.keep ? name + ' · ' + Math.round(a.keep * 100) + '% retained' : name;
+  });
+}
+
 /** A team's heading: its logo (or its coloured code) and its short name. */
 export function teamHead(id: string, cls = 'tc-team'): HTMLElement {
   return h('span', { class: cls }, logoMark(id) ?? chip(id), h('span', { class: 'tc-name' }, shortName(id)));
@@ -54,7 +64,7 @@ export function tradeCard(card: CardView, acts: CardActs = {}, opts: { compare?:
   // A line is the words of the piece at the same place in the deal; a card whose lines and pieces do not match names nobody.
   const side = (team: string, lines: string[], pieces: Asset[]): HTMLElement => h('div', { class: 'tc-col' }, teamHead(team),
     h('div', { class: 'tc-sends' }, opts.compare ? `Sends · ${lines.length}` : 'Sends'),
-    h('ul', { class: 'tc-lines', 'aria-label': shortName(team) + ' sends' }, ...(lines.length === 0 ? [h('li', { class: 'faint' }, opts.compare ? 'Future considerations' : '—')] : lines.map((l, i) => h('li', null, assetName(pieces.length === lines.length ? pieces[i] : undefined, l, acts.team))))));
+    h('ul', { class: 'tc-lines', 'aria-label': shortName(team) + ' sends' }, ...(lines.length === 0 ? [h('li', { class: 'faint' }, 'Future considerations')] : lines.map((l, i) => h('li', null, assetName(pieces.length === lines.length ? pieces[i] : undefined, l, acts.team))))));
   const open = state === 'open';
   const btn = (act: string, label: string, run: (() => void) | undefined, primary = false): HTMLElement | null => (run === undefined ? null
     : h('button', { type: 'button', class: primary ? 'primary' : '', 'data-act': act, disabled: opts.busy === true || (act === 'accept' && card.shut === true), onclick: run }, label));
@@ -65,7 +75,7 @@ export function tradeCard(card: CardView, acts: CardActs = {}, opts: { compare?:
   return h('div', { class: `tc${state === null ? '' : ` tc-${state}`}`, ...(state === null ? {} : { 'data-state': state }), ...(card.offer === undefined ? {} : { 'data-offer': card.offer }) },
     state === null ? null : h('div', { class: 'tc-top' }, stateMark(state, card.left)),
     h('div', { class: 'tc-cols', ...(opts.compare ? { tabindex: '0', role: 'group', 'aria-label': 'Trade packages' } : {}) },
-      side(card.deal.from, card.gives, card.deal.gives), side(card.deal.to, card.gets, card.deal.gets)),
+      side(card.deal.from, offerLines(card, 'gives'), card.deal.gives), side(card.deal.to, offerLines(card, 'gets'), card.deal.gets)),
     live.length === 0 && (opts.status ?? null) === null ? null : h('div', { class: 'tc-foot' }, ...live, open && card.shut === true ? h('span', { class: 'tc-shut faint' }, 'Window closed') : null, opts.status ?? null));
 }
 

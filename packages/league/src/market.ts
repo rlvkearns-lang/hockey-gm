@@ -8,7 +8,7 @@ import { groupOf, lowerOf, maxHitOf, minimumHit, marketHit, preferredYears, askO
 import { flatContract, nextSeasonLabel } from './labels';
 import { completeSummer, without } from './offseason';
 import { standings } from './standings';
-import { answerThinking, teamResignDay } from './resign-talk';
+import { answerThinking, moodOf, talkOf, teamResignDay } from './resign-talk';
 import { tradeDay } from './trade-day';
 import { TUNING } from './tuning';
 import type { ClubState, FreeAgent, GivenClause, GmOffer, LeaguePlayer, LeagueState, LostReason, MarketBid, MarketState, OffseasonSummary, OfferStand, Signing, Terms } from './types';
@@ -180,15 +180,28 @@ function resignTeam(state: LeagueState, id: string, upper: number, staff: boolea
   const acts = id !== st.userClub || m.auto || staff;
   const dropped = id === st.userClub ? new Set(m.unqualified) : new Set<string>();
   const gone = new Set<string>();
+  // Delegation changes who sends the offer, not the team's right to make one.
+  // A rookie can already be cold from a broken promise before the first offer.
+  const closed = new Set<string>();
+  if (acts && id === st.userClub) {
+    const day = Math.max(1, m.day);
+    for (const p of mine) {
+      const t = talkOf(st, p.id);
+      if (t?.broke || t?.off === day || t?.offered === day || t?.thinking || moodOf(st, p.id) === -2) closed.add(p.id);
+    }
+  }
   // The restricted men this team will keep rights to and sign at the end: their price is held back while the others are decided.
   const held = new Map<string, number>();
-  if (acts) for (const p of mine) if (!dropped.has(p.id) && keepsRights(st, st.clubs.find((c) => c.id === id)!, p, upper)) held.set(p.id, marketHit(p, st, upper, true));
+  if (acts) for (const p of mine) {
+    if (!isRfa(p) || dropped.has(p.id)) continue;
+    if (closed.has(p.id) || keepsRights(st, st.clubs.find((c) => c.id === id)!, p, upper)) held.set(p.id, marketHit(p, st, upper, true));
+  }
   for (const p of mine) {
     // A restricted man the GM gave up goes to the pool whatever the staff would do.
     if (dropped.has(p.id) && isRfa(p)) { held.delete(p.id); gone.add(p.id); continue; }
     const club = st.clubs.find((c) => c.id === id)!;
     const others = [...held].reduce((a, [k, v]) => a + (k === p.id ? 0 : v), 0);
-    const terms = acts ? wantsToKeep(st, club, p, upper, others) : null;
+    const terms = acts && !closed.has(p.id) ? wantsToKeep(st, club, p, upper, others) : null;
     if (terms !== null) { st = signTo(st, id, p.id, terms, 'resign'); held.delete(p.id); }
     else if (acts ? !held.has(p.id) : !isRfa(p)) gone.add(p.id);
   }

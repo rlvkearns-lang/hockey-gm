@@ -1,5 +1,6 @@
 /** A private commitment about games for a young skater. The actual ten boxes
  * settle it, even when the GM leaves the lineup to the coach or sims past it. */
+import { reviewTrial, type CoachRequest, type TrialBlock } from './coach-request';
 import { interviewFor } from './interviews';
 import { firstYear } from './labels';
 import { personalityOf } from './makeup';
@@ -8,6 +9,7 @@ import { remember, say, todayOf } from './talk';
 import type { GameSlot, LeagueState } from './types';
 
 export type RolePromise = {
+  coach?: CoachRequest;
   id: string; name: string; team: string; season: string; date: string;
   /** Exact upcoming slots as of the conversation. played counts team games, dressed his appearances. */
   games: string[]; played: number; dressed: number;
@@ -94,12 +96,12 @@ export function roleMood(st: LeagueState, id: string): number {
   return r.outcome === 'broken' ? (age <= 3 ? -1 : 0) : (age <= 2 ? 1 : 0);
 }
 
-export function settleRoles(st: LeagueState): LeagueState {
+export function settleRoles(st: LeagueState, blocks?: TrialBlock[]): LeagueState {
   const roles = st.talk?.roles;
   if (!roles?.some(r => !r.outcome && r.team === st.userClub && r.season === st.season)) return st;
   const team = teamOf(st);
   if (!team) return st;
-  const changes: RolePromise[] = [];
+  const changes: { role: RolePromise; before: number }[] = [];
   const next = roles.map(r => {
     if (r.outcome || r.team !== team.id || r.season !== st.season) return r;
     let { played, dressed } = r;
@@ -119,12 +121,15 @@ export function settleRoles(st: LeagueState): LeagueState {
       updated.outcome = played < 10 ? 'traded' : dressed >= 6 ? 'kept' : 'broken';
       updated.settled = todayOf(st);
     }
-    changes.push(updated);
+    changes.push({ role: updated, before: r.played });
     return updated;
   });
   if (!changes.length) return st;
   let out: LeagueState = { ...st, talk: { ...st.talk!, roles: next } };
-  for (const r of changes) if (r.outcome) out = respond(out, r);
+  for (const { role: r, before } of changes) {
+    if (r.coach && r.games.slice(before, r.played).includes(r.coach.game)) out = reviewTrial(out, r, blocks);
+    if (r.outcome) out = respond(out, r);
+  }
   return out;
 }
 

@@ -135,6 +135,7 @@ export class Client {
   nextSeason(): Promise<Summary> { return this.send({ type: 'nextSeason' }); }
   setClub(club: string, patch: ClubPatch): Promise<Summary> { return this.send({ type: 'setClub', club, patch }); }
   scratch(player: string, scratched: boolean): Promise<ScratchReply> { return this.send({ type: 'scratch', player, scratched }); }
+  askCoach(player: string, key: string): Promise<Summary> { return this.send({ type: 'askCoach', player, key }); }
   promiseRole(player: string, key: string): Promise<void> { return this.send({ type: 'promiseRole', player, key }); }
   startDraft(): Promise<void> { return this.send({ type: 'startDraft' }); }
   async interview(prospect: string, key: string, check = false): Promise<Views['prospectPanel']> {
@@ -175,7 +176,7 @@ export class Client {
   marketSim(): Promise<MarketReply> { return this.send({ type: 'marketSim' }); }
   signFreeAgent(player: string): Promise<MarketReply> { return this.send({ type: 'signFreeAgent', player }); }
   proposeTrade(deal: Deal): Promise<TradeReply> { return this.send({ type: 'proposeTrade', deal }); }
-  whatItTakes(player: string): Promise<TradeReply> { return this.send({ type: 'whatItTakes', player }); }
+  whatItTakes(player: string, keep?: 0 | 0.25 | 0.5): Promise<TradeReply> { return this.send({ type: 'whatItTakes', player, keep }); }
   whoMoving(team: string): Promise<TradeReply> { return this.send({ type: 'whoMoving', team }); }
   findTrade(assets: Asset[]): Promise<TradeReply> { return this.send({ type: 'findTrade', assets }); }
   answerOffer(offer: number, accept: boolean): Promise<TradeReply> { return this.send({ type: 'answerOffer', offer, accept }); }

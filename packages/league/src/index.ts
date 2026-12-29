@@ -44,4 +44,5 @@ export { attemptsToday, tradeDay } from './trade-day';
 export { proposeTrade, answerOffer, offersNow, setBlock, enableTrades } from './trade-gm';
 export { gmId, gmOf, gmFrom, offerSaid, proposeTalk, answerOfferTalk, askTalk, movingTalk, cardState, type Gm } from './trade-talk';
 export { GM_BITS, ME_BITS, gmLines, type GmKey, type GmTone } from './gm-bits';
+export { coachOffer, coachRoster, askCoach } from './coach-request';
 export { roleOffer, roleStatus, promiseRole, type RolePromise } from './role-promise';

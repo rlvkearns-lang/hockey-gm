@@ -124,22 +124,32 @@ export function tradeTargets(st: LeagueState, team: string, assets: Asset[]): { 
       ? b.kind === 'pick' && a.year === b.year && a.round === b.round && a.original === b.original
       : b.kind === a.kind && a.id === b.id));
   if (wanted.length !== assets.length || wanted.some(r => r.blocked)) return { cards: [] };
-  const targets = wanted.map(r => r.asset);
-  // The usual price search only considers nonempty payments. Check the
-  // exact selection first, including a pick selected with a bad contract.
-  // Only show a no-payment preview if the existing seller and rules agree.
-  if (targets.some(a => a.kind === 'player')) {
+  const shares = new Map<string, 0 | 0.25 | 0.5>();
+  for (const a of assets) {
+    if (a.kind !== 'player' || a.keep === undefined || a.keep === 0) continue;
+    if (a.keep !== 0.25 && a.keep !== 0.5) return { cards: [], refused: 'Invalid salary share' };
+    shares.set(a.id, a.keep);
+  }
+  const targets = wanted.map(({ asset: a }): Asset =>
+    a.kind === 'player' && shares.has(a.id) ? { ...a, keep: shares.get(a.id)! } : a);
+  // For a bundle, check the exact selection including a sweetener.
+  // Single contracts use the same quote as a direct call to the GM.
+  if (targets.length > 1 && targets.some(a => a.kind === 'player')) {
     const exact: Deal = { from: st.userClub, to: team, gives: [], gets: targets };
     if (answer(st, team, exact, { counter: false }).yes) return { cards: [cardOfDeal(st, exact)] };
   }
   const single = targets[0];
   if (targets.length === 1 && single?.kind === 'player') {
-    const deals = whatItTakes(st, single.id);
+    const deals = whatItTakes(st, single.id, single.keep);
     return typeof deals === 'string' ? { cards: [], refused: deals } : { cards: deals.map(d => cardOfDeal(st, d)) };
   }
   // The league quotes a package from its owner's perspective. The builder
   // and comparison cards always show the user's side first.
-  const quote = offerForAll(st, team, st.userClub, targets);
+  // A generated proposal can change the lead contract. Discard it if
+  // it changed the requested terms and ask for a price on the exact deal.
+  const proposal = offerForAll(st, team, st.userClub, targets);
+  const quote = proposal?.deal.gives.every(a =>
+    a.kind !== 'player' || (a.keep ?? 0) === (shares.get(a.id) ?? 0)) ? proposal : null;
   const deal: Deal = { from: st.userClub, to: team, gives: quote?.deal.gets ?? [], gets: quote?.deal.gives ?? targets };
   if (!quote) {
     // Pick-only swaps rarely satisfy two AI buyers. Ask the existing price
@@ -238,14 +248,18 @@ export function gmFactsOf(st: LeagueState, m: Message): GmFacts | null {
   const thread = threadOf(st, m.who);
   // Today's direction and needs only for a line said today (its key's stamp is today's trade stamp).
   const today = m.k.split('|')[1] === String(tradeStamp(st)) && m.date === talkToday(st) && (m.off === true) === (st.offseason !== null);
-  const words = (xs: string[]): string[] => xs.map((x) => lineWords(st, x));
+  const words = (c: TradeCard, side: 'gives' | 'gets'): string[] => c[side].map((x, i) => {
+    const a = c.deal[side][i];
+    const share = a?.kind === 'player' && a.keep ? ' (' + a.keep * 100 + '% retained by sender)' : '';
+    return lineWords(st, x) + share;
+  });
   const base: Omit<GmFacts, 'deal'> = {
     name: gm.name, team: nameOfTeam(st, gm.team), direction: today ? DIRECTION_WORD[directionIn(st, gm.team)] ?? '' : null, needs: today ? needsOf(st, gm.team).map((n) => NEED_WORD[n] ?? n) : [],
     with: nameOfTeam(st, st.userClub), kind: m.kind, meant: m.text,
     before: thread.filter((x) => x.id < m.id && x.text !== '').slice(-6).map((x) => ({ him: x.from === 'them', text: x.ai ?? x.text })),
   };
-  const fromHis = (c: TradeCard): { ours: string[]; yours: string[] } => ({ ours: words(c.gives), yours: words(c.gets) });
-  const fromMine = (c: TradeCard): { ours: string[]; yours: string[] } => ({ ours: words(c.gets), yours: words(c.gives) });
+  const fromHis = (c: TradeCard): { ours: string[]; yours: string[] } => ({ ours: words(c, 'gives'), yours: words(c, 'gets') });
+  const fromMine = (c: TradeCard): { ours: string[]; yours: string[] } => ({ ours: words(c, 'gets'), yours: words(c, 'gives') });
   const why = (r: string | undefined): string | null => (r === undefined ? null : WHY[r] ?? r.toLowerCase());
   if (m.kind === 'offer') {
     const c = m.cards?.[0];
@@ -259,7 +273,7 @@ export function gmFactsOf(st: LeagueState, m: Message): GmFacts | null {
     const card = source?.cards?.[0];
     if (card === undefined) return null;
     const extra = m.cards?.[0];
-    const counter = extra === undefined ? null : extra.gives.slice(card.gives.length).map((x) => lineWords(st, x)).join('; ') || null;
+    const counter = extra === undefined ? null : words(extra, 'gives').slice(card.gives.length).join('; ') || null;
     return { ...base, ...(done ? { taken: true as const } : {}), deal: done ? fromHis(card) : fromMine(card), decided: { yes: m.yes === true, why: m.yes === true ? null : why(m.reason), counter } };
   }
   if (m.kind === 'packages') {

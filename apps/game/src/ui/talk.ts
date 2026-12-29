@@ -41,7 +41,7 @@ function portrait(who: string, name: string): HTMLElement {
 }
 
 // The inbox and the sidebar share a view preference, never part of the save.
-type Filter = 'All' | 'Scouts' | 'GMs' | 'Players';
+type Filter = 'All' | 'Scouts' | 'GMs' | 'Players' | 'Coach';
 const filters = new WeakMap<App, Filter>();
 
 // A grouped scout alert must still lead to the letters after browsing GMs.
@@ -60,10 +60,10 @@ async function listPage(app: App, root: HTMLElement): Promise<void> {
       h('span', { class: 'talk-date' }, t.date),
       t.unread > 0 ? h('span', { class: 'talk-count', 'aria-label': `${t.unread} unread` }, String(t.unread)) : null,
       h('span', { class: 'talk-last', title: t.last }, t.last))));
-  const groups = v.threads.map((t) => t.who.startsWith('player:') ? 'Players' : t.who.startsWith('gm:') ? 'GMs' : 'Scouts');
+  const groups = v.threads.map((t) => t.who.startsWith('coach:') ? 'Coach' : t.who.startsWith('player:') ? 'Players' : t.who.startsWith('gm:') ? 'GMs' : 'Scouts');
   const available = new Set(groups);
   if (available.size > 1) {
-    const options: Filter[] = ['All', ...(['Scouts', 'GMs', 'Players'] as const).filter(k => available.has(k))];
+    const options: Filter[] = ['All', ...(['Scouts', 'GMs', 'Players', 'Coach'] as const).filter(k => available.has(k))];
     const choose = (filter: Filter): void => {
       filters.set(app, filter);
       buttons.forEach((button, i) => button.setAttribute('aria-pressed', String(options[i] === filter)));
@@ -142,7 +142,7 @@ async function threadPage(app: App, root: HTMLElement, who: string, refreshList:
   let v = await app.client.get({ kind: 'talkThread', who });
   const player = who.startsWith('player:');
   const profile = player && v.lines.some(l => l.prospect?.player) ? playerHref(who.slice('player:'.length)) : null;
-  const link = profile ?? (who.startsWith('gm:') ? '#/trades/' + encodeURIComponent(who.slice(3)) : null);
+  const link = who.startsWith('coach:') ? '#/lines' : profile ?? (who.startsWith('gm:') ? '#/trades/' + encodeURIComponent(who.slice(3)) : null);
   const body = h('div', { class: 'thread', 'data-open-at-end': true });
   root.append(h('div', { class: 'talk-head' },
     h('p', { class: 'back' }, h('a', { href: back.hash }, '‹ ', back.label)),
@@ -227,6 +227,22 @@ async function threadPage(app: App, root: HTMLElement, who: string, refreshList:
       if (id) latest.set(id, row);
       return row;
     }));
+    const request = v.coachOffer;
+    if (request && player) {
+      const ask = h('button', { type: 'button', 'data-act': 'ask-coach', onclick: async () => {
+        if (ask.disabled) return;
+        ask.disabled = true;
+        try {
+          const summary = await app.client.askCoach(who.slice(7), request.key);
+          app.setSummary(summary);
+          void autosave(summary);
+          if (ask.isConnected) app.go('#/talk/' + encodeURIComponent('coach:' + summary.userClub));
+        } catch (e) {
+          if (ask.isConnected) { app.status(e instanceof Error ? e.message : 'Not sent'); app.refresh(); }
+        }
+      } }, request.label);
+      body.append(ask);
+    }
   };
   /** A choice: the worker answers, or refuses in a few words that stay beside the buttons; the page stays as it was. */
   const answer = async (l: TalkLine, key: string, status: HTMLElement): Promise<void> => {
@@ -257,6 +273,7 @@ async function threadPage(app: App, root: HTMLElement, who: string, refreshList:
 export async function talkPage(app: App, root: HTMLElement, args: string[]): Promise<void> {
   const who = decodeURIComponent(args[0] ?? '');
   if (who === '') return listPage(app, root);
+  if (who.startsWith('coach:') && (filters.get(app) ?? 'All') !== 'All') filters.set(app, 'Coach');
   if (who.startsWith('player:') && (filters.get(app) ?? 'All') !== 'All') filters.set(app, 'Players');
   const conversation = h('div', { class: 'talk-conversation' });
   const sidebar = h('aside', { class: 'talk-sidebar', 'aria-label': 'Conversations' });

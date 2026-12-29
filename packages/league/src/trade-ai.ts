@@ -326,23 +326,30 @@ const HIS = new Set(['He will not waive', 'His contract is ending', 'Cannot go s
 const OWN = new Set(['No roster room', 'Too few to dress', 'Over the cap', 'He played tonight']);
 
 /**
- * What the GM could give for one of another team's men: up to three packages from his own assets, each the cheapest by his values that the team says yes to and the rules allow: one led by
+ * What the GM could give for one of another team's men at the requested salary split. If taking his contract is enough, no assets are needed.
+ * Otherwise, up to three packages from his own assets, each the cheapest by his values that the team says yes to and the rules allow: one led by
  * picks, one by prospects, one by a man the team needs. `Not for sale` when he is one the team will not sell (`wontSell`) or just got by trade, or the window or no team bars every deal; `No fit` when he can be moved
  * but no package of the GM's works; the rule's own
  * words when a rule bars the man himself (`He will not waive`, `His contract is ending`, `Cannot go straight back`); when every package the team would take
  * is stopped by the GM's own roster room, cap or dressing numbers (or by tonight's game), that rule's words.
  */
-export function whatItTakes(st: LeagueState, playerId: string): Deal[] | string {
+export function whatItTakes(st: LeagueState, playerId: string, keep: 0 | 0.25 | 0.5 = 0): Deal[] | string {
   const user = st.userClub;
   const team = holderOf(st, playerId);
   if (st.trade === undefined || team === undefined || team.id === user) return 'Not for sale';
-  const target: Asset = { kind: 'player', id: playerId };
+  if (keep !== 0 && !D.shares.some(k => k === keep)) return 'Not his';
+  const target: Asset = keep === 0 ? { kind: 'player', id: playerId } : { kind: 'player', id: playerId, keep };
   if (wontSell(st, team.id).has(playerId)) return 'Not for sale';
-  const probe = cannotTrade(st, { from: user, to: team.id, gives: [], gets: [target] });
+  const salaryOnly: Deal = { from: user, to: team.id, gives: [], gets: [target] };
+  const probe = cannotTrade(st, salaryOnly);
   // A rule that bars the man himself is said in its own words (his clause, his ending contract, a man just got from the GM); the window and the rest are `Not for sale`.
   if (probe !== null && HIS.has(probe)) return probe;
   if (heldFor(st, playerId)) return 'Not for sale';
   if (probe !== null && RULES.has(probe)) return 'Not for sale';
+  if (probe === 'Kept too often') return probe;
+  // The seller can value cap relief differently from the GM. Ask the same
+  // question as a proposal before searching for picks or players to send.
+  if (probe === null && answer(st, team.id, salaryOnly, { counter: false }).yes) return [salaryOnly];
 
   const mine = untouchable(st, user);
   const pool = ownAssets(st, user).filter((a) => a.kind === 'pick' || !mine.has(a.id));

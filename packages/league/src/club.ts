@@ -144,6 +144,8 @@ export function setClub(state: LeagueState, clubId: string, patch: ClubPatch): L
   if ('id' in patch && (patch as { id?: unknown }).id !== clubId) throw new Error(`setClub: a team's id cannot change (${clubId})`);
   const club: ClubState = { ...state.clubs[i]!, ...patch, id: clubId };
   const out = new Set(club.scratches);
+  if (club.lineControl !== undefined && !['coach', 'shared', 'manual'].includes(club.lineControl))
+    throw new Error('Unknown lineup control');
   const avail = club.players.filter((p) => !out.has(p.id));
   const skaters = avail.filter((p) => p.position !== 'G').length;
   const goalies = avail.length - skaters;

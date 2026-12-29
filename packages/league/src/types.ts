@@ -106,6 +106,9 @@ export type ClubState = {
   id: string; name: string; conference: string; division: string; colour: string;
   players: LeaguePlayer[];
   cap: ClubCap;
+  /** Old saves infer shared control from existing orders. Manual control
+   * leaves the coach out of decisions about overruling his recommendation. */
+  lineControl?: 'coach' | 'shared' | 'manual';
   /** The owner's lines; null = the coach decides. */
   lines: SimTeam['lines'] | null;
   /** The owner's special-teams units; null = the coach decides. */

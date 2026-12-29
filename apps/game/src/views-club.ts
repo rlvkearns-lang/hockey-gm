@@ -5,7 +5,7 @@
  */
 import { positionLabel } from './positions';
 import {
-  roleOffer, roleStatus, interviewFor, backupEvery, clubUnits, lockKey, coachPlan, goalieTotals, setClub, skaterTotals, standings, startsBackup, TUNING,
+  coachRoster, roleOffer, roleStatus, interviewFor, backupEvery, clubUnits, lockKey, coachPlan, goalieTotals, setClub, skaterTotals, standings, startsBackup, TUNING,
   type ClubPatch, type ClubState, type GoalieTotal, type CareersFile, type RecordsFile, type OffseasonPlayer, type LeaguePlayer, type LeagueState, type RealLine, type SkaterTotal,
 } from '@hockey/league';
 import { STYLES, styleLabel as engineStyleLabel, type Style } from '@hockey/engine';
@@ -101,7 +101,7 @@ export function rosterView(st: LeagueState, clubId?: string): RosterView {
       gs: g?.gs ?? 0, shotsAgainst: g?.sa ?? 0, saves: g?.saves ?? 0,
     };
   };
-  const dep = deployment(club);
+  const dep = deployment(coachRoster(st, club));
   const scratched = new Set(club.scratches);
   const rows: RosterRow[] = club.players.map((p): RosterRow => {
     return {
@@ -206,7 +206,7 @@ export function linesView(st: LeagueState, clubId: string = st.userClub): LinesV
   const order = (a: LeaguePlayer, b: LeaguePlayer) => groupOrder(a.position) - groupOrder(b.position) || b.overall - a.overall || a.name.localeCompare(b.name);
   const skaters = club.players.filter((p) => !isGoalie(p)).sort(order).map(option);
   const goalies = club.players.filter(isGoalie).sort(order).map(option);
-  const dep = deployment(club);
+  const dep = deployment(coachRoster(st, club));
   const play = dep.team.lines;
   const posOf = new Map(club.players.map((p) => [p.id, p.position]));
   const own = club.lines;
@@ -227,7 +227,7 @@ export function linesView(st: LeagueState, clubId: string = st.userClub): LinesV
       })),
     },
   ];
-  const playingUnits = clubUnits(club);
+  const playingUnits = clubUnits(coachRoster(st, club));
   for (const u of UNITS) {
     const mineU = club.units?.[u.key];
     const coach = leftToCoach(mineU);
@@ -248,6 +248,9 @@ export function linesView(st: LeagueState, clubId: string = st.userClub): LinesV
   const hasPlayoffs = [...skaters, ...goalies].some((o) => o.playoffs !== null);
   return {
     club: club.id, skaters, goalies, groups,
+    control: club.lineControl === 'manual' ? 'manual' :
+      club.lineControl === 'shared' || groups.some(g => !g.coach) || club.goalie || Object.keys(club.locks ?? {}).length
+        ? 'shared' : 'coach',
     ...(clubId === st.userClub ? sharedIce(st) : {}),
     goalie: { own: club.goalie, starter: coachTeam.lines.goalie, backup: backup?.id ?? null, backupEvery: every },
     notes: dep.notes.map((n) => named(club, n)),
@@ -604,7 +607,7 @@ function profileOf(st: LeagueState, id: string, real?: CareersFile, records?: Re
     return retiredView(st, gone, real, records);
   }
   const goalie = isGoalie(p);
-  const dep = deployment(club);
+  const dep = deployment(coachRoster(st, club));
   return {
     id: p.id, name: p.name, number: p.number, position: p.position, age: p.age, shoots: p.shoots, catches: goalie ? (p.catches ?? 'L') : null,
     heightCm: p.heightCm, weightKg: p.weightKg, overall: wholeRating(p.overall), club: club.id, mine: club.id === st.userClub,
@@ -612,7 +615,7 @@ function profileOf(st: LeagueState, id: string, real?: CareersFile, records?: Re
     style: p.style ? { primary: p.style.primary, secondary: p.style.secondary } : null, badges: p.badges ?? [],
     status: club.scratches.includes(p.id) ? 'scratched' : dep.reserve.has(p.id) ? 'reserve' : 'dressed',
     slot: dep.slot.get(p.id) ?? null,
-    deployment: profileUnit(club, dep, id),
+    deployment: profileUnit(coachRoster(st, club), dep, id),
     contract: p.contract ?? null,
     ...draftedOf(p.drafted, p.id),
     potential: potentialOf(st, p.id), trend: trendOf(st, p.id),

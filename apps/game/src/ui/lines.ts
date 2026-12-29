@@ -175,10 +175,36 @@ export async function linesPage(app: App, root: HTMLElement, args: string[] = []
     } }, h('span', null, name));
     switcher.append(button);
   }
+  const control = h('select', { 'data-line-control': '', 'aria-label': 'Lineup control' },
+    h('option', { value: 'coach' }, 'Coach'),
+    h('option', { value: 'shared' }, 'Shared'),
+    h('option', { value: 'manual' }, 'Manual'));
+  const handBack = (): ClubPatch => ({
+    lines: null, units: null, goalie: null, locks: {},
+    ...(v.control && v.control !== 'coach' ? { lineControl: 'coach' as const } : {}),
+  });
+  control.onchange = () => {
+    const mode = control.value;
+    control.value = v.control ?? 'coach';
+    if (busy || mode === control.value) return;
+    picked = null;
+    if (mode === 'coach') void send(handBack(), 'All lines: coach');
+    else if (mode === 'shared') void send({ lineControl: 'shared' }, 'Shared lineup');
+    else if (mode === 'manual') {
+      // Only take over the groups still delegated. Keep an existing
+      // personal choice, the chosen starter or the existing rotation.
+      const next = lineupOf(v);
+      for (const { key, coach } of v.groups) {
+        if (coach) next.own[key] = { coach: false, units: next.playing[key] };
+      }
+      void send({ ...patchOf(next.own, v.goalie.own), lineControl: 'manual' }, 'Manual lineup');
+    }
+  };
+  body.before(h('label', { class: 'line-authority' }, 'Lineup control', control));
   // Keep the controls mounted while the skater and goalie panels redraw.
   const reset = h('button', {
     type: 'button', id: 'all-coach', title: 'Let the coach decide everything', 'aria-label': 'Reset all to coach',
-    onclick: () => { if (busy) return; picked = null; void send({ lines: null, units: null, goalie: null, locks: {} }, 'All lines: coach'); },
+    onclick: () => { if (busy) return; picked = null; void send(handBack(), 'All lines: coach'); },
   }, 'Reset all', h('span', null, ' to coach'));
   head.append(h('div', { class: 'lines-bar' }, switcher, reset, app.statusEl));
   let lineup = lineupOf(v);
@@ -380,7 +406,9 @@ export async function linesPage(app: App, root: HTMLElement, args: string[] = []
       // Taking a group over starts from the coach's current choice.
       if (!box.checked) next[g.key].units = g.units.map((u) => u.slots.map((s) => s.playing));
       picked = null;
-      void send(patchOf(next, v.goalie.own, locks), box.checked ? `${g.label}: coach` : `${g.label}: yours`);
+      const patch = patchOf(next, v.goalie.own, locks);
+      if (box.checked && v.control === 'manual') patch.lineControl = 'shared';
+      void send(patch, box.checked ? `${g.label}: coach` : `${g.label}: yours`);
     });
     const wings: Record<string, string> = { LW: 'Left wing', C: 'Centre', RW: 'Right wing' };
     const grid = h('div', { class: `slots slots-${g.key}` }, ...g.units.map((u, ui) => h('div', { class: 'unit' },
@@ -526,7 +554,8 @@ export async function linesPage(app: App, root: HTMLElement, args: string[] = []
     visit.summary = app.summary;
     const groups = v.groups.map(groupPanel);
     const allCoach = v.groups.every((g) => g.coach) && v.goalie.own === null && Object.keys(lineup.locks).length === 0;
-    reset.disabled = allCoach;
+    control.value = v.control ?? (allCoach ? 'coach' : 'shared');
+    reset.disabled = allCoach && control.value === 'coach';
     const notes = v.notes.length === 0 ? null : h('div', { class: 'note' }, h('b', null, 'For the next game the coach changed: '), h('ul', { class: 'plain' }, ...v.notes.map((n) => h('li', null, n))));
     // Disabling Scratch/Dress can blur it. If the user has moved on, follow their current focus.
     const active = document.activeElement;

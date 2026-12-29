@@ -38,6 +38,8 @@ export function loadFromJson(text: string, file?: LeagueFile, careers?: CareersF
   const ids = new Set<string>();
   for (const c of s.clubs as unknown[]) {
     if (!isObj(c) || typeof c.id !== 'string' || typeof c.name !== 'string' || !Array.isArray(c.players) || !Array.isArray(c.scratches)) bad('clubs', 'holds a team without id, name, players or scratches');
+    if (isObj(c) && c.lineControl !== undefined && c.lineControl !== 'manual' && c.lineControl !== 'shared' && c.lineControl !== 'coach')
+      bad('clubs', 'unknown lineup control');
     ids.add((c as { id: string }).id);
   }
   if (typeof s.userClub !== 'string' || !ids.has(s.userClub)) bad('userClub', 'names no team in the save');

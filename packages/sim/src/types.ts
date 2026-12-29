@@ -3,8 +3,15 @@
  * these and `GameSimulator`, so another simulator (the detailed engine behind an adapter) can stand in for this one.
  */
 import type { Side, TeamDef } from '@hockey/engine';
+import type { KINDS } from './ratings';
 
 export type Strength = 'even' | 'powerPlay' | 'shortHanded';
+
+/** The blocking side's lead at the attempt, with elapsed seconds measured from the start of this period. */
+export type BlockPlay = {
+  side: Side; blocker: string; shooter: string; kind: typeof KINDS[number];
+  period: number; elapsed: number; margin: number;
+};
 
 /**
  * A club as the stats sim takes it: the engine's TeamDef, plus special-teams units (read from Task 2 on) and the
@@ -23,6 +30,8 @@ export type SimSetup = {
   home: SimTeam; away: SimTeam; seed: number; kind: 'regular' | 'playoff'; heat?: number;
   /** Keep five-on-five results for this side's forward lines and defence pairs. */
   trackUnits?: Side;
+  /** Observe credited blocks as they happen, without keeping a play log in the box score. */
+  onBlock?: (play: BlockPlay) => void;
 };
 
 /** The skaters who actually played together, their ids sorted within a line or pair. */

@@ -3,7 +3,7 @@
  * a line's words are the AI's when they were kept (`ai ?? text`). A line carries `ai` only while the AI may still be asked for it: a scout's letter whose facts key is today's key, or a
  * line at the draft while that draft is open. A scout's `ability`, `leaning` and `sure` and a person's standing never reach a view.
  */
-import { aroundPick, cardState, earlier, offersNow, gmFrom, isRealProspect, isThinLine, letterReport, personasOf, report, saidKey, staffView, talkToday, threadOf, threads, tradeOpen, type CompPlayer, type LeagueState, type Message, type Prospect, type Region } from '@hockey/league';
+import { coachOffer, aroundPick, cardState, earlier, offersNow, gmFrom, isRealProspect, isThinLine, letterReport, personasOf, report, saidKey, staffView, talkToday, threadOf, threads, tradeOpen, type CompPlayer, type LeagueState, type Message, type Prospect, type Region } from '@hockey/league';
 import { monthDay } from './format';
 import { isGmKind, isScoutKind, promptForMessage, type Before, type Facts } from './ai-voice';
 import type { SimAlerts, TalkLine, TalkListView, TalkThreadView } from './protocol';
@@ -14,8 +14,11 @@ import { cardView, gmPromptOf, leftOf } from './views-trade';
 /** The job a scout is given on the page: his place by region. */
 const JOB: Record<Region, string> = { west: 'Scout, Western Canada', ontario: 'Scout, Ontario', quebec: 'Scout, Quebec', usa: 'Scout, U.S.', nordic: 'Scout, Sweden and Finland', east: 'Scout, Eastern Europe', any: 'Head scout' };
 
+const privateThread = (id: string) => id.startsWith('player:') || id.startsWith('coach:');
+
 const who = (st: LeagueState, id: string, last?: Message): { name: string; job: string } => {
   // His words and name stay on file even after he leaves the team.
+  if (id.startsWith('coach:')) return { name: 'Head coach', job: id.slice(6) };
   if (id.startsWith('player:')) return { name: last?.prospect?.name ?? 'Player', job: 'Player' };
   // Another team's GM: his name and "GM, <his team's name>".
   const gm = gmFrom(st, id);
@@ -25,7 +28,7 @@ const who = (st: LeagueState, id: string, last?: Message): { name: string; job: 
 };
 
 /** What the page shows of a line's words: the AI's when kept. */
-const shown = (m: Message): string => m.who.startsWith('player:') ? m.text : m.ai ?? m.text;
+const shown = (m: Message): string => privateThread(m.who) ? m.text : m.ai ?? m.text;
 
 /** A line's date: "Dec 14" (with the year when it is not this year's), "Off-season" for a summer line, "Draft 2027" at the draft. */
 function dateOf(st: LeagueState, m: Message): string {
@@ -99,7 +102,7 @@ export function talkListView(st: LeagueState): TalkListView {
   const choices = letterChoices(st, messages);
   const waiting = new Set<string>();
   for (const m of messages) {
-    if (m.who.startsWith('player:') || m.picked !== undefined || waiting.has(m.who)) continue;
+    if (privateThread(m.who) || m.picked !== undefined || waiting.has(m.who)) continue;
     if (m.kind === 'offer' ? cardState(st, m) === 'open' : choices(m).length > 0) waiting.add(m.who);
   }
   return {
@@ -132,7 +135,7 @@ function unpicked(st: LeagueState, p: Prospect): { st: LeagueState; man: Prospec
  * were kept, at most the newest four, oldest first. A "not much to tell you" is no line; the GM's own lines are not his.
  */
 export function latelyOf(messages: readonly Message[], who: string, prospectId: string, before?: number): string[] {
-  if (who.startsWith('player:')) return [];
+  if (privateThread(who)) return [];
   return messages.filter((x) => !x.interviewCheck && x.who === who && x.from === 'them' && x.prospect !== undefined && x.prospect.id !== prospectId && (before === undefined || x.id < before) && !isThinLine(x.text))
     .slice(-4).map(shown);
 }
@@ -183,7 +186,7 @@ function factsOf(st: LeagueState, m: Message, past?: readonly CompPlayer[]): { f
  * (a line of the GM's own, a line kept already, a scout's line whose facts no longer stand).
  */
 export function promptOf(st: LeagueState, m: Message, past?: readonly CompPlayer[]): { k: string; prompt: string } | null {
-  if (m.who.startsWith('player:')) return null;
+  if (privateThread(m.who)) return null;
   if (isGmKind(m.kind)) return gmPromptOf(st, m);
   if (!isScoutKind(m.kind)) return null;
   if (m.interviewCheck) return null;
@@ -206,7 +209,9 @@ export function talkThreadView(st: LeagueState, id: string, past?: readonly Comp
   };
   // A player's conversation is private. Use the actual exchange, without
   // offering it to a writer or treating his reply as a scout's letter.
-  if (id.startsWith('player:')) return {
+  const offer = id.startsWith('player:') ? coachOffer(st, id.slice(7)) : undefined;
+  if (privateThread(id)) return {
+    ...(offer ? { coachOffer: offer } : {}),
     who: id, ...who(st, id, all.at(-1)),
     lines: all.map(m => ({
       id: m.id, kind: m.kind, date: dateOf(st, m), mine: m.from === 'me', text: m.text,

@@ -10,7 +10,7 @@
 import type { CompsFile } from '@hockey/data';
 import { rememberPublicPicks } from './social';
 import { holdDay } from './today';
-import { promiseRole, checkInterview, interviewOptions, interviewTurn, lotteryShown, answerOfferTalk, askTalk, bestOffersFor, enableTrades, gmId, movingTalk, offersNow, proposeTalk, setBlock, threadOf, draftVoices, isThinLine, answerLetter, askScoutAbout, keepAi, markRead, withTalk, keepSaid, saidFor, advanceMarket, talkResign, bid, buyOut, cancelSend, closeSeason, enableMarket, marketProblems, marketSim, offerResign, setAutoContracts, setQualify, signFreeAgent, withdrawBid, draftPick, sendScout, setSendFocus, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setAutoScout, setDraftAuto, simUntil, nextGameDay, startNextSeason, type GameSlot, type CareersFile, type PicksFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
+import { askCoach, promiseRole, checkInterview, interviewOptions, interviewTurn, lotteryShown, answerOfferTalk, askTalk, bestOffersFor, enableTrades, gmId, movingTalk, offersNow, proposeTalk, setBlock, threadOf, draftVoices, isThinLine, answerLetter, askScoutAbout, keepAi, markRead, withTalk, keepSaid, saidFor, advanceMarket, talkResign, bid, buyOut, cancelSend, closeSeason, enableMarket, marketProblems, marketSim, offerResign, setAutoContracts, setQualify, signFreeAgent, withdrawBid, draftPick, sendScout, setSendFocus, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setAutoScout, setDraftAuto, simUntil, nextGameDay, startNextSeason, type GameSlot, type CareersFile, type PicksFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
 import { simulateQuick, type GameSimulator } from '@hockey/sim';
 import type { TalkAiReply, TalkReply, SaidAiReply, AutoScoutReply, DraftReply, FromWorker, MarketReply, Request, ScratchReply, SendScoutReply, SimReply, StarReply, ToWorker, TradeReply, ViewRequest } from './protocol';
 import { draftOver, boxView, clubScheduleView, clubTags, dayView, home, standingsView, summary, summerStep, tickersView } from './views';
@@ -189,6 +189,13 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
         state = r.state;
         const reply: ScratchReply = { summary: summary(state), freed: r.freed, dressed: r.dressed };
         return reply;
+      }
+      case 'askCoach': {
+        const st = need();
+        const next = askCoach(st, msg.player, msg.key);
+        if (next === st) throw new Error('The lineup has changed');
+        state = next;
+        return summary(state);
       }
       case 'promiseRole': {
         const st = need();
@@ -370,7 +377,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
             }
             case 'whatItTakes': {
               withTeam = before.clubs.find((c) => c.players.some((p) => p.id === msg.player))?.id ?? null;
-              const r = askTalk(before, msg.player);
+              const r = askTalk(before, msg.player, msg.keep);
               state = r.state;
               extra.yes = Array.isArray(r.packages);
               const said = newSaid(before, state, withTeam === null ? '' : gmId(withTeam));

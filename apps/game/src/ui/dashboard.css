@@ -604,6 +604,11 @@ html {scrollbar-gutter:stable}
    target separate from the heading so a tap on the title cannot drop locks. */
 .lines .group-head:has(.coach-toggle) {align-items:center;flex-wrap:wrap;gap:0 8px;padding-bottom:0;border-color:var(--line)}
 .lines .group-head:has(.coach-toggle) h2 {font:700 13px/1.2 var(--sans);letter-spacing:.02em}
+.line-authority {
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  font:600 14px/1.25 var(--sans);color:var(--muted);
+}
+.line-authority select {min-height:44px;font-size:16px;max-width:55%}
 .lines .coach-toggle {
   min-height:44px;padding:0 8px;border-radius:6px;
   font:600 14px/1.25 var(--sans);text-transform:none;letter-spacing:normal;

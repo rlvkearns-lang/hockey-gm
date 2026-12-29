@@ -16,7 +16,7 @@ import type { App } from './app';
 import { logoMark } from './logos';
 import { clubHref, h, isPlainClick, potStars, shortName, teamHeading } from './dom';
 import { askLines, wordsOf } from './talk';
-import { assetName, pickTeam, isGone, stateMark, takeCarried, teamHead, tradeCard } from './trade-card';
+import { assetName, offerLines, pickTeam, isGone, stateMark, takeCarried, teamHead, tradeCard } from './trade-card';
 
 function playerPositions(row: AssetRow): readonly string[] {
   return row.asset.kind === 'player' && row.player ? positionsOf(row.asset.id, row.player.pos) : [];
@@ -575,16 +575,6 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     return panel;
   }
 
-  /** The list of an offer or a block of Find a trade, in its own view. */
-  function offerLines(card: CardView, key: 'gives' | 'gets'): string[] {
-    const pieces = card.deal[key];
-    if (pieces.length !== card[key].length) return card[key];
-    return card[key].map((name, i) => {
-      const a = pieces[i];
-      return a?.kind === 'player' && a.keep ? name + ' · ' + Math.round(a.keep * 100) + '% retained' : name;
-    });
-  }
-
   function offerStatus(card: CardView, lapsed: boolean) {
     if (lapsed) return stateMark('lapsed');
     return card.stale ? h('small', null, 'Unavailable') : stateMark('open', card.left);
@@ -877,16 +867,17 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     const rule = findRule === null ? null : h('p', { class: 'trade-rule', 'data-rule': '' }, findRule);
     const clearRule = () => { findRule = null; rule?.remove(); };
     const selected = selectionStrip(t, findTicked, row => {
-      if (t.id !== user || !row.player?.salary) return null;
+      const buying = t.id !== user;
+      if (!row.player?.salary) return null;
       const key = keyOf(row.asset);
       const cost = h('span', { class: 'num' });
       const menu = h('select', { 'aria-label': 'Retain on ' + row.text, disabled: busy },
-        ...['Auto', '0%', '25%', '50%'].map(label => h('option', { value: label }, label)));
+        ...(buying ? ['0%', '25%', '50%'] : ['Auto', '0%', '25%', '50%']).map(label => h('option', { value: label }, label)));
       const update = () => {
         const pct = findKeep.get(key);
         cost.textContent = pct ? capM(row.player!.salary * pct) : '';
       };
-      menu.value = findKeep.has(key) ? findKeep.get(key)! * 100 + '%' : 'Auto';
+      menu.value = findKeep.has(key) ? findKeep.get(key)! * 100 + '%' : buying ? '0%' : 'Auto';
       menu.onchange = () => {
         clearRule();
         if (menu.value === 'Auto') findKeep.delete(key);
@@ -894,7 +885,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
         update();
       };
       update();
-      return h('label', null, h('span', null, 'Retain', cost), menu);
+      return h('label', null, h('span', null, buying ? t.id + ' keeps' : 'Retain', cost), menu);
     }, clearRule);
     const count = (): void => {
       done.textContent = findTicked.size ? 'Find · ' + findTicked.size : 'Find';
@@ -907,8 +898,9 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       const assets = rowsOf(t).filter((r) => findTicked.has(keyOf(r.asset))).map((r) => r.asset);
       if (assets.length === 0) return;
       if (t.id !== user) {
+        const targets = assets.map(a => withKeep(a, findKeep.get(keyOf(a)) ?? 0));
         void preview(async () => {
-          const result = await app.client.get({ kind: 'tradeTargets', team: t.id, assets });
+          const result = await app.client.get({ kind: 'tradeTargets', team: t.id, assets: targets });
           findRule = result.refused ?? null;
           found = findRule ? null : result.cards.map(card => ({ team: t.id, teamName: t.name, card }));
           foundAt = 0;
@@ -998,7 +990,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       return h('li', { 'data-team': f.team },
         h('div', { class: 'tr-found-top' }, h('span', { class: 'tr-team-big tr-found-head' }, logoMark(f.team), h('b', { class: 'tc-name' }, f.teamName)),
           f.draft ? h('span', { class: 'tr-standing' }, 'Draft') : st === undefined ? null : h('span', { class: 'mono-line tr-standing' }, `${st.record} \u00b7 ${ordinal(st.rank)}`)),
-        tradeCard({ ...f.card, gives: offerLines(f.card, 'gives'), gets: offerLines(f.card, 'gets') }, { team: openTeam, load: () => { if (!busy) void loadDeal(f.team, f.card.deal, { gives: f.card.gives, gets: f.card.gets }).then(paint); } }, { busy, compare: true }));
+        tradeCard(f.card, { team: openTeam, load: () => { if (!busy) void loadDeal(f.team, f.card.deal, { gives: f.card.gives, gets: f.card.gets }).then(paint); } }, { busy, compare: true }));
     }));
     const at = h('span', { class: 'num tr-found-at', 'aria-live': 'polite', 'aria-atomic': 'true' });
     const markOffer = (i: number): void => {
@@ -1335,8 +1327,9 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     });
   }
   async function ask(): Promise<void> {
-    const man = gets[0] as { id: string };
-    await run(() => app.client.whatItTakes(man.id), (r) => {
+    const man = gets[0];
+    if (man?.kind !== 'player') return;
+    await run(() => app.client.whatItTakes(man.id, man.keep), (r) => {
       ans = r.refused !== undefined ? { kind: 'rule', refused: r.refused }
         : { kind: 'ask', ...(r.yes === undefined ? {} : { yes: r.yes }), ...(r.said === undefined ? {} : { said: r.said }), ...(r.packages === undefined ? {} : { packages: r.packages }) };
     });

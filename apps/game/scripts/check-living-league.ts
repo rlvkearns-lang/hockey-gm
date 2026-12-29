@@ -152,6 +152,68 @@ advance('2027-12-10');
 assert.equal(moodOf(state(), rookie), base);
 assert.throws(promise);
 const normal = state().records;
+// Ask, don't pin him. The coach uses his actual fourth line's last five
+// games. Only the next game belongs to the request, not the ten-game promise.
+reload(autumn);
+promise();
+const coach = 'coach:NYI';
+const coachAsk = get({ kind: 'talkThread', who: person }).coachOffer!;
+assert.ok(coachAsk);
+const request = () => call({ type: 'askCoach', player: rookie, key: coachAsk.key });
+// A choice left open while the GM takes charge cannot cost trust.
+const pending = save();
+call({ type: 'setClub', club: 'NYI', patch: { lineControl: 'manual' } });
+reload();
+assert.equal(get({ kind: 'lines' }).control, 'manual');
+assert.equal(get({ kind: 'talkThread', who: person }).coachOffer, undefined);
+assert.throws(request);
+assert.equal(state().talk!.memory[coach], undefined);
+reload(pending);
+request();
+assert.throws(request);
+reload();
+const talk = () => get({ kind: 'talkThread', who: coach });
+assert.ok(state().talk!.roles!.at(-1)!.coach?.accepted);
+assert.equal(profile().deployment?.label, 'Line 4');
+assert.ok(get({ kind: 'lines' }).groups[0]!.units.some(u => u.slots.some(s => s.playing === rookie)));
+call({ type: 'sim', stop: 'nextUserGame', archiveSpecialTeams: true });
+reload();
+const trialRole = state().talk!.roles!.at(-1)!;
+const game = state().results[trialRole.coach!.game]!;
+assert.ok(!game.trimmed);
+const boxLine = game.result.skaters.find(p => p.id === rookie)!;
+assert.equal(trialRole.dressed, 1);
+assert.equal(boxLine.giveaways, 2);
+assert.equal(talk().lines.length, 3);
+assert.match(talk().lines[2]!.text, /2 giveaways/);
+assert.ok(talk().lines.every(m => m.ai === null && !JSON.stringify(socialPosts(state(), 100)).includes(m.text)));
+console.log('Coach', talk().lines.map(m => m.text));
+advance('2027-12-10');
+reload();
+assert.equal(state().talk!.roles!.at(-1)!.dressed, 1);
+assert.equal(state().talk!.roles!.at(-1)!.outcome, 'broken');
+assert.equal(moodOf(state(), rookie), base - 1);
+assert.equal(talk().lines.length, 3);
+assert.equal(state().talk!.memory[coach]!.filter(m => m.what === 'trial').length, 1);
+assert.ok(get({ kind: 'talkThread', who: person }).lines.every(m => !m.text.includes('giveaways')));
+// Same reserve, same season, wait one game. It is a new decision,
+// not a fixed speech triggered by identifying a particular prospect.
+reload(autumn);
+call({ type: 'sim', stop: 'nextUserGame', archiveSpecialTeams: true });
+const laterOffer = profile().roleOffer!;
+call({ type: 'promiseRole', player: rookie, key: laterOffer.key });
+assert.throws(request);
+const laterAsk = get({ kind: 'talkThread', who: person }).coachOffer!;
+call({ type: 'askCoach', player: rookie, key: laterAsk.key });
+reload();
+call({ type: 'sim', stop: 'nextUserGame', archiveSpecialTeams: true });
+reload();
+const laterGame = state().results[state().talk!.roles!.at(-1)!.coach!.game]!;
+assert.ok(!laterGame.trimmed);
+assert.equal(laterGame.result.skaters.find(p => p.id === rookie)?.assists, 1);
+assert.match(talk().lines.at(-1)!.text, /set one up against the Seattle Kraken/);
+assert.ok(state().talk!.memory[coach]!.some(m => m.what === 'trial' && m.weight > 0));
+console.log('Waiting a game', talk().lines.at(-1)!.text);
 for (const deliver of [false, true]) {
   reload(autumn);
   promise();

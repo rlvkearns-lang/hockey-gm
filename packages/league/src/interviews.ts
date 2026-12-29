@@ -236,6 +236,9 @@ function topics(st: LeagueState, p: Prospect, played: number): Record<Focus, Top
   const role = (): Topic => {
     // Try his preferred job against the workload or results he has actually had.
     const quieter = game && previous.find(g => parseInt(g.toi) + 4 <= parseInt(game.toi));
+    // When there's no clip, put two plausible habits in conflict. Hold the
+    // question steady so a saved first answer can still be followed up.
+    const hesitant = self.quiet > 0.65 && self.ego < 0.3;
     if (goalie) {
       if (game && (game.sa >= 33 || game.ga >= 4)) {
         const save = game.sa - game.ga;
@@ -247,7 +250,9 @@ function topics(st: LeagueState, p: Prospect, played: number): Record<Focus, Top
         return {
           subject: 'his depth in the crease',
           first: ask(`You get the ${night} shooters again. Do you come out farther?`, read),
-          next: ask('Even with a man at the far post?', self.team > 0 ? 'I’d need my D to take his stick before I even think about it.'
+          next: ask('Even with a man at the far post?', hesitant ? 'I don’t know. Can I see where my D is first?'
+            : tools.lateral! < tools.positioning! ? 'No, then I’m a skate deeper. I don’t want to have to dive to get there.'
+            : self.team > 0 ? 'I’d need my D to take his stick before I even think about it.'
             : 'Maybe half a step. I’m still trying to see the blade on the far side.'),
         };
       }
@@ -256,14 +261,20 @@ function topics(st: LeagueState, p: Prospect, played: number): Record<Focus, Top
         subject: 'his depth in the crease',
         first: ask(`A shooter cuts in on your ${side}. How far out do you play him?`,
           creep
-            ? p.height < 73 ? 'I’d have to get out past the blue. From the goal line there’s too much net over my shoulder.'
+            ? blunt && tools.reflexes! > tools.positioning! ? 'Way out if he’s alone. I want him to think he has to go around me.'
+              : p.height < 73 ? 'I’d have to get out past the blue. From the goal line there’s too much net over my shoulder.'
+              : tools.reboundControl! > tools.lateral! && self.team > 0 ? 'Top of the blue. If I can get it into the corner I don’t have to turn and find it.'
               : tools.positioning! > 0 ? 'About a skate out. I can give it back to him as he comes down the wall.'
                 : 'I’d like to be just outside the paint. I get in trouble when I come out there and stop my feet.'
             : tools.glove! > 0 ? `Stay in the blue. If I can see it on my ${side}, I’ll take my chances with my glove.`
               : p.height >= 74 ? 'Inside the paint. I can still get a shoulder on most of those without coming way out.'
                 : 'Probably heels on the crease. I’d give him a little daylight to keep from getting beat around the outside.'),
         next: ask('He drops it. Can you get back across?',
-          creep ? `That’s the part I’m working on with ${p.team}. I need to drift back with him instead of planting there.`
+          hesitant ? 'Depends how early I pick it up. I can get caught looking at the guy who dropped it.'
+            : creep ? tools.poise! > 0 ? 'I want to stay on my feet for that. If I slide, he can wait me out.'
+              : self.team > 0 ? 'I’d need a yell from the guys behind me. It’s hard to keep both sticks in sight that far out.'
+              : 'That’s the hard part for me. I have to give ground as he comes in.'
+            : tools.reflexes! > tools.lateral! ? 'I might be reaching with a pad. I’d rather get hit in the chest.'
             : `That’s why I stay in. One push to my ${other} and I should be there.`),
       };
     }
@@ -279,36 +290,77 @@ function topics(st: LeagueState, p: Prospect, played: number): Record<Focus, Top
             : 'Our D. They’re looking for me to take that extra guy.'),
       };
     }
-    if (!defender && p.position === 'C' && tools.faceoffs! + self.lead > 0) {
+    if (p.position === 'C' && tools.faceoffs! + self.lead > 0) {
+      const tie = tools.strength! + self.temper > tools.acceleration!;
+      const shot = tools.shotBlocking! > tools.stickChecking!;
       return {
         subject: 'his play away from the puck',
         first: ask(`You lose a draw on the ${side} side in your end. Where do you go?`,
-          tools.strength! > 0 ? 'Tie up the centre. I don’t want him getting a free run at our goalie.'
+          tie ? shot ? 'I’d try to walk him out of the lane. I’m fine getting hit with one if the goalie can see it.'
+            : self.temper > 0 ? 'I’d lift his stick right off the draw. Don’t let him touch it twice.'
+            : 'Tie up the centre. I don’t want him getting a free run at our goalie.'
+            : talkative ? 'I’m calling out who’s going high. Then I want to beat my guy to the inside dot.'
+            : shot ? 'Back through the circle, facing the point. I’ve got to get in front of that first shot.'
             : tools.speed! > 0 ? 'Beat my guy back to the net and get my stick into the lane before their D gets it.'
               : 'I’m staying low. I want to see the puck and the guy I lost the draw to.'),
         next: ask('What if their centre goes straight out to the point?',
-          talkative ? 'Call a switch with my winger. He’s already halfway there.' : 'I’ll take whoever cuts down through me. I won’t follow him all the way out.'),
+          hesitant ? 'That’s where I get caught between two guys. I’d need to know who my winger has.'
+            : tie && self.temper > 0 ? 'I might go with him too far. I want to win that puck back.'
+            : talkative ? 'Call a switch with my winger. He’s already halfway there.'
+            : shot ? 'I’ll stay put. If he gets it back for a one-timer I’m still in the lane.'
+            : self.team > 0 ? 'I’m looking over my shoulder. Our weak side D might have two guys now.'
+            : 'I’ll take whoever cuts down through me. I won’t follow him all the way out.'),
       };
     }
     if (defender && (likes('Offensive Defenceman', 'Two-Way Defenceman') || self.team > 0)) {
       const off = p.position[0] !== p.shoots;
+      const carry = tools.agility! + self.ego > tools.passing!;
+      const pressure = hesitant ? 'I’m probably eating it there. I’d need to see who’s coming back to help.'
+        : carry ? tools.puckHandling! > tools.speed! ? 'Show him the pass and drag it into my feet. I’d try to go under his stick.'
+          : 'I’ll take it up ice myself if I can beat his first two strides.'
+        : talkative && self.team > 0 ? 'I’d yell for a reverse. My partner needs a head start if I’m going to leave it for him.'
+        : tools.poise! < 0 ? 'Off the glass. I’d take the icing if I had to.'
+        : `Back behind our net. Get it to the ${p.position === 'RD' ? 'left' : 'right'} side before they can squeeze us.`;
       return {
         subject: 'his first pass',
         first: ask(`You shoot ${side} and play the ${p.position === 'LD' ? 'left' : 'right'} side. What’s your first look on a rim?`,
-          !off && game && !game.a && previous.some(g => g.a) ? `My winger. I didn’t pick up a helper against ${night}, but that’s still the first pass I’d want to make.`
+          !off && game && !game.a && previous.some(g => g.a) ? `My winger. I’d check the ${night} tape. Was I waiting for him to stop before I moved it?`
             : off
             ? tools.passing! > 0 ? 'I’ll try the little backhand to my centre. I want him calling for it early.'
               : 'I’m on my backhand there. I’d like my centre close so I can slip it to him without having to turn.'
+            : carry ? tools.balance! > 0 ? 'My winger. I can take the hit if it buys him a second to get free.'
+              : 'I’ll skate it up the wall until somebody comes at me. I want my winger cutting in behind him.'
+            : talkative && tools.passing! > tools.vision! ? 'I’d call my winger down to the hash marks before it gets to me. One touch and he’s gone.'
             : tools.vision! > 0 ? 'Up the wall. If their guy stays home I can hit my winger up near the line.'
               : self.team > 0 ? 'I’ll look for my winger low. I’d sooner give him a short one and skate into it behind him.'
                 : 'Up my wall. If the winger’s got his feet moving I can put it hard on his tape on my forehand.'),
-        next: ask(off ? 'Your centre’s covered. Still try it?' : 'Their D steps down on him. Now what?',
-          blunt ? 'I’d pull it off the boards and try to beat the first guy myself.' :
-            `I’d rather go back behind our net. Get it to the ${p.position === 'RD' ? 'left' : 'right'} side before they can squeeze us.`),
+        next: ask(off ? 'Your centre’s covered. Still try it?' : 'Their D steps down on him. Now what?', pressure),
       };
     }
     if (defender || likes('Two-Way Forward', 'Shutdown Forward', 'Grinder') || self.team > 1) {
-      const space = defender ? 'at the back post' : p.position === 'C' ? 'above the hash marks' : 'up top with their D';
+      if (p.position === 'LW' || p.position === 'RW') {
+        const high = tools.speed! + self.ego > tools.defensivePositioning!;
+        const body = tools.bodyChecking! > tools.stickChecking!;
+        const spot = high ? body ? 'Right up on their D. I want to meet him at the wall if he tries to pinch.'
+          : 'A stride inside their point man. If I pick one off I want him chasing me.'
+          : hesitant ? 'Probably too low. I’m worried about the pass across and I start drifting in.'
+          : tools.shotBlocking! > 0 ? body ? 'A couple strides off the wall. Close enough to get in front of one or finish a check if he pinches.'
+            : 'Between the dots and the point. I want to get in the shooting lane before he winds up.'
+          : talkative ? 'At the top of the circle. If their weak side guy disappears I’m yelling for help.'
+          : 'I’ll give their D a little room. I’m more worried about the guy slipping in behind me.';
+        return {
+          subject: 'his play away from the puck',
+          first: ask(`You’re protecting a lead for ${p.team}. Where are you without the puck?`, spot),
+          next: ask('And if the puck comes loose in the corner?',
+            hesitant ? 'I’d be tempted to go. I don’t know how far I’d get before I checked behind me.'
+              : high && self.team < 0 ? 'I’m looking up ice already. I want that chip off the glass.'
+              : high ? 'I’d curl just below my guy. If we win it he has to turn to stay with me.'
+              : body ? 'If my centre’s tied up I’ll go dig it out. Otherwise I’m staying above him.'
+              : tools.passing! > 0 ? 'I’m showing my blade on the wall. I want to give our D a way out.'
+              : 'I’d take away the pass back to the point. We’re in trouble if it gets by me.'),
+        };
+      }
+      const space = defender ? 'at the back post' : 'above the hash marks';
       const job = tools.strength! > 0 ? `I’ll get underneath my guy ${space} and turn him toward the wall.`
         : tools.stickChecking! > 0 ? `Let me take the stick ${space}. If I chase the puck I lose him.`
           : talkative ? `I’ll take the guy ${space} and let everyone else know to stay low.` : `I’m staying ${space}. I can take away the lane without leaving my guy.`;
@@ -318,8 +370,7 @@ function topics(st: LeagueState, p: Prospect, played: number): Record<Focus, Top
           job, `If we’re pinned in? ${job}`),
         next: ask('And if the puck comes loose in the corner?',
           defender ? 'I need a call before I leave that post. Once I go I can’t get back through him.'
-            : p.position === 'C' ? 'I’m staying between my guy and our net until somebody comes down to help.' :
-              'I’d curl just below my guy. If we win it he has to turn to stay with me.'),
+            : 'I’m staying between my guy and our net until somebody comes down to help.'),
       };
     }
     if (likes('Power Forward', 'Enforcer') || p.weight >= 190 || self.temper > 1) {
@@ -327,12 +378,15 @@ function topics(st: LeagueState, p: Prospect, played: number): Record<Focus, Top
         subject: 'his net drives',
         first: ask(`You’re coming in on the ${side}. How do you get inside a bigger defender?`,
           game && !game.s ? `I didn’t get one through against ${night}. I’d try coming off the wall a step sooner, before he’s into my hands.`
+            : tools.puckHandling! > tools.balance! ? 'Push it underneath his stick. I can get around his hip if he looks down.'
             : tools.balance! > 2 ? 'I’ll lean way in on my inside edge. If he misses my shoulder I can get under his arm.'
             : tools.acceleration! > 0 ? 'A little stutter step by the hash marks. As soon as he turns I can cut across him.'
             : p.weight >= 190 ? 'I’ll give him my shoulder and try to get my bottom hand through. I can carry him a few feet.'
             : 'I have to beat his feet first. If he gets his hips across me I’m staying outside.'),
         next: ask('He’s got you outside. Do you pull up?',
-          self.team >= 0 ? 'Yeah. Let the second guy come through, then follow his stick to the crease.'
+          hesitant ? 'Maybe. I’d want to know where the help is before I hit the brakes.'
+            : tools.agility! > tools.strength! ? 'Hard stop, then cut back. I want him to go past me.'
+            : self.team >= 0 ? 'Yeah. Let the second guy come through, then follow his stick to the crease.'
             : 'I’d take it behind the net and try to stuff it on the other side.'),
       };
     }
