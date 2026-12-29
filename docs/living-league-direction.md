@@ -25,7 +25,9 @@ These tasks can run in parallel. Paths start at `apps/game/src/`. Each owner add
 
 ## Draft interviews
 
-The board and prospect page now share a session transcript for fictional members of the current class. Questions can cite public games. Replies and follow-ups are authored, with no effect on scouting or player development. A later gameplay pass can carry what someone said through the draft and revisit it in Talks when there is new evidence. Keep private interview answers out of public coverage unless someone actually makes them public.
+Interviews are optional for fictional members of the current class. Open them from the Draft board during the season, Home during the playoffs, or the lottery screen before or after the reveal. Revealing the lottery leaves time for questions. Opening the live draft ends interviews even if the clock is manual. The board marks players you met and their answers remain readable for available prospects during that session. Saves do not retain the transcript.
+
+Questions can cite public games. Replies and follow-ups are authored, with no effect on scouting or player development. A later gameplay pass can revisit what someone said in Talks when there is new evidence. Keep private interview answers out of public coverage unless someone actually makes them public.
 
 ## Separate gameplay dependencies
 

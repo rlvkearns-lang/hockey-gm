@@ -9,7 +9,7 @@ import type { Focus } from '@hockey/league';
 import type { ProspectPanelView } from '../protocol';
 import { askScout, failed, flying, forgetAsked, isRefused, isWriting, sampleOf, setRefused, startClock, stopClock, timedOut } from '../ai-voice';
 import { hasMark, waitMark } from './voice-wait';
-import { draftInterview } from './draft-interview';
+import { canInterview, draftInterview, hasInterview } from './draft-interview';
 import { h, stars } from './dom';
 
 const DASH = '—';
@@ -57,6 +57,8 @@ export const FOCUS_WORD: Record<Focus, string> = { potential: 'Potential', type:
 export const sentText = (focus: Focus | null): string => (focus === null ? 'Scout sent' : `Scout sent · ${FOCUS_WORD[focus]}`);
 
 export type PanelOptions = {
+  startInterview?: boolean;
+  onMeeting?: () => void;
   /** The page's own handlers: each returns when the page has redrawn what it needs. */
   onStar: () => Promise<void>;
   /** Send a scout for what he chose to learn. */
@@ -208,14 +210,16 @@ export function prospectPanel(v: ProspectPanelView, opts: PanelOptions): HTMLEle
   }, r.starred ? '★ Saved' : '☆ Save');
   const body = h('div', { class: 'pp-body' });
   const tabs = h('div', { class: 'pp-tabs', role: 'group', 'aria-label': 'Panel' });
-  let interviewing = false;
+  const year = !v.real && r.club === null ? v.interviewYear : undefined;
+  const available = canInterview(v);
+  let interviewing = available && opts.startInterview === true;
   const draw = (): void => {
     const active = interviewing ? 'interview' : memory.tab;
     for (const b of tabs.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.getAttribute('data-tab') === active));
     if (interviewing) {
-      body.replaceChildren(draftInterview(v));
+      body.replaceChildren(draftInterview(v, opts.onMeeting));
       const scout = asking(v, opts);
-      if (scout) body.prepend(scout);
+      if (available && scout) body.prepend(scout);
     } else {
       body.replaceChildren(...(memory.tab === 'games' ? gamesPart(v) : report()));
     }
@@ -244,7 +248,8 @@ export function prospectPanel(v: ProspectPanelView, opts: PanelOptions): HTMLEle
     draw();
   } }, label);
   tabs.append(tab('report', 'Report'), tab('games', 'Games'));
-  if (v.interviewYear && !v.real && r.club === null) tabs.append(tab('interview', 'Interview'));
+  if (available) tabs.append(tab('interview', 'Interview'));
+  else if (year !== undefined && hasInterview(year, r.id)) tabs.append(tab('interview', 'Notes'));
   draw();
   const type = r.scouted && !v.real ? r.type ?? '?' : r.type;
   const bio = opts.card ? type : [type, r.position, String(r.age), sizeText(v.bio.height, v.bio.weight), v.bio.shoots, r.team].filter(x => x !== null).join(' · ');

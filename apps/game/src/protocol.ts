@@ -695,6 +695,7 @@ export type PanelGame = ProspectGame;
 export type ProspectPanelView = {
   /** Only fictional, unpicked members of the current class. */
   interviewYear?: number;
+  interviewStage?: 'ready' | 'live';
   row: ProspectRow; headline: string[]; ourRank: number | null; consensus: number | null; report: Report | null; real: boolean;
   bio: { height: number; weight: number; shoots: 'L' | 'R' };
   games: PanelGame[]; season: { k: string; v: string }[]; league: { name: string; grade: string; ppg: string };

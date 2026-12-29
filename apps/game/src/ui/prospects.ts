@@ -9,7 +9,7 @@ import { typeAbbr } from '../type-abbr';
 import type { Focus } from '@hockey/league';
 import type { ProspectPanelView, ProspectRow } from '../protocol';
 import { autosave } from '../store';
-import { clearInterviews } from './draft-interview';
+import { clearInterviews, hasInterview } from './draft-interview';
 import { askAbout } from './talk';
 import type { App } from './app';
 import { h, stars } from './dom';
@@ -62,6 +62,8 @@ const rangeCell = (r: ProspectRow): HTMLElement =>
 
 /** Everything the board needs of the page around it: a first column of its own (draft day's button) and the pick or rank column. */
 export type BoardOptions = {
+  classYear?: number;
+  startInterview?: boolean;
   mode: 'rank' | 'pick'; leagues: string[]; extra?: Column<ProspectRow>[];
   /** The Draft button of the panel (draft day, the team on the clock). */
   onDraft?: (row: ProspectRow) => void;
@@ -92,6 +94,8 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
     return h('span', { title: r.type }, abbr ?? r.type);
   };
   const mark = (r: ProspectRow): (HTMLElement | string)[] => [
+    opts.classYear !== undefined && hasInterview(opts.classYear, r.id)
+      ? h('span', { class: 'met-prospect', title: 'Interviewed', 'aria-label': 'Interviewed' }, '✓ ') : '',
     r.starred ? h('span', { class: 'm-star', title: 'Saved' }, '★ ') : '',
     h('a', { href: prospectHref(r.id), class: 'plink', title: r.name, onclick: (ev: Event) => { const e = ev as MouseEvent; if (!e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) { e.preventDefault(); void choose(r.id); } } }, r.name),
     r.word ? h('span', { class: 'm-word', title: 'A scout’s word', 'aria-label': 'A scout’s word' }, '“') : '',
@@ -213,6 +217,8 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
     const row = rows.find((r) => r.id === id);
     const paint = (view: ProspectPanelView): void => {
       side.replaceChildren(prospectPanel(view, {
+        startInterview: opts.startInterview,
+        onMeeting: () => { if (row) markRow(row); },
         onSaid: async (k, text) => { await app.client.saidAi(id, k, text); if (app.summary !== null) void autosave(app.summary); },
       onAsk: askAbout(app, id),
         onStar: async () => {

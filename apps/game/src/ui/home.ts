@@ -446,6 +446,9 @@ export async function homePage(app: App, root: HTMLElement): Promise<void> {
         h('div', { class: 'rate-detail' }, ...extra.map(([label, description, value]) =>
           h('span', null, h('span', { 'aria-hidden': 'true' }, label),
             h('span', { class: 'sr-only' }, description + ' '), h('strong', null, value))))),
-      h('div', { class: 'home-jumps' }, leadersLink, newsLink)),
+      h('div', { class: 'home-jumps' },
+        v.summary.phase === 'playoffs' || v.summary.summer === 'lottery'
+          ? h('a', { href: '#/draft/interviews' }, 'Draft interviews  ›') : null,
+        leadersLink, newsLink)),
     ticker(v, me) ?? '', h('div', { class: 'home-grid more-home' }, newsPanel, leaders(v, me, app.summary)));
 }

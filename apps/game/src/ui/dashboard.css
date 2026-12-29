@@ -3654,6 +3654,9 @@ html:has(.page-playoffs,.page-records) {scroll-padding-block:86px}
 }
 
 :is(.page-draft,.page-prospect) .pp-tabs:has([data-tab=interview]) {gap:clamp(12px,4vw,24px);flex-wrap:wrap}
+.page-draft .page-head:has(.pre-draft-link),.page-lottery .draft-actions:has(.pre-draft-link) {flex-wrap:wrap;gap:10px}
+.pre-draft-link {display:inline-flex;align-items:center;min-height:44px;white-space:nowrap}
+.met-prospect {color:var(--win);font-weight:700}
 .draft-interview {display:grid;gap:8px;max-width:640px;overflow-wrap:anywhere}
 .draft-interview :is(summary,button) {min-height:44px;padding:10px;text-align:left;font:600 15px/1.4 var(--sans);color:var(--accent);white-space:normal}
 .draft-interview button {background:var(--bg);border:1px solid var(--line);border-radius:5px}

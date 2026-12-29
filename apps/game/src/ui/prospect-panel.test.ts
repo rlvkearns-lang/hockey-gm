@@ -419,3 +419,62 @@ describe('draft interviews', () => {
     expect(panel({ ...view, row: { ...view.row, club: 'VAN' } }).querySelector('[data-tab="interview"]')).toBeNull();
   });
 });
+
+describe('pre-draft meetings', () => {
+  it('lets you interview before or after the lottery without starting pick one, then only read the notes', async () => {
+    const { forgetSelections } = await import('./prospects');
+    const { lotteryPage } = await import('./lottery');
+    const { clearClock } = await import('../draft-clock');
+    const { runningSeconds, rivalNow, syncDraftClock } = await import('./draft-clock');
+    clearClock();
+    forgetSelections();
+    syncDraftClock(null);
+    try {
+      const { app, call, handler } = open(closed);
+      const draft = () => handler.state()!.draft!;
+      const address = 'a[href="#/draft/interviews"]';
+      const board = await page(draftPage, app);
+      expect(board.querySelector(address)).not.toBeNull();
+      const lottery = await page(lotteryPage, app);
+      expect(lottery.querySelector(address)).not.toBeNull();
+      const early = await page(draftPage, app, ['interviews']);
+      expect(early.querySelector('a[href="#/lottery"]')).not.toBeNull();
+      expect(early.querySelector('.clock,.picks-strip,[data-act=draft]')).toBeNull();
+      const candidate = rows(early)[0]!;
+      await click(candidate.querySelector('a.plink')!);
+      const question = early.querySelector('.draft-interview button')!;
+      await click(question);
+      expect(candidate.querySelector('.met-prospect')).not.toBeNull();
+      await click(lottery.querySelector('[data-act=reveal-all]')!);
+      expect(lottery.querySelector(address)).not.toBeNull();
+      const ready = await page(draftPage, app, ['interviews']);
+      expect(ready.querySelector('.pre-draft-link')!.textContent).toBe('Start draft');
+      expect(ready.querySelector('.interview-reply')!.textContent).toContain(question.textContent);
+      const follow = ready.querySelector('.draft-interview button')!;
+      await click(follow);
+      expect(runningSeconds()).toBeNull();
+      expect(rivalNow()).toBeNull();
+      expect(draft().at).toBe(0);
+      const live = await page(draftPage, app);
+      expect(live.querySelector(address)).toBeNull();
+      expect((await page(lotteryPage, app)).querySelector(address)).toBeNull();
+      await click(live.querySelector('tr[data-id="' + candidate.dataset.id + '"] a.plink')!);
+      const notes = live.querySelector('[data-tab=interview]')!;
+      expect(notes.textContent).toBe('Notes');
+      await click(notes);
+      expect(live.querySelector('.interview-reply')!.textContent).toContain(follow.textContent);
+      expect(live.querySelector('.draft-interview button')).toBeNull();
+      expect((await page(draftPage, app, ['interviews'])).querySelector('.pre-draft-head')).toBeNull();
+      call({ type: 'draftSim', until: 'next' });
+      forgetSelections();
+      const active = call<DraftBoardView>({ type: 'get', view: { kind: 'draftBoard' } });
+      const another = active.rows.find(row => !row.real)!;
+      const profile = await page(prospectPage, app, [another.id]);
+      expect(profile.querySelector('[data-tab=interview]')).toBeNull();
+    } finally {
+      clearClock();
+      syncDraftClock(null);
+      forgetSelections();
+    }
+  }, 30000);
+});

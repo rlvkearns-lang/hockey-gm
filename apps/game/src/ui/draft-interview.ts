@@ -1,4 +1,5 @@
-import type { ProspectPanelView } from '../protocol';
+import type { DraftBoardView, ProspectPanelView } from '../protocol';
+import { currentClock } from '../draft-clock';
 import { h } from './dom';
 
 type Exchange = { question: string; reply: string };
@@ -84,22 +85,41 @@ function topics({ row: r, games }: ProspectPanelView): Topic[] {
 // time, while visiting other panels. Never write an interview to a save.
 type Conversation = { exchanges: Exchange[]; asked: Set<number>; follow?: Exchange };
 const conversations = new Map<string, Conversation>();
-export function clearInterviews(): void { conversations.clear(); }
+// Revealing the lottery leaves time for meetings. Opening the live board
+// ends them even when the first pick is manual and no timer is running.
+let liveYear: number | undefined;
+export function clearInterviews(): void { conversations.clear(); liveYear = undefined; }
+export function closeInterviews(year: number): void { liveYear = year; }
+export const hasInterview = (year: number, id: string): boolean => conversations.has(year + '/' + id);
+const beforeFirstClock = (year: number): boolean => liveYear !== year && currentClock()?.year !== year;
+export function canInterview(v: ProspectPanelView): boolean {
+  return v.interviewYear !== undefined && !v.real && v.row.club === null && v.interviewStage !== 'live'
+    && (v.interviewStage !== 'ready' || beforeFirstClock(v.interviewYear));
+}
+export function canMeetClass(board: DraftBoardView): boolean {
+  const day = board.day;
+  return (!day || (!day.done && day.at === 0 && (!day.onClock || beforeFirstClock(board.year))))
+    && board.rows.some(r => !r.real && r.club === null);
+}
+export const interviewLink = () => h('a', { class: 'btn pre-draft-link', href: '#/draft/interviews' }, 'Draft interviews');
 
-export function draftInterview(v: ProspectPanelView): HTMLElement {
+export function draftInterview(v: ProspectPanelView, onMeeting?: () => void): HTMLElement {
   const key = v.interviewYear + '/' + v.row.id;
   const chat: Conversation = conversations.get(key) ?? { exchanges: [], asked: new Set<number>() };
-  const choices = topics(v);
+  const open = () => canInterview(v);
+  const choices = open() ? topics(v) : [];
   const root = h('section', { class: 'draft-interview', 'aria-label': 'Interview with ' + v.row.name });
   function draw() {
     const recent = chat.exchanges.at(-1);
     const line = (who: string, words: string) => h('p', null, h('b', null, who), words);
     const ask = (turn: Exchange, index?: number) => h('button', {
       type: 'button', onclick: () => {
+        if (!open()) return;
         if (index !== undefined) chat.asked.add(index);
         chat.exchanges.push(turn);
         chat.follow = index === undefined ? undefined : choices[index]?.follow;
         conversations.set(key, chat);
+        if (chat.exchanges.length === 1) onMeeting?.();
         draw();
         root.querySelector<HTMLElement>('.interview-reply')?.focus();
       },
@@ -110,6 +130,7 @@ export function draftInterview(v: ProspectPanelView): HTMLElement {
       ...earlier.flatMap(t => [line('You', t.question), line(v.row.name, t.reply)])));
     if (recent) root.append(h('div', { class: 'interview-reply', tabindex: '-1' },
       line('You', recent.question), line(v.row.name, recent.reply)));
+    if (!open()) return;
     if (chat.follow) root.append(ask(chat.follow));
     choices.forEach((t, i) => { if (!chat.asked.has(i)) root.append(ask(t, i)); });
   }

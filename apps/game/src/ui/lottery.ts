@@ -7,6 +7,7 @@ import type { DraftBoardView, DraftDayView } from '../protocol';
 import { autosave } from '../store';
 import type { App } from './app';
 import { chip, h } from './dom';
+import { canMeetClass, interviewLink } from './draft-interview';
 
 /** The draft's last pick is made and the re-signing window is open: the page goes on to the Contracts page. */
 export function goOnToContracts(app: App, summary: import('../protocol').Summary, board: DraftBoardView): void {
@@ -75,7 +76,7 @@ export async function lotteryPage(app: App, root: HTMLElement): Promise<void> {
     root.replaceChildren(head,
       h('div', { class: 'draft-bar' },
         h('div', { class: 'clock' }, h('div', { class: 'clock-cell' }, h('span', { class: 'clock-k' }, 'Turned over'), h('span', { class: 'clock-main num', 'data-count': '' }, `${d.lottery.length} of ${d.lotteryOf}`))),
-        h('div', { class: 'draft-actions' }, ...reveal,
+        h('div', { class: 'draft-actions' }, canMeetClass(b) ? interviewLink() : null, ...reveal,
           all ? h('button', { type: 'button', class: 'primary', 'data-act': 'to-draft', onclick: () => app.go('#/draft') }, 'Draft') : null)),
       lotteryList(d));
   };
