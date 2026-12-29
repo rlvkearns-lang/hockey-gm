@@ -12,7 +12,7 @@ import { pushNews } from './season';
 import { TUNING } from './tuning';
 import { cannotTrade, deadlineDay, listOf, makeTrade, moved, tradeOpen, tradeStamp, tradeStep } from './trade';
 import { answer, assetKey, atLimit, coreOf, dealKey, heldFor, offerFor, ownAssets, plain, untouchable, val } from './trade-ai';
-import { directionIn, fills, needsOf, playerValue } from './trade-value';
+import { canCover, directionIn, fills, needsOf, playerValue } from './trade-value';
 import { offerSaid } from './trade-talk';
 import type { Asset, ClubState, Deal, LeaguePlayer, LeagueState, TradeOffer, TradeRecord } from './types';
 
@@ -63,8 +63,8 @@ const clubOf = (st: LeagueState, id: string): ClubState => st.clubs.find((c) => 
 const manOf = (c: ClubState, id: string): LeaguePlayer => c.players.find((p) => p.id === id)!;
 const asMan = (id: string): Asset => ({ kind: 'player', id });
 
-/** A man who can be in a deal: a contract, and not one whose contract ends this summer. */
-const movable = (st: LeagueState, p: LeaguePlayer): boolean => p.contract !== null && !(st.offseason !== null && p.expiring === true);
+/** A player the team would shop on its own: under contract and available to play. */
+const movable = (st: LeagueState, p: LeaguePlayer): boolean => p.contract !== null && !(st.offseason !== null && p.expiring === true) && canCover(st, p.id);
 
 /** One draw among `list` by weight (the list's order is the tie order). */
 function drawBy<X>(r: () => number, list: X[], weight: (x: X) => number): X {

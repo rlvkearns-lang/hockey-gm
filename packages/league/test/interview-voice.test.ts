@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import prospects from '@hockey/data/prospects.json';
-import { loadFromJson, newLeague, saveToJson, type ProspectsFile } from '../src/index';
+import { loadFromJson, newLeague, saveToJson, simUntil, type ProspectsFile } from '../src/index';
 import { interviewFor, interviewOptions, interviewTurn, interviewView } from '../src/interviews';
-import { leagueFile } from './helpers';
+import { fakeSim, leagueFile } from './helpers';
 
 const file = prospects as unknown as ProspectsFile;
 const start = () => newLeague(leagueFile(), 'VAN', 7, { growth: true, prospects: file, talk: true });
@@ -37,3 +37,25 @@ it('leaves an earlier answer intact and the original follow-up open after an upg
     key: key + '.next', subject: original.subject, question: 'What if their centre goes straight out to the point?',
   })]);
 });
+
+it.each(['opening', '2026-11-02', '2027-03-30'])('keeps all six answers distinct in a room of sixty at %s', date => {
+  const base = start();
+  let st = date === 'opening' ? base : simUntil(base, fakeSim(), { date });
+  const group = ['C', 'LW', 'RW', 'LD', 'RD', 'G'].flatMap(position =>
+    st.prospects!.filter(p => p.position === position && p.id.startsWith('p2027-')).slice(0, 10));
+  const heard = new Set<string>();
+  for (const p of group) {
+    for (let turn = 0; turn < 6; turn++) {
+      const { key } = interviewView(st, p).choices[0]!;
+      const offered = interviewOptions(st, p.id, key);
+      expect(new Set(offered).size).toBe(offered.length);
+      expect(offered.some(s => heard.has(s))).toBe(false);
+      const choice = turn % 2 ? offered.length - 1 : 0;
+      st = interviewTurn(st, p.id, key, choice);
+      const answer = interviewFor(st, p.id)!.turns[turn]!;
+      expect(answer.reply).toBe(offered[choice]);
+      heard.add(answer.reply);
+    }
+  }
+  expect(heard.size).toBe(360);
+}, 60_000);

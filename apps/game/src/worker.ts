@@ -147,7 +147,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       case 'init': file = msg.file; careers = msg.careers; prospects = msg.prospects; records = msg.records; comps = msg.comps ?? null; picks = msg.picks; return null;
       case 'new': {
         const old = msg.keep === true && state !== null ? state.clubs.find((c) => c.id === msg.club) : undefined;
-        let next = newLeague(league(), msg.club, msg.seed, { growth: true, careers, prospects, market: true, talk: true, trades: true, picks });
+        let next = newLeague(league(), msg.club, msg.seed, { injuries: msg.injuries === true, growth: true, careers, prospects, market: true, talk: true, trades: true, picks });
         if (old !== undefined) {
           // A later season's roster holds men the league file does not (rookies) and lacks men who retired: a slot naming a man the new league has is left to the coach, a scratch of him is dropped.
           const here = new Set(next.clubs.find((c) => c.id === msg.club)!.players.map((p) => p.id));

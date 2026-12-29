@@ -46,3 +46,6 @@ export { gmId, gmOf, gmFrom, offerSaid, proposeTalk, answerOfferTalk, askTalk, m
 export { GM_BITS, ME_BITS, gmLines, type GmKey, type GmTone } from './gm-bits';
 export { coachOffer, coachRoster, askCoach } from './coach-request';
 export { roleOffer, roleStatus, promiseRole, type RolePromise } from './role-promise';
+
+export { injuryFor, medicalReport } from './injuries';
+export { recallsFor } from './medical-roster';

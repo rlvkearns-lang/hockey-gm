@@ -5,7 +5,7 @@
  */
 import { positionLabel } from './positions';
 import {
-  coachRoster, roleOffer, roleStatus, interviewFor, backupEvery, clubUnits, lockKey, coachPlan, goalieTotals, setClub, skaterTotals, standings, startsBackup, TUNING,
+  coachRoster, recallsFor, injuryFor, medicalReport, roleOffer, roleStatus, interviewFor, backupEvery, clubUnits, lockKey, coachPlan, goalieTotals, setClub, skaterTotals, standings, startsBackup, TUNING,
   type ClubPatch, type ClubState, type GoalieTotal, type CareersFile, type RecordsFile, type OffseasonPlayer, type LeaguePlayer, type LeagueState, type RealLine, type SkaterTotal,
 } from '@hockey/league';
 import { STYLES, styleLabel as engineStyleLabel, type Style } from '@hockey/engine';
@@ -101,17 +101,22 @@ export function rosterView(st: LeagueState, clubId?: string): RosterView {
       gs: g?.gs ?? 0, shotsAgainst: g?.sa ?? 0, saves: g?.saves ?? 0,
     };
   };
-  const dep = deployment(coachRoster(st, club));
-  const scratched = new Set(club.scratches);
-  const rows: RosterRow[] = club.players.map((p): RosterRow => {
+  const projected = coachRoster(st, club);
+  const dep = deployment(projected);
+  const scratched = new Set(projected.scratches);
+  const recalls = recallsFor(st, club);
+  const rows: RosterRow[] = club.players.concat(recalls).map((p): RosterRow => {
+    const medical = medicalReport(st, p.id);
+    const recall = recalls.includes(p);
     return {
       id: p.id, name: p.name, number: p.number, position: p.position, age: p.age, overall: wholeRating(p.overall), shoots: isGoalie(p) ? (p.catches ?? 'L') : p.shoots,
       style: p.style?.primary ?? null, secondary: p.style?.secondary ?? null, badges: p.badges ?? [],
-      status: scratched.has(p.id) ? 'scratched' : dep.reserve.has(p.id) ? 'reserve' : 'dressed',
+      ...(medical ? { medical } : {}), ...(recall ? { recall: true } : {}),
+      status: medical ? 'injured' : scratched.has(p.id) ? 'scratched' : dep.reserve.has(p.id) ? 'reserve' : 'dressed',
       slot: dep.slot.get(p.id) ?? null,
       ...statsOf(reg, p.id),
       playoffs: po.sk.has(p.id) || po.gk.has(p.id) ? statsOf(po, p.id) : null,
-      cap: p.contract?.capHit ?? null, until: p.contract === null || p.contract === undefined ? null : untilYear(p.contract.through),
+      cap: recall ? 0 : p.contract?.capHit ?? null, until: p.contract === null || p.contract === undefined ? null : untilYear(p.contract.through),
       yearsLeft: contractShape(p.contract)?.yearsLeft ?? null,
       potential: potentialOf(st, p.id), trend: trendOf(st, p.id),
     };
@@ -183,7 +188,13 @@ export function sharedIce(st: LeagueState): Pick<LinesView, 'together'> {
 }
 
 export function linesView(st: LeagueState, clubId: string = st.userClub): LinesView {
-  const club = clubOf(st, clubId);
+  const saved = clubOf(st, clubId);
+  const club = coachRoster(st, saved);
+  const recalls = new Set(recallsFor(st, saved).map(p => p.id));
+  const injured = saved.players.flatMap(({ id, name }) => {
+    const medical = medicalReport(st, id);
+    return medical ? [{ id, name, medical }] : [];
+  });
   const { sk, gk: gt } = seasonBook(st, club, false);
   const { sk: poSk, gk: poGt } = seasonBook(st, club, true);
   const scratched = new Set(club.scratches);
@@ -196,6 +207,7 @@ export function linesView(st: LeagueState, clubId: string = st.userClub): LinesV
     const s = sk.get(p.id), g = gt.get(p.id), c = p.contract;
     return {
       ...(clubId === st.userClub && st.talk?.roles?.length ? { roleStatus: roleStatus(st, p.id) } : {}),
+      ...(recalls.has(p.id) ? { recall: true } : {}),
       playoffs: playoffLine(p.id),
       ...(p.nhlId > 0 ? { nhlId: p.nhlId } : {}),
       id: p.id, name: p.name, position: positionLabel(p), shoots: isGoalie(p) ? (p.catches ?? 'L') : p.shoots, overall: wholeRating(p.overall), points: s?.p ?? 0, record: goalieLine(g), style: isGoalie(p) ? null : styleLabel(p.style), scratched: scratched.has(p.id), potential: potentialOf(st, p.id), trend: trendOf(st, p.id),
@@ -206,36 +218,36 @@ export function linesView(st: LeagueState, clubId: string = st.userClub): LinesV
   const order = (a: LeaguePlayer, b: LeaguePlayer) => groupOrder(a.position) - groupOrder(b.position) || b.overall - a.overall || a.name.localeCompare(b.name);
   const skaters = club.players.filter((p) => !isGoalie(p)).sort(order).map(option);
   const goalies = club.players.filter(isGoalie).sort(order).map(option);
-  const dep = deployment(coachRoster(st, club));
+  const dep = deployment(club);
   const play = dep.team.lines;
   const posOf = new Map(club.players.map((p) => [p.id, p.position]));
-  const own = club.lines;
+  const own = saved.lines;
   const coachF = own === null || leftToCoach(own.forwards), coachD = own === null || leftToCoach(own.defence);
   const groups: LineGroup[] = [
     {
       key: 'forwards', label: 'Forward lines', coach: coachF,
       units: Array.from({ length: TUNING.lines }, (_, i) => ({
         label: `Line ${i + 1}`,
-        slots: FS.map((pos, k) => { const playing = play.forwards[i]?.[k] ?? ''; return { label: pos, own: coachF ? '' : own!.forwards[i]?.[k] ?? '', playing, off: isDefencePos(posOf.get(playing) ?? ''), lock: club.locks?.[lockKey('forwards', i, k)] ?? '' }; }),
+        slots: FS.map((pos, k) => { const playing = play.forwards[i]?.[k] ?? ''; return { label: pos, own: coachF ? '' : own!.forwards[i]?.[k] ?? '', playing, off: isDefencePos(posOf.get(playing) ?? ''), lock: saved.locks?.[lockKey('forwards', i, k)] ?? '' }; }),
       })),
     },
     {
       key: 'defence', label: 'Defence pairs', coach: coachD,
       units: Array.from({ length: TUNING.pairs }, (_, i) => ({
         label: `Pair ${i + 1}`,
-        slots: DS.map((pos, k) => { const playing = play.defence[i]?.[k] ?? ''; const p = posOf.get(playing) ?? 'LD'; return { label: pos, own: coachD ? '' : own!.defence[i]?.[k] ?? '', playing, off: !isDefencePos(p), lock: club.locks?.[lockKey('defence', i, k)] ?? '' }; }),
+        slots: DS.map((pos, k) => { const playing = play.defence[i]?.[k] ?? ''; const p = posOf.get(playing) ?? 'LD'; return { label: pos, own: coachD ? '' : own!.defence[i]?.[k] ?? '', playing, off: !isDefencePos(p), lock: saved.locks?.[lockKey('defence', i, k)] ?? '' }; }),
       })),
     },
   ];
-  const playingUnits = clubUnits(coachRoster(st, club));
+  const playingUnits = clubUnits(club);
   for (const u of UNITS) {
-    const mineU = club.units?.[u.key];
+    const mineU = saved.units?.[u.key];
     const coach = leftToCoach(mineU);
     groups.push({
       key: u.key, label: u.label, coach,
       units: Array.from({ length: u.count }, (_, i) => ({
         label: `${u.unit}${i + 1}`,
-        slots: Array.from({ length: u.size }, (_, k) => ({ label: String(k + 1), own: coach ? '' : mineU?.[i]?.[k] ?? '', playing: playingUnits[u.key][i]?.[k] ?? '', off: false, lock: club.locks?.[lockKey(u.key, i, k)] ?? '' })),
+        slots: Array.from({ length: u.size }, (_, k) => ({ label: String(k + 1), own: coach ? '' : mineU?.[i]?.[k] ?? '', playing: playingUnits[u.key][i]?.[k] ?? '', off: false, lock: saved.locks?.[lockKey(u.key, i, k)] ?? '' })),
       })),
     });
   }
@@ -247,12 +259,12 @@ export function linesView(st: LeagueState, clubId: string = st.userClub): LinesV
   const every = backup !== undefined && starter !== undefined ? backupEvery(starter.overall - backup.overall) : TUNING.backupEvery;
   const hasPlayoffs = [...skaters, ...goalies].some((o) => o.playoffs !== null);
   return {
-    club: club.id, skaters, goalies, groups,
+    club: club.id, skaters, goalies, groups, ...(injured.length ? { injured } : {}),
     control: club.lineControl === 'manual' ? 'manual' :
-      club.lineControl === 'shared' || groups.some(g => !g.coach) || club.goalie || Object.keys(club.locks ?? {}).length
+      club.lineControl === 'shared' || groups.some(g => !g.coach) || saved.goalie || Object.keys(saved.locks ?? {}).length
         ? 'shared' : 'coach',
     ...(clubId === st.userClub ? sharedIce(st) : {}),
-    goalie: { own: club.goalie, starter: coachTeam.lines.goalie, backup: backup?.id ?? null, backupEvery: every },
+    goalie: { own: club.goalie, ...(saved.goalie && !club.goalie ? { returning: saved.goalie } : {}), starter: coachTeam.lines.goalie, backup: backup?.id ?? null, backupEvery: every },
     notes: dep.notes.map((n) => named(club, n)),
     hasPlayoffs, inPlayoffs: hasPlayoffs && (st.phase === 'playoffs' || st.phase === 'done') && st.offseason === null,
   };
@@ -263,6 +275,7 @@ export function scratch(st: LeagueState, id: string, out: boolean): { state: Lea
   const club = clubOf(st, st.userClub);
   const p = club.players.find((x) => x.id === id);
   if (p === undefined) throw new Error(`no player ${id} on the ${club.name}`);
+  if (injuryFor(st, id)) throw new Error(`${p.name} is injured`);
   const freed: string[] = [];
   const patch: ClubPatch = { scratches: out ? [...new Set([...club.scratches, id])] : club.scratches.filter((x) => x !== id) };
   if (out) {
@@ -283,7 +296,7 @@ export function scratch(st: LeagueState, id: string, out: boolean): { state: Lea
     if (club.goalie === id) { patch.goalie = null; freed.push('starting goalie'); }
   }
   const state = setClub(st, club.id, patch);
-  return { state, freed: [...new Set(freed)], dressed: deployment(clubOf(state, club.id)).dressed };
+  return { state, freed: [...new Set(freed)], dressed: deployment(coachRoster(state, clubOf(state, club.id))).dressed };
 }
 
 /**
@@ -486,12 +499,14 @@ function retiredView(st: LeagueState, r: OffseasonPlayer, real?: CareersFile, re
 /** The Player page of a man in the free-agent pool: no team, his ask, his ratings and career; nothing of a roster or a line. */
 function freeAgentView(st: LeagueState, free: NonNullable<ReturnType<typeof poolMan>>, real?: CareersFile, records?: RecordsFile): PlayerView {
   const p = free.player;
+  const medical = medicalReport(st, p.id);
   return {
+    ...(medical ? { medical } : {}),
     id: p.id, name: p.name, number: p.number, position: p.position, age: p.age, shoots: p.shoots, catches: isGoalie(p) ? (p.catches ?? 'L') : null,
     heightCm: p.heightCm, weightKg: p.weightKg, overall: wholeRating(p.overall), club: '', mine: false,
     styleLabel: styleLabel(p.style),
     style: p.style ? { primary: p.style.primary, secondary: p.style.secondary } : null, badges: p.badges ?? [],
-    status: 'reserve', slot: null, freeAgent: { ask: free.ask, from: free.from },
+    status: medical ? 'injured' : 'reserve', slot: null, freeAgent: { ask: free.ask, from: free.from },
     contract: p.contract ?? null,
     ...draftedOf(p.drafted, p.id),
     potential: potentialOf(st, p.id), trend: null,
@@ -596,9 +611,21 @@ export function playerView(st: LeagueState, id: string, real?: CareersFile, reco
     ...(status ? { roleStatus: status } : {}), ...(offer ? { roleOffer: offer } : {}) };
 }
 
+// A recall may have returned by the time someone follows a box score link.
+function findPlayer(st: LeagueState, club: ClubState, id: string) {
+  return club.players.find(p => p.id === id) ?? st.health?.reserves[club.id]?.find(p => p.id === id);
+}
+
+function availability(st: LeagueState, club: ClubState, id: string) {
+  const medical = medicalReport(st, id);
+  const reserve = st.health?.reserves[club.id]?.some(p => p.id === id);
+  const assignment = reserve ? (recallsFor(st, club).some(p => p.id === id) ? 'Emergency recall' as const : 'Minors' as const) : undefined;
+  return { ...(medical ? { medical } : {}), ...(assignment ? { assignment } : {}) };
+}
+
 function profileOf(st: LeagueState, id: string, real?: CareersFile, records?: RecordsFile): PlayerView {
   let club: ClubState | undefined, p: LeaguePlayer | undefined;
-  for (const c of st.clubs) { const x = c.players.find((q) => q.id === id); if (x !== undefined) { club = c; p = x; break; } }
+  for (const c of st.clubs) { const x = findPlayer(st, c, id); if (x !== undefined) { club = c; p = x; break; } }
   if (club === undefined || p === undefined) {
     const free = poolMan(st, id);
     if (free !== undefined) return freeAgentView(st, free, real, records);
@@ -607,15 +634,21 @@ function profileOf(st: LeagueState, id: string, real?: CareersFile, records?: Re
     return retiredView(st, gone, real, records);
   }
   const goalie = isGoalie(p);
-  const dep = deployment(coachRoster(st, club));
+  const projected = coachRoster(st, club);
+  const dep = deployment(projected);
+  const info = availability(st, club, id);
+  const injury = injuryFor(st, id);
+  const game = injury?.season === st.season && st.schedule.find(s => s.id === injury.game);
   return {
+    ...info,
+    ...(game ? { injuryGame: { game: game.id, date: game.date } } : {}),
     id: p.id, name: p.name, number: p.number, position: p.position, age: p.age, shoots: p.shoots, catches: goalie ? (p.catches ?? 'L') : null,
     heightCm: p.heightCm, weightKg: p.weightKg, overall: wholeRating(p.overall), club: club.id, mine: club.id === st.userClub,
     styleLabel: styleLabel(p.style),
     style: p.style ? { primary: p.style.primary, secondary: p.style.secondary } : null, badges: p.badges ?? [],
-    status: club.scratches.includes(p.id) ? 'scratched' : dep.reserve.has(p.id) ? 'reserve' : 'dressed',
+    status: info.medical ? 'injured' : info.assignment === 'Minors' ? 'reserve' : projected.scratches.includes(p.id) ? 'scratched' : dep.reserve.has(p.id) ? 'reserve' : 'dressed',
     slot: dep.slot.get(p.id) ?? null,
-    deployment: profileUnit(coachRoster(st, club), dep, id),
+    deployment: profileUnit(projected, dep, id),
     contract: p.contract ?? null,
     ...draftedOf(p.drafted, p.id),
     potential: potentialOf(st, p.id), trend: trendOf(st, p.id),
@@ -644,12 +677,13 @@ function cardSeason(st: LeagueState, p: LeaguePlayer, club?: string): PlayerCard
 /** The hover card: built from the player page's own helpers (potential, trend, contract, category ratings) and the Stats totals. */
 export function playerCard(st: LeagueState, id: string): PlayerCard {
   for (const club of st.clubs) {
-    const p = club.players.find((q) => q.id === id);
+    const p = findPlayer(st, club, id);
     if (p === undefined) continue;
     const goalie = isGoalie(p);
     const season = cardSeason(st, p, club.id);
     return {
       id: p.id, name: p.name, number: p.number, position: p.position, shoots: goalie ? (p.catches ?? 'L') : p.shoots, age: p.age, club: club.id, overall: wholeRating(p.overall), trend: trendOf(st, p.id),
+      ...availability(st, club, id),
       retired: false, potential: potentialOf(st, p.id), contract: contractShape(p.contract), season,
       categories: ratingGroups(st, p).map((g) => [g.group, g.average]),
     };
@@ -657,7 +691,9 @@ export function playerCard(st: LeagueState, id: string): PlayerCard {
   const free = poolMan(st, id);
   if (free !== undefined) {
     const p = free.player, goalie = isGoalie(p);
+    const medical = medicalReport(st, p.id);
     return {
+      ...(medical ? { medical } : {}),
       id: p.id, name: p.name, number: p.number, position: p.position, shoots: goalie ? (p.catches ?? 'L') : p.shoots, age: p.age, club: '', overall: wholeRating(p.overall), trend: null,
       retired: false, freeAgent: { ask: free.ask, from: free.from }, potential: potentialOf(st, p.id), contract: contractShape(p.contract), season: cardSeason(st, p),
       categories: ratingGroups(st, p).map((g) => [g.group, g.average]),

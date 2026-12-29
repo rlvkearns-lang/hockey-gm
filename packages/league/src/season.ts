@@ -12,6 +12,8 @@
  * Each game's seed comes from the league seed and the game id only (util.ts gameSeed), so results do not depend on the
  * order of play or on how the season was chunked.
  */
+import { assessGame, copyHealth, newHealth, recordAbsences } from './injuries';
+import { prepareReserves } from './medical-roster';
 import { coachRoster, type TrialBlock } from './coach-request';
 import { settleRoles } from './role-promise';
 import { TUNING as SIM_TUNING, type GameSimulator, type SimResult } from '@hockey/sim';
@@ -34,7 +36,7 @@ import { makeClass, prospectMonth, seedProspects, takenNames, withDraftSlots } f
 import type { CareersFile, ClubState, GameRecord, GameSlot, LeagueFile, LeagueState, NewsItem, PicksFile, ProspectsFile, StatBook } from './types';
 import { addDays, dateOf, dayNumber, gameSeed } from './util';
 
-export function newLeague(file: LeagueFile, userClub: string, seed: number, opts?: { growth?: boolean; careers?: CareersFile; prospects?: ProspectsFile; market?: boolean; trades?: boolean; picks?: PicksFile; talk?: boolean }): LeagueState {
+export function newLeague(file: LeagueFile, userClub: string, seed: number, opts?: { injuries?: boolean; growth?: boolean; careers?: CareersFile; prospects?: ProspectsFile; market?: boolean; trades?: boolean; picks?: PicksFile; talk?: boolean }): LeagueState {
   if (opts?.market === true && opts.growth !== true) throw new Error('the market needs growth on');
   if (opts?.trades === true && opts.market !== true) throw new Error('trades need the market');
   let clubs: ClubState[] = file.clubs.map((c) => ({
@@ -71,6 +73,7 @@ export function newLeague(file: LeagueFile, userClub: string, seed: number, opts
   const stored = opts?.trades === true ? clubs.map((c) => { const hit = c.players.reduce((a, p) => a + (p.contract?.capHit ?? 0), 0); return { ...c, cap: { hit, dead: 0, space: file.capLimits.upper - hit } }; }) : clubs;
   if (opts?.talk === true && prospects === undefined) throw new Error('talk needs growth and prospects');
   const made = withScouts({
+    ...(opts?.injuries ? { health: newHealth() } : {}),
     version: 3, season: file.season, seed, userClub, day: 0, start, clubs: stored, capLimits: file.capLimits, schedule, results: {},
     playoffs: null, phase: 'regular', news: [], records, stats,
     growth, dev, trend: null, shown, gamesBefore, offseason: null, history: [],
@@ -79,6 +82,7 @@ export function newLeague(file: LeagueFile, userClub: string, seed: number, opts
     ...(opts?.market === true ? { market: { step: 'season' as const, day: 0, auto: false, directions: {}, bids: [], offers: [], signed: [], talks: [], unqualified: [] } } : {}),
     ...(trade !== undefined ? { trade } : {}),
   });
+  if (made.health) for (const team of made.clubs) prepareReserves(made, team);
   return opts?.talk === true ? withTalk(made) : made;
 }
 
@@ -209,6 +213,7 @@ function copy(state: LeagueState): LeagueState {
   for (const k in state.records) records[k] = { ...state.records[k]! };
   return {
     ...state,
+    ...(state.health ? { health: copyHealth(state.health) } : {}),
     clubs: state.clubs.slice(),
     schedule: state.schedule.slice(),
     results: { ...state.results },
@@ -255,6 +260,10 @@ function playGame(st: LeagueState, slot: GameSlot, sim: GameSimulator, clubs: Ma
   const playoff = slot.round !== undefined;
   const seed = gameSeed(st.seed, slot.id);
   const home = clubs.get(slot.home)!, away = clubs.get(slot.away)!;
+  if (st.health) for (const team of [home, away]) {
+    recordAbsences(st, team, slot.id);
+    prepareReserves(st, team);
+  }
   const hp = coachPlan(coachRoster(st, home, slot.id), { backToBack: playedYesterday.has(home.id), gameSeed: seed });
   const ap = coachPlan(coachRoster(st, away, slot.id), { backToBack: playedYesterday.has(away.id), gameSeed: seed ^ 0x68e31da4 });
   for (const [club, plan] of [[home, hp], [away, ap]] as const) {
@@ -265,7 +274,9 @@ function playGame(st: LeagueState, slot: GameSlot, sim: GameSimulator, clubs: Ma
   // The game client opts into the richer game archive. Only its own team
   // needs shift data. Headless sims retain their original setup and result.
   const trackUnits = !archive ? null : slot.home === st.userClub ? 'home' : slot.away === st.userClub ? 'away' : null;
+  const assessment = st.health && assessGame(st, slot, seed, hp.team, ap.team);
   const result = sim({
+    ...(assessment ? { onContact: assessment.observe } : {}),
     ...(blocks ? { onBlock: play => blocks.push({ game: slot.id, play }) } : {}),
     ...(trackUnits ? { trackUnits } : {}), home: hp.team, away: ap.team, seed, kind: playoff ? 'playoff' : 'regular', heat: gameHeat(slot, home, away) });
   st.results[slot.id] = { id: slot.id, result };
@@ -284,6 +295,15 @@ function playGame(st: LeagueState, slot: GameSlot, sim: GameSimulator, clubs: Ma
   const book = playoff ? st.stats.playoffs : st.stats.regular;
   addGame(book, result, { home: slot.home, away: slot.away }, playoff);
   newsForGame(st, slot, result, book, playoff, clubs);
+  if (assessment) {
+    for (const injury of assessment.finish()) {
+      if (injury.team !== st.userClub) continue;
+      const play = { hit: 'Hit', block: 'Blocked shot', save: 'Save' }[injury.kind];
+      pushNews(st, slot.day, { kind: 'lineup', text: [injury.name, play, injury.region].join(' · '),
+        club: injury.team, game: slot.id, player: injury.id });
+    }
+    for (const team of [home, away]) prepareReserves(st, team);
+  }
 
   if (playoff) {
     const s = scoreSeries(st.playoffs!, slot, winner);
@@ -300,7 +320,7 @@ function newsForGame(st: LeagueState, slot: GameSlot, r: SimResult, book: StatBo
   const name = (id: string) => clubs.get(id)?.name ?? id;
   const player = new Map<string, string>();
   const who = (id: string) => {
-    if (player.size === 0) for (const c of [clubs.get(slot.home)!, clubs.get(slot.away)!]) for (const p of c.players) player.set(p.id, p.name);
+    if (player.size === 0) for (const c of [clubs.get(slot.home)!, clubs.get(slot.away)!]) for (const p of c.players.concat(st.health?.reserves[c.id] ?? [])) player.set(p.id, p.name);
     return player.get(id) ?? id;
   };
   if (slot.home === st.userClub || slot.away === st.userClub) {
@@ -386,7 +406,7 @@ function starsNews(st: LeagueState, d: number, today: GameSlot[], clubs: Map<str
   cand.sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const top = cand.slice(0, 3);
   if (top.length === 3) {
-    const name = (c: (typeof top)[number]) => clubs.get(c.club)?.players.find((p) => p.id === c.id)?.name ?? c.id;
+    const name = (c: (typeof top)[number]) => clubs.get(c.club)?.players.find((p) => p.id === c.id)?.name ?? st.health?.reserves[c.club]?.find(p => p.id === c.id)?.name ?? c.id;
     pushNews(st, d, { kind: 'stars', text: `Three stars: ${top.map((c) => `${name(c)} (${c.club}, ${c.line})`).join('; ')}`, player: top[0]!.id, club: top[0]!.club, game: top[0]!.game });
   }
 }
@@ -435,6 +455,7 @@ function playDay(st: LeagueState, sim: GameSimulator, mineOnly = false, staff = 
   // over without games (a gap in the schedule) is stepped here, before the day's games.
   const lastClosed = st.growth ? lastClosedBefore(idx, d) : -1;
   if (st.growth) growStep(st, lastClosed + 1, d);
+  if (st.health) st.day = d;
   const clubs = new Map(st.clubs.map((c) => [c.id, c]));
   const yesterday = new Set<string>();
   for (const s of idx.byDay.get(d - 1) ?? []) { yesterday.add(s.home); yesterday.add(s.away); }

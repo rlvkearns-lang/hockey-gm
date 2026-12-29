@@ -6,13 +6,13 @@
 import { positionLabel } from './positions';
 import {
   answer, assetText, assetValue, blockOf, counterFor, offerForAll, whatItTakes, directionIn, cardState, talkToday, cannotTrade, capNext, deadlineDay, firstSeasonOf, gmFrom, gmHeld, gmOf, heldFor, needsOf, noGo, offersNow, picksOf, shownAge, threadOf, tradeOpen, tradeStamp, wontSell, teamPays, upperFor, waives, TUNING,
-  type Asset, type ClubState, type Deal, type LeaguePlayer, type LeagueState, type Message, type MovedAsset, type OwnedPick, type TradeCard, type TradeRecord,
+  medicalReport, type Asset, type ClubState, type Deal, type LeaguePlayer, type LeagueState, type Message, type MovedAsset, type OwnedPick, type TradeCard, type TradeRecord,
 } from '@hockey/league';
 import { GM_KINDS, isGmKind, promptForGm, type GmFacts } from './ai-voice';
 import { addDays, monthDay, money } from './format';
 import { skaterTotals, standings } from '@hockey/league';
 import { potentialOf } from './views-growth';
-import type { AssetRow, CardView, DealCheck, RowMark, OfferRow, SaidLine, TradeTeam, TradesView } from './protocol';
+import type { AssetRow, CardView, DealCheck, RowMark, OfferRow, SaidLine, TradeTeam, TradesView, Views } from './protocol';
 import { todayOf } from './today';
 import { wholeRating } from './views';
 import { contractShape } from './views-club';
@@ -77,7 +77,8 @@ export function assetRow(st: LeagueState, a: Asset, team: string): AssetRow {
   if (a.kind === 'pick') sub = a.original === team ? 'Own' : `From ${a.original}`;
   else if (a.kind === 'prospect') { const p = st.prospects?.find((x) => x.id === a.id); sub = p === undefined ? '' : [p.position, String(shownAge(p, st.season)), p.team].join(' · '); }
   else { const p = clubOf(st, team).players.find((x) => x.id === a.id) ?? st.clubs.flatMap((c) => c.players).find((x) => x.id === a.id); sub = p === undefined ? '' : manLine(p); }
-  return { asset: a, text: assetText(st, a), sub, ...markOf(st, a, team) };
+  const medical = a.kind === 'player' ? medicalReport(st, a.id) : undefined;
+  return { asset: a, text: assetText(st, a), sub, ...markOf(st, a, team), ...(medical ? { medical } : {}) };
 }
 
 function playerRow(st: LeagueState, team: ClubState, p: LeaguePlayer, stats?: { g: number; a: number; p: number }): AssetRow {
@@ -113,9 +114,34 @@ function teamAssets(st: LeagueState, team: ClubState): Pick<TradeTeam, 'players'
   return { players, prospects, picks };
 }
 
+// The other GM's minimum is still the answer to "what would it take?".
+// Our staff can ask for a pick, or two if no one pick works for both teams.
+function capReturn(st: LeagueState, deal: Deal, picks: AssetRow[]): Views['tradeTargets'] {
+  const quote = { cards: [cardOfDeal(st, deal)] };
+  const room = TUNING.trade.deal.pieces - deal.gets.length;
+  if (room < 1 || !deal.gets.some(a => a.kind === 'player' && assetValue(st, st.userClub, a) < 0)
+    || answer(st, st.userClub, deal, { counter: false }).yes) return quote;
+  const available = picks.filter(row => !row.blocked && !deal.gets.includes(row.asset))
+    .map(row => ({ asset: row.asset, value: assetValue(st, st.userClub, row.asset) }));
+  const options = available.map(({ asset, value }) => ({ picks: [asset], value }));
+  if (room > 1) {
+    for (const [i, a] of available.entries()) for (const b of available.slice(i + 1)) {
+      options.push({ picks: [a.asset, b.asset], value: a.value + b.value });
+    }
+  }
+  options.sort((a, b) => a.picks.length - b.picks.length || a.value - b.value);
+  for (const option of options) {
+    const paid = { ...deal, gets: [...deal.gets, ...option.picks] };
+    if (answer(st, st.userClub, paid, { counter: false }).yes && answer(st, deal.to, paid, { counter: false }).yes) {
+      return { ...quote, compensated: cardOfDeal(st, paid) };
+    }
+  }
+  return quote;
+}
+
 // Read-only preview. Re-resolve the selection against today's roster, including
 // current pick ownership and locks. Never post a message or submit a proposal.
-export function tradeTargets(st: LeagueState, team: string, assets: Asset[]): { cards: CardView[]; refused?: string } {
+export function tradeTargets(st: LeagueState, team: string, assets: Asset[]): Views['tradeTargets'] {
   const other = st.clubs.find(c => c.id === team);
   if (!other || team === st.userClub || !st.trade || !tradeOpen(st) || !assets.length) return { cards: [] };
   const pool = teamAssets(st, other);
@@ -136,11 +162,12 @@ export function tradeTargets(st: LeagueState, team: string, assets: Asset[]): { 
   // Single contracts use the same quote as a direct call to the GM.
   if (targets.length > 1 && targets.some(a => a.kind === 'player')) {
     const exact: Deal = { from: st.userClub, to: team, gives: [], gets: targets };
-    if (answer(st, team, exact, { counter: false }).yes) return { cards: [cardOfDeal(st, exact)] };
+    if (answer(st, team, exact, { counter: false }).yes) return capReturn(st, exact, pool.picks);
   }
   const single = targets[0];
   if (targets.length === 1 && single?.kind === 'player') {
     const deals = whatItTakes(st, single.id, single.keep);
+    if (typeof deals !== 'string' && deals.length === 1 && deals[0]!.gives.length === 0) return capReturn(st, deals[0]!, pool.picks);
     return typeof deals === 'string' ? { cards: [], refused: deals } : { cards: deals.map(d => cardOfDeal(st, d)) };
   }
   // The league quotes a package from its owner's perspective. The builder

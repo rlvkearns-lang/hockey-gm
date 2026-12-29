@@ -55,7 +55,7 @@ export function summary(st: LeagueState): Summary {
         : [];
   const buttons: StopButton[] = stops.filter((s) => s !== 'nextUserGame' || alive).map((stop) => ({ stop, label: LABEL[stop] }));
   return {
-    season: st.season, seed: st.seed, userClub: st.userClub,
+    season: st.season, seed: st.seed, userClub: st.userClub, ...(st.health ? { injuries: true } : {}),
     record: { gp: r.gp, w: r.w, l: r.l, otl: r.otl, pts: 2 * r.w + r.otl },
     date: addDays(st.start, todayOf(st)),
     phase: st.offseason !== null ? 'offseason' : st.phase,
@@ -97,6 +97,9 @@ export const retiredOf = (st: LeagueState, id: string): OffseasonPlayer | undefi
 export function players(st: LeagueState): Map<string, { p: LeaguePlayer; club: string }> {
   const m = new Map<string, { p: LeaguePlayer; club: string }>();
   for (const c of st.clubs) for (const p of c.players) m.set(p.id, { p, club: c.id });
+  for (const [club, reserves] of Object.entries(st.health?.reserves ?? {})) {
+    for (const p of reserves) m.set(p.id, { p, club });
+  }
   return m;
 }
 
@@ -401,7 +404,16 @@ export function boxView(st: LeagueState, id: string): BoxView {
     }
     scoring.push({ period: periodLabel(p, playoff), goals });
   }
+  // Keep the box as it was reported that night, even after a diagnosis or trade.
+  const injuries = st.health?.cases.filter(c => c.game === id)
+    .sort((a, b) => a.period - b.period || a.elapsed - b.elapsed)
+    .map(c => ({
+      team: c.team, id: c.id, name: c.name, period: periodLabel(c.period, playoff), clock: clock(c.elapsed),
+      play: c.kind === 'block' ? 'Blocked a shot by' : c.kind === 'hit' ? 'Hit by' : 'Save on',
+      other: c.other, otherName: name(c.other), region: c.region,
+    }));
   const base = {
+    ...(injuries?.length ? { injuries } : {}),
     id, date: slot.date, label: playoff ? `Round ${slot.round}, game ${id.split('-G')[1] ?? ''}` : null,
     home: slot.home, away: slot.away, score: { home: r.score.home, away: r.score.away }, decidedIn: r.decidedIn,
     periods, byPeriod, scoring,

@@ -5,7 +5,7 @@
  * the men a team would move. Another team's values never leave this package. Nothing here draws from a stream. Every value is kept per state object (states are replaced, never edited).
  */
 import { capNext, upperFor } from './market';
-import { directionIn, assetValue, fills, needsOf, plainValue, prospectValue, playerValue, springValue } from './trade-value';
+import { canCover, directionIn, assetValue, fills, needsOf, plainValue, prospectValue, playerValue, springValue } from './trade-value';
 import { cannotTrade, tradeStamp } from './trade';
 import { nextSeasonLabel } from './labels';
 import { TUNING } from './tuning';
@@ -153,7 +153,7 @@ export function wontSell(st: LeagueState, clubId: string): Set<string> {
  */
 export function coreOf(st: LeagueState, clubId: string): Set<string> {
   const summer = st.offseason !== null;
-  const men = clubIn(st, clubId).players.filter((p) => p.contract !== null && !(summer && p.expiring === true));
+  const men = clubIn(st, clubId).players.filter((p) => p.contract !== null && !(summer && p.expiring === true) && canCover(st, p.id));
   const best = (g: 'F' | 'D' | 'G', n: number): string[] =>
     men.filter((p) => groupOf(p.position) === g).sort((a, b) => b.overall - a.overall || (a.id < b.id ? -1 : 1)).slice(0, n).map((p) => p.id);
   return new Set([...best('G', 1), ...best('F', 6), ...best('D', 4)]);
@@ -297,7 +297,10 @@ export function answer(st: LeagueState, clubId: string, deal: Deal, opts?: { flo
   const w = weigh(st, clubId, gives, gets, floor);
   if (enough(w)) return { yes: true };
   const out: { yes: false; reason: string; counter?: Asset } = { yes: false, reason: 'Not enough' };
-  if (!floor && opts?.counter !== false && wanted(w.give) - w.get <= A.counterGap * Math.abs(w.give)) {
+  // With no outgoing assets the usual percentage gap is always zero.
+  // If we're taking a bad contract, price the cap relief in the counter.
+  const dump = gives.length === 0 && gets.some(a => a.kind === 'player' && val(st, clubId, a) < 0);
+  if (!floor && opts?.counter !== false && (dump || wanted(w.give) - w.get <= A.counterGap * Math.abs(w.give))) {
     const c = counterFor(st, clubId, deal);
     if (c !== undefined) out.counter = c;
   }
@@ -482,7 +485,7 @@ export function offerForAll(st: LeagueState, owner: string, T: string, targets: 
       if (a.kind === 'pick') return true;
       if (hold.has(a.id) || heldFor(st, a.id)) return false;
       if (a.kind === 'prospect') return true;
-      if (him === null) return false;
+      if (him === null || !canCover(st, a.id)) return false;
       const p = club.players.find((q) => q.id === a.id)!;
       if (fills(st, T, p)) return false;
       // No team pays for a man with a better one: rated above him as shown, only a rebuilding team's veteran older than he is.
@@ -590,13 +593,13 @@ export function blockOf(st: LeagueState, clubId: string): BlockEntry[] {
   const dir = directionIn(st, clubId);
   const hold = untouchable(st, clubId), core = coreOf(st, clubId);
   const ending = summer ? nextSeasonLabel(st.season) : st.season;
-  const men = c.players.filter((p) => p.contract !== null && !(summer && p.expiring === true) && !hold.has(p.id) && !core.has(p.id) && !heldFor(st, p.id));
+  const men = c.players.filter((p) => p.contract !== null && !(summer && p.expiring === true) && canCover(st, p.id) && !hold.has(p.id) && !core.has(p.id) && !heldFor(st, p.id));
   const value = new Map(men.map((p) => [p.id, playerValue(st, clubId, p)] as const));
   const chosen = new Set<string>();
   if (dir === 'retooling' || dir === 'rebuilding') for (const p of men) if (p.contract!.through === ending && p.age >= 27) chosen.add(p.id);
   for (const p of men) if (value.get(p.id)! < 0) chosen.add(p.id);
   const count = { F: 0, D: 0, G: 0 };
-  for (const p of c.players) if (p.expiring !== true) count[groupOf(p.position)]++;
+  for (const p of c.players) if (p.expiring !== true && canCover(st, p.id)) count[groupOf(p.position)]++;
   for (const g of ['F', 'D', 'G'] as const) {
     if (count[g] <= GROUP_LIMIT[g]) continue;
     const low = men.filter((p) => groupOf(p.position) === g).sort((a, b) => value.get(a.id)! - value.get(b.id)! || (a.id < b.id ? -1 : 1))[0];

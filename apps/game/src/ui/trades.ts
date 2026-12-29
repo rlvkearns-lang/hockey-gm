@@ -388,6 +388,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
           h('b', null, a.kind === 'pick' ? `${a.year} ${ordinal(a.round)} round` : assetName(a, text)),
           h('span', { class: 'muted num tr-sub' },
             bio ? h('span', null, bio) : null,
+            row?.medical ? h('strong', { class: 'loss' }, row.medical) : null,
             worth === undefined ? null : h('span', { class: 'tr-worth' }, 'Value ',
               h('em', { class: 'num' }, overMark(mark?.over ?? row?.over), String(worth))),
             keep ? h('strong', { class: 'tr-kept' }, `${Math.round(keep * 100)}% retained`) : null)),
@@ -693,7 +694,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     if (name instanceof HTMLElement) name.classList.add('tr-name');
     return h('div', { class: 'tr-market-player' },
       playerThumbnail(team, row.player?.photo, 'tr-portrait'),
-      h('div', { class: 'tr-row-main' }, h('b', null, name), teamHead(team, 'tr-code')),
+      h('div', { class: 'tr-row-main' }, h('b', null, name), row.medical ? h('small', { class: 'loss' }, row.medical) : null, teamHead(team, 'tr-code')),
       assetValue(row, scale),
       p ? h('div', { class: 'tr-market-stats num' },
         h('span', null, playerPositions(row).join('/')),
@@ -902,7 +903,8 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
         void preview(async () => {
           const result = await app.client.get({ kind: 'tradeTargets', team: t.id, assets: targets });
           findRule = result.refused ?? null;
-          found = findRule ? null : result.cards.map(card => ({ team: t.id, teamName: t.name, card }));
+          const cards = result.compensated ? [result.compensated, ...result.cards] : result.cards;
+          found = findRule ? null : cards.map(card => ({ team: t.id, teamName: t.name, card }));
           foundAt = 0;
         });
         return;
@@ -1130,7 +1132,8 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     };
     const name = (r: AssetRow): HTMLElement => h('span', { class: 'tr-add-name' },
       r.player ? playerThumbnail(o.t.id, r.player.photo, 'tr-portrait') : null,
-      h('span', { class: 'tr-add-title' }, assetName(r.asset, r.text, openTeam)),
+      h('span', { class: 'tr-add-title' }, assetName(r.asset, r.text, openTeam),
+        r.medical ? h('small', { class: 'loss' }, h('br'), r.medical) : null),
       o.onBlock.has(idOf(r)) ? h('span', { class: 'tr-dot block', role: 'img', 'aria-label': 'On the block', title: 'On the block' }) : null,
       r.player?.clause ? h('span', { class: 'badge tr-clause-badge' }, r.player.clause) : null,
       r.blocked === undefined ? null : h('span', { class: 'tr-lock', role: 'img', 'aria-label': r.blocked, title: r.blocked }, '\u{1F512}'));

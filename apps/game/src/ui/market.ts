@@ -7,7 +7,16 @@ import { capM } from '../format';
 import type { MarketReply } from '../protocol';
 import { autosave } from '../store';
 import type { App } from './app';
-import { h, isPlainClick } from './dom';
+import { h, isPlainClick, playerLink } from './dom';
+
+export function marketPlayer(r: { id: string; name: string; medical?: string }): HTMLElement {
+  const link = playerLink(r.id, r.name);
+  if (r.medical) {
+    link.title = r.medical;
+    link.prepend(h('span', { class: 'tag bad', 'aria-label': 'Out · ' + r.medical }, 'Out'), ' ');
+  }
+  return link;
+}
 
 /** An unsent offer belongs to one market visit. Never persist it or replay a command. */
 export function marketVisits<T>() {

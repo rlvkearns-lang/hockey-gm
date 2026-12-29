@@ -47,6 +47,25 @@ export function loadFromJson(text: string, file?: LeagueFile, careers?: CareersF
   for (const g of s.schedule as unknown[]) {
     if (!isObj(g) || typeof g.id !== 'string' || typeof g.day !== 'number' || !ids.has(g.home as string) || !ids.has(g.away as string)) bad('schedule', 'holds a game without id and day or naming an unknown team');
   }
+  if (s.health !== undefined) {
+    const h = s.health;
+    if (!isObj(h) || !Array.isArray(h.cases) || !isObj(h.latest) || !isObj(h.reserves)
+      || Object.entries(h.reserves).some(([team, pool]) => !ids.has(team) || !Array.isArray(pool)
+        || pool.some(p => !isObj(p) || typeof p.id !== 'string' || !p.id.startsWith('emergency-')
+          || typeof p.name !== 'string' || !isObj(p.attrs) || !isObj(p.contract)))
+      || h.cases.some(c => !isObj(c) || !ids.has(c.team as string) || typeof c.id !== 'string'
+        || typeof c.game !== 'string' || typeof c.season !== 'string' || typeof c.other !== 'string'
+        || typeof c.name !== 'string' || typeof c.diagnosis !== 'string' || !Number.isSafeInteger(c.period)
+        || !Number.isFinite(c.elapsed) || !['hit', 'save', 'block'].includes(c.kind as string)
+        || !['Upper body', 'Lower body'].includes(c.region as string) || !Number.isSafeInteger(c.day)
+        || !Number.isSafeInteger(c.cleared) || Number(c.day) >= Number(c.cleared)
+        || !Array.isArray(c.missed) || c.missed.some(g => typeof g !== 'string'))) {
+      bad('health', 'has an incomplete medical record');
+    } else {
+      // An edited or stale lookup must never clear a player early.
+      h.latest = Object.fromEntries(h.cases.map((c, i) => [c.id, i]));
+    }
+  }
   s.results = unpackResults(s.results);
   if (!isObj(s.results)) bad('results', 'is missing');
   if (!['regular', 'playoffs', 'done'].includes(s.phase as string)) bad('phase', `is ${JSON.stringify(s.phase)}`);

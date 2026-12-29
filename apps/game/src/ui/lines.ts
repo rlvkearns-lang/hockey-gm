@@ -87,6 +87,7 @@ const phaseByApp = new WeakMap<App, { club: string; season?: string; seed?: numb
 const benchesByApp = new WeakMap<App, { from: App['from']; summary: App['summary']; open: Set<LineGroupKey> }>();
 /** The chip's last row, as parts: "12 GP", "4 G", "7 A"; a goalie's "9 GP", "6 W", ".917"; the contract's "$7.5M", "3 yrs", "UFA". */
 function lastParts(o: LineOption, side: Side, phase: Phase = 'regular'): string[] {
+  if (side === 'contract' && o.recall) return ['Emergency recall'];
   if (side === 'contract') return o.contract === null ? ['—'] : [money(o.contract.capHit), yrs(o.contract.yearsLeft), o.contract.expiry];
   if (phase === 'playoffs') {
     const s = o.playoffs;
@@ -175,6 +176,11 @@ export async function linesPage(app: App, root: HTMLElement, args: string[] = []
     } }, h('span', null, name));
     switcher.append(button);
   }
+  // The temporary call-up fills a hole for one night at a time. Keep
+  // the slot open when taking control, so his return isn't a stale lock.
+  const permanent = (id: string) => v.skaters.some(p => p.id === id && p.recall) ? '' : id;
+  // Changes elsewhere shouldn't override the starter's job on clearance.
+  const savedGoalie = () => v.goalie.returning ?? v.goalie.own;
   const control = h('select', { 'data-line-control': '', 'aria-label': 'Lineup control' },
     h('option', { value: 'coach' }, 'Coach'),
     h('option', { value: 'shared' }, 'Shared'),
@@ -195,9 +201,9 @@ export async function linesPage(app: App, root: HTMLElement, args: string[] = []
       // personal choice, the chosen starter or the existing rotation.
       const next = lineupOf(v);
       for (const { key, coach } of v.groups) {
-        if (coach) next.own[key] = { coach: false, units: next.playing[key] };
+        if (coach) next.own[key] = { coach: false, units: next.playing[key].map(row => row.map(permanent)) };
       }
-      void send({ ...patchOf(next.own, v.goalie.own), lineControl: 'manual' }, 'Manual lineup');
+      void send({ ...patchOf(next.own, savedGoalie()), lineControl: 'manual' }, 'Manual lineup');
     }
   };
   body.before(h('label', { class: 'line-authority' }, 'Lineup control', control));
@@ -262,7 +268,7 @@ export async function linesPage(app: App, root: HTMLElement, args: string[] = []
   function commit(m: Moved | null, done: string): void {
     picked = null;
     draw();
-    if (m !== null) void send(patchOf(m.own, v.goalie.own, m.locks), done);
+    if (m !== null) void send(patchOf(m.own, savedGoalie(), m.locks), done);
   }
   function swap(a: SlotRef, b: SlotRef): void {
     const A = shown(lineup, a), B = shown(lineup, b);
@@ -284,7 +290,7 @@ export async function linesPage(app: App, root: HTMLElement, args: string[] = []
   function move(from: HTMLElement, to: HTMLElement): boolean {
     // Both chips must still be on the page and usable: a redraw in between made any other pair stale.
     if (busy || !from.isConnected || !to.isConnected || (from as HTMLButtonElement).disabled) return false;
-    if (!isSlot(to) || (to as HTMLButtonElement).disabled) return false;
+    if (from.dataset.recall || to.dataset.recall || !isSlot(to) || (to as HTMLButtonElement).disabled) return false;
     const target = refOf(to);
     if (isSlot(from)) {
       const src = refOf(from);
@@ -298,6 +304,7 @@ export async function linesPage(app: App, root: HTMLElement, args: string[] = []
 
   /** A click on a chip: pick it up, put it down, or move the picked one onto it. */
   function click(chip: HTMLElement): void {
+    if (chip.dataset.recall) return;
     const me: Picked | null = isSlot(chip) ? { kind: 'slot', ref: refOf(chip) } : isTray(chip) ? { kind: 'tray', group: chip.dataset.tray as LineGroupKey, id: chip.dataset.player! } : null;
     if (me === null) return;
     const now = picked;
@@ -328,7 +335,7 @@ export async function linesPage(app: App, root: HTMLElement, args: string[] = []
       // Replace the card's unlabelled save percentage with both named rates.
       if (totals) parts[2] = `SV% ${totals.svPct || '—'} · GAA ${totals.gaa || '—'}`;
     }
-    return `${o.position} ${o.overall}, ${handWords(o.position, o.shoots)}, age ${o.age}, ${parts.join(', ')}`;
+    return `${o.recall ? 'Emergency recall, ' : ''}${o.position} ${o.overall}, ${handWords(o.position, o.shoots)}, age ${o.age}, ${parts.join(', ')}`;
   };
   // Size the card to its tallest readout. Only the selected one is visible or announced.
   const readout = (o: LineOption, mode: Phase | 'contract') => {
@@ -373,6 +380,7 @@ export async function linesPage(app: App, root: HTMLElement, args: string[] = []
       type: 'button', class: `chip${on ? ' picked' : ''}${slot.off ? ' off' : ''}${slot.lock !== '' && slot.lock === slot.playing ? ' locked' : ''}`,
       'aria-label': `${g.label}, ${g.units[ui]!.label}, ${slot.label}: ${o ? `${o.name}, ${ariaOf(o)}` : 'empty'}${slot.lock !== '' && slot.lock === slot.playing ? ', locked' : ''}`,
       'aria-pressed': on ? 'true' : 'false',
+      'data-recall': o?.recall ? 'true' : null, 'aria-disabled': o?.recall ? 'true' : null,
       'data-group': g.key, 'data-unit': ui, 'data-slot': si, 'data-player': slot.playing, 'data-own': slot.own, 'data-lock': slot.lock,
     }, ...chipFace(o, '—', isLineGroup(g.key) && !expanded));
   }
@@ -389,9 +397,11 @@ export async function linesPage(app: App, root: HTMLElement, args: string[] = []
   /** The lock mark beside a chip in a group the coach decides: pressed = locked; clicking toggles. */
   function lockButton(g: LineGroup, ui: number, si: number): HTMLButtonElement {
     const slot = g.units[ui]!.slots[si]!, locked = slot.lock !== '';
+    const reserved = v.injured?.find(p => p.id === slot.lock);
     return h('button', {
       type: 'button', class: `lock${locked ? ' on' : ''}`, 'aria-label': `${locked ? 'Unlock' : 'Lock'}: ${g.units[ui]!.label} ${slot.label}`, 'aria-pressed': locked ? 'true' : 'false',
-      'data-lock-group': g.key, 'data-lock-unit': ui, 'data-lock-slot': si, disabled: !locked && slot.playing === '',
+      title: reserved ? `Reserved for ${reserved.name}` : null,
+      'data-lock-group': g.key, 'data-lock-unit': ui, 'data-lock-slot': si, disabled: !locked && (slot.playing === '' || byId().get(slot.playing)?.recall === true),
     }, h('span', { class: 'lock-mark', 'aria-hidden': 'true' }));
   }
 
@@ -404,9 +414,9 @@ export async function linesPage(app: App, root: HTMLElement, args: string[] = []
       const locks = Object.fromEntries(Object.entries(lineup.locks).filter(([k]) => !k.startsWith(`${g.key}:`)));
       next[g.key].coach = box.checked;
       // Taking a group over starts from the coach's current choice.
-      if (!box.checked) next[g.key].units = g.units.map((u) => u.slots.map((s) => s.playing));
+      if (!box.checked) next[g.key].units = g.units.map((u) => u.slots.map((s) => permanent(s.playing)));
       picked = null;
-      const patch = patchOf(next, v.goalie.own, locks);
+      const patch = patchOf(next, savedGoalie(), locks);
       if (box.checked && v.control === 'manual') patch.lineControl = 'shared';
       void send(patch, box.checked ? `${g.label}: coach` : `${g.label}: yours`);
     });
@@ -479,10 +489,10 @@ export async function linesPage(app: App, root: HTMLElement, args: string[] = []
     const choose = (id: string | null, o: LineOption | undefined) => h('button', {
       type: 'button', class: `chip goalie-chip${id === null ? ' rotate' : ''}`, 'data-goalie': id ?? '', 'aria-pressed': v.goalie.own === id ? 'true' : 'false',
       'aria-label': o ? [o.name, role(o), ariaOf(o)].filter(Boolean).join(', ') : null,
-      'aria-disabled': o?.scratched ? 'true' : null,
+      'aria-disabled': o?.scratched || o?.recall ? 'true' : null,
       onclick: (e: Event) => {
         // The delegated chip handler opens the profile. Don't also set a starter.
-        if (busy || o?.scratched || (e.target as Element).closest('.chip-name[data-go]')) return;
+        if (busy || o?.scratched || o?.recall || (e.target as Element).closest('.chip-name[data-go]')) return;
         picked = null;
         void send({ goalie: id }, id === null ? 'Starter: coach rotates' : `Starter: ${o?.name ?? id}`);
       },
@@ -494,7 +504,7 @@ export async function linesPage(app: App, root: HTMLElement, args: string[] = []
     const row = (o: LineOption) => {
       const chip = choose(o.id, o);
       if (o.scratched) chip.classList.add('scratched');
-      return v.goalies.length > 2 || o.scratched ? h('div', { class: 'goalie-row' }, chip, scratchButton(o, 'goalie-scratch')) : chip;
+      return !o.recall && (v.goalies.length > 2 || o.scratched) ? h('div', { class: 'goalie-row' }, chip, scratchButton(o, 'goalie-scratch')) : chip;
     };
     return h('section', { class: 'panel group', 'data-group': 'goalie' }, h('h2', null, 'Goaltenders'),
       h('div', { class: 'goalies', role: 'group', 'aria-label': 'Starting goalie', style: `--goalie-count:${v.goalies.length}` },
@@ -560,6 +570,7 @@ export async function linesPage(app: App, root: HTMLElement, args: string[] = []
     // Disabling Scratch/Dress can blur it. If the user has moved on, follow their current focus.
     const active = document.activeElement;
     const focus = active instanceof HTMLElement && body.contains(active) ? active : active === document.body ? disabledAction : undefined;
+    const recalls = [...v.skaters, ...v.goalies].filter(o => o.recall);
     const scratched = v.skaters.filter((o) => o.scratched);
     const even = h('div', { class: 'even-board', hidden: unitView !== 'even' && unitView !== 'all' },
       groups[0]!, groups[1]!, goaliePanel());
@@ -572,6 +583,10 @@ export async function linesPage(app: App, root: HTMLElement, args: string[] = []
     if (results && body.querySelector<HTMLDetailsElement>('details.unit-results')?.open) results.open = true;
     body.replaceChildren(
       notes ?? '',
+      v.injured?.length ? h('p', { class: 'small' }, h('b', null, 'Injured　'),
+        ...v.injured.flatMap((p, i) => [i ? '　' : '', playerLink(p.id, p.name), ' · ', p.medical])) : '',
+      recalls.length ? h('p', { class: 'small' }, h('b', null, 'Emergency recall　'),
+        ...recalls.flatMap((p, i) => [i ? ', ' : '', playerLink(p.id, p.name, p.position)])) : '',
       ...v.skaters.flatMap(p => p.roleStatus ? [roleLink(p, true)!] : []),
       unitView === 'scratches' ? scratches() : scratched.length === 0 ? '' : h('p', { class: 'small' }, h('b', null, 'Scratched: '), ...scratched.flatMap((o, i) => [i > 0 ? ', ' : '', playerLink(o.id, o.name, o.position)])),
       even, special, results ?? '');
@@ -620,7 +635,7 @@ export async function linesPage(app: App, root: HTMLElement, args: string[] = []
     const m = b.getAttribute('aria-pressed') === 'true' ? unlockSlot(lineup, r) : lockSlot(lineup, r);
     if (m === null) return;
     draw();
-    void send(patchOf(m.own, v.goalie.own, m.locks), b.getAttribute('aria-pressed') === 'true' ? `${slotName(r)}: coach` : `${slotName(r)}: locked`);
+    void send(patchOf(m.own, savedGoalie(), m.locks), b.getAttribute('aria-pressed') === 'true' ? `${slotName(r)}: coach` : `${slotName(r)}: locked`);
   });
   body.addEventListener('contextmenu', (e) => { if ((e.target as Element).closest('.chip') !== null) e.preventDefault(); });
   // Escape puts the picked one down.
@@ -637,7 +652,7 @@ export async function linesPage(app: App, root: HTMLElement, args: string[] = []
   // hold (a swipe before that is the page scrolling). While a chip is dragged the page does not scroll.
   body.addEventListener('pointerdown', (e) => {
     const chip = (e.target as Element).closest<HTMLButtonElement>('.chip');
-    if (chip === null || busy || chip.disabled || (!isSlot(chip) && !isTray(chip))) return;
+    if (chip === null || busy || chip.dataset.recall || chip.disabled || (!isSlot(chip) && !isTray(chip))) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     const touch = e.pointerType !== 'mouse';
     // No text is selected from the first press, before the drag has begun.

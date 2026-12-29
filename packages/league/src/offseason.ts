@@ -27,6 +27,8 @@ import { tradeDay } from './trade-day';
 import { marketProblems } from './market-gm';
 import { rollPicks } from './picks';
 import { askOf, directionsOf, lowerOf, minimumHit } from './value';
+import { nextHealth } from './injuries';
+import { prepareReserves } from './medical-roster';
 import { mix32 } from './util';
 import type { FreeAgent, Alumnus, CareerBook, LastSeason, ClubState, Contract, Dev, HistoryEntry, LeaguePlayer, LeagueState, Mover, OffseasonPlayer, OffseasonSummary, Prospect, Signing, YearMoves } from './types';
 
@@ -644,6 +646,7 @@ export function startNextSeason(input: LeagueState): LeagueState {
   const starred = rest.starred === undefined || prospects === undefined ? undefined : rest.starred.filter((id) => prospects!.some((p) => p.id === id));
   const next: LeagueState = {
     ...rest,
+    ...(state.health ? { health: nextHealth(state, start) } : {}),
     ...(prospects !== undefined ? { prospects } : {}),
     ...(starred !== undefined ? { starred } : {}),
     ...(market !== undefined ? { market } : {}),
@@ -654,6 +657,7 @@ export function startNextSeason(input: LeagueState): LeagueState {
     records, stats: { regular: emptyBook(), playoffs: emptyBook() },
     trend: null, offseason: null,
   };
+  if (next.health) for (const team of next.clubs) prepareReserves(next, team);
   // Old summer saves can still supply a playoff debut just before the books
   // are cleared. Never count it in regular-season milestones.
   const needsRecovery = (id: string) => !state.careers?.[id]?.p.some(row => row[0] === year - 1);

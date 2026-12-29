@@ -1,4 +1,6 @@
 /** Changing one club (the owner's lines, units, tactics, goalie, scratches): a new state, the old one untouched. */
+import { injuryFor } from './injuries';
+import { prepareReserves } from './medical-roster';
 import { slotWords } from './coach';
 import { TUNING } from './tuning';
 import type { ClubState, LeaguePlayer, LeagueState } from './types';
@@ -151,8 +153,34 @@ export function setClub(state: LeagueState, clubId: string, patch: ClubPatch): L
   const goalies = avail.length - skaters;
   if (skaters < 5) throw new Error(`The ${club.name} must keep at least five skaters available (${skaters} left after scratches)`);
   if (goalies < 1) throw new Error(`The ${club.name} must keep a goalie available`);
-  validate(club, patch, state.clubs[i]!);
+  const before = state.clubs[i]!;
+  validate(club, patch, before);
+  // A standing order can wait for clearance. The GM may edit another
+  // line without losing it, but cannot put a hurt man in a new spot.
+  if (state.health) {
+    const eligible = (id: string, held?: string) => {
+      if (!id || id === held) return;
+      const absence = injuryFor(state, id);
+      if (absence) throw new Error(absence.name + ' is injured');
+    };
+    for (const id of club.scratches) if (!before.scratches.includes(id)) eligible(id);
+    if ('scratches' in patch && club.players.some(p => p.position === 'G' && !injuryFor(state, p.id)) &&
+        !avail.some(p => p.position === 'G' && !injuryFor(state, p.id)))
+      throw new Error(`The ${club.name} must keep a healthy goalie available`);
+    for (const [key, id] of Object.entries(club.locks ?? {})) eligible(id, before.locks?.[key]);
+    eligible(club.goalie ?? '', before.goalie ?? '');
+    eligible(club.lines?.goalie ?? '', before.lines?.goalie);
+    const check = (rows?: string[][], old?: string[][]) => rows?.forEach((row, i) =>
+      row.forEach((id, j) => eligible(id, old?.[i]?.[j])));
+    for (const k of ['forwards', 'defence'] as const) check(club.lines?.[k], before.lines?.[k]);
+    for (const k of ['powerPlay', 'penaltyKill', 'overtime'] as const) check(club.units?.[k], before.units?.[k]);
+  }
   const clubs = state.clubs.slice();
   clubs[i] = club;
-  return { ...state, clubs };
+  const updated = { ...state, clubs };
+  if (state.health && 'players' in patch) {
+    updated.health = { ...state.health, reserves: { ...state.health.reserves } };
+    prepareReserves(updated, club);
+  }
+  return updated;
 }

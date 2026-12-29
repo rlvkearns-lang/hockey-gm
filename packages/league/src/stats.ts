@@ -34,6 +34,7 @@ export function addGame(book: StatBook, r: SimResult, club: { home: string; away
 function roster(state: LeagueState): Map<string, { name: string; number: number; position: string }> {
   const m = new Map<string, { name: string; number: number; position: string }>();
   for (const r of [...(state.offseason?.retired ?? []), ...(state.offseason?.released ?? [])]) m.set(r.id, { name: r.name, number: 0, position: r.position });
+  for (const pool of Object.values(state.health?.reserves ?? {})) for (const p of pool) m.set(p.id, p);
   for (const c of state.clubs) for (const p of c.players) m.set(p.id, p);
   return m;
 }

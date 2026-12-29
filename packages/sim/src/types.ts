@@ -5,6 +5,12 @@
 import type { Side, TeamDef } from '@hockey/engine';
 import type { KINDS } from './ratings';
 
+// Event evidence for post-game assessment. No medical RNG in the scoring stream.
+export type ContactPlay = {
+  kind: 'save' | 'hit' | 'block'; side: Side; id: string; other: string;
+  period: number; elapsed: number; shot?: ShotKind;
+};
+
 export type Strength = 'even' | 'powerPlay' | 'shortHanded';
 
 /** The blocking side's lead at the attempt, with elapsed seconds measured from the start of this period. */
@@ -31,6 +37,7 @@ export type SimSetup = {
   /** Keep five-on-five results for this side's forward lines and defence pairs. */
   trackUnits?: Side;
   /** Observe credited blocks as they happen, without keeping a play log in the box score. */
+  onContact?: (play: ContactPlay) => void;
   onBlock?: (play: BlockPlay) => void;
 };
 

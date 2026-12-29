@@ -116,18 +116,18 @@ function draftedFact(d: PlayerView['drafted']): HTMLElement | null {
 }
 
 /** His contract under Club / Next game: the headline numbers, then each season. Labels and numbers only. */
-function contractBlock(c: Contract | null): HTMLElement {
+function contractBlock(c: Contract | null, exempt = false): HTMLElement {
   if (c === null) return h('div', { class: 'contract' }, h('h2', null, 'Contract'), h('p', { class: 'empty small' }, 'Contract — not on file'));
   const cols: Column<ContractYear>[] = [
     { key: 'season', label: 'Season', value: (y) => y.season, align: 'left', sortable: false },
-    { key: 'cap', label: 'Cap hit', value: (y) => y.capHit, render: (y) => money(y.capHit), sortable: false },
+    { key: 'cap', label: 'Cap hit', value: (y) => y.capHit, render: (y) => exempt ? 'Exempt' : money(y.capHit), sortable: false },
     { key: 'salary', label: 'Salary', value: (y) => y.salary, render: (y) => money(y.salary), sortable: false },
     { key: 'clause', label: 'Clause', value: (y) => y.clause ?? '', align: 'left', render: (y) => y.clause ?? '', sortable: false },
   ];
   return h('div', { class: 'contract' },
     h('h2', null, 'Contract'),
     h('div', { class: 'kvs' },
-      kv('Cap hit', money(c.capHit)),
+      kv('Cap hit', exempt ? 'Exempt' : money(c.capHit)),
       kv('Through', c.through),
       h('div', { class: 'kv kv-boxes' }, endBadge(c.expiry), clauseBadge(c.clause))),
     sortableTable<ContractYear>(cols, c.years, { class: 'compact contract-years' }));
@@ -191,7 +191,7 @@ function awardsBlock(v: PlayerView): HTMLElement | null {
 /** "Trade" at the end of the profile tabs while the window is open: opens the Trades page with him in the deal (another team's man in its box, the GM's own in his). */
 function tradeButton(app: App, v: PlayerView): HTMLElement | null {
   const t = app.summary?.trade;
-  if (t === undefined || t === null || !t.open || v.freeAgent !== undefined || v.retired === true || v.contract === null || v.club === '') return null;
+  if (v.assignment || t === undefined || t === null || !t.open || v.freeAgent !== undefined || v.retired === true || v.contract === null || v.club === '') return null;
   return h('button', {
     type: 'button', class: 'mini trade-man', 'data-act': 'trade', 'aria-label': `Trade ${v.name}`,
     onclick: () => { carryMan(v.mine ? null : v.club, v.id); app.go('#/trades'); },
@@ -368,7 +368,7 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
     return;
   }
 
-  const status = v.status === 'scratched' ? 'Scratched' : v.status === 'reserve' ? 'Not dressed' : v.slot ?? 'Dressed';
+  const status = v.medical ? 'Out' : v.status === 'scratched' ? 'Scratched' : v.status === 'reserve' ? 'Not dressed' : v.slot ?? 'Dressed';
   const hand = goalie ? (v.catches === 'R' ? 'Catches R' : 'Catches L') : v.shoots === 'R' ? 'Shoots R' : 'Shoots L';
   const metric = (label: string | HTMLElement, value: string | number) => h('div', null,
     h('span', { class: 'mono-line' }, label),
@@ -382,7 +382,7 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
     ), h('div', { class: 'pl-metrics' },
       h('div', { class: 'big-ovr num', title: 'Overall' }, h('span', { class: 'mono-line' }, 'OVR'), h('strong', null, v.overall, trendMark(v.trend))),
       metric('Pot', v.potential?.range && !v.potential.locked ? v.potential.range.join('–') : v.potential?.tier ?? '—'),
-      v.freeAgent ? metric('Asking', capM(v.freeAgent.ask.capHit)) : metric('Cap hit', v.contract ? capM(v.contract.capHit) : '—'),
+      v.assignment ? metric('Cap hit', 'Exempt') : v.freeAgent ? metric('Asking', capM(v.freeAgent.ask.capHit)) : metric('Cap hit', v.contract ? capM(v.contract.capHit) : '—'),
       v.freeAgent ? metric('Years', v.freeAgent.ask.years) :
         metric(h('span', null, h('span', { class: 'signed-prefix' }, 'Signed '), 'through'), v.contract?.through ?? '—')));
   bannerColour(banner, v.freeAgent ? v.freeAgent.from ?? '' : v.club);
@@ -397,7 +397,10 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
       v.freeAgent ? kv('Asks', termsText(v.freeAgent.ask)) : null,
       v.freeAgent ? kv('Last team', v.freeAgent.from === null ? '—' : clubLink(v.freeAgent.from, true)) : null,
       v.teams && v.teams.length > 1 ? kv('This season', h('span', { class: 'teams-season' }, ...v.teams.map(t => clubLink(t, false)))) : null,
+      v.assignment ? kv('Assignment', v.assignment) : null,
       v.freeAgent ? null : kv('Next game', status),
+      v.medical ? kv('Injured', v.medical) : null,
+      v.injuryGame ? kv('Game', h('a', { href: boxHref(v.injuryGame.game) }, dateShort(v.injuryGame.date))) : null,
       draftedFact(v.drafted)));
 
   const ratings = h('section', { class: 'panel' }, h('div', { class: 'ratings' }, ...v.ratings.map((g) => h('div', { class: 'rgroup' },
@@ -439,7 +442,7 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
     h('p', { class: 'back' }, h('a', { href: app.from?.hash ?? (v.freeAgent !== undefined ? '#/free-agents' : v.mine ? '#/roster' : `#/club/${v.club}`) }, '‹ ', app.from?.label ?? (v.freeAgent !== undefined ? 'Free agents' : v.mine ? 'Your team' : clubName(v.club)))),
     h('div', { class: 'pl-id pl-profile' }, banner, roleLink(v), profileViews(app, root, id, args[1], seasonStrip(v, app.summary?.season), [
       ['Overview', overview(v, head)], ['Attributes', ratings], ['Development', development(v)], ['Game log', log],
-      ['Career', seasons], ['Contract', v.freeAgent ? null : contractBlock(v.contract)],
+      ['Career', seasons], ['Contract', v.freeAgent ? null : contractBlock(v.contract, !!v.assignment)],
       ['Transactions', historyBlock(v)], ['Awards', awardsBlock(v)],
       ['Notes', playerNotes(app, v)],
     ], tradeButton(app, v))));

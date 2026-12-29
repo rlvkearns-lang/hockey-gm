@@ -64,6 +64,7 @@ export type GameState = {
   home: TeamState;
   away: TeamState;
   goals: GoalSummary[];
+  onContact?: SimSetup['onContact'];
   onBlock?: SimSetup['onBlock'];
   rng: Rng;
   faceoffNext: boolean;
@@ -225,6 +226,7 @@ export function penaltyShot(g: GameState, att: TeamState, def: TeamState, period
   if (!emptyNet) def.goalieLine.shotsAgainst++;
   if (!emptyNet && !(g.rng.next() < shotChance(att, att.on[slot]!, def))) {
     def.goalieLine.saves++;
+    g.onContact?.({ kind: 'save', side: def.side, id: def.goalieLine.id, other: sc.id, period, elapsed: clock });
     return;
   }
   att.score++;
@@ -253,6 +255,8 @@ function shotOnGoal(g: GameState, att: TeamState, def: TeamState, shooter: numbe
     up(T.neutral + att.edge, T.goal.unitEdge) * att.dangerF * def.tactics.dangerAgainst * gl.kindF[kind]! * side * def.goalieNight;
   if (rng.next() < p) { goal(g, att, def, shooter, passer, kind, period, clock); return; }
   def.goalieLine.saves++;
+  g.onContact?.({ kind: 'save', side: def.side, id: def.goalieLine.id, other: lineAt(att, shooter).id,
+    period, elapsed: clock, shot: KINDS[kind]! });
   if (kind !== REBOUND && rng.next() < gl.rebound) {
     const second = pickOn(g, att, netW);
     if (second < 0) return;
@@ -280,6 +284,8 @@ function attempt(g: GameState, att: TeamState, def: TeamState, period: number, c
       const line = lineAt(def, blocker);
       line.blocks++;
       def.totals.blocks++;
+      g.onContact?.({ kind: 'block', side: def.side, id: line.id, other: lineAt(att, shooter).id,
+        period, elapsed: clock, shot: KINDS[kind]! });
       g.onBlock?.({
         side: def.side, blocker: line.id, shooter: lineAt(att, shooter).id, kind: KINDS[kind]!,
         period, elapsed: clock, margin: def.score - att.score,
@@ -292,13 +298,23 @@ function attempt(g: GameState, att: TeamState, def: TeamState, period: number, c
 }
 
 /** A Poisson count of events of mean `mean`, each credited to a man of `t` picked by `weight`. */
-function boxDraw(g: GameState, t: TeamState, mean: number, weight: (p: SkaterRates) => number, field: 'hits' | 'giveaways' | 'takeaways'): void {
+function boxDraw(g: GameState, t: TeamState, mean: number, weight: (p: SkaterRates) => number, field: 'hits' | 'giveaways' | 'takeaways', period = 0, start = 0, seconds = 0): void {
   const n = g.rng.poisson(mean);
   for (let k = 0; k < n; k++) {
     const i = pickOn(g, t, weight);
     if (i < 0) return;
     lineAt(t, i)[field]++;
     t.totals[field]++;
+    if (field === 'hits' && g.onContact) {
+      const opp = t === g.home ? g.away : g.home;
+      // Hits are drawn for the current stretch. Pair with an opponent on this
+      // shift and space hits inside the stretch without consuming a game draw.
+      if (opp.n > 0) {
+        const elapsed = start + seconds * (k + 1) / (n + 1);
+        const index = (Math.imul(Math.floor(elapsed * 1000) + t.totals.hits, 2654435761) >>> 0) % opp.n;
+        g.onContact({ kind: 'hit', side: opp.side, id: lineAt(opp, index).id, other: lineAt(t, i).id, period, elapsed });
+      }
+    }
   }
 }
 
@@ -369,14 +385,14 @@ export function playStretch(g: GameState, period: number, start: number, secs: n
     g.faceoffNext = true;
   }
 
-  boxScore(g, h, share, played);
-  boxScore(g, a, 1 - share, played);
+  boxScore(g, h, share, played, period, start);
+  boxScore(g, a, 1 - share, played, period, start);
   return played;
 }
 
 /** Hits, giveaways and takeaways of `t` with `own` of the play, and its skaters' ice time. */
-function boxScore(g: GameState, t: TeamState, own: number, secs: number): void {
-  boxDraw(g, t, T.hits.perSecond * secs * 2 * (1 - own) * (unitMean(t, hitW) / T.hits.reference) * t.tactics.hits, hitW, 'hits');
+function boxScore(g: GameState, t: TeamState, own: number, secs: number, period: number, start: number): void {
+  boxDraw(g, t, T.hits.perSecond * secs * 2 * (1 - own) * (unitMean(t, hitW) / T.hits.reference) * t.tactics.hits, hitW, 'hits', period, start, secs);
   boxDraw(g, t, T.giveaways.perSecond * secs * 2 * own * unitMean(t, giveF), giveW, 'giveaways');
   boxDraw(g, t, T.takeaways.perSecond * secs * 2 * (1 - own) * (unitMean(t, takeW) / T.takeaways.reference) * t.tactics.takeaways, takeW, 'takeaways');
   for (let i = 0; i < t.n; i++) {

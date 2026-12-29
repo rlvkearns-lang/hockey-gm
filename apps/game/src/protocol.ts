@@ -93,7 +93,7 @@ export type Request =
   /** First message: the league file (the page bundles it once and hands it over). */
   | { type: 'init'; file: LeagueFile; careers?: CareersFile; prospects?: ProspectsFile; records?: RecordsFile; comps?: CompsFile; picks?: PicksFile }
   /** `keep`: carry the user club's lines, units, goalie, scratches and tactics over from the game in progress. */
-  | { type: 'new'; club: string; seed: number; keep?: boolean }
+  | { type: 'new'; club: string; seed: number; keep?: boolean; injuries?: boolean }
   | { type: 'load'; json: string }
   /** Home needs the rival PP counts after full box scores expire. Other callers keep the league's default archive. */
   | { type: 'sim'; stop: SimStop; archiveSpecialTeams?: boolean }
@@ -181,7 +181,7 @@ export type StopButton = { stop: NamedStop; label: string };
 
 /** The top bar: the user club's record, the date, the phase and the sim buttons it allows. */
 export type Summary = {
-  season: string; seed: number; userClub: string;
+  season: string; seed: number; userClub: string; injuries?: boolean;
   record: { gp: number; w: number; l: number; otl: number; pts: number };
   /** The next day to play (YYYY-MM-DD); after the final, the day after it. */
   date: string;
@@ -313,6 +313,7 @@ export type BoxGoal = {
   gwg: boolean;
 };
 export type BoxView = {
+  injuries?: { id: string; name: string; team: string; period: string; clock: string; play: string; other: string; otherName: string; region: string }[];
   id: string; date: string; label: string | null;
   home: string; away: string;
   score: { home: number; away: number };
@@ -351,7 +352,9 @@ export type RosterRow = RosterStats & {
   id: string; name: string; number: number; position: string; age: number; overall: number; shoots: string;
   style: string | null; secondary: string | null; badges: string[];
   /** Scratched by the owner; dressed (in the line-up); or not dressed (the coach or the owner's lines leave him out). */
-  status: 'dressed' | 'scratched' | 'reserve';
+  status: 'dressed' | 'scratched' | 'reserve' | 'injured';
+  medical?: string;
+  recall?: boolean;
   /** Where he plays: "Line 1 C", "Pair 2 RD", "Starter", "Backup". */
   slot: string | null;
   /** The same counts from this season's playoffs; null for a man with no playoff game. */
@@ -382,6 +385,7 @@ export type RosterView = {
 
 /** `style`: his type, "secondary primary" ("Playmaker Sniper"), the primary alone when pure, null for a goalie or a man with none. `record`: a goalie's "W-L-OTL · .917" once he has played, else ''. */
 export type LineOption = {
+  recall?: boolean;
   roleStatus?: string;
   id: string; name: string; nhlId?: number;
   /** Display label, primary first (e.g. RW/LW). The actual slot has its own label. */
@@ -401,6 +405,7 @@ export type LineGroupKey = 'forwards' | 'defence' | 'powerPlay' | 'penaltyKill' 
 export type LineGroup = { key: LineGroupKey; label: string; coach: boolean; units: { label: string; slots: LineSlot[] }[] };
 export type UnitResults = NonNullable<import('@hockey/sim').SimResult['units']>;
 export type LinesView = {
+  injured?: { id: string; name: string; medical: string }[];
   control?: ClubPatch['lineControl'];
   together?: { regular: UnitResults; playoffs: UnitResults };
   club: string;
@@ -410,7 +415,7 @@ export type LinesView = {
    * The owner's starter (null: the coach rotates), and the coach's choice; `backupEvery`: the backup starts one game in
    * this many besides back-to-backs (the league's backupEvery for the gap between the two goalies' overalls).
    */
-  goalie: { own: string | null; starter: string; backup: string | null; backupEvery: number };
+  goalie: { own: string | null; returning?: string; starter: string; backup: string | null; backupEvery: number };
   notes: string[];
   /** A man of this team has played a playoff game this season; `inPlayoffs`: and the playoffs are on now (the chips show playoff numbers first). */
   hasPlayoffs: boolean; inPlayoffs: boolean;
@@ -444,6 +449,9 @@ export type GameLogRow = {
 /** `split`: his line with one team in a season a trade split (the season's own row, team TOT, holds the whole of it). */
 export type CareerRow = { label: string; team: string; kind: 'real' | 'part' | 'sim' | 'now' | 'split' | 'total'; cells: string[] };
 export type PlayerView = {
+  medical?: string;
+  assignment?: 'Emergency recall' | 'Minors';
+  injuryGame?: { game: string; date: string };
   roleOffer?: { key: string; label: string }; roleStatus?: string;
   interview?: import('@hockey/league').InterviewTurn[];
   deployment?: { label: string; members: { id: string; name: string; role: string }[] };
@@ -484,6 +492,8 @@ export type PlayerView = {
 
 /** What the hover card shows: the player page's own numbers in short. `season` is null before he has played; `categories` are the player page's group headings (label, whole rating). A man who retired this summer has `retired: true` and nothing else to show. */
 export type PlayerCard = {
+  medical?: string;
+  assignment?: 'Emergency recall' | 'Minors';
   id: string; name: string; number: number; position: string; /** His `shoots`; a goalie's catching hand. */ shoots: 'L' | 'R'; age: number; club: string; overall: number; trend: Trend;
   retired: boolean;
   /** With `retired`: released, not retired. */
@@ -596,13 +606,14 @@ export type Views = {
   talkList: TalkListView;
   talkThread: TalkThreadView;
   trades: TradesView;
-  tradeTargets: { cards: CardView[]; refused?: string };
+  tradeTargets: { cards: CardView[]; compensated?: CardView; refused?: string };
   dealCheck: DealCheck;
   buyOutCost: { hit: number; through: string; seasons: number };
 };
 
 /** The Contracts page: one row for each man signed for the coming season (an expiring man is in `expiring`, not here). `hits`: the cap hit in each of `seasons`, null where his deal does not cover it. `expiring` (row): his deal ends with the first season. */
 export type ContractRow = {
+  medical?: string;
   id: string; name: string; age: number; position: string; overall: number; hits: (number | null)[]; expiry: 'UFA' | 'RFA'; expiring: boolean;
   /** This season's clause, else the deal's. */
   clause: 'NMC' | 'NTC' | 'M-NTC' | 'M-NMC' | null;
@@ -615,6 +626,7 @@ export type ContractRow = {
  */
 export type MoodWord = 'Cold' | 'Cool' | 'Open' | 'Warm' | 'Keen';
 export type ExpiringRow = {
+  medical?: string;
   id: string; name: string; age: number; position: string; overall: number; /** His last cap hit; null for a man re-signed this summer (the old deal is gone). */ lastHit: number | null; status: 'UFA' | 'RFA'; ask: Terms; qualified: boolean | null; refused: number; counter: Terms | null; short: 'money' | 'longer' | 'shorter' | null; talks: boolean; signed: Terms | null; /** The clause he signed with (null when none or not signed). */ signedClause: 'NTC' | 'NMC' | null; /** The highest cap hit the cap rule accepts for him now. */ room: number;
   mood: MoodWord;
   /** His two wants and the years he prefers: null until "What matters" was said to him. */
@@ -650,7 +662,8 @@ export type ContractsView = {
   canBuyOut: boolean;
 };
 /** A man in the pool. `offers`: how many computer teams have an offer to him; `mine`: the GM's own offer and where it stands; `lost`: a man the GM bid for who signed elsewhere (he is not in the pool any more: `ask` is what he signed for). */
-export type FreeAgentRow = { id: string; name: string; age: number; position: string; type: string | null; overall: number; potential: Potential | null; from: string | null; ask: Terms; offers: number; mine: { terms: Terms; stand: OfferStand | null } | null; lost: { to: string; terms: Terms; reason: LostReason } | null; fits: boolean; barred: boolean; /** The highest cap hit the cap rule accepts for him now. */ room: number };
+export type FreeAgentRow = {
+  medical?: string; id: string; name: string; age: number; position: string; type: string | null; overall: number; potential: Potential | null; from: string | null; ask: Terms; offers: number; mine: { terms: Terms; stand: OfferStand | null } | null; lost: { to: string; terms: Terms; reason: LostReason } | null; fits: boolean; barred: boolean; /** The highest cap hit the cap rule accepts for him now. */ room: number };
 export type FreeAgentsView = { step: 'season' | 'resign' | 'fa' | 'done'; day: number; days: number; rows: FreeAgentRow[]; cap: CapView; auto: boolean; canBid: boolean; canSign: boolean };
 /** The reply to each market request: the fresh views, and the refusal's words when the league said no (the state is then unchanged). */
 export type MarketReply = { summary: Summary; contracts: ContractsView; freeAgents: FreeAgentsView; refused?: string };
@@ -811,6 +824,7 @@ export type TalkAiReply = { kept: boolean };
  */
 /** `over`: the GM's own staff would pay him less than 90% of his cap hit (after any share kept); a flag, no number. */
 export type AssetRow = {
+  medical?: string;
   player?: { pos: string; age: number; ovr: number; pot: string; g: number; a: number; pts: number; salary: number; years: number; photo: number | null;
     /** His potential as the player page draws it (stars, certainty, locked); null when none is shown. His clause now, and the last season of his contract. */
     potential: Potential | null; clause: string | null; until: string | null };

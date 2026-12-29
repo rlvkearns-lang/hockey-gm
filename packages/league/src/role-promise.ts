@@ -1,6 +1,7 @@
 /** A private commitment about games for a young skater. The actual ten boxes
  * settle it, even when the GM leaves the lineup to the coach or sims past it. */
 import { reviewTrial, type CoachRequest, type TrialBlock } from './coach-request';
+import { injuryFor } from './injuries';
 import { interviewFor } from './interviews';
 import { firstYear } from './labels';
 import { personalityOf } from './makeup';
@@ -11,9 +12,9 @@ import type { GameSlot, LeagueState } from './types';
 export type RolePromise = {
   coach?: CoachRequest;
   id: string; name: string; team: string; season: string; date: string;
-  /** Exact upcoming slots as of the conversation. played counts team games, dressed his appearances. */
+  /** A medically missed slot rolls forward. Only available games count toward played. */
   games: string[]; played: number; dressed: number;
-  outcome?: 'kept' | 'broken' | 'traded'; settled?: string;
+  outcome?: 'kept' | 'broken' | 'traded' | 'excused'; settled?: string;
 };
 
 const teamOf = (st: LeagueState) => st.clubs.find(c => c.id === st.userClub);
@@ -33,7 +34,12 @@ function appearance(st: LeagueState, slot: GameSlot, id: string): boolean | unde
   return box.result.skaters.some(s => s.id === id && slot[s.side] === st.userClub);
 }
 
+function missed(st: LeagueState, id: string, game: string): boolean {
+  return st.health?.cases.some(c => c.id === id && c.missed.includes(game)) ?? false;
+}
+
 function opportunity(st: LeagueState, id: string) {
+  if (injuryFor(st, id)) return;
   if (!/^p\d{4}-\d+$/.test(id) || st.phase !== 'regular' || st.offseason || latest(st, id)?.season === st.season) return;
   const team = teamOf(st), player = team?.players.find(p => p.id === id);
   if (!team || !player || player.position === 'G' || player.nhlId !== 0 || player.real !== null || player.age > 24) return;
@@ -45,7 +51,7 @@ function opportunity(st: LeagueState, id: string) {
   if (games.length !== 10) return;
   const arrival = st.trade?.got[id];
   const after = arrival?.season === st.season ? arrival.day : -1;
-  const recent = schedule.filter(g => g.day > after && st.results[g.id]).slice(-10).map(g => appearance(st, g, id));
+  const recent = schedule.filter(g => g.day > after && st.results[g.id] && !missed(st, id, g.id)).slice(-10).map(g => appearance(st, g, id));
   const dressed = recent.filter(Boolean).length;
   const limited = recent.length >= 3 && !recent.includes(undefined) && dressed * 10 < recent.length * 6;
   if (!team.scratches.includes(id) && !limited) return;
@@ -80,6 +86,7 @@ export function promiseRole(st: LeagueState, id: string, key: string): LeagueSta
 export function roleStatus(st: LeagueState, id: string): string | undefined {
   const r = latest(st, id);
   if (!r || r.season !== st.season) return;
+  if (r.outcome === 'excused') return 'Injury · ' + r.dressed + ' GP';
   if (r.outcome === 'traded') return 'Traded · ' + r.dressed + ' GP';
   return r.played ? `${r.dressed} of ${r.played} GP · 6 promised` : '6 GP promised · 10 left';
 }
@@ -104,10 +111,19 @@ export function settleRoles(st: LeagueState, blocks?: TrialBlock[]): LeagueState
   const changes: { role: RolePromise; before: number }[] = [];
   const next = roles.map(r => {
     if (r.outcome || r.team !== team.id || r.season !== st.season) return r;
-    let { played, dressed } = r;
-    while (played < r.games.length) {
-      const game = r.games[played]!;
+    let { played, dressed, games, coach } = r;
+    let excused = false;
+    while (played < games.length) {
+      const game = games[played]!;
       if (!st.results[game]) break;
+      if (missed(st, r.id, game)) {
+        const last = st.schedule.find(g => g.id === games.at(-1))!;
+        const later = st.schedule.filter(g => regular(r.team, g) && g.day > last.day).sort((a, b) => a.day - b.day)[0];
+        if (!later) { excused = true; break; }
+        games = [...games.slice(0, played), ...games.slice(played + 1), later.id];
+        if (coach?.game === game) coach = undefined;
+        continue;
+      }
       const slot = st.schedule.find(g => g.id === game);
       const on = slot && appearance(st, slot, r.id);
       if (on === undefined) break;
@@ -115,10 +131,11 @@ export function settleRoles(st: LeagueState, blocks?: TrialBlock[]): LeagueState
       if (on) dressed++;
     }
     const gone = !team.players.some(p => p.id === r.id);
-    if (played === r.played && !gone) return r;
-    const updated: RolePromise = { ...r, played, dressed };
-    if (played === 10 || gone) {
-      updated.outcome = played < 10 ? 'traded' : dressed >= 6 ? 'kept' : 'broken';
+    if (played === r.played && games === r.games && !gone && !excused) return r;
+    const updated: RolePromise = { ...r, played, dressed, games };
+    if (!coach) delete updated.coach;
+    if (played === 10 || gone || excused) {
+      updated.outcome = gone && played < 10 ? 'traded' : dressed >= 6 ? 'kept' : excused ? 'excused' : 'broken';
       updated.settled = todayOf(st);
     }
     changes.push({ role: updated, before: r.played });
@@ -138,11 +155,11 @@ function respond(st: LeagueState, r: RolePromise): LeagueState {
   const prospect = { id: r.id, name: r.name };
   // A trade ends our ability to dress him. No claim about who wanted
   // the move, and no promise or apology on the GM's behalf.
-  if (r.outcome === 'traded') return st;
+  if (r.outcome === 'traded' || r.outcome === 'excused') return st;
   const kept = r.outcome === 'kept';
   const out = remember(st, who, { what: kept ? 'keptRole' : 'brokeRole', about: r.id, weight: kept ? 0.6 : -1 });
   const me = personalityOf(st.seed, r.id);
-  if (kept && me.quiet > me.loyal) return out;
+  if (r.played < 10 || (kept && me.quiet > me.loyal)) return out;
   const last = st.schedule.find(g => g.id === r.games[9])!;
   const opponent = opponentOf(st, last);
   const played = appearance(st, last, r.id);

@@ -12,8 +12,8 @@ import { capMeter } from './cap-meter';
 import { logoMark } from './logos';
 import type { App } from './app';
 import { endBadge } from './badges';
-import { chip, h, playerLink, potStars } from './dom';
-import { cell, heldCell, marketVisits, offerForm, refusalLabel, runMarket, spaceCell } from './market';
+import { chip, h, potStars } from './dom';
+import { cell, heldCell, marketPlayer, marketVisits, offerForm, refusalLabel, runMarket, spaceCell } from './market';
 import { sortableTable, type Column } from './table';
 
 const wide = (): boolean => { try { return window.matchMedia('(min-width: 1280px)').matches; } catch { return false; } };
@@ -76,7 +76,7 @@ export async function freeAgentsPage(app: App, root: HTMLElement): Promise<void>
     form.hit.addEventListener('input', space);
     space();
     return h('div', { class: 'offer-form', 'data-man': r.id },
-      h('div', { class: 'of-head' }, playerLink(r.id, r.name), h('span', { class: 'muted num' }, `${positionLabel(r)} · ${r.age} · ${r.overall}`)),
+      h('div', { class: 'of-head' }, marketPlayer(r), h('span', { class: 'muted num' }, `${positionLabel(r)} · ${r.age} · ${r.overall}`)),
       h('div', { class: 'of-ask' }, h('span', { class: 'clock-k' }, 'Asks'), h('span', { class: 'num' }, termsText(r.ask))),
       form.el, left, r.barred ? h('span', { class: 'refusal' }, 'Barred') : null);
   }
@@ -117,7 +117,7 @@ export async function freeAgentsPage(app: App, root: HTMLElement): Promise<void>
 
     const grows = v.rows.some((r) => r.potential !== null);
     const cols: Column<FreeAgentRow>[] = [
-      { key: 'name', label: 'Player', value: (r) => r.name, align: 'left', class: 'c-name', render: (r) => playerLink(r.id, r.name) },
+      { key: 'name', label: 'Player', value: (r) => r.name, align: 'left', class: 'c-name', render: (r) => marketPlayer(r) },
       { key: 'age', class: 'c-age', label: 'Age', value: (r) => r.age },
       { key: 'pos', label: 'Pos', value: positionLabel, align: 'left', class: 'c-pos muted' },
       { key: 'type', class: 'c-type', label: 'Type', value: (r) => r.type ?? '', align: 'left', last: (r) => r.type === null, render: (r) => (r.type === null ? '' : h('span', { title: r.type }, typeAbbr(r.type) ?? r.type)) },

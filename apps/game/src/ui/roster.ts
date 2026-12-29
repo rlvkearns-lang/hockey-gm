@@ -33,6 +33,8 @@ export function shortBench(d: { skaters: number; goalies: number }): string | nu
 }
 
 function statusCell(r: RosterRow): HTMLElement {
+  if (r.medical) return h('span', { class: 'st st-out' }, 'Out · ', r.medical);
+  if (r.recall) return h('span', { class: 'st' }, r.slot ?? 'Not dressed', ' · Recall');
   if (r.status === 'scratched') return h('span', { class: 'st st-out' }, 'Scratched');
   if (r.status === 'reserve') return h('span', { class: 'st st-res', title: 'Not in the line-up for the next game' }, 'Not dressed');
   return h('span', { class: 'st' }, r.slot ?? 'Dressed');
@@ -54,13 +56,13 @@ export async function rosterPage(app: App, root: HTMLElement, args: string[], ro
   const growth = v.rows.some((r) => r.potential !== null);
   const pot: Column<RosterRow>[] = growth ? [{ key: 'pot', label: 'POT', title: 'Potential', value: (r) => r.potential?.stars ?? 0, render: (r) => (r.potential === null ? '' : potStars(r.potential.stars, r.potential)), stick: 84 }] : [];
   const age: Column<RosterRow> = { key: 'age', label: 'Age', value: (r) => r.age };
-  const next: Column<RosterRow> = { key: 'status', label: 'Next game', value: (r) => (r.status === 'scratched' ? 'zz' : r.status === 'reserve' ? 'z' : r.slot ?? ''), align: 'left', render: (r) => statusCell(r) };
+  const next: Column<RosterRow> = { key: 'status', label: 'Next game', value: (r) => (r.medical ? 'zzz' : r.status === 'scratched' ? 'zz' : r.status === 'reserve' ? 'z' : r.slot ?? ''), align: 'left', render: (r) => statusCell(r) };
   // Cap hit and the years left on the contract ("1 YR"); a man with none on file sorts last either way.
   const cap: Column<RosterRow> = { key: 'cap', label: 'CAP', title: 'Cap hit', value: (r) => r.cap ?? 0, last: (r) => r.cap === null, render: (r) => (r.cap === null ? '—' : money(r.cap)) };
   const until: Column<RosterRow> = { key: 'until', label: 'UNTIL', title: 'Years left on the contract', value: (r) => r.yearsLeft ?? 0, last: (r) => r.yearsLeft === null, render: (r) => (r.yearsLeft === null ? '—' : `${r.yearsLeft} YR`), ascFirst: true };
   const isD = (r: RosterRow) => r.position === 'LD' || r.position === 'RD';
   const skaters = [...v.rows.filter((r) => r.position !== 'G' && !isD(r)), ...v.rows.filter(isD)], goalies = v.rows.filter((r) => r.position === 'G');
-  const rowClass = (r: RosterRow) => (r.status === 'scratched' ? 'out' : r.status === 'reserve' ? 'reserve' : '');
+  const rowClass = (r: RosterRow) => (r.medical || r.status === 'scratched' ? 'out' : r.status === 'reserve' ? 'reserve' : '');
   const hasPlayoffs = v.hasPlayoffs;
   let phase: Phase = hasPlayoffs ? readPhase() : 'regular';
   let sort: { key: string; desc: boolean } | undefined;
@@ -169,6 +171,9 @@ export async function rosterPage(app: App, root: HTMLElement, args: string[], ro
     route === 'club' ? h('section', { class: 'panel' }, h('h2', null, 'Next'), v.next.length === 0 ? h('p', { class: 'empty' }, 'No games left')
       : h('ul', { class: 'list' }, ...v.next.map((g) => h('li', { class: g.label ? 'has-label' : null }, h('span', { class: 'when' }, dateShort(g.date)), opponent(g, v.club), g.label ? h('span', { class: 'muted small game-label' }, g.label) : null)))) : null);
   root.append(head, summary);
+  const absent = v.rows.filter(r => r.medical);
+  if (absent.length) root.append(h('p', { class: 'small' }, h('b', null, 'Injured　'),
+    ...absent.flatMap((r, i) => [i ? '　' : '', playerLink(r.id, r.name), ' · ', r.medical])));
   if (lineBoard) {
     if (phaseSwitch) root.append(phaseSwitch);
     root.append(lineBoard);

@@ -246,7 +246,7 @@ export function talkFromSaved(x: unknown): TalkState {
           || !Number.isInteger(r.dressed) || r.dressed < 0 || r.dressed > r.played
           || (r.coach !== undefined && (!r.coach || !r.games.includes(r.coach.game) || typeof r.coach.accepted !== 'boolean'
             || typeof r.coach.out !== 'string' || !r.coach.out || r.coach.out === r.id))
-          || (r.outcome !== undefined && (!['kept', 'broken', 'traded'].includes(r.outcome) || typeof r.settled !== 'string'))) {
+          || (r.outcome !== undefined && (!['kept', 'broken', 'traded', 'excused'].includes(r.outcome) || typeof r.settled !== 'string'))) {
         return bad('has an invalid role promise');
       }
     }

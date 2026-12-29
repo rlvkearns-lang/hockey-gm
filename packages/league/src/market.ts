@@ -136,22 +136,52 @@ function reserveFor(st: LeagueState, c: ClubState, upper: number, group: 'F' | '
   return GROUPS.reduce((s, g) => s + Math.max(0, TUNING.rookies.minimum[g] - have[g]) * hit, 0);
 }
 
-/** A computer team's decision on one expiring man: his ask when the team re-signs him, else null. `rights`: dollars of restricted men it will keep and sign at the end. */
+// After roughly a quarter of the season out, teams prefer one fewer
+// guaranteed year. Use games already missed, never a future medical date.
+// The same player can be on many teams' shortlists in free agency.
+const absences = new WeakMap<object, Map<string, number>>();
+function shorterTerm(st: LeagueState, id: string, years: number): number {
+  const cases = st.health?.cases;
+  if (years <= 1 || !cases?.length) return years;
+  let counts = absences.get(cases);
+  if (!counts) {
+    // Rollover resets missed games even for an injury carried into October.
+    counts = new Map<string, number>();
+    for (const c of cases) counts.set(c.id, (counts.get(c.id) ?? 0) + c.missed.length);
+    absences.set(cases, counts);
+  }
+  return (counts.get(id) ?? 0) >= 20 ? years - 1 : years;
+}
+
+/** A computer team's decision on one expiring man. `rights`: dollars of restricted men it will keep and sign at the end. */
 function wantsToKeep(st: LeagueState, c: ClubState, p: LeaguePlayer, upper: number, rights = 0): Terms | null {
   const dir = marketOf(st).directions[c.id];
   if (dir === undefined) throw new Error(`no direction for ${c.id}`);
   const rfa = isRfa(p);
   const ask = askOf(p, st, upper, rfa);
-  if (ask.capHit > teamPays(st, c.id, dir, p, upper, rfa)) return null;
+  const budget = teamPays(st, c.id, dir, p, upper, rfa);
+  if (ask.capHit > budget) return null;
   const g = groupOf(p.position);
-  if (cannotSign(st, c.id, p, ask, true, reserveFor(st, c, upper, g) + rights) !== null) return null;
+  const reserve = reserveFor(st, c, upper, g) + rights;
+  if (cannotSign(st, c.id, p, ask, true, reserve) !== null) return null;
   const mine = c.players.filter((q) => groupOf(q.position) === g);
   const rank = mine
     .map((q) => ({ id: q.id, pays: teamPays(st, c.id, dir, q, upper, isRfa(q)) }))
     .sort((a, b) => b.pays - a.pays || (a.id < b.id ? -1 : 1))
     .slice(0, M.keep[g]);
-  if (rank.some((r) => r.id === p.id) || (rfa && hasUpside(p, st))) return ask;
-  return null;
+  if (!rank.some((r) => r.id === p.id) && !(rfa && hasUpside(p, st))) return null;
+  // A direct re-signing must still meet his ask in equivalent dollars.
+  // Leave restricted rights and their reserved money alone.
+  const years = rfa ? ask.years : shorterTerm(st, p.id, ask.years);
+  if (years < ask.years) {
+    const shorter = { years, capHit: snapUp(ask.capHit / (1 - M.yearCost)) };
+    // The higher annual price must not squeeze out a restricted teammate
+    // whose negotiation is still to come.
+    const pending = c.players.reduce((s, q) => q.expiring && q.id !== p.id ? s + askOf(q, st, upper, isRfa(q)).capHit : s, 0);
+    const protectedReserve = reserve + Math.max(0, pending - rights);
+    if (shorter.capHit <= budget && cannotSign(st, c.id, p, shorter, true, protectedReserve) === null) return shorter;
+  }
+  return ask;
 }
 
 /** A computer team keeps the rights of a restricted man it tried and could not afford: it would pay at least `rights` of his ask. */
@@ -520,7 +550,7 @@ export function playFaDay(state: LeagueState, acting: boolean): LeagueState {
       if (made >= FA.offersPerDay) break;
       if (used.has(x.g)) continue;
       const own = x.f.from === id;
-      const years = Math.min(preferredYears(x.f.player, st), own ? M.maxYears.own : M.maxYears.other);
+      const years = shorterTerm(st, x.f.player.id, Math.min(preferredYears(x.f.player, st), own ? M.maxYears.own : M.maxYears.other));
       const capHit = Math.max(minimumHit(upper), Math.min(maxHitOf(upper), snap(Math.min(x.pay, x.ask * (1 + Math.min(FA.eagerMax, FA.eager * (x.pay / x.ask - 1)))))));
       const terms = { years, capHit };
       if (cannotSign(st, id, x.f.player, terms, own, standing.dollars + reserveOf(h, upper, standing.n, x.g)) !== null) continue;

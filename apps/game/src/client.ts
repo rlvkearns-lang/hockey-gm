@@ -129,7 +129,7 @@ export class Client {
     forgetTradeDraft(); // a new game or a load: the deal the GM was building belonged to the one before
     return this.send<Summary>(req).then((s) => { this.opts.onGame?.(); return s; }).finally(() => { this.opts.onGameEnd?.(); });
   }
-  newGame(club: string, seed: number, keep = false): Promise<Summary> { return this.game({ type: 'new', club, seed, keep }); }
+  newGame(club: string, seed: number, keep = false, injuries = false): Promise<Summary> { return this.game({ type: 'new', club, seed, keep, injuries }); }
   load(json: string): Promise<Summary> { return this.game({ type: 'load', json }); }
   sim(stop: SimStop, progress?: (done: number, total: number) => void): Promise<SimReply> { return this.send({ type: 'sim', stop, archiveSpecialTeams: true }, progress); }
   nextSeason(): Promise<Summary> { return this.send({ type: 'nextSeason' }); }

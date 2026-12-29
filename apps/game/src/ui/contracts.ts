@@ -11,9 +11,9 @@ import { SHORT_WORD } from '../views-market';
 import { capMeter } from './cap-meter';
 import { logoMark } from './logos';
 import type { App } from './app';
-import { chip, h, playerLink, potStars } from './dom';
+import { chip, h, potStars } from './dom';
 import { clauseBadge, endBadge } from './badges';
-import { cell, heldCell, marketVisits, offerForm, problemLabels, refusalLabel, runMarket, spaceCell } from './market';
+import { cell, heldCell, marketPlayer, marketVisits, offerForm, problemLabels, refusalLabel, runMarket, spaceCell } from './market';
 import { sortableTable, type Column } from './table';
 
 type SheetState = {
@@ -87,7 +87,7 @@ function expiringTable(v: ContractsView, act: (ask: () => Promise<MarketReply>) 
     if (hit !== null && hit !== undefined && r.counter !== null) hit.value = String(+(r.counter.capHit / 1e6).toFixed(3));
   });
   const cols: Column<ExpiringRow>[] = [
-    { key: 'name', label: 'Player', value: (r) => r.name, align: 'left', class: 'c-name', render: (r) => playerLink(r.id, r.name) },
+    { key: 'name', label: 'Player', value: (r) => r.name, align: 'left', class: 'c-name', render: (r) => marketPlayer(r) },
     { key: 'age', label: 'Age', value: (r) => r.age },
     { key: 'pos', label: 'Pos', value: positionLabel, align: 'left', class: 'muted' },
     { key: 'ovr', label: 'OVR', title: 'Overall rating', value: (r) => r.overall, class: 'strong' },
@@ -215,7 +215,7 @@ function contractsTable(v: ContractsView, app: App, state: SheetState, act: (ask
   const endAt = (r: ContractRow): number => r.hits.filter((x) => x !== null).length;
   const cols: Column<ContractRow>[] = [
     { key: 'pos', label: 'POS', value: positionLabel, align: 'left', class: 'muted', stick: POS_W },
-    { key: 'name', label: 'NAME', value: (r) => r.name, align: 'left', class: 'c-name stick-name', render: (r) => playerLink(r.id, r.name), stick: NAME_W },
+    { key: 'name', label: 'NAME', value: (r) => r.name, align: 'left', class: 'c-name stick-name', render: (r) => marketPlayer(r), stick: NAME_W },
     { key: 'pot', class: 'pay-detail', label: 'POT', title: 'Potential', align: 'left', value: (r) => r.potential?.stars ?? 0, render: (r) => (r.potential === null ? '' : potStars(r.potential.stars, { locked: r.potential.tone === 'locked', sure: SURE_OF[r.potential.tone] })) },
     { key: 'ovr', class: 'pay-detail strong', label: 'OVR', title: 'Overall rating', value: (r) => r.overall },
     { key: 'age', class: 'pay-detail', label: 'AGE', value: (r) => r.age },

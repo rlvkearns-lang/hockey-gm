@@ -60,6 +60,11 @@ export async function boxScorePage(app: App, root: HTMLElement, args: string[]):
     h('b', null, `${d.decision === 'OTL' ? (v.decidedIn === 'shootout' ? 'SOL' : 'OTL') : d.decision}: `), clubLink(d.club), ' ', playerLink(d.id, d.name))));
   root.append(h('h1', { class: 'sr-only' }, `${clubName(v.away)} at ${clubName(v.home)}`), back, head, dec ?? '',
     h('div', { class: 'box-grid box-highlights' }, section('Line score', lineScore), stars));
+  if (v.injuries?.length) root.append(section('Injuries', h('ul', { class: 'goals' },
+    ...v.injuries.map(i => h('li', null, eventTime(i.clock, i.team),
+      h('span', { class: 'goal-text' }, h('b', null, playerLink(i.id, i.name)), ' · ', i.region,
+        h('span', { class: 'muted' }, ' · ', i.play, ' ', playerLink(i.other, i.otherName))),
+      h('span', { class: 'event-result' }, i.period))))));
   if (v.trimmed) {
     root.append(scoring,
       h('p', { class: 'note' }, 'Summary only'));

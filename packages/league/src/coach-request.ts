@@ -2,6 +2,7 @@
  * words don't go to the bench. Only a GM asking the coach can change the plan. */
 import type { BlockPlay } from '@hockey/sim';
 import { coachSetup, lockKey } from './coach';
+import { availableTeam } from './medical-roster';
 import { personalityOf } from './makeup';
 import { remember, say, standingWith, todayOf } from './talk';
 import type { RolePromise } from './role-promise';
@@ -42,7 +43,7 @@ function option(st: LeagueState, id: string) {
   const slot = st.schedule.find(g => g.id === game && !g.round && (g.home === role.team || g.away === role.team));
   const team = st.clubs.find(t => t.id === role.team);
   if (!team || team.lineControl === 'manual' || !slot || st.results[game]) return;
-  const spot = opening(team, id);
+  const spot = opening(availableTeam(st, team), id);
   if (!spot) return;
   const opponent = slot.home === team.id ? slot.away : slot.home;
   const key = [team.id, st.season, todayOf(st), game, id, ...spot.unit].join('|');
@@ -109,6 +110,7 @@ export function askCoach(st: LeagueState, id: string, key: string): LeagueState 
 /** Project the same single substitution for previews and the actual box.
  * Never persist a lock. A trade, scratch or a GM's own unit takes precedence. */
 export function coachRoster(st: LeagueState, team: ClubState, game?: string): ClubState {
+  team = availableTeam(st, team);
   if (team.id !== st.userClub || team.lineControl === 'manual' || st.phase !== 'regular') return team;
   const r = st.talk?.roles?.find(x => x.team === team.id && !x.outcome && x.season === st.season
     && x.coach?.accepted && x.coach.game === x.games[x.played]);

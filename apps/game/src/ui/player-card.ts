@@ -88,6 +88,8 @@ export function content(c: PlayerCard): Node[] {
     h('div', { class: 'pc-id' },
       h('span', { class: 'pc-meta' }, c.freeAgent !== undefined ? 'Free agent' : chip(c.club), ` ${positionLabel(c)} · `, handMark(c.position, c.shoots), ` · ${c.age}y · #${c.number}`),
       h('span', { class: 'pc-ovr num' }, c.overall, trendMark(c.trend))),
+    c.medical ? sec('Out', h('div', { class: 'pc-val' }, c.medical)) : null,
+    c.assignment ? sec('Assignment', h('div', { class: 'pc-val' }, c.assignment)) : null,
     p === null ? null : sec('Potential', h('div', { class: 'pc-pot' },
       potStars(p.stars, p, 'pc-stars'),
       h('span', { class: 'pc-tier' }, p.tier),

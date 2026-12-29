@@ -298,7 +298,19 @@ export type AwardYear = {
   allRookie: AwardPick[];
 };
 
+export type Injury = {
+  id: string; name: string; team: string; season: string; game: string;
+  day: number; period: number; elapsed: number; other: string;
+  kind: 'block' | 'hit' | 'save'; region: 'Upper body' | 'Lower body';
+  diagnosis: string; cleared: number; missed: string[];
+};
+export type Health = {
+  cases: Injury[]; latest: Record<string, number>; reserves: Record<string, LeaguePlayer[]>;
+};
+
 export type LeagueState = {
+  /** Absent in older or injury-free careers. All dates use the season day index. */
+  health?: Health;
   /** 3: growth fields added (a version 2 save is converted on load); a version 1 save holds the old rating scale and is refused. */
   version: 3;
   season: string;
