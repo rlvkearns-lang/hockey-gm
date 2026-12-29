@@ -2,6 +2,8 @@ import { expect, it } from 'vitest';
 import { loadFromJson, newLeague, recallsFor, saveToJson } from '@hockey/league';
 import { prepareReserves } from '@hockey/league/src/medical-roster';
 import { leagueFile } from './league-file';
+import { recordsFile } from './records-file';
+import { recordsView } from './views-records';
 import { playerView } from './views-club';
 
 it('keeps a recalled goalie’s career columns and totals after clearance and reload', () => {
@@ -30,4 +32,11 @@ it('keeps a recalled goalie’s career columns and totals after clearance and re
   const returned = playerView(loaded, reserve.id);
   expect(returned).toMatchObject({ name: reserve.name, position: 'G', assignment: 'Minors' });
   expect(returned.career).toEqual(called.career);
+
+  // Isolate one season to exercise record eligibility with a single win.
+  loaded.careers = { [reserve.id]: { r: [[2026, club.id, 3, 1, 1, 0, 48, 5, 0, 7150]], p: [] } };
+  const records = recordsView(loaded, { ...recordsFile, season: { ...recordsFile.season, wins: [] } }, undefined);
+  expect(records.season.find(s => s.stat === 'wins')!.rows[0]).toMatchObject({
+    id: reserve.id, name: reserve.name, team: club.id, value: 1, sim: true,
+  });
 });

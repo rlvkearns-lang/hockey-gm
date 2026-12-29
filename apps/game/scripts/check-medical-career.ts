@@ -101,10 +101,30 @@ call({ type: 'draftSim', until: 'end' });
 call({ type: 'autoContracts', on: true });
 call({ type: 'marketSim' });
 reload();
+const pool = Object.values(state().health!.reserves).flat();
+const played = pool.filter(p => {
+  const key = p.position === 'G' ? 'goalies' : 'skaters';
+  return Object.values(state().stats).some(book => (book[key][p.id]?.gp ?? 0) > 0);
+});
+const reserve = played.find(p => p.position === 'G')!;
+assert.ok(reserve);
+const career = get({ kind: 'player', id: reserve.id }).career;
+assert.ok(career.regular.length || career.playoffs.length);
 call({ type: 'nextSeason' });
 reload();
 assert.ok(state().health);
 assert.equal(state().season, '2027-28');
+for (const p of played) {
+  const a = state().alumni?.[p.id];
+  assert.ok(a?.left === 'reserve' && a.name === p.name && a.position === p.position);
+}
+for (const p of pool) if (!played.includes(p)) assert.equal(state().alumni?.[p.id], undefined);
+const returned = get({ kind: 'player', id: reserve.id });
+assert.equal(returned.assignment, 'Minors');
+assert.equal(returned.name, reserve.name);
+assert.ok(!returned.retired && !returned.contract && !returned.freeAgent);
+assert.deepEqual(returned.career, career);
+console.log('Returned recalls', played.length, 'of', pool.length, reserve.name, career.regular);
 console.log('Carryovers', state().health!.cases.length);
 advance('2027-11-10');
 reload();

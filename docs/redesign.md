@@ -1323,3 +1323,9 @@ The Features and Routes lists above track current status. Earlier entries below 
 - [x] Verified parent d7d41d1895977c227f9045ebaabacc76ce3064b3 on GitHub. Draft #2 still targets season 96702f394e03742a76804fa4d8af4aed20ffa531. No PR integrated. [Toronto replay and paired results](living-league-direction.md#december-29--goalie-relief-after-d7d41d1).
 - [x] Separate appearances and starts. Full and trimmed boxes link the actual replacement. Roster, Stats and box distinguish no shots from no saves. Recall profiles show goalie career figures. Strict scripts, paired seasons, medical career, standalone build and replacement navigation passed.
 - [ ] Full suites still running. Trade timing again exceeded 250 ms under load (321 ms), after a passing isolated run. No bar changed. Next check recall identities after summer and in Social. Goalie frequency and emergency depth remain open.
+
+### December 29 · Recall history
+
+- [x] Verified be12bce on the redesign branch. Rechecked all eight open PRs, no new season work. [Rollover evidence, ownership and remaining checks](living-league-direction.md#december-29--returning-to-the-minors-after-be12bce).
+- [x] Records, player pages, hover cards and Social now keep credit for reserve appearances. All 14 focused tests across Records, Social and recall careers passed. League source typecheck, medical career through summer and reload and the offline single-file build passed. Toronto and Islanders browser checks passed before the archive change.
+- [ ] Earlier repository typecheck saw the new reserve consumers before the shared type was updated. Rerun launched with that type. Full checks unfinished, including the trade timing failure above. Recheck on an unloaded runner. Next audit awards and position-specific injury evidence. No new roster rights or guessed names for unidentified older records.

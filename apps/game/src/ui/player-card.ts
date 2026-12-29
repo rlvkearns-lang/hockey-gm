@@ -77,6 +77,7 @@ const focusVisible = (el: Element): boolean => { try { return el.matches(':focus
 
 export function content(c: PlayerCard): Node[] {
   const name = h('div', { class: 'pc-name' }, h('a', { class: 'pc-name-link', href: playerHref(c.id) }, c.name));
+  if (c.assignment === 'Minors' && c.contract === null) return [name, h('div', { class: 'pc-meta' }, `${positionLabel(c)} · ${c.assignment}`)];
   if (c.retired) return [name, h('div', { class: 'pc-retired' }, c.released === true ? 'Released' : c.unsigned ? 'Unsigned' : 'Retired')];
   const p = c.potential;
   const sec = (label: string, ...body: Parameters<typeof h>[2][]) => h('div', { class: 'pc-sec' }, h('div', { class: 'pc-h' }, label), ...body);

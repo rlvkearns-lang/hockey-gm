@@ -304,6 +304,37 @@ function events(st: LeagueState): Ev[] {
   for (const c of st.clubs) for (const p of c.players) who.set(p.id, { name: p.name, club: c.id });
   const gone = new Map((st.offseason?.retired ?? []).map((r) => [r.id, { name: r.name, club: r.club }]));
   const find = (id: string | undefined) => (id === undefined ? undefined : who.get(id) ?? gone.get(id));
+  // A returned call-up is still in the season's pool. Only resolve that
+  // identity for a public game credit, never as a general roster lookup.
+  function gamePlayer(n: NewsItem, id: string | undefined): { name: string; club: string; goals?: number } | undefined {
+    const player = find(id);
+    if (player) return player;
+    if (!id || !st.health || !n.game) return;
+    const slot = slots.get(n.game), box = st.results[n.game];
+    if (!slot || !box || slot.day !== n.day || slot.date !== n.date) return;
+    for (const side of ['home', 'away'] as const) {
+      const club = slot[side];
+      if (n.kind !== 'result' && n.club !== club) continue;
+      const p = st.health.reserves[club]?.find(player => player.id === id);
+      if (!p) continue;
+      if (n.kind === 'result') {
+        if (n.club !== me || (slot.home !== me && slot.away !== me) || box.result.stars[0] !== id) continue;
+        if (!box.trimmed && !(p.position === 'G' ? box.result.goalies : box.result.skaters)
+          .some(line => line.side === side && line.id === id)) continue;
+      } else if (n.kind === 'hatTrick') {
+        const goals = box.result.goals.filter(g => g.side === side && g.scorer === id).length;
+        if (p.position !== 'G' && goals >= 3) return { name: p.name, club, goals };
+        continue;
+      } else if (n.kind === 'shutout') {
+        if (p.position !== 'G' || box.result.winner !== side || box.result.goals.some(g => g.side !== side)) continue;
+        if (box.trimmed) {
+          if (box.relief !== undefined && (!Array.isArray(box.relief) || box.relief.some(pair =>
+            !Array.isArray(pair) || pair.length !== 2 || pair.some(pid => typeof pid !== 'string') || pair.includes(id)))) continue;
+        } else if (!box.result.goalies.some(g => g.side === side && g.id === id && g.shutout)) continue;
+      } else continue;
+      return { name: p.name, club };
+    }
+  }
   const against = (game: string | undefined, club: string): string => {
     const s = game === undefined ? undefined : slots.get(game);
     return s === undefined ? 'league' : nickOf(s.home === club ? s.away : s.home);
@@ -400,19 +431,19 @@ function events(st: LeagueState): Ev[] {
             if (nm !== undefined) out.push({ id: `pim:${n.game}:${pid}`, kind: 'pimMark', ...base, mine: true, ctx: { t, p: nm, c: nickOf(me) } });
           }
         }
-        const star = find(r.stars[0]);
+        const star = gamePlayer(n, r.stars[0]);
         if (star !== undefined && hashString(`star:${n.game}`) % 2 === 0) out.push({ id: `star:${n.game}`, kind: 'star', ...base, mine: true, ctx: { p: star.name, c: nickOf(star.club), o: against(n.game, star.club), t } });
         break;
       }
       case 'hatTrick': {
-        const p = find(n.player);
+        const p = gamePlayer(n, n.player);
         if (p === undefined || n.club === undefined) break;
-        const goals = /scores (\d+) goals/.exec(n.text)?.[1];
-        out.push({ id: `hatTrick:${n.game}:${n.player}`, kind: goals === undefined ? 'hatTrick' : 'bigNight', ...base, ctx: { p: p.name, c: nickOf(n.club), o: against(n.game, n.club), ...(goals === undefined ? {} : { g: `${goals} goals` }), t } });
+        const goals = p.goals ?? Number(/scores (\d+) goals/.exec(n.text)?.[1] ?? 3);
+        out.push({ id: `hatTrick:${n.game}:${n.player}`, kind: goals === 3 ? 'hatTrick' : 'bigNight', ...base, ctx: { p: p.name, c: nickOf(n.club), o: against(n.game, n.club), ...(goals === 3 ? {} : { g: `${goals} goals` }), t } });
         break;
       }
       case 'shutout': {
-        const p = find(n.player);
+        const p = gamePlayer(n, n.player);
         if (p === undefined || n.club === undefined || /shootout loss/.test(n.text)) break;
         out.push({ id: `shutout:${n.game}:${n.player}`, kind: 'shutout', ...base, ctx: { p: p.name, c: nickOf(n.club), o: against(n.game, n.club), t } });
         break;

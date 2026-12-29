@@ -366,10 +366,11 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
   const id = decodeURIComponent(args[0] ?? '');
   const v: PlayerView = await app.client.get({ kind: 'player', id });
   const goalie = v.position === 'G';
-  if (v.retired === true) {
+  const reserve = v.assignment === 'Minors' && v.contract === null;
+  if (v.retired === true || reserve) {
     const status = v.released ? 'Released' : v.unsigned ? 'Unsigned' : 'Retired';
-    const banner = h('div', { class: 'pl-banner' }, portrait(v),
-      h('div', { class: 'pl-bio' }, h('div', { class: 'mono-line' }, clubName(v.club)),
+    const banner = h('div', { class: 'pl-banner' }, reserve ? null : portrait(v),
+      h('div', { class: 'pl-bio' }, reserve ? null : h('div', { class: 'mono-line' }, clubName(v.club)),
         h('div', { class: 'pl-name' }, h('h1', null, v.name)),
         h('div', { class: 'mono-line' }, POS[v.position] ?? v.position, v.age > 0 ? ` · ${v.age} yrs` : '')),
       v.overall > 0 ? h('div', { class: 'big-ovr num', title: 'Overall' }, v.overall) : null);
@@ -377,7 +378,8 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
     root.append(
       h('p', { class: 'back' }, h('a', { href: app.from?.hash ?? '#/home' }, '‹ ', app.from?.label ?? 'Home')),
       h('div', { class: 'pl-id pl-profile retired' }, banner, roleLink(v),
-        h('div', { class: 'kvs alumni-facts' }, kv('Status', status), kv('Team', clubLink(v.club, true)), draftedFact(v.drafted)),
+        h('div', { class: 'kvs alumni-facts' }, reserve ? kv('Assignment', v.assignment) : kv('Status', status),
+          kv(reserve ? 'Last team' : 'Team', clubLink(v.club, true)), draftedFact(v.drafted)),
         profileViews(app, root, id, args[1], null, [['Career', section('Seasons', careerBlock(v))],
           ['Awards', awardsBlock(v)], ['Transactions', historyBlock(v)],
           ['Notes', v.interview?.length ? interviewNotes(v.name, v.interview) : null]])));

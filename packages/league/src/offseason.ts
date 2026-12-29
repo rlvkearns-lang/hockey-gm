@@ -607,6 +607,25 @@ export function closeSeason(state: LeagueState): LeagueState {
   return draftSim(setDraftAuto(open, true), 'end');
 }
 
+/** Keep the identity behind each reserve's career lines before the season's
+ * recall pool is cleared. A dressed backup can finish the year without playing. */
+function alumniAfterRecalls(st: LeagueState): LeagueState['alumni'] {
+  if (!st.health) return st.alumni;
+  const played: Record<string, Alumnus> = {};
+  for (const [club, pool] of Object.entries(st.health.reserves)) {
+    for (const p of pool) {
+      if (st.alumni?.[p.id]) continue;
+      const group = p.position === 'G' ? 'goalies' : 'skaters';
+      const appeared = [st.stats.regular, st.stats.playoffs].some(book => {
+        const line = book[group][p.id];
+        return line?.club === club && line.gp > 0;
+      });
+      if (appeared) played[p.id] = { name: p.name, position: p.position, nhlId: p.nhlId, club, last: st.season, left: 'reserve' };
+    }
+  }
+  return Object.keys(played).length ? { ...st.alumni, ...played } : st.alumni;
+}
+
 /**
  * From a closed season: everyone a year older (the summer's rookies are not: they are signed for the coming season at
  * 19 to 23), books and records cleared, a new 84-game schedule starting 7 October of the new year with ids that start with
@@ -635,17 +654,19 @@ export function startNextSeason(input: LeagueState): LeagueState {
   const schedule = generateSchedule(clubs, mix32(state.seed ^ year), 84, { start }).map((g) => ({ ...g, id: `${year}-${g.id}` }));
   const records: LeagueState['records'] = {};
   for (const c of clubs) records[c.id] = emptyRecord();
+  const alumni = alumniAfterRecalls(state);
   // Prospects: the class just drafted that nobody holds is dropped, the next class is made; ages follow from the birth dates.
   let prospects = state.prospects;
   if (prospects !== undefined) {
     const kept = prospects.filter((p) => !(p.year === year && p.club === null));
     const moved = refreshPlaces(kept, o.next, clubs);
-    prospects = [...moved, ...makeClass(state.seed, year + 1, undefined, takenNames({ clubs, alumni: state.alumni, prospects: moved }))];
+    prospects = [...moved, ...makeClass(state.seed, year + 1, undefined, takenNames({ clubs, alumni, prospects: moved }))];
   }
   const { draft: _draft, seenIn: _seen, ...rest } = state;
   const starred = rest.starred === undefined || prospects === undefined ? undefined : rest.starred.filter((id) => prospects!.some((p) => p.id === id));
   const next: LeagueState = {
     ...rest,
+    ...(alumni ? { alumni } : {}),
     ...(state.health ? { health: nextHealth(state, start) } : {}),
     ...(prospects !== undefined ? { prospects } : {}),
     ...(starred !== undefined ? { starred } : {}),
