@@ -405,10 +405,10 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     shown = null;
     const linked = requestedHash === location.hash;
     requestedHash = null;
-    // Native Back must restore the original picker or game log entry. A new
-    // profile visit would point its return link straight back at the box score.
-    const picker = location.hash.startsWith('#/trades/add/') &&
-      (drawn?.startsWith('player/') || drawn?.startsWith('prospect/'));
+    // Reuse the original source step on native Back. Adding it again would
+    // make the next in-game Back reopen the profile instead of leaving the list.
+    const profileBack = (drawn?.startsWith('player/') || drawn?.startsWith('prospect/')) &&
+      (location.hash.startsWith('#/trades/add/') || (!linked && location.hash === app.from?.hash));
     const log = drawn?.startsWith('game/') && location.hash.startsWith('#/player/') && location.hash.endsWith('/game-log');
     // Back from a teammate or club restores the profile's original return
     // link. Explicitly choosing that player on the roster starts a new visit.
@@ -416,7 +416,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
       (drawn?.startsWith('club/') || drawn?.startsWith('player/'));
     const prospectReturn = !linked && location.hash.startsWith('#/prospect/') &&
       (drawn?.startsWith('club/') || drawn?.startsWith('talk/'));
-    if (stepping === null && (picker || log || teamReturn || prospectReturn) && trail.list[trail.at - 1]?.where === location.hash.slice(2)) {
+    if (stepping === null && (profileBack || log || teamReturn || prospectReturn) && trail.list[trail.at - 1]?.where === location.hash.slice(2)) {
       stepTrail(-1);
     }
     void route();

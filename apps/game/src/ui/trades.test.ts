@@ -1769,6 +1769,42 @@ describe('the deal is kept', () => {
   });
 });
 
+it.each([
+  { picker: 'Find', args: ['find'], selector: '.tr-add-name a[href^="#/prospect/"]' },
+  { picker: 'Add', args: ['add', 'mine'], selector: '.tr-add-name a[href^="#/player/"]' },
+  { picker: 'Incoming Compare all', args: ['offers', 'compare'], selector: '.tr-offers .tr-compare a.plink' },
+])('$picker restores page scroll after attaching the page on return from a profile', async ({ args, selector }) => {
+  const o = open(args[0] === 'offers' ? 'offer' : 'start');
+  const root = await tradesAt(o, args);
+  const visit = (panel: HTMLElement) => {
+    const link = $(panel, selector);
+    link.addEventListener('click', e => e.preventDefault());
+    vi.stubGlobal('scrollY', 1280);
+    link.click();
+    vi.stubGlobal('scrollY', 0);
+  };
+  const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  try {
+    visit(root);
+    const back = document.createElement('div');
+    await tradesPage(o.app, back, args);
+    expect(scroll).not.toHaveBeenCalled();
+    document.body.replaceChildren(back);
+    await new Promise(requestAnimationFrame);
+    expect(scroll).toHaveBeenCalledWith(0, 1280);
+
+    scroll.mockClear();
+    visit(back);
+    o.app.setSummary({ ...o.app.summary! });
+    await tradesAt(o, args);
+    await new Promise(requestAnimationFrame);
+    expect(scroll).not.toHaveBeenCalled();
+  } finally {
+    scroll.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
+
 it('positions the inspected offer after the router attaches the returning page', async () => {
   const o = open('start');
   const root = await tradesAt(o, ['find']);

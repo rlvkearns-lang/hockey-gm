@@ -23,6 +23,23 @@ try {
     await find('.tr-find li.tr-add-row').filter({ hasText: name }).locator('input').check();
   }
   await find('.tr-find-retain select').first().selectOption({ label: '50%' });
+  // The profile's return link can skip a teammate, so native history alone
+  // cannot put the GM back on the same row of the original package.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const skater = find('.tr-find .tr-add-name a.plink').filter({ hasText: 'Brock Boeser' });
+  await skater.evaluate(a => a.scrollIntoView({ block: 'center' }));
+  const top = await page.evaluate(() => window.scrollY);
+  assert(top > 0);
+  await skater.tap();
+  const original = await find('.pl-banner').elementHandle();
+  await find('.pl-mate a.plink').first().tap();
+  await original.waitForElementState('hidden');
+  await find('.page-player .back a[href="#/trades/find"]').tap();
+  await skater.waitFor();
+  await page.waitForFunction(y => Math.abs(window.scrollY - y) <= 1, top);
+  assert.equal(await find('.tr-find input:checked').count(), 2);
+  assert.equal(await find('.tr-find-retain select').first().inputValue(), '50%');
+  await page.setViewportSize({ width: 1440, height: 840 });
   await find('[data-act=find]').tap();
   await find('[data-act=compare]').tap();
   const rows = find('.tr-compare > li');

@@ -172,6 +172,30 @@ describe('the Trades address', () => {
   const backLink = () => $<HTMLAnchorElement>('.page-player p.back a')!;
   const pause = (ms = 150) => new Promise((r) => setTimeout(r, ms));
 
+  it('native Back to Find keeps the package and the next in-game Back leaves Find', async () => {
+    await start();
+    await newGame();
+    location.hash = '#/standings';
+    await until(() => $('.page-standings'));
+    location.hash = '#/trades/find';
+    const player = '.tr-find .tr-add-name a[href^="#/player/"]';
+    const link = await until(() => $<HTMLAnchorElement>(player));
+    const check = link.closest('li')!.querySelector<HTMLInputElement>('input')!;
+    check.click();
+    const selected = await until(() => $<HTMLInputElement>('.tr-find li input:checked'));
+    const key = selected.dataset.id;
+    expect(key).toBeTruthy();
+    selected.closest('li')!.querySelector<HTMLAnchorElement>('a.plink')!.click();
+    await until(() => $('.page-player'));
+    expect(backLink().hash).toBe('#/trades/find');
+    history.back();
+    await until(() => $(player));
+    expect($<HTMLInputElement>('.tr-find li input:checked')?.dataset.id).toBe(key);
+    backKey();
+    await until(() => location.hash !== '#/trades/find');
+    expect(location.hash).toBe('#/standings');
+  });
+
   it('Trade on a player page: Trades draws with him in the deal and his team in the address; Back lands on his page once, its back link as it was', async () => {
     await start();
     await newGame();

@@ -95,9 +95,10 @@ const overMark = (over: boolean | undefined): HTMLElement | null => (over === tr
 type Found = { draft?: boolean; team: string; teamName: string; card: CardView }[];
 // A profile detour only. Replacing the summary (sim, trade, load, new game)
 // invalidates the preview without writing anything to the save.
-type AssetSelection = { keys: string[]; view: TableView };
-const profileReturns = new WeakMap<App, { summary: App['summary']; query: string } & (
-  | { page: 'blocks'; team: string; sort: string; ascending: boolean; scroll: number; pageTop: number }
+type AssetSelection = { keys: string[]; view: TableView; query: string };
+const profileReturns = new WeakMap<App, { summary: App['summary']; pageTop: number } & (
+  | { page: 'blocks'; team: string; query: string; sort: string; ascending: boolean; scroll: number }
+  | { page: 'compare' }
   | (AssetSelection & { page: 'find'; other: TradeTeam | null; offers: Found | null; index: number; retention: Map<string, number>; compare: boolean; top: number })
   | (AssetSelection & { page: AddTo; partner: string | null })
 )>();
@@ -163,6 +164,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   let findQuery = '';
   let addQuery = '';
   let returning = profileReturns.get(app);
+  let pageReturn: typeof returning;
   // Concurrent route draws can finish out of order. Consume the snapshot
   // on interaction with the mounted page, not in a discarded render.
   if (returning) {
@@ -179,6 +181,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     blockAscending = returning.ascending;
   }
   if (section === 'find' && returning?.page === 'find' && returning.summary === app.summary) {
+    pageReturn = returning;
     findOther = returning.other;
     const available = new Set(rowsOf(findOther ?? v.mine).filter(r => r.blocked === undefined).map(r => keyOf(r.asset)));
     for (const key of returning.keys) if (available.has(key)) findTicked.add(key);
@@ -199,7 +202,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     const slide = link.closest('.tr-found > li');
     const index = slide?.parentElement ? Array.from(slide.parentElement.children).indexOf(slide)
       : Number(link.closest<HTMLElement>('[data-return]')?.dataset.return ?? foundAt);
-    profileReturns.set(app, { page: 'find', other: findOther, summary: app.summary, keys: [...findTicked], view: { ...findView },
+    profileReturns.set(app, { page: 'find', other: findOther, summary: app.summary, pageTop: window.scrollY, keys: [...findTicked], view: { ...findView },
       query: findQuery, offers: found, index, retention: new Map(findKeep), compare, top: link.closest('.tr-compare')?.scrollTop ?? 0 });
   };
   /** The deal's own address: its offer, its team, or the plain one. */
@@ -613,10 +616,21 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
 
   function offersSection(): HTMLElement {
     const comparing = args[0] === 'offers' && args[1] === 'compare' && v.offers.length > 0;
-    if (comparing) return h('section', { class: 'tr-offers panel' },
-      h('div', { class: 'tr-compare-head' }, h('h2', null, `Offers to you · ${v.offers.length}`),
-        h('a', { href: '#/trades/offers' }, 'Details')),
-      compareOffers(v.offers.map(o => ({ team: o.from, teamName: o.fromName, card: o.card })), v.offers));
+    if (comparing) {
+      const list = compareOffers(v.offers.map(o => ({ team: o.from, teamName: o.fromName, card: o.card })), v.offers);
+      if (section === 'offers' && returning?.page === 'compare' && returning.summary === app.summary) {
+        pageReturn = returning;
+        returning = undefined;
+      }
+      list.addEventListener('click', e => {
+        if (busy || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey ||
+            !(e.target instanceof Element) || !e.target.closest('a.plink, .tr-pick-team')) return;
+        profileReturns.set(app, { page: 'compare', summary: app.summary, pageTop: window.scrollY });
+      }, true);
+      return h('section', { class: 'tr-offers panel' },
+        h('div', { class: 'tr-compare-head' }, h('h2', null, `Offers to you · ${v.offers.length}`),
+          h('a', { href: '#/trades/offers' }, 'Details')), list);
+    }
     return h('section', { class: 'tr-offers panel' }, h('h2', null, `Offers to you · ${v.offers.length}`),
       v.offers.length > 1 ? h('a', { class: 'tr-compare-link', href: '#/trades/offers/compare' }, 'Compare all') : null,
       v.offers.length === 0 ? h('p', { class: 'muted' }, 'No active offers') : h('ul', { class: 'tr-list' }, ...v.offers.map((o) => {
@@ -1155,6 +1169,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       for (const key of returning.keys) if (available.has(key) && !inDeal.has(key)) ticked.add(key);
       Object.assign(addView, returning.view);
       addQuery = returning.query;
+      pageReturn = returning;
       returning = undefined;
     }
     const done = h('button', { type: 'button', class: 'primary tr-add-done', 'data-act': 'add-done', onclick: () => { void addTicked(side); } });
@@ -1182,7 +1197,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     panel.addEventListener('click', (e) => {
       if (busy || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey ||
           !(e.target instanceof Element) || !e.target.closest('a.plink, .tr-pick-team')) return;
-      profileReturns.set(app, { page: side, partner: team, summary: app.summary,
+      profileReturns.set(app, { page: side, partner: team, summary: app.summary, pageTop: window.scrollY,
         keys: [...ticked], view: { ...addView }, query: addQuery });
     }, true);
     filterAssets(panel, t, search, empty, value => { addQuery = value; });
@@ -1303,6 +1318,16 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       teamHeading('Trades', app.summary),
       h('div', { class: 'trades-grid' }, toolbar, tabs && section === 'find' ? findTeam() : null, ...panels),
       ...(addTo === null && section === 'find' && found !== null ? [foundWindow(found)] : []));
+    // Restore once after the router mounts this draw and resets the document scroll.
+    if (pageReturn) {
+      const snapshot = pageReturn;
+      pageReturn = undefined;
+      const panel = panels.find(p => !p.hidden);
+      if (snapshot.pageTop) requestAnimationFrame(() => {
+        if (panel?.isConnected && snapshot.summary === app.summary && profileReturns.get(app) === snapshot)
+          window.scrollTo(0, snapshot.pageTop);
+      });
+    }
     if (section === 'blocks' && !addTo) {
       const scroll = root.querySelector<HTMLElement>('.tr-others .tr-scroll')!;
       if (returning?.page === 'blocks' && returning.summary === app.summary) {

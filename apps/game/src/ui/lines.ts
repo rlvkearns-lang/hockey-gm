@@ -353,12 +353,6 @@ export async function linesPage(app: App, root: HTMLElement, args: string[] = []
       ? h('details', { class: 'line-bench', open: benches.has(g.key) || !!pickedMan },
           h('summary', null, 'Bench · ' + bench.length), tray, pickedMan ? scratchButton(pickedMan) : null)
       : null;
-    benchPanel?.addEventListener('toggle', () => {
-      if (body.contains(benchPanel)) {
-        if (benchPanel.open) benches.add(g.key);
-        else benches.delete(g.key);
-      }
-    });
     return h('section', { class: `panel group${g.coach ? ' coach' : ''}`, 'data-group': g.key },
       h('div', { class: 'group-head' }, h('h2', null, g.label), h('label', { class: 'coach-toggle', for: `coach-${g.key}` }, box, ' Coach decides')),
       grid, benchPanel ?? tray, benchPanel || pickedMan === undefined ? null : scratchButton(pickedMan));
@@ -373,8 +367,6 @@ export async function linesPage(app: App, root: HTMLElement, args: string[] = []
         if (busy) return;
         const btn = e.currentTarget as HTMLButtonElement;
         const focused = document.activeElement === btn;
-        const group = btn.closest<HTMLElement>('section.group')?.dataset.group;
-        const bench = btn.closest('details');
         busy = true;
         btn.disabled = true;
         try {
@@ -388,20 +380,9 @@ export async function linesPage(app: App, root: HTMLElement, args: string[] = []
           // Refresh the cards in place. Reopening the route closes the bench.
           try { v = await app.client.get({ kind: 'lines' }); }
           catch { if (body.isConnected) app.refresh(); return; }
-          if (bench?.open && group) benches.add(group as LineGroupKey);
           picked = null;
           alert.hidden = true;
-          const restore = focused && (document.activeElement === document.body || document.activeElement === btn);
-          draw();
-          if (restore) {
-            const panel = group ? body.querySelector(`section[data-group="${group}"]`) : null;
-            const target = panel?.querySelector<HTMLElement>(`[data-scratch="${o.id}"]`)
-              ?? panel?.querySelector<HTMLElement>(`[data-player="${o.id}"], [data-goalie="${o.id}"]`)
-              ?? panel?.querySelector<HTMLElement>('summary, [data-coach]')
-              ?? body.querySelector<HTMLElement>('.scratch-list [data-scratch]')
-              ?? switcher.querySelector<HTMLElement>('[aria-pressed=true]');
-            target?.focus();
-          }
+          draw(focused ? btn : undefined);
         } catch (err) {
           app.status(`Not changed: ${(err as Error).message}`);
           btn.disabled = false;
@@ -453,23 +434,45 @@ export async function linesPage(app: App, root: HTMLElement, args: string[] = []
         h('span', { class: 'scratch-player' }, portrait(o), playerLink(o.id, o.name)), h('span', { class: 'chip-meta' }, ...faceMeta(o)), statRow(o), scratchButton(o, 'dress'))));
   }
 
-  function draw(): void {
+  function restoreFocus(a: HTMLElement): void {
+    if (a.dataset.scratch !== undefined || a.matches('summary')) {
+      const group = a.closest<HTMLElement>('section.group')?.dataset.group;
+      const panel = body.querySelector(group ? `section[data-group="${group}"]` : '.scratch-list');
+      const id = a.dataset.scratch;
+      // Escape removes the bench action. A successful Dress can also remove a goalie action.
+      const target = (id === undefined ? null : panel?.querySelector<HTMLElement>(`[data-scratch="${id}"]`)
+        ?? panel?.querySelector<HTMLElement>(`[data-player="${id}"], [data-goalie="${id}"]`))
+        ?? panel?.querySelector<HTMLElement>('summary')
+        ?? panel?.querySelector<HTMLElement>('[data-coach], [data-scratch]')
+        ?? switcher.querySelector<HTMLElement>('[aria-pressed=true]');
+      target?.focus();
+      return;
+    }
+    const key = a.dataset.coach !== undefined ? `[data-coach="${a.dataset.coach}"]`
+      : a.dataset.lockSlot !== undefined ? `button.lock[data-lock-group="${a.dataset.lockGroup}"][data-lock-unit="${a.dataset.lockUnit}"][data-lock-slot="${a.dataset.lockSlot}"]`
+      : a.dataset.slot !== undefined ? `.chip[data-group="${a.dataset.group}"][data-unit="${a.dataset.unit}"][data-slot="${a.dataset.slot}"]`
+      : a.dataset.tray !== undefined ? `.chip[data-tray="${a.dataset.tray}"][data-player="${a.dataset.player ?? ''}"]`
+      : a.dataset.goalie !== undefined ? `.chip[data-goalie="${a.dataset.goalie}"]` : a.id ? `#${a.id}` : null;
+    if (key !== null) body.querySelector<HTMLElement>(key)?.focus({ preventScroll: true });
+  }
+
+  function draw(disabledAction?: HTMLButtonElement): void {
     details.disabled = unitView !== 'even' && unitView !== 'all';
     body.classList.toggle('compact-lines', !expanded);
     lineup = lineupOf(v);
+    // A save can finish before the browser dispatches a bench's toggle event.
+    for (const bench of body.querySelectorAll<HTMLDetailsElement>('details.line-bench')) {
+      const group = bench.closest<HTMLElement>('section.group')!.dataset.group as LineGroupKey;
+      if (bench.open) benches.add(group);
+      else benches.delete(group);
+    }
     const groups = v.groups.map(groupPanel);
     const allCoach = v.groups.every((g) => g.coach) && v.goalie.own === null && Object.keys(lineup.locks).length === 0;
     reset.disabled = allCoach;
     const notes = v.notes.length === 0 ? null : h('div', { class: 'note' }, h('b', null, 'For the next game the coach changed: '), h('ul', { class: 'plain' }, ...v.notes.map((n) => h('li', null, n))));
-    // Keep the keyboard where it was: the redraw replaces every card.
-    const a = document.activeElement as HTMLElement | null;
-    const key = a !== null && body.contains(a)
-      ? a.dataset.coach !== undefined ? `[data-coach="${a.dataset.coach}"]`
-        : a.dataset.lockSlot !== undefined ? `button.lock[data-lock-group="${a.dataset.lockGroup}"][data-lock-unit="${a.dataset.lockUnit}"][data-lock-slot="${a.dataset.lockSlot}"]`
-        : a.dataset.slot !== undefined ? `.chip[data-group="${a.dataset.group}"][data-unit="${a.dataset.unit}"][data-slot="${a.dataset.slot}"]`
-          : a.dataset.tray !== undefined ? `.chip[data-tray="${a.dataset.tray}"][data-player="${a.dataset.player ?? ''}"]`
-            : a.dataset.goalie !== undefined ? `.chip[data-goalie="${a.dataset.goalie}"]` : a.id ? `#${a.id}` : null
-      : null;
+    // Disabling Scratch/Dress can blur it. If the user has moved on, follow their current focus.
+    const active = document.activeElement;
+    const focus = active instanceof HTMLElement && body.contains(active) ? active : active === document.body ? disabledAction : undefined;
     const scratched = v.skaters.filter((o) => o.scratched);
     const even = h('div', { class: 'even-board', hidden: unitView !== 'even' && unitView !== 'all' },
       groups[0]!, groups[1]!, goaliePanel());
@@ -482,7 +485,7 @@ export async function linesPage(app: App, root: HTMLElement, args: string[] = []
       notes ?? '',
       unitView === 'scratches' ? scratches() : scratched.length === 0 ? '' : h('p', { class: 'small' }, h('b', null, 'Scratched: '), ...scratched.flatMap((o, i) => [i > 0 ? ', ' : '', playerLink(o.id, o.name, o.position)])),
       even, special);
-    if (key !== null) body.querySelector<HTMLElement>(key)?.focus({ preventScroll: true });
+    if (focus) restoreFocus(focus);
   }
 
   // Swipe: a quick sideways flick anywhere on the lines area flips the side. Not during or after a chip drag or a hold.
