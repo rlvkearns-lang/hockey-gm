@@ -1304,3 +1304,10 @@ The Features and Routes lists above track current status. Earlier entries below 
 - [x] Private rookie feedback uses actual archived five-on-five minutes and completed career GP. The same November Islanders save named Engvall on line four and Barzal on line one. No claim of veteran agreement or development.
 - [x] Twelve season pairs across all teams, strict replay checks and workspace typecheck, medical rollover, focused league and game reruns, offline browser checks and standalone HTML build passed. See [director evidence and first failures](living-league-direction.md#december-29--director-review-after-4579439).
 - [ ] Full regression runs unfinished at checkpoint. Review current logs before signoff. Keep outgoing Shop and renewal threads separate from the pending PRs. Next check veteran willingness, safe departures during a game and special-teams usage. No merge, release or change to live saves.
+
+### December 29 · Private shift review
+
+- [x] Resumed the local director work on e8687d1, matched the redesign tip and season 96702f3 against GitHub. Open PRs 1–8 unchanged in scope. No other branch integrated.
+- [x] Talk, rookie Notes and saved promises now share a dated invitation and veteran answer. The ten games and later shifts stay distinct. Tested refusal, stale requests, traded and injured players, missing archives, reload and a skipped invitation. Reviewed the offline build at 320, 390 and 1440 px. [Career evidence and queue](living-league-direction.md#december-29--private-shift-review-after-e8687d1).
+- [x] Cached install, prior typecheck and focused film tests, isolated trade timing rerun and updated worker career replay through 2029–30 passed.
+- [ ] Full league and game runs incomplete. Consent is recorded, actual teaching is unresolved. Next check skater exits, depleted units, special teams and the box score. Outgoing Shop and renewal terms still overlap open PRs.

@@ -5,7 +5,7 @@
  */
 import { positionLabel } from './positions';
 import {
-  coachRoster, recallsFor, injuryFor, medicalReport, roleOffer, roleStatus, interviewFor, backupEvery, clubUnits, lockKey, coachPlan, goalieTotals, setClub, skaterTotals, standings, startsBackup, TUNING,
+  coachRoster, recallsFor, injuryFor, medicalReport, filmReport, roleOffer, roleStatus, interviewFor, backupEvery, clubUnits, lockKey, coachPlan, goalieTotals, setClub, skaterTotals, standings, startsBackup, TUNING,
   type ClubPatch, type ClubState, type GoalieTotal, type CareersFile, type RecordsFile, type OffseasonPlayer, type LeaguePlayer, type LeagueState, type RealLine, type SkaterTotal,
 } from '@hockey/league';
 import { STYLES, styleLabel as engineStyleLabel, type Style } from '@hockey/engine';
@@ -607,7 +607,8 @@ export function playerView(st: LeagueState, id: string, real?: CareersFile, reco
   const status = roleStatus(st, id);
   if (!record?.turns.length && !status) return view;
   const offer = record && view.mine ? roleOffer(st, id) : undefined;
-  return { ...view, ...(record ? { interview: record.turns } : {}),
+  const film = status && view.mine ? filmReport(st, id) : undefined;
+  return { ...view, ...(record ? { interview: record.turns } : {}), ...(film ? { film } : {}),
     ...(status ? { roleStatus: status } : {}), ...(offer ? { roleOffer: offer } : {}) };
 }
 

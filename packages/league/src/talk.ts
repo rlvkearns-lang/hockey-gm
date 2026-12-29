@@ -190,9 +190,10 @@ export function toldNow(st: LeagueState, who: PersonId): string[] {
 /** Enough for two entire classes. Normal careers retain many more years of selected interviews. */
 export const INTERVIEW_CAP = TUNING.prospects.classSize * 2;
 
+const validDate = (s: string) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && dateOf(dayNumber(s)) === s;
+
 function savedInterviews(raw: unknown): InterviewRecord[] {
   const invalid = (): never => { throw new Error('damaged save: talk interviews'); };
-  const date = (s: string) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && dateOf(dayNumber(s)) === s;
   const words = (s: string) => typeof s === 'string' && s.length <= 400 && s.trim().length > 0;
   if (!Array.isArray(raw)) return invalid();
   const records = raw.slice(-INTERVIEW_CAP) as InterviewRecord[];
@@ -205,7 +206,7 @@ function savedInterviews(raw: unknown): InterviewRecord[] {
     const keys = new Set<string>(), asked = new Set<string>();
     let last = '', previous = '';
     for (const t of r.turns) {
-      if (!t || !date(t.date) || t.date < last || !words(t.question) || !words(t.reply) || !words(t.subject)
+      if (!t || !validDate(t.date) || t.date < last || !words(t.question) || !words(t.reply) || !words(t.subject)
           || !words(t.key) || !/^(game|character|type)\.\d{1,3}\.\d+(\.next)?$/.test(t.key)
           || t.key.split('.')[0] !== t.focus || keys.has(t.key)) return invalid();
       if (t.key.endsWith('.next') ? t.key !== previous + '.next' : asked.has(t.focus)) return invalid();
@@ -216,7 +217,7 @@ function savedInterviews(raw: unknown): InterviewRecord[] {
     }
     const c = r.check;
     if (c !== undefined && (!c || !words(c.who) || !keys.has(c.key) || !Number.isSafeInteger(c.seen) || c.seen < 0
-        || !date(c.date) || c.date < r.turns.find(t => t.key === c.key)!.date
+        || !validDate(c.date) || c.date < r.turns.find(t => t.key === c.key)!.date
         || [c.returned, c.answered, c.resolved].some(flag => flag !== undefined && flag !== true))) return invalid();
   }
   return records;
@@ -239,6 +240,15 @@ export function talkFromSaved(x: unknown): TalkState {
   if (t.roles !== undefined) {
     if (!Array.isArray(t.roles)) return bad('has invalid role promises');
     for (const r of t.roles as RolePromise[]) {
+      const p = r?.partner;
+      if (p !== undefined && (!p || r.outcome !== 'kept' || r.played !== 10 || r.dressed < 6
+          || typeof p.id !== 'string' || !p.id.trim() || p.id === r.id || typeof p.name !== 'string' || !p.name.trim()
+          || !Number.isInteger(p.games) || p.games < 3 || p.games > r.dressed
+          || !Number.isFinite(p.seconds) || p.seconds < 600 || !r.settled || !validDate(r.settled)
+          || (p.asked !== undefined && (!p.asked || typeof p.asked.yes !== 'boolean'
+            || !validDate(p.asked.date) || p.asked.date < r.settled)))) {
+        return bad('has an invalid role partner');
+      }
       if (!r || typeof r.id !== 'string' || !/^p\d{4}-\d+$/.test(r.id) || typeof r.team !== 'string'
           || typeof r.name !== 'string' || typeof r.date !== 'string' || typeof r.season !== 'string'
           || !Array.isArray(r.games) || r.games.length !== 10 || new Set(r.games).size !== 10

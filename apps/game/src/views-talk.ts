@@ -3,7 +3,7 @@
  * a line's words are the AI's when they were kept (`ai ?? text`). A line carries `ai` only while the AI may still be asked for it: a scout's letter whose facts key is today's key, or a
  * line at the draft while that draft is open. A scout's `ability`, `leaning` and `sure` and a person's standing never reach a view.
  */
-import { coachOffer, aroundPick, cardState, earlier, offersNow, gmFrom, isRealProspect, isThinLine, letterReport, personasOf, report, saidKey, staffView, talkToday, threadOf, threads, tradeOpen, type CompPlayer, type LeagueState, type Message, type Prospect, type Region } from '@hockey/league';
+import { filmOffer, coachOffer, aroundPick, cardState, earlier, offersNow, gmFrom, isRealProspect, isThinLine, letterReport, personasOf, report, saidKey, staffView, talkToday, threadOf, threads, tradeOpen, type CompPlayer, type LeagueState, type Message, type Prospect, type Region } from '@hockey/league';
 import { monthDay } from './format';
 import { isGmKind, isScoutKind, promptForMessage, type Before, type Facts } from './ai-voice';
 import type { SimAlerts, TalkLine, TalkListView, TalkThreadView } from './protocol';
@@ -210,7 +210,9 @@ export function talkThreadView(st: LeagueState, id: string, past?: readonly Comp
   // A player's conversation is private. Use the actual exchange, without
   // offering it to a writer or treating his reply as a scout's letter.
   const offer = id.startsWith('player:') ? coachOffer(st, id.slice(7)) : undefined;
+  const film = id.startsWith('player:') ? filmOffer(st, id.slice(7)) : undefined;
   if (privateThread(id)) return {
+    ...(film ? { filmOffer: film } : {}),
     ...(offer ? { coachOffer: offer } : {}),
     who: id, ...who(st, id, all.at(-1)),
     lines: all.map(m => ({

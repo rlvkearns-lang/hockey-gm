@@ -321,9 +321,25 @@ function profileViews(app: App, root: HTMLElement, id: string, tab: string | und
   return h('div', { class: 'pl-views' }, nav, strip, content);
 }
 
+function filmNotes(film: NonNullable<PlayerView['film']>): HTMLElement {
+  const rows = [{ span: 'Trial', ...film.run }];
+  if (film.since) rows.push({ span: 'After ' + monthDay(film.requested), ...film.since });
+  return h('section', { class: 'panel' },
+    h('h2', null, '5v5 · ', h('a', { href: playerTalkHref(film.veteran), 'aria-label': 'Talk with ' + film.name }, film.name)),
+    sortableTable<typeof rows[number]>([
+      { key: 'span', label: 'Span', value: r => r.span, sortable: false },
+      { key: 'gp', label: 'GP', title: 'Games together', value: r => r.games, sortable: false },
+      { key: 'toi', label: 'TOI', title: 'Time together', value: r => r.seconds, render: r => toi(r.seconds), sortable: false },
+      { key: 'attempts', label: 'Attempts F/A', title: 'Shot attempts for / against', align: 'right',
+        value: r => r.for + ' / ' + r.against, sortable: false },
+    ], rows, { class: 'compact', scroll: true }));
+}
+
 function playerNotes(app: App, v: PlayerView): HTMLElement | null {
-  if (!v.interview?.length) return null;
-  const notes = interviewNotes(v.name, v.interview);
+  const film = v.film ? filmNotes(v.film) : null;
+  if (!v.interview?.length) return film;
+  const transcript = interviewNotes(v.name, v.interview);
+  const notes = film ? h('div', { class: 'pl-history' }, film, transcript) : transcript;
   const offer = v.roleOffer;
   if (!offer) return notes;
   const send = h('button', { type: 'button', 'data-act': 'promise-role', onclick: async () => {
@@ -342,7 +358,7 @@ function playerNotes(app: App, v: PlayerView): HTMLElement | null {
     if (app.summary !== null) void autosave(app.summary);
     if (notes.isConnected) app.go(playerTalkHref(v.id));
   } }, offer.label);
-  notes.append(send);
+  transcript.append(send);
   return notes;
 }
 

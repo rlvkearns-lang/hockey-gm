@@ -135,6 +135,7 @@ export type Request =
   /** Answer a letter by one of its choices (`key` is the choice's key); a refused answer changes nothing and the reply says why in a few words. */
   | { type: 'talkAnswer'; msg: number; key: string }
   /** Ask the scout who knows a man best what he makes of him; a refusal says why in a few words. `who` is the scout asked. */
+  | { type: 'askFilm'; player: string; key: string }
   | { type: 'askCoach'; player: string; key: string }
   | { type: 'promiseRole'; player: string; key: string }
   | { type: 'startDraft' }
@@ -448,7 +449,9 @@ export type GameLogRow = {
 /** One row of the seasons table: `kind` 'real' (the careers file), 'part' (the real part-season of the save's first year), 'sim', 'now' (this season so far) or 'total'. */
 /** `split`: his line with one team in a season a trade split (the season's own row, team TOT, holds the whole of it). */
 export type CareerRow = { label: string; team: string; kind: 'real' | 'part' | 'sim' | 'now' | 'split' | 'total'; cells: string[] };
+type FilmSample = { games: number; seconds: number; for: number; against: number };
 export type PlayerView = {
+  film?: { veteran: string; name: string; requested: string; run: FilmSample; since?: FilmSample };
   medical?: string;
   assignment?: 'Emergency recall' | 'Minors';
   injuryGame?: { game: string; date: string };
@@ -811,7 +814,7 @@ export type TalkLine = {
   /** A GM's line: what it is (`offer`, `proposal`, `answer`, `ask`, `packages`, `moving`), the trade cards it carries, what he decided, the man asked about, the men he would move. Absent on a scout's line. */
   kind?: string; cards?: CardView[]; yes?: boolean; reason?: string; about?: { id: string; name: string }; men?: { id: string; name: string; wants: string }[];
 };
-export type TalkThreadView = { coachOffer?: { key: string; label: string }; who: string; name: string; job: string; lines: TalkLine[] };
+export type TalkThreadView = { filmOffer?: { key: string; label: string; veteran: string }; coachOffer?: { key: string; label: string }; who: string; name: string; job: string; lines: TalkLine[] };
 /** After `talkRead`, `talkAnswer`, `talkAsk`: the summary (the unread number), and why nothing was done when it was refused. */
 export type TalkReply = { summary: Summary; refused?: string; /** `talkAsk`: the scout asked. */ who?: string };
 /** After `talkAi`: whether the words were kept. */

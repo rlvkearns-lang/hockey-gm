@@ -12,6 +12,8 @@ import type { GameSlot, LeagueState } from './types';
 
 export type RolePromise = {
   coach?: CoachRequest;
+  /** Only the partner named by the rookie. No suggestion is inferred on load. */
+  partner?: { id: string; name: string; games: number; seconds: number; asked?: { date: string; yes: boolean } };
   id: string; name: string; team: string; season: string; date: string;
   /** A medically missed slot rolls forward. Only available games count toward played. */
   games: string[]; played: number; dressed: number;
@@ -176,5 +178,8 @@ function respond(st: LeagueState, r: RolePromise): LeagueState {
     : r.dressed === 0 ? `I was still out against the ${opponent}. I sat all ten since we talked. You said I’d get at least six. What changed?`
       : played ? `Even counting the ${opponent} game, I only got ${r.dressed}. I thought we’d agreed on six.`
         : `I sat against the ${opponent}. That left me at ${r.dressed} out of ten. What changed?`;
-  return say(out, { who, from: 'them', prospect, kind: 'role', text });
+  const reply = say(out, { who, from: 'them', prospect, kind: 'role', text });
+  if (!partner) return reply;
+  const talk = reply.talk!;
+  return { ...reply, talk: { ...talk, roles: talk.roles!.map(item => item === r ? { ...item, partner } : item) } };
 }

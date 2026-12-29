@@ -5,7 +5,7 @@
  * line, a failed one not again, a refusal by the viewer for the whole page session) and its words are only ever set as text. Marks and dates only; the sentences are the people's.
  */
 import { askScout, failed, flying, isRefused, isWriting, sampleOf, setRefused, startClock, stopClock, timedOut } from '../ai-voice';
-import type { CardView, TalkLine } from '../protocol';
+import type { CardView, Summary, TalkLine } from '../protocol';
 import { autosave } from '../store';
 import type { App } from './app';
 import { h, playerHref, teamHeading } from './dom';
@@ -227,22 +227,34 @@ async function threadPage(app: App, root: HTMLElement, who: string, refreshList:
       if (id) latest.set(id, row);
       return row;
     }));
-    const request = v.coachOffer;
-    if (request && player) {
-      const ask = h('button', { type: 'button', 'data-act': 'ask-coach', onclick: async () => {
-        if (ask.disabled) return;
-        ask.disabled = true;
+    if (!player) return;
+    const requests: HTMLButtonElement[] = [];
+    const followUp = (action: string, label: string, send: () => Promise<Summary>, destination: (s: Summary) => string) => {
+      const ask = h('button', { type: 'button', 'data-act': action, onclick: async () => {
+        if (ask.disabled || !ask.isConnected) return;
+        for (const button of requests) button.disabled = true;
+        const before = app.summary;
         try {
-          const summary = await app.client.askCoach(who.slice(7), request.key);
+          const summary = await send();
+          // Save a successful request even if the GM left the thread, unless
+          // another game or a newer reply has already replaced the summary.
+          if (!ask.isConnected && app.summary !== before) return;
           app.setSummary(summary);
           void autosave(summary);
-          if (ask.isConnected) app.go('#/talk/' + encodeURIComponent('coach:' + summary.userClub));
+          if (ask.isConnected) app.go(destination(summary));
         } catch (e) {
           if (ask.isConnected) { app.status(e instanceof Error ? e.message : 'Not sent'); app.refresh(); }
         }
-      } }, request.label);
+      } }, label);
+      requests.push(ask);
       body.append(ask);
-    }
+    };
+    const { coachOffer, filmOffer } = v;
+    const id = who.slice(7);
+    if (coachOffer) followUp('ask-coach', coachOffer.label, () => app.client.askCoach(id, coachOffer.key),
+      summary => '#/talk/' + encodeURIComponent('coach:' + summary.userClub));
+    if (filmOffer) followUp('ask-film', filmOffer.label, () => app.client.askFilm(id, filmOffer.key),
+      () => playerTalkHref(filmOffer.veteran));
   };
   /** A choice: the worker answers, or refuses in a few words that stay beside the buttons; the page stays as it was. */
   const answer = async (l: TalkLine, key: string, status: HTMLElement): Promise<void> => {
