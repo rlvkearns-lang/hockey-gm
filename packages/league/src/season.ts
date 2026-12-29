@@ -12,6 +12,7 @@
  * Each game's seed comes from the league seed and the game id only (util.ts gameSeed), so results do not depend on the
  * order of play or on how the season was chunked.
  */
+import { settleRoles } from './role-promise';
 import { TUNING as SIM_TUNING, type GameSimulator, type SimResult } from '@hockey/sim';
 import { coachPlan } from './coach';
 import { advance, firstGames, roundOf, scoreSeries, seedPlayoffs } from './playoffs';
@@ -249,7 +250,7 @@ function gameHeat(slot: GameSlot, home: ClubState, away: ClubState): number {
   return heat;
 }
 
-function playGame(st: LeagueState, slot: GameSlot, sim: GameSimulator, clubs: Map<string, ClubState>, playedYesterday: Set<string>): void {
+function playGame(st: LeagueState, slot: GameSlot, sim: GameSimulator, clubs: Map<string, ClubState>, playedYesterday: Set<string>, archive = false): void {
   const playoff = slot.round !== undefined;
   const seed = gameSeed(st.seed, slot.id);
   const home = clubs.get(slot.home)!, away = clubs.get(slot.away)!;
@@ -260,7 +261,10 @@ function playGame(st: LeagueState, slot: GameSlot, sim: GameSimulator, clubs: Ma
     const text = `Lines: ${plan.notes.join('; ')}`;
     if (!st.news.some((n) => n.kind === 'lineup' && n.text === text && n.day >= slot.day - 7)) pushNews(st, slot.day, { kind: 'lineup', text, club: club.id, game: slot.id });
   }
-  const result = sim({ home: hp.team, away: ap.team, seed, kind: playoff ? 'playoff' : 'regular', heat: gameHeat(slot, home, away) });
+  // The game client opts into the richer game archive. Only its own team
+  // needs shift data. Headless sims retain their original setup and result.
+  const trackUnits = !archive ? null : slot.home === st.userClub ? 'home' : slot.away === st.userClub ? 'away' : null;
+  const result = sim({ ...(trackUnits ? { trackUnits } : {}), home: hp.team, away: ap.team, seed, kind: playoff ? 'playoff' : 'regular', heat: gameHeat(slot, home, away) });
   st.results[slot.id] = { id: slot.id, result };
   const winner = result.winner === 'home' ? slot.home : slot.away;
 
@@ -436,7 +440,11 @@ function playDay(st: LeagueState, sim: GameSimulator, mineOnly = false, staff = 
   const mine = unplayed.filter((s) => isMine(st, s));
   const todo = mineOnly && mine.length > 0 ? mine : unplayed;
   const certainBefore = st.phase === 'regular' ? playoffCertainty(st) : null;
-  for (const slot of todo) playGame(st, slot, sim, clubs, yesterday);
+  for (const slot of todo) playGame(st, slot, sim, clubs, yesterday, archiveSpecialTeams);
+  if (mine.length && st.talk?.roles?.some(r => !r.outcome)) {
+    // Use the date of the actual game even if Quick Sim skipped off days.
+    st.talk = settleRoles({ ...st, day: d }).talk!;
+  }
   if (todo.length < unplayed.length) {
     // The day stays open: no stars, no trimming, nothing scheduled. Only the clinch news, which follows from what has been played.
     st.day = d;

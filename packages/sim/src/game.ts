@@ -25,7 +25,7 @@ import { down, goalieRates, skaterRates, up } from './ratings';
 import { createRng, hashSeed, type Rng } from './rng';
 import { trace } from './trace';
 import { TUNING } from './tuning';
-import type { PenaltySummary, SimGoalieLine, SimResult, SimSetup, SimSkaterLine, SimTeam, SimTeamLine } from './types';
+import type { PenaltySummary, SimGoalieLine, SimResult, SimSetup, SimSkaterLine, SimTeam, SimTeamLine, SimUnit } from './types';
 import { addBest, composeInto, teamUnits, type Rank, type UnitKind } from './units';
 
 const T = TUNING;
@@ -165,8 +165,31 @@ function pullCheck(P: Prepared, opp: TeamState, now: number, length: number): nu
   return length - at;
 }
 
-type Ctx = { seed: number; g: GameState; H: Prepared; A: Prepared; penalties: PenaltySummary[]; stretch: number };
+type UnitLog = { side: Side; rows: Map<number, SimUnit> };
+type Ctx = { seed: number; g: GameState; H: Prepared; A: Prepared; penalties: PenaltySummary[]; stretch: number; units?: UnitLog };
 type Mode = 'regulation' | 'threeOnThree' | 'suddenDeath';
+
+/** At five on five composeInto fills the three forward slots first, then the pair,
+ * replacing men in the box in place. Index by the actual skaters (at most 18 per
+ * side), so a new combination gets its own time even in the middle of a game. */
+function recordUnits(log: UnitLog, t: TeamState, seconds: number, attemptsFor: number, attemptsAgainst: number, scored?: Side): void {
+  for (let start = 0; start < 5; start += 3) {
+    const end = start === 0 ? 3 : 5;
+    let mask = 0;
+    for (let i = start; i < end; i++) mask |= 1 << t.on[i]!;
+    let row = log.rows.get(mask);
+    if (!row) {
+      const ids = t.on.slice(start, end).map(i => t.lines[i]!.id).sort();
+      row = { ids, seconds: 0, attemptsFor: 0, attemptsAgainst: 0, goalsFor: 0, goalsAgainst: 0 };
+      log.rows.set(mask, row);
+    }
+    row.seconds += seconds;
+    row.attemptsFor += attemptsFor;
+    row.attemptsAgainst += attemptsAgainst;
+    if (scored === t.side) row.goalsFor++;
+    else if (scored) row.goalsAgainst++;
+  }
+}
 
 /** Plays `period` of `length` seconds (overtime modes stop at the first goal). */
 function playPeriod(c: Ctx, period: number, length: number, mode: Mode): void {
@@ -189,6 +212,7 @@ function playPeriod(c: Ctx, period: number, length: number, mode: Mode): void {
     setUnits(A, mA, mA - mH, secs);
     situate(h, a, mH, mA);
     g.rng.reseed(hashSeed(c.seed, ++c.stretch));
+    const beforeH = c.units ? h.totals.attempts : 0, beforeA = c.units ? a.totals.attempts : 0;
     const played = playStretch(g, period, now, secs);
     for (const [rot, i] of H.charged) charge(rot, i, played - secs);
     for (const [rot, i] of A.charged) charge(rot, i, played - secs);
@@ -198,6 +222,12 @@ function playPeriod(c: Ctx, period: number, length: number, mode: Mode): void {
     tick(A.box, played);
     cool(g, played);
     const goal = g.scored ? g.goals[g.goals.length - 1]! : null;
+    // Count only play. A whistle can add a penalty shot to the totals below.
+    if (c.units && mH === 5 && mA === 5 && h.n === 5 && a.n === 5 && !h.pulled && !a.pulled) {
+      const home = c.units.side === 'home';
+      const atH = h.totals.attempts - beforeH, atA = a.totals.attempts - beforeA;
+      recordUnits(c.units, home ? h : a, played, home ? atH : atA, home ? atA : atH, goal?.side);
+    }
     const callsBefore = c.penalties.length;
     if (goal !== null) {
       if (goal.strength === 'powerPlay') release((goal.side === 'home' ? A : H).box);
@@ -206,7 +236,8 @@ function playPeriod(c: Ctx, period: number, length: number, mode: Mode): void {
     }
     if (trace.hook !== null) {
       const ids = (t: TeamState) => { const out: string[] = []; for (let k = 0; k < t.n; k++) out.push(t.lines[t.on[k]!]!.id); return out; };
-      trace.hook({ period, start: now, played, home: ids(h), away: ids(a), homePulled: h.pulled, awayPulled: a.pulled, homeStrength: h.strength, awayStrength: a.strength, goal, penalties: c.penalties.slice(callsBefore) });
+      trace.hook({ period, start: now, played, home: ids(h), away: ids(a), homePulled: h.pulled, awayPulled: a.pulled, homeStrength: h.strength, awayStrength: a.strength,
+        homeAttempts: h.totals.attempts, awayAttempts: a.totals.attempts, goal, penalties: c.penalties.slice(callsBefore) });
     }
     now += played;
   }
@@ -235,6 +266,7 @@ export function simulateQuick(setup: SimSetup): SimResult {
     periodF: { call: 1, rough: 1, fight: 1, idx: 0 }, heat, heatStart: heat, playoff: setup.kind === 'playoff',
   };
   const c: Ctx = { seed: setup.seed, g, H, A, penalties: [], stretch: 0 };
+  if (setup.trackUnits) c.units = { side: setup.trackUnits, rows: new Map() };
   for (let period = 1; period <= T.period.count; period++) playPeriod(c, period, T.period.seconds, 'regulation');
 
   let decidedIn: SimResult['decidedIn'] = 'regulation';
@@ -290,5 +322,6 @@ export function simulateQuick(setup: SimSetup): SimResult {
     shootout: so,
     stars: stars(skaters, goalies),
     seed: setup.seed,
+    ...(c.units ? { units: [...c.units.rows.values()] } : {}),
   };
 }

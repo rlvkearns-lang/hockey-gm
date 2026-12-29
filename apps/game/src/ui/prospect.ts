@@ -7,6 +7,7 @@ import type { ProspectPanelView, ProspectView } from '../protocol';
 import type { Focus } from '@hockey/league';
 import { autosave } from '../store';
 import { askAbout } from './talk';
+import { interviewActions } from './draft-interview';
 import type { App } from './app';
 import { bannerColour, clubHref, clubLink, h, kv, section } from './dom';
 import { logoMark } from './logos';
@@ -44,6 +45,7 @@ export async function prospectPage(app: App, root: HTMLElement, args: string[]):
   const paint = (p: ProspectPanelView): void => {
     side.replaceChildren(prospectPanel(p, {
       card: true,
+      ...interviewActions(app, id),
       onSaid: async (k, text) => { await app.client.saidAi(v.id, k, text); if (app.summary !== null) void autosave(app.summary); },
       onAsk: askAbout(app, v.id),
       onStar: async () => {

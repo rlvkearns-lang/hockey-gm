@@ -5,7 +5,7 @@
  */
 import { positionLabel } from './positions';
 import {
-  backupEvery, clubUnits, lockKey, coachPlan, goalieTotals, setClub, skaterTotals, standings, startsBackup, TUNING,
+  roleOffer, roleStatus, interviewFor, backupEvery, clubUnits, lockKey, coachPlan, goalieTotals, setClub, skaterTotals, standings, startsBackup, TUNING,
   type ClubPatch, type ClubState, type GoalieTotal, type CareersFile, type RecordsFile, type OffseasonPlayer, type LeaguePlayer, type LeagueState, type RealLine, type SkaterTotal,
 } from '@hockey/league';
 import { STYLES, styleLabel as engineStyleLabel, type Style } from '@hockey/engine';
@@ -153,6 +153,35 @@ export function contractShape(c: LeaguePlayer['contract']): LineOption['contract
   return c === null || c === undefined ? null : { capHit: c.capHit, yearsLeft: Math.max(1, c.years.length), expiry: c.expiry };
 }
 
+// Use the actual five-on-five groups from played games, including temporary
+// replacements. Older games with only individual ice time supply no evidence.
+export function sharedIce(st: LeagueState): Pick<LinesView, 'together'> {
+  type Shared = NonNullable<LinesView['together']>['regular'][number];
+  const regular = new Map<string, Shared>(), playoffs = new Map<string, Shared>();
+  for (const slot of st.schedule) {
+    if (slot.home !== st.userClub && slot.away !== st.userClub) continue;
+    const record = st.results[slot.id];
+    if (!record || record.trimmed || !record.result.units) continue;
+    const totals = slot.round === undefined ? regular : playoffs;
+    for (const group of record.result.units) {
+      const key = group.ids.join('|');
+      const sum = totals.get(key);
+      if (!sum) totals.set(key, { ...group });
+      else {
+        sum.seconds += group.seconds;
+        sum.attemptsFor += group.attemptsFor;
+        sum.attemptsAgainst += group.attemptsAgainst;
+        sum.goalsFor += group.goalsFor;
+        sum.goalsAgainst += group.goalsAgainst;
+      }
+    }
+  }
+  const established = (groups: Map<string, Shared>) =>
+    [...groups.values()].filter(g => g.seconds >= 600).sort((a, b) => b.seconds - a.seconds);
+  const together = { regular: established(regular), playoffs: established(playoffs) };
+  return together.regular.length || together.playoffs.length ? { together } : {};
+}
+
 export function linesView(st: LeagueState, clubId: string = st.userClub): LinesView {
   const club = clubOf(st, clubId);
   const { sk, gk: gt } = seasonBook(st, club, false);
@@ -166,6 +195,7 @@ export function linesView(st: LeagueState, clubId: string = st.userClub): LinesV
   const option = (p: LeaguePlayer): LineOption => {
     const s = sk.get(p.id), g = gt.get(p.id), c = p.contract;
     return {
+      ...(clubId === st.userClub && st.talk?.roles?.length ? { roleStatus: roleStatus(st, p.id) } : {}),
       playoffs: playoffLine(p.id),
       ...(p.nhlId > 0 ? { nhlId: p.nhlId } : {}),
       id: p.id, name: p.name, position: positionLabel(p), shoots: isGoalie(p) ? (p.catches ?? 'L') : p.shoots, overall: wholeRating(p.overall), points: s?.p ?? 0, record: goalieLine(g), style: isGoalie(p) ? null : styleLabel(p.style), scratched: scratched.has(p.id), potential: potentialOf(st, p.id), trend: trendOf(st, p.id),
@@ -218,6 +248,7 @@ export function linesView(st: LeagueState, clubId: string = st.userClub): LinesV
   const hasPlayoffs = [...skaters, ...goalies].some((o) => o.playoffs !== null);
   return {
     club: club.id, skaters, goalies, groups,
+    ...(clubId === st.userClub ? sharedIce(st) : {}),
     goalie: { own: club.goalie, starter: coachTeam.lines.goalie, backup: backup?.id ?? null, backupEvery: every },
     notes: dep.notes.map((n) => named(club, n)),
     hasPlayoffs, inPlayoffs: hasPlayoffs && (st.phase === 'playoffs' || st.phase === 'done') && st.offseason === null,
@@ -553,6 +584,16 @@ function profileSeason(st: LeagueState, p: LeaguePlayer, club?: string): Pick<Pl
 }
 
 export function playerView(st: LeagueState, id: string, real?: CareersFile, records?: RecordsFile): PlayerView {
+  const view = profileOf(st, id, real, records);
+  const record = (view.nhlId ?? 0) === 0 ? interviewFor(st, id) : undefined;
+  const status = roleStatus(st, id);
+  if (!record?.turns.length && !status) return view;
+  const offer = record && view.mine ? roleOffer(st, id) : undefined;
+  return { ...view, ...(record ? { interview: record.turns } : {}),
+    ...(status ? { roleStatus: status } : {}), ...(offer ? { roleOffer: offer } : {}) };
+}
+
+function profileOf(st: LeagueState, id: string, real?: CareersFile, records?: RecordsFile): PlayerView {
   let club: ClubState | undefined, p: LeaguePlayer | undefined;
   for (const c of st.clubs) { const x = c.players.find((q) => q.id === id); if (x !== undefined) { club = c; p = x; break; } }
   if (club === undefined || p === undefined) {

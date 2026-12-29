@@ -10,6 +10,9 @@ import { headshotSource } from './portrait';
 import { logoMark } from './logos';
 import { capM, decimal, dateLong, dateShort, monthDay, money, pct3, signed, termsText, toi } from '../format';
 import type { Contract, ContractYear } from '@hockey/league';
+import { interviewNotes } from './draft-interview';
+import { playerTalkHref, roleLink } from './talk';
+import { autosave } from '../store';
 import type { CareerRow, GameLogRow, PlayerView } from '../protocol';
 import type { App } from './app';
 import { clauseBadge, endBadge } from './badges';
@@ -318,6 +321,31 @@ function profileViews(app: App, root: HTMLElement, id: string, tab: string | und
   return h('div', { class: 'pl-views' }, nav, strip, content);
 }
 
+function playerNotes(app: App, v: PlayerView): HTMLElement | null {
+  if (!v.interview?.length) return null;
+  const notes = interviewNotes(v.name, v.interview);
+  const offer = v.roleOffer;
+  if (!offer) return notes;
+  const send = h('button', { type: 'button', 'data-act': 'promise-role', onclick: async () => {
+    if (send.disabled) return;
+    send.disabled = true;
+    try {
+      await app.client.promiseRole(v.id, offer.key);
+    } catch (e) {
+      send.disabled = false;
+      if (notes.isConnected) {
+        app.status(e instanceof Error ? e.message : 'Not sent');
+        app.refresh();
+      }
+      return;
+    }
+    if (app.summary !== null) void autosave(app.summary);
+    if (notes.isConnected) app.go(playerTalkHref(v.id));
+  } }, offer.label);
+  notes.append(send);
+  return notes;
+}
+
 export async function playerPage(app: App, root: HTMLElement, args: string[]): Promise<void> {
   const id = decodeURIComponent(args[0] ?? '');
   const v: PlayerView = await app.client.get({ kind: 'player', id });
@@ -332,10 +360,11 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
     bannerColour(banner, v.club);
     root.append(
       h('p', { class: 'back' }, h('a', { href: app.from?.hash ?? '#/home' }, '‹ ', app.from?.label ?? 'Home')),
-      h('div', { class: 'pl-id pl-profile retired' }, banner,
+      h('div', { class: 'pl-id pl-profile retired' }, banner, roleLink(v),
         h('div', { class: 'kvs alumni-facts' }, kv('Status', status), kv('Team', clubLink(v.club, true)), draftedFact(v.drafted)),
         profileViews(app, root, id, args[1], null, [['Career', section('Seasons', careerBlock(v))],
-          ['Awards', awardsBlock(v)], ['Transactions', historyBlock(v)]])));
+          ['Awards', awardsBlock(v)], ['Transactions', historyBlock(v)],
+          ['Notes', v.interview?.length ? interviewNotes(v.name, v.interview) : null]])));
     return;
   }
 
@@ -408,9 +437,10 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
 
   root.append(
     h('p', { class: 'back' }, h('a', { href: app.from?.hash ?? (v.freeAgent !== undefined ? '#/free-agents' : v.mine ? '#/roster' : `#/club/${v.club}`) }, '‹ ', app.from?.label ?? (v.freeAgent !== undefined ? 'Free agents' : v.mine ? 'Your team' : clubName(v.club)))),
-    h('div', { class: 'pl-id pl-profile' }, banner, profileViews(app, root, id, args[1], seasonStrip(v, app.summary?.season), [
+    h('div', { class: 'pl-id pl-profile' }, banner, roleLink(v), profileViews(app, root, id, args[1], seasonStrip(v, app.summary?.season), [
       ['Overview', overview(v, head)], ['Attributes', ratings], ['Development', development(v)], ['Game log', log],
       ['Career', seasons], ['Contract', v.freeAgent ? null : contractBlock(v.contract)],
       ['Transactions', historyBlock(v)], ['Awards', awardsBlock(v)],
+      ['Notes', playerNotes(app, v)],
     ], tradeButton(app, v))));
 }

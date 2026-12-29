@@ -3,11 +3,13 @@
  * are stored on it when they arrive (`keepAi`). Every function here is pure and returns a new state; none draws a number or reads the clock. A league without `talk`
  * is returned unchanged by every writer and reads as empty, so it plays as before.
  */
+import type { RolePromise } from './role-promise';
+import type { InterviewRecord } from './interviews';
 import { clean } from './said';
 import { TUNING } from './tuning';
 import type { Feeling } from './scout-bits';
 import type { Deal, LeagueState } from './types';
-import { addDays, dayNumber } from './util';
+import { addDays, dateOf, dayNumber } from './util';
 
 export type PersonId = string;
 /**
@@ -15,7 +17,7 @@ export type PersonId = string;
  * deal; `proposal` the GM's deal put to him; `answer` his answer to a proposal, or his word after the GM took his offer; `ask` the GM asking what a man would take or who he is
  * moving; `packages` what a man would take; `moving` the men he would move.
  */
-export type MsgKind = 'trip' | 'again' | 'asked' | 'reply' | 'draft' | 'after' | 'near' | 'gone' | 'me' | 'offer' | 'proposal' | 'answer' | 'ask' | 'packages' | 'moving';
+export type MsgKind = 'role' | 'trip' | 'again' | 'asked' | 'reply' | 'draft' | 'after' | 'near' | 'gone' | 'me' | 'offer' | 'proposal' | 'answer' | 'ask' | 'packages' | 'moving';
 export type Choice = { key: string; label: string };
 /** A trade as it was when said: `gives` and `gets` are `assetText` lines of `deal.gives` / `deal.gets`; `offer` the id in `trade.offers` when it is an offer to the GM. */
 export type TradeCard = { deal: Deal; gives: string[]; gets: string[]; offer?: number };
@@ -24,6 +26,8 @@ export type Message = {
   who: PersonId; from: 'them' | 'me'; kind: MsgKind;
   prospect?: { id: string; name: string };
   feeling?: Feeling;
+  /** A private scouting request or answer. Never use as context for another voice. */
+  interviewCheck?: true;
   text: string;
   k?: string;
   ai?: string;
@@ -44,11 +48,11 @@ export type Message = {
   /** A scout's `draft` line of an older save that the pick was early for his man (Task 15): wait for a later pick (`next`) or move down (`down`). Read, never written now (Task 17). */
   early?: 'next' | 'down';
 };
-export type MemoKind = 'heard' | 'sentBack' | 'tookHis' | 'passedHis' | 'tookHisBust' | 'asked';
+export type MemoKind = 'keptRole' | 'brokeRole' | 'heard' | 'sentBack' | 'tookHis' | 'passedHis' | 'tookHisBust' | 'asked';
 export type Memo = { date: string; what: MemoKind; about?: string; weight: number };
 /** A scout's call: who, how he felt, the date of the letter that feeling stood in, where the man went; `said` the words of that letter as the GM read them (absent in an older save). */
 export type Call = { scout: PersonId; prospect: string; name: string; feeling: Feeling; date: string; pick: { year: number; round: number; overall: number; team: string }; said?: string };
-export type TalkState = { next: number; messages: Message[]; memory: Record<PersonId, Memo[]>; calls: Call[] };
+export type TalkState = { next: number; messages: Message[]; memory: Record<PersonId, Memo[]>; calls: Call[]; interviews?: InterviewRecord[]; roles?: RolePromise[] };
 
 export function emptyTalk(): TalkState {
   return { next: 1, messages: [], memory: {}, calls: [] };
@@ -183,6 +187,41 @@ export function toldNow(st: LeagueState, who: PersonId): string[] {
   return (st.talk?.messages ?? []).filter((m) => m.who === who && m.from === 'them').slice(-TUNING.talk.told).map((m) => m.text.toLowerCase());
 }
 
+/** Enough for two entire classes. Normal careers retain many more years of selected interviews. */
+export const INTERVIEW_CAP = TUNING.prospects.classSize * 2;
+
+function savedInterviews(raw: unknown): InterviewRecord[] {
+  const invalid = (): never => { throw new Error('damaged save: talk interviews'); };
+  const date = (s: string) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && dateOf(dayNumber(s)) === s;
+  const words = (s: string) => typeof s === 'string' && s.length <= 400 && s.trim().length > 0;
+  if (!Array.isArray(raw)) return invalid();
+  const records = raw.slice(-INTERVIEW_CAP) as InterviewRecord[];
+  const known = new Set<string>();
+  for (const r of records) {
+    if (!r || !Number.isInteger(r.year) || typeof r.id !== 'string' || !/^p\d{4}-\d+$/.test(r.id)
+        || !r.id.startsWith('p' + r.year + '-') || !words(r.team) || known.has(r.id)
+        || !Array.isArray(r.turns) || !r.turns.length || r.turns.length > 6) return invalid();
+    known.add(r.id);
+    const keys = new Set<string>(), asked = new Set<string>();
+    let last = '', previous = '';
+    for (const t of r.turns) {
+      if (!t || !date(t.date) || t.date < last || !words(t.question) || !words(t.reply) || !words(t.subject)
+          || !words(t.key) || !/^(game|character|type)\.\d{1,3}\.\d+(\.next)?$/.test(t.key)
+          || t.key.split('.')[0] !== t.focus || keys.has(t.key)) return invalid();
+      if (t.key.endsWith('.next') ? t.key !== previous + '.next' : asked.has(t.focus)) return invalid();
+      keys.add(t.key);
+      asked.add(t.focus);
+      previous = t.key;
+      last = t.date;
+    }
+    const c = r.check;
+    if (c !== undefined && (!c || !words(c.who) || !keys.has(c.key) || !Number.isSafeInteger(c.seen) || c.seen < 0
+        || !date(c.date) || c.date < r.turns.find(t => t.key === c.key)!.date
+        || [c.returned, c.answered, c.resolved].some(flag => flag !== undefined && flag !== true))) return invalid();
+  }
+  return records;
+}
+
 /** `talk` from a save: checked, and cut to its caps; `next` is past every message id it holds; a message is kept as saved (its cards, `about`, `yes`, `reason` and `men` with it). Throws `damaged save: talk …`. */
 export function talkFromSaved(x: unknown): TalkState {
   const bad = (why: string): never => { throw new Error(`damaged save: talk ${why}`); };
@@ -197,7 +236,22 @@ export function talkFromSaved(x: unknown): TalkState {
     if (!Array.isArray(list)) return bad(`has a damaged memory of ${who}`);
     memory[who] = (list as Memo[]).slice(-TUNING.talk.memos);
   }
+  if (t.roles !== undefined) {
+    if (!Array.isArray(t.roles)) return bad('has invalid role promises');
+    for (const r of t.roles as RolePromise[]) {
+      if (!r || typeof r.id !== 'string' || !/^p\d{4}-\d+$/.test(r.id) || typeof r.team !== 'string'
+          || typeof r.name !== 'string' || typeof r.date !== 'string' || typeof r.season !== 'string'
+          || !Array.isArray(r.games) || r.games.length !== 10 || new Set(r.games).size !== 10
+          || r.games.some(g => typeof g !== 'string') || !Number.isInteger(r.played) || r.played < 0 || r.played > 10
+          || !Number.isInteger(r.dressed) || r.dressed < 0 || r.dressed > r.played
+          || (r.outcome !== undefined && (!['kept', 'broken', 'traded'].includes(r.outcome) || typeof r.settled !== 'string'))) {
+        return bad('has an invalid role promise');
+      }
+    }
+  }
   const messages = capped(t.messages as Message[]);
   const next = messages.reduce((n, m) => (typeof m.id === 'number' && m.id >= n ? m.id + 1 : n), t.next);
-  return { next, messages, memory, calls: (t.calls as Call[]).slice(-TUNING.talk.calls.cap) };
+  return { next, messages, memory, calls: (t.calls as Call[]).slice(-TUNING.talk.calls.cap),
+    ...(t.interviews === undefined ? {} : { interviews: savedInterviews(t.interviews) }),
+    ...(t.roles === undefined ? {} : { roles: t.roles as RolePromise[] }) };
 }

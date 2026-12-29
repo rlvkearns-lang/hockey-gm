@@ -8,12 +8,20 @@ import { askScout, failed, flying, isRefused, isWriting, sampleOf, setRefused, s
 import type { CardView, TalkLine } from '../protocol';
 import { autosave } from '../store';
 import type { App } from './app';
-import { h, teamHeading } from './dom';
+import { h, playerHref, teamHeading } from './dom';
 import { logoMark } from './logos';
 import { carryDeal, isGone, tradeCard } from './trade-card';
 import { hasMark, waitMark } from './voice-wait';
 
 const href = (id: string): string => `#/prospect/${encodeURIComponent(id)}`;
+export const playerTalkHref = (id: string): string => '#/talk/' + encodeURIComponent('player:' + id);
+
+/** Keep the same progress on the player and line pages, including scratches. */
+export function roleLink(p: { id: string; name: string; roleStatus?: string }, withName = false): HTMLElement | null {
+  if (!p.roleStatus) return null;
+  return h('p', { class: 'small' }, h('a', { href: playerTalkHref(p.id),
+    'aria-label': `Talk with ${p.name} · ${p.roleStatus}` }, withName ? p.name + ' · ' : '', p.roleStatus));
+}
 
 /** "Ask {scout}" on the panel: asks the scout who knows the man best and opens the thread; resolves to the few words of why not, or null. */
 export const askAbout = (app: App, prospect: string): (() => Promise<string | null>) => async () => {
@@ -33,7 +41,7 @@ function portrait(who: string, name: string): HTMLElement {
 }
 
 // The inbox and the sidebar share a view preference, never part of the save.
-type Filter = 'All' | 'Scouts' | 'GMs';
+type Filter = 'All' | 'Scouts' | 'GMs' | 'Players';
 const filters = new WeakMap<App, Filter>();
 
 // A grouped scout alert must still lead to the letters after browsing GMs.
@@ -52,17 +60,21 @@ async function listPage(app: App, root: HTMLElement): Promise<void> {
       h('span', { class: 'talk-date' }, t.date),
       t.unread > 0 ? h('span', { class: 'talk-count', 'aria-label': `${t.unread} unread` }, String(t.unread)) : null,
       h('span', { class: 'talk-last', title: t.last }, t.last))));
-  const groups = v.threads.map((t) => t.who.startsWith('gm:') ? 'GMs' : 'Scouts');
-  if (new Set(groups).size > 1) {
-    const options: Filter[] = ['All', 'Scouts', 'GMs'];
+  const groups = v.threads.map((t) => t.who.startsWith('player:') ? 'Players' : t.who.startsWith('gm:') ? 'GMs' : 'Scouts');
+  const available = new Set(groups);
+  if (available.size > 1) {
+    const options: Filter[] = ['All', ...(['Scouts', 'GMs', 'Players'] as const).filter(k => available.has(k))];
     const choose = (filter: Filter): void => {
       filters.set(app, filter);
       buttons.forEach((button, i) => button.setAttribute('aria-pressed', String(options[i] === filter)));
       rows.forEach((row, i) => { row.hidden = filter !== 'All' && groups[i] !== filter; });
     };
     const buttons = options.map((filter) => h('button', { type: 'button', onclick: () => choose(filter) }, filter));
-    choose(filters.get(app) ?? 'All');
-    root.append(h('div', { class: 'talk-filters', role: 'group', 'aria-label': 'Filter conversations' }, buttons));
+    const filter = filters.get(app) ?? 'All';
+    choose(options.includes(filter) ? filter : 'All');
+    const bar = h('div', { class: 'talk-filters', role: 'group', 'aria-label': 'Filter conversations' }, buttons);
+    if (options.length > 3) bar.style.flexWrap = 'wrap';
+    root.append(bar);
   }
   root.append(h('ul', { class: 'talk-list' }, rows));
 }
@@ -128,11 +140,14 @@ async function threadPage(app: App, root: HTMLElement, who: string, refreshList:
   // His way back, as the page was asked for (the draw that follows moves on): the page he opened the thread from, else the list.
   const back = app.back ?? { hash: '#/talk', label: 'Talk' };
   let v = await app.client.get({ kind: 'talkThread', who });
+  const player = who.startsWith('player:');
+  const profile = player && v.lines.some(l => l.prospect?.player) ? playerHref(who.slice('player:'.length)) : null;
+  const link = profile ?? (who.startsWith('gm:') ? '#/trades/' + encodeURIComponent(who.slice(3)) : null);
   const body = h('div', { class: 'thread', 'data-open-at-end': true });
   root.append(h('div', { class: 'talk-head' },
     h('p', { class: 'back' }, h('a', { href: back.hash }, '‹ ', back.label)),
     h('div', { class: 'thread-head' }, portrait(who, v.name),
-      h('div', null, h('h1', null, who.startsWith('gm:') ? h('a', { href: '#/trades/' + encodeURIComponent(who.slice(3)) }, v.name) : v.name),
+      h('div', null, h('h1', null, link ? h('a', { href: link }, v.name) : v.name),
         v.job === '' ? null : h('div', { class: 'thread-job' }, v.job)))),
     body);
 
@@ -197,8 +212,8 @@ async function threadPage(app: App, root: HTMLElement, who: string, refreshList:
         h('div', { class: 'tl-said' },
           l.yes === undefined ? null : h('span', { class: `tr-mark ${l.yes ? 'yes' : 'no'}`, role: 'img', 'aria-label': l.yes ? 'Yes' : 'No' }, l.yes ? '\u2713' : '\u2715'),
           h('div', { class: 'tl-text' }, wordsOf(l))),
-        l.prospect === null ? null : h('div', { class: 'tl-meta' },
-          l.prospect.id === null ? h('span', { class: 'tl-man' }, l.prospect.name) : h('a', { class: 'plink tl-man', href: href(l.prospect.id) }, l.prospect.name),
+        player || l.prospect === null ? null : h('div', { class: 'tl-meta' },
+          l.prospect.id === null ? h('span', { class: 'tl-man' }, l.prospect.name) : h('a', { class: 'plink tl-man', href: l.prospect.player ? playerHref(l.prospect.id) : href(l.prospect.id) }, l.prospect.name),
           earlier ? h('button', {
             type: 'button', class: 'tl-earlier', 'aria-label': `Earlier message about ${l.prospect.name}`,
             onclick: () => {
@@ -242,6 +257,7 @@ async function threadPage(app: App, root: HTMLElement, who: string, refreshList:
 export async function talkPage(app: App, root: HTMLElement, args: string[]): Promise<void> {
   const who = decodeURIComponent(args[0] ?? '');
   if (who === '') return listPage(app, root);
+  if (who.startsWith('player:') && (filters.get(app) ?? 'All') !== 'All') filters.set(app, 'Players');
   const conversation = h('div', { class: 'talk-conversation' });
   const sidebar = h('aside', { class: 'talk-sidebar', 'aria-label': 'Conversations' });
   root.append(h('div', { class: 'talk-layout' }, sidebar, conversation));

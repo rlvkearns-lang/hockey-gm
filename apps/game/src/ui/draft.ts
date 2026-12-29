@@ -136,11 +136,15 @@ export async function draftPage(app: App, root: HTMLElement, args: string[] = []
       h('div', { class: 'page-head pre-draft-head' },
         h('div', { class: 'head-title' }, h('h1', null, 'Draft interviews'), h('span', { class: 'draft-year num' }, String(board.year))),
         h('a', { class: 'btn primary pre-draft-link', href: next[0] }, next[1])),
-      prospectBoard(app, candidates, interviewState, { mode: 'rank', classYear: board.year, startInterview: true,
+      prospectBoard(app, candidates, interviewState, { mode: 'rank', startInterview: true,
         leagues: [...new Set(candidates.map(r => r.league))].sort() }));
     return;
   }
   if (args[0] === 'interviews') app.replaceAddress?.('#/draft', root);
+  if (board.day?.at === 0 && board.day.onClock && !board.day.interviewsClosed && app.client.startDraft) {
+    await app.client.startDraft();
+    if (app.summary !== null) void autosave(app.summary);
+  }
   let busy = false;
   let painted = false;
   let openPanel: (id: string) => void = () => {};
@@ -177,7 +181,7 @@ export async function draftPage(app: App, root: HTMLElement, args: string[] = []
       day === undefined ? null : clockBand(app, day, act, () => { void app.client.get({ kind: 'draftBoard' }).then((b) => paint(b)); }),
       voices,
       panel,
-      prospectBoard(app, v.rows, state, { mode: 'rank', classYear: v.year, leagues: v.leagues, extra, expose: (open) => { openPanel = open; }, ...(mineOnClock ? { onDraft: draftIt } : {}) })].filter((x): x is HTMLElement => x !== null));
+      prospectBoard(app, v.rows, state, { mode: 'rank', leagues: v.leagues, extra, expose: (open) => { openPanel = open; }, ...(mineOnClock ? { onDraft: draftIt } : {}) })].filter((x): x is HTMLElement => x !== null));
     keepPicksScroll(oldBox, root.querySelector<HTMLElement>('.picks'));
     if (day !== undefined) {
       void askLines(app, root, said, (el, text, l) => putWords(el, text, l, (id) => openPanel(id)));

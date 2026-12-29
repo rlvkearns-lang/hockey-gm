@@ -90,9 +90,28 @@ export function overallWeights(def: PlayerDef, lead?: Style, other?: Style | nul
   return w;
 }
 
+// Monthly updates reuse the same position and style weights across the league.
+// Cache only the model coefficients, never a player's ratings or score.
+const weightRows = new Map<string, SW>();
+function weightsFor(def: PlayerDef, lead?: Style, other?: Style | null): SW {
+  const key = def.position + '|' + lead + '|' + other;
+  let weights = weightRows.get(key);
+  if (!weights) {
+    weights = overallWeights(def, lead, other);
+    weightRows.set(key, weights);
+  }
+  return weights;
+}
+
+const terms = new WeakMap<SW, [keyof SkaterAttrs, number][]>();
 function weightedMean(def: PlayerDef, w: SW): number {
+  let entries = terms.get(w);
+  if (!entries) {
+    entries = Object.entries(w) as [keyof SkaterAttrs, number][];
+    terms.set(w, entries);
+  }
   let s = 0, t = 0;
-  for (const [k, x] of Object.entries(w) as [keyof SkaterAttrs, number][]) { s += def.attrs[k] * x; t += x; }
+  for (const [k, x] of entries) { s += def.attrs[k] * x; t += x; }
   return s / t;
 }
 
@@ -123,9 +142,9 @@ export function reading(def: PlayerDef): number {
   // two-way first is still rated as the offensive defenceman he also is).
   const style = styleOf(def);
   const isD = def.position === 'LD' || def.position === 'RD';
-  const general = weightedMean(def, overallWeights(def));
+  const general = weightedMean(def, weightsFor(def, style?.primary, style?.secondary));
   let best = general;
-  if (style?.secondary) best = Math.max(best, weightedMean(def, overallWeights(def, style.secondary, style.primary)));
+  if (style?.secondary) best = Math.max(best, weightedMean(def, weightsFor(def, style.secondary, style.primary)));
   for (const k of [style?.primary, style?.secondary]) {
     const role = k ? (isD ? D_ROLES[k] : F_ROLES[k]) : undefined;
     if (role) best = Math.max(best, general + (isD ? O.roleShare : O.forwardRoleShare) * (weightedMean(def, role) - general));

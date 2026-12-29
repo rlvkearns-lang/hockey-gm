@@ -19,7 +19,18 @@ export type SimTeam = TeamDef & {
  * `heat`: how much hotter than usual the game starts (rivals, a playoff series): 0 or absent for none; the game starts at
  * 1 + heat (TUNING.heat), and heat makes scrums and fights likelier.
  */
-export type SimSetup = { home: SimTeam; away: SimTeam; seed: number; kind: 'regular' | 'playoff'; heat?: number };
+export type SimSetup = {
+  home: SimTeam; away: SimTeam; seed: number; kind: 'regular' | 'playoff'; heat?: number;
+  /** Keep five-on-five results for this side's forward lines and defence pairs. */
+  trackUnits?: Side;
+};
+
+/** The skaters who actually played together, their ids sorted within a line or pair. */
+export type SimUnit = {
+  ids: string[]; seconds: number;
+  attemptsFor: number; attemptsAgainst: number;
+  goalsFor: number; goalsAgainst: number;
+};
 
 export type SimSkaterLine = {
   id: string; side: Side;
@@ -90,6 +101,7 @@ export type SimResult = {
   /** Player ids, first star first. */
   stars: string[];
   seed: number;
+  units?: SimUnit[];
 };
 
 export type GameSimulator = (setup: SimSetup) => SimResult;

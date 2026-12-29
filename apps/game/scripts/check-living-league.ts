@@ -1,0 +1,205 @@
+// node --import tsx apps/game/scripts/check-living-league.ts
+// Play a disposable GM career through the real command boundary. No UI caches,
+// persisted browser state or hand-built player stats can carry the story.
+import { moodOf } from '@hockey/league';
+import assert from 'node:assert/strict';
+import { createHandler } from '../src/worker';
+import { leagueFile } from '../src/league-file';
+import { prospectsFile } from '../src/prospects-file';
+import { recordsFile } from '../src/records-file';
+import { careersFile } from '../src/careers-file';
+import { picksFile } from '../src/picks-file';
+import { compsFile } from '../src/comps-file';
+import { socialPosts } from '../src/social';
+import type { Request, FromWorker, ProspectPanelView, Views, ViewRequest } from '../src/protocol';
+
+const fresh = () => createHandler(undefined, leagueFile, careersFile, recordsFile, prospectsFile, compsFile, picksFile);
+let h = fresh(), seq = 0;
+const state = () => h.state()!;
+function call<T = unknown>(req: Request): T {
+  const out: FromWorker[] = [];
+  h.handle({ ...req, id: ++seq }, m => { if (m.type === 'reply') out.push(m); });
+  const r = out[0];
+  if (!r || r.type !== 'reply') throw Error('no response');
+  if (!r.ok) throw Error(r.error);
+  return r.data as T;
+}
+function get<V extends ViewRequest>(view: V) { return call<Views[V['kind']]>({ type: 'get', view }); }
+const save = () => get({ kind: 'save' });
+function reload(json = save()) { h = fresh(); call({ type: 'load', json }); }
+const advance = (date: string) => call({ type: 'sim', stop: { date }, archiveSpecialTeams: true });
+call({ type: 'new', seed: 7, club: 'VAN' });
+advance('2026-12-14');
+const from = save();
+const rank = Number(process.argv[2] ?? 1);
+const { id, name } = get({ kind: 'draftBoard' }).rows.filter(p => !p.real)[rank - 1]!;
+const panel = () => get({ kind: 'prospectPanel', id });
+const ask = (key: string, check = false) => call<ProspectPanelView>({ type: 'interview', prospect: id, key, check });
+const messages = () => state().talk!.messages.filter(m => m.prospect?.id === id && m.interviewCheck);
+console.log(state().season, 'VAN', name, id, 'rank', rank);
+advance('2027-01-15');
+assert.equal(messages().length, 0);
+assert.ok(!panel().interview?.turns.length);
+const skipped = panel().row.seen;
+const skipScores = state().records;
+reload(from);
+const social = socialPosts(state(), 30);
+const first = ask(panel().interview!.choices[Number(process.argv[3] ?? 0)]!.key);
+assert.deepEqual(socialPosts(state(), 30), social);
+assert.equal(messages().length, 0);
+reload();
+const after = ask(panel().interview!.choices[0]!.key);
+const turns = after.interview!.turns;
+assert.deepEqual(turns[0], first.interview!.turns[0]);
+assert.equal(turns.length, 2);
+console.log(turns);
+const check = after.interview!.check!;
+console.log(check.label);
+ask(check.key, true);
+assert.throws(() => ask(check.key, true));
+assert.equal(messages().length, 1);
+assert.ok(state().sent?.includes(id));
+reload();
+advance('2027-01-15');
+assert.deepEqual(state().records, skipScores);
+assert.equal(messages().length, 2);
+const reply = messages()[1]!;
+assert.equal(reply.who, check.who);
+assert.equal(reply.from, 'them');
+const thread = get({ kind: 'talkThread', who: check.who });
+assert.ok(thread.lines.some(l => l.id === reply.id && l.text === reply.text && l.ai === null));
+console.log(thread.name, reply.date, reply.text, 'Views', skipped, 'vs', panel().row.seen);
+call({ type: 'sim', stop: 'end', archiveSpecialTeams: true });
+call({ type: 'lotteryReveal', all: true });
+assert.deepEqual(panel().interview?.turns, turns);
+assert.ok(panel().interview?.choices.length);
+call({ type: 'startDraft' });
+reload();
+assert.equal(panel().interview?.choices.length, 0);
+assert.deepEqual(panel().interview?.turns, turns);
+call({ type: 'draftAuto', on: true });
+call({ type: 'draftSim', until: 'end' });
+const picked = state().draft!.picks.find(p => p.prospect === id)!;
+assert.ok(picked);
+const publicCall = state().publicPicks?.find(t => t.id === id);
+if (picked.overall === 1) assert.ok(publicCall);
+console.log('Public call', publicCall?.text);
+if (publicCall) assert.ok(socialPosts(state(), 500).some(post => post.text === publicCall.text));
+console.log('Pick', picked.overall, picked.club, 'Calls', state().talk!.calls.filter(c => c.prospect === id));
+assert.deepEqual(panel().interview?.turns, turns);
+call({ type: 'autoContracts', on: true });
+call({ type: 'marketSim' });
+reload();
+call({ type: 'nextSeason' });
+advance('2027-11-10');
+reload();
+const stillJunior = state().prospects?.find(p => p.id === id);
+const team = state().clubs.find(c => c.players.some(p => p.id === id))?.id ?? stillJunior?.club;
+const notes = stillJunior ? panel().interview?.turns : get({ kind: 'player', id }).interview;
+assert.deepEqual(notes, turns);
+const later = get({ kind: 'talkThread', who: check.who }).lines.find(l => l.id === reply.id);
+assert.equal(later?.text, reply.text);
+assert.equal(later?.prospect?.id, id);
+const staff = get({ kind: 'staff' });
+const record = state().talk!.calls.find(c => c.prospect === id && c.scout === check.who);
+if (record?.said) assert.ok(JSON.stringify(staff).includes(JSON.stringify(record.said)));
+for (const t of turns) assert.ok(!JSON.stringify(socialPosts(state(), 100)).includes(t.reply));
+console.log(state().season, team, stillJunior ? 'junior' : 'NHL', 'GP', (state().stats.regular.skaters[id] ?? state().stats.regular.goalies[id])?.gp ?? 0, 'Notes and private thread verified');
+call({ type: 'sim', stop: 'end', archiveSpecialTeams: true });
+reload();
+const publicRecap = socialPosts(state(), 100).find(p => p.id === 'again:2027:1');
+if (picked.overall === 1 && state().careers?.[id]?.r.some(l => l[0] === 2027 && l[2] > 0)) {
+  assert.ok(publicRecap);
+  assert.equal(publicRecap.handle, publicCall?.handle);
+  assert.ok(publicRecap.text.includes(name));
+  console.log('One year later', publicRecap.handle, publicRecap.text);
+}
+for (const t of turns) assert.ok(!JSON.stringify(socialPosts(state(), 100)).includes(t.reply));
+
+
+// A second GM meets the same defenceman and another player from his class.
+call({ type: 'new', seed: 7, club: 'NYI' });
+advance('2026-12-14');
+for (const prospect of ['p2027-19', 'p2027-199']) {
+  const key = get({ kind: 'prospectPanel', id: prospect }).interview!.choices[0]!.key;
+  call({ type: 'interview', prospect, key });
+}
+call({ type: 'sim', stop: 'end', archiveSpecialTeams: true });
+call({ type: 'lotteryReveal', all: true });
+call({ type: 'startDraft' });
+call({ type: 'draftSim', until: 'mine' });
+call({ type: 'draftPick', prospect: 'p2027-19' });
+call({ type: 'draftAuto', on: true });
+call({ type: 'draftSim', until: 'end' });
+call({ type: 'autoContracts', on: true });
+call({ type: 'marketSim' });
+reload();
+call({ type: 'nextSeason' });
+advance('2027-11-10');
+const rookie = 'p2027-199';
+const person = 'player:' + rookie;
+const profile = () => get({ kind: 'player', id: rookie });
+assert.ok(profile().interview?.length);
+assert.equal(profile().name, 'Joel Lindgren');
+const offer = profile().roleOffer!;
+assert.ok(offer);
+assert.equal(get({ kind: 'player', id: 'p2027-19' }).roleOffer, undefined);
+const autumn = save();
+const base = moodOf(state(), rookie);
+const promise = () => call({ type: 'promiseRole', player: rookie, key: offer.key });
+console.log(profile().name, profile().interview, offer.label);
+advance('2027-12-10');
+assert.equal(moodOf(state(), rookie), base);
+assert.throws(promise);
+const normal = state().records;
+for (const deliver of [false, true]) {
+  reload(autumn);
+  promise();
+  assert.throws(promise);
+  reload();
+  if (deliver) call({ type: 'setClub', club: 'NYI', patch: { locks: { 'forwards:3:2': rookie } } });
+  advance('2027-11-17');
+  reload();
+  const interim = profile().roleStatus;
+  assert.ok(interim);
+  assert.equal(get({ kind: 'lines' }).skaters.find(p => p.id === rookie)?.roleStatus, interim);
+  advance('2027-12-10');
+  reload();
+  const done = state().talk!.roles!.at(-1)!;
+  const thread = get({ kind: 'talkThread', who: person });
+  console.log(interim, done.dressed, done.outcome, thread.name, thread.lines.map(m => m.text), 'Mood', base, moodOf(state(), rookie));
+  assert.equal(thread.name, profile().name);
+  assert.equal(thread.job, 'Player');
+  assert.equal(done.outcome, deliver ? 'kept' : 'broken');
+  assert.equal(moodOf(state(), rookie), base + (deliver ? 1 : -1));
+  if (!deliver) assert.deepEqual(state().records, normal);
+  assert.ok(thread.lines.every(m => m.ai === null && !JSON.stringify(socialPosts(state(), 100)).includes(m.text)));
+  assert.equal(profile().roleOffer, undefined);
+
+  // Follow him to the first year in which he can negotiate an extension.
+  for (let summer = 0; summer < 2; summer++) {
+    call({ type: 'sim', stop: 'end', archiveSpecialTeams: true });
+    call({ type: 'lotteryReveal', all: true });
+    call({ type: 'startDraft' });
+    call({ type: 'draftAuto', on: true });
+    call({ type: 'draftSim', until: 'end' });
+    call({ type: 'autoContracts', on: true });
+    call({ type: 'marketSim' });
+    call({ type: 'nextSeason' });
+    reload();
+  }
+  // His contract is in its last year. Talks open after this year's draft.
+  assert.equal(profile().club, 'NYI');
+  call({ type: 'autoContracts', on: false });
+  call({ type: 'sim', stop: 'end', archiveSpecialTeams: true });
+  call({ type: 'lotteryReveal', all: true });
+  call({ type: 'startDraft' });
+  call({ type: 'draftAuto', on: true });
+  call({ type: 'draftSim', until: 'end' });
+  reload();
+  const row = get({ kind: 'contracts' }).expiring.find(p => p.id === rookie);
+  console.log(state().season, done.outcome, row?.name, row?.mood);
+  assert.ok(row);
+  assert.equal(row.mood, deliver ? 'Warm' : 'Cool');
+  assert.equal(moodOf(state(), rookie), base + (deliver ? 1 : -1));
+}

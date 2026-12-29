@@ -51,10 +51,13 @@ export function gauss(r: () => number): number {
 
 /** The player with his ratings moved back to the tuned scale the formulas were fitted on. */
 function tunedDef(p: LeaguePlayer): PlayerDef {
-  const move = <R extends object>(r: R): R => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, tuned(v as number)])) as R;
-  return { ...p, attrs: move(p.attrs), goalie: p.goalie === null ? null : move(p.goalie) };
+  const attrs = { ...p.attrs };
+  for (const k of SKATER_ATTRS) attrs[k] = tuned(attrs[k]);
+  const goalie = p.goalie && { ...p.goalie };
+  if (goalie) for (const k of GOALIE_ATTRS) goalie[k] = tuned(goalie[k]);
+  return { ...p, attrs, goalie };
 }
-const shownOverall = (p: LeaguePlayer): number => mapLevel(overallRaw(tunedDef(p)));
+const shownOverall = (def: PlayerDef): number => mapLevel(overallRaw(def));
 
 function build(p: LeaguePlayer, seed: number, ceilingRange: { min: number; max: number } = G.ceiling): { dev: Dev; tool: { key: string; gain: number } | null } {
   const r = streamOf(seed, p.id, 'dev');
@@ -85,7 +88,7 @@ function build(p: LeaguePlayer, seed: number, ceilingRange: { min: number; max: 
     const gap = years * (kind === 'goalie' ? G.goalieGapPerYear : G.gapPerYear) * ceiling * noise * room + (k === toolKey ? toolGain : 0);
     return nz(Math.max(v, Math.min(G.ceil, round1(v + gap))));
   });
-  const dev: Dev = { pot, timing, fade, drive, offset: nz(p.overall - shownOverall(p)) };
+  const dev: Dev = { pot, timing, fade, drive, offset: nz(p.overall - shownOverall(tunedDef(p))) };
   if (!isG(p)) dev.habits = ownHabits(p, p.overall);
   return { dev, tool: toolKey === undefined ? null : { key: toolKey, gain: toolGain } };
 }
@@ -101,10 +104,13 @@ export function growthStep(p: LeaguePlayer, dev: Dev, share: number, played: num
   const luck = uniform(r, G.luck.min, G.luck.max);
   const playedFactor = G.playedFloor + (1 - G.playedFloor) * clamp(played, 0, 1);
   const age = p.age - dev.timing;
-  const keys = keysOf(p), values = valuesOf(p);
-  const next = keys.map((k, i) => {
-    const v = values[i]!;
-    const kind = kindOf(p, k);
+  // Walk the canonical order once. Still draw for unchanged attributes.
+  const goalie = isG(p), keys = keysOf(p);
+  const ratings: Record<string, number> = goalie ? p.goalie! : p.attrs;
+  const kinds = goalie ? GOALIE_KIND : KIND_OF;
+  const next: Record<string, number> = {};
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i]!, v = ratings[k]!, kind = kinds[k]!;
     let delta = 0;
     if (hasPeak(kind) && age < G.peak[kind]) {
       const t = Math.min(1, (G.peak[kind] - age) / G.close.farYears);
@@ -117,19 +123,21 @@ export function growthStep(p: LeaguePlayer, dev: Dev, share: number, played: num
     }
     // Stored to one decimal: round at random (from this step's own stream) so a small step is not lost, on average.
     const u = r();
-    if (delta === 0) return v;
+    if (delta === 0) { next[k] = v; continue; }
     const out = Math.floor((v + delta) * 10 + u) / 10;
     const hi = hasPeak(kind) && delta > 0 ? Math.max(v, Math.min(G.ceil, dev.pot[i] ?? v)) : Math.max(G.ceil, v);
-    return nz(round1(clamp(out, Math.min(G.floor, v), hi)));
-  });
-  if (isG(p)) return { ...p, goalie: Object.fromEntries(GOALIE_ATTRS.map((k, i) => [k, next[i]!])) as LeaguePlayer['goalie'] };
-  return { ...p, attrs: Object.fromEntries(SKATER_ATTRS.map((k, i) => [k, next[i]!])) as LeaguePlayer['attrs'] };
+    next[k] = nz(round1(clamp(out, Math.min(G.floor, v), hi)));
+  }
+  if (goalie) return { ...p, goalie: next as LeaguePlayer['goalie'] };
+  return { ...p, attrs: next as LeaguePlayer['attrs'] };
 }
 
 /** Overall (shown scale, one decimal) and badges from his attributes; style and habits stay. */
 export function rerate(p: LeaguePlayer, dev: Dev): LeaguePlayer {
-  const overall = round1(clamp(shownOverall(p) + dev.offset, G.floor, G.ceil));
-  return { ...p, overall: nz(overall), badges: earnedBadges(tunedDef(p)) };
+  // Ratings and badges read the same converted attributes for every player each month.
+  const def = tunedDef(p);
+  const overall = round1(clamp(shownOverall(def) + dev.offset, G.floor, G.ceil));
+  return { ...p, overall: nz(overall), badges: earnedBadges(def) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

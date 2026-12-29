@@ -1,40 +1,64 @@
 # Living League
 
-Give the GM a reason to stop. A scout saw something that changes the draft decision. Another GM put a real offer on the table. Let the GM decide whether to investigate, delegate or keep simming. Quick sim must stay quick.
+Give the GM a reason to stop. Let him investigate, delegate or keep simming. Quick sim must stay quick.
 
-Read [The point](superpowers/the-point.md) and the notes on [people](superpowers/specs/notes-people.md), [screens](superpowers/specs/notes-screens.md) and [the GM job](superpowers/specs/notes-gm-job.md) before assigning work.
+## Director
 
-## Director handoff
+The director owns the whole playable career and has final say on acceptance. A worker can finish an assignment. Only the director can close a feature. This is the standing order for foreground and scheduled work. Earlier redesign checklists and handoffs are historical evidence. They cannot narrow this role to interface work.
 
-On each redesign run, check this list against the working branch and take the first unfinished task that can proceed. Record a blocker beside a dependent task and continue with the next independent one. Assign separate files and tests to each worker. The integration owner handles shared types, routing, worker messages and styles. Review the diff and record checks and remaining gaps in the [redesign checklist](redesign.md). As each worker finishes, give them the next independent item immediately. A commit is a checkpoint within a run. Keep going until the approved queue is complete, only dependencies remain, or a run limit requires a handoff.
+1. Check active runs, local changes, branch heads, worktrees and open PRs before writing. Use the shared checkout on `codex/team-redesign` based on `season`. Claim `.git/living-league-director.lock` atomically with mkdir, leave an owner note and release after the checkpoint. If occupied, do read-only work. Verify an abandoned run ended before recovering its lock. Preserve local commits even when ahead of the remote. No merge, push, publication or live saves without Ryan’s approval.
+2. Read AGENTS, The Point, the people, GM job, league and screens notes, this map, the redesign log and open PRs. Walk the relevant code before assigning work. Ask what decision a GM faces, how his information could be wrong, who would know, who might disagree, what the decision costs, what survives and when someone might act on it. Trace both taking and skipping the opportunity. Specify where existing people, events and save data fit.
+3. Agree on identity, time, evidence, access and side effects first. Give each worker a separate set of files, a test and a named consumer. One integration owner controls shared types, commands, checks and commits. Reassign free workers immediately where safe. Gameplay, the league and backward-compatible saves are in scope. Only fix layout for a demonstrated break. Do not import overlapping PRs.
+4. Play the combined result on a disposable career. Follow one decision for weeks, through the draft, summer, rollover and reload. Check every affected screen and speaker against the same facts. Replay from before the choice and skip it. Include a mistaken or inconclusive read, an old save, automation and quick sim. Test cancellation, stale commands and missing evidence. Verify private knowledge cannot become a public post, prompt or rival advantage. Words are specific to speaker, subject and time. Use existing voices when available. Never let a model decide a fact or block advance. Respect real players.
+5. Return contradictions, generic responses and dead ends to their owners. Prioritize repeated deferrals, then what a GM will notice most. Update the map, evidence and queue below after each change. Record the owner, dependency, next action and deferral count for anything blocked. Two passes put an item at the front. Run the AGENTS checks on the final tree. Record failures honestly, keep working where possible and leave one local checkpoint. Report only effects, a witnessed story and remaining dead ends.
 
-### Redesign queue
+## Game map
 
-These tasks can run in parallel. Paths start at `apps/game/src/`. Each owner adds focused tests alongside their files.
+Each row names the source of truth, its consumers and the gap to investigate. Read-only records can be useful endpoints. A screen is not evidence of a consequence.
 
-- [x] **1 · Prospect panel** — In `ui/prospect-panel.ts`, offer the existing scout question from Interview when `ask` and `onAsk` are available. Keep the interview private. Verify one explicit click opens the correct scout’s thread, a refusal stays visible and returning preserves the session transcript.
-- [x] **2 · Talks** — In `ui/talk.ts`, let the GM jump to an earlier message about the same prospect in the same thread. Match a non-null prospect ID. Check repeated names, missing history and keyboard focus. Revisiting a message must not send another question.
-- [x] **3 · Staff** — In `views-staff.ts` and `ui/staff.ts`, show the scout’s letter date beside the saved words and actual pick. Link only to a known prospect or player. Coordinate optional fields on `StaffCall` in `protocol.ts` with integration first. Check older calls without quotes, goalie wins and unavailable players.
-- [x] **4 · League coverage** — In `social.ts`, follow an actual trade from public news to one reaction. Verify team and asset details against the recorded deal. Skip ambiguous matches. Check duplicate events and ensure private scouting and interview details stay out.
+| Feature | What goes in | What changes or reads it | Where it stops |
+|---|---|---|---|
+| New game, team choice, settings, menu | Roster files, seed, team, local preferences | Schedule, staff, theme, portraits, draft pace, navigation | No employment or expansion arc |
+| Saves, import, export and autosave | League state and career files | Resume one career, rebuild views | Browser settings and timers are separate |
+| Home, calendar, alerts, advance | Schedule, scores, phase, new letters and offers | Matchup, sim stops, inbox links, leaders | No general assistant handling rules |
+| Team, opponents, lineup and tactics | Contracts, availability, units, locks and coach | Dressed roster, usage, special teams, promises, shared 5-on-5 minutes, attempts and goals by phase | No coach discussions. Old games without shifts cannot show pair results |
+| Games and box scores | Coach plan, ratings, events, penalties, fights | Standings, player logs, team rates, news, development | No event-based injury and recovery loop |
+| Standings and playoffs | Results, tiebreaks and series | Seeding, elimination, Cup and lottery | No persistent rivalries |
+| Stats, profiles, previews, development | Game logs, form, career splits, growth, contracts | Rankings, valuation, role decisions, alumni | Recent changes lack a long-term training or mentorship story |
+| Records, awards, milestones, retirements | Results, career totals and history | Profiles, news and summer recap | Playoff-only seasons now survive. No post-career jobs |
+| Prospects, board, watch list | Generated class, real records, junior games, stars | Regional viewing, reports, draft choices and rights | No farm-team assignments |
+| Staff, trips, reports and letters | Focus, scout capacity, prior viewings, estimates | Confidence, comparisons, Talks, board, draft calls and staff track record | Only the returning scout answers. A scout without enough evidence can decline to judge |
+| Interviews | Fictional class, actual junior games, makeup and GM questions | Private dated notes, optional scout checks, draft calls, later NHL role conversations | Some early role answers repeat. No interview with a real player |
+| Lottery, draft, pick trading, clock and delegation | Finish, lottery, pick owners, rankings and letters | Rights, staff calls, public reactions, entry deals | Full order is separate in PR 6 |
+| Talks and voice | Private messages, choices, memories, known facts | Return trips, replies, trade actions, changing standing | Playing-time promises use actual appearances. No mentorship or trade protection promises |
+| Trade block, needs, Find and Compare | Direction, contracts, picks, valuations, scouting | Offers, cap projections and editable packages | Fixed retention search and reverse packages overlap PRs 4 and 5 |
+| Proposals, incoming calls, deadline, history | Legal assets, cap, clauses and rival decisions | Transfers, retained salary, team splits, GM messages and news | No negotiation over waiving a clause |
+| Contracts, qualifying, buyouts, re-signing | Expiry, rights, demands, mood and cap | Offers, counters, salary obligations, market access | Role promises affect opening re-signing mood. Prior terms in Talks await PR 8 coordination |
+| Free agency | Available players, bids, needs and cap | Signings, rosters, market news and history | No lasting role commitments |
+| News and social ticker | Public games, picks, board ranks and transactions | Dated predictions by speaker and later checks against regular-season totals | Only a few draft takes persist. No rumour sources |
+| Offseason and rollover | Awards, picks, market, player growth, retirements | Recap, arrivals, new schedule, careers, scout records | Ordinary news resets. A missing playoff debut can be recovered only while that summer still has the boxes |
 
-## What the code supports
+## Decisions and evidence
 
-- **Scouting and Talks.** In `packages/league/src/`, `scout-letters.ts` compares prior observations in `movedSince` and records the GM’s choice in `answerLetter`. In the game, `views-prospects.ts` uses `talkOf` to match the lead’s letter to current findings. Ask goes to the scout with the most viewings. These can be different people.
-- **Draft history.** In `scout-draft.ts`, `afterPick` saves qualifying scout letters against actual selections, including automatic picks. A draft-table comment alone is insufficient. `callsOf` combines career and current regular-season totals. Staff shows the pick and career results. For saved quotes, `callView` also passes the letter date and a profile link when available.
-- **Public coverage.** `socialPosts` rebuilds posts from current events. `draftLines` covers revealed lottery moves, first-round picks and the GM’s later selections. Trade coverage matches the full public announcement to a unique completed deal. Offers, unmatched news and ambiguous records stay out. A trade can miss the ticker when all wordings exceed 120 characters or the other-team quota is full. In `offseason.ts`, `startNextSeason` retains Talk history but resets the draft, results and news.
+- **Draft interviews** had multiple handoffs. Board during the season, Home during the playoffs and lottery before or after the reveal. Opening the live draft closes questions even on a manual clock. The GM can probe a read on a particular game. A prospect may sound convincing for the wrong reason. Private Talk records keep the date, question, reply, team, player and class through reload and promotion. Keep up to two full classes' worth of records. Only previously supplied phrasings can be chosen by a voice. The simulation never waits on one.
+- **The second opinion costs scout time.** The GM can send the subject alone to the regional scout or ask someone with existing viewings when trips close. The scout has his own observations. A change of assignment cancels the request. A substantive read from the lead can enter the same draft decisions, staff call history and standing as a letter. A thin answer carries no forecast. Skipping the meeting leaves ordinary scouting available. No ratings are awarded.
+- **The public side** uses only announced picks of fictional players, the public board and completed regular seasons. A few accounts may revisit their own original predictions after one or three years. A missing prediction, private conversation or playoff sample cannot supply a take.
+- **Roles** had multiple handoffs. The GM can offer a struggling young skater he interviewed six appearances in the next ten regular games from his profile notes. The coach remains free to sit him. Actual game sheets update Lineup and private Talks. Keeping or breaking the promise affects his opening mood when negotiating an extension. A trade closes it, a quiet player can say nothing, and skipping creates no obligation.
+- **Line combinations** had multiple handoffs. Only complete forward trios and defence pairs actually on the ice at 5-on-5 count. Lineup shows combinations with at least ten minutes together, by phase, including alternatives still on the team. No invented chemistry rating. **Playoff debuts** had six or more handoffs. Archive the two competitions independently for skaters and goalies. Regular milestones stay separate.
 
-## Draft interviews
+### Director replay
 
-Interviews are optional for fictional members of the current class. Open them from the Draft board during the season, Home during the playoffs, or the lottery screen before or after the reveal. Revealing the lottery leaves time for questions. Opening the live draft ends interviews even if the clock is manual. The board marks players you met and their answers remain readable for available prospects during that session. Saves do not retain the transcript.
+Run `node --import tsx apps/game/scripts/check-living-league.ts` from the root on a throwaway league. In seed 7 Vancouver, Čermák discussed gap control on December 14. Žák's January 1 assessment differed from Dawson's. Seven staff viewings versus five when skipped, with identical standings. The Islanders took him first. At 17 NHL games his original words and the dated staff call still matched after reload. A public prediction of 30 points came back as 19 in 84 at the next draft. No private words surfaced. As the Islanders, we interviewed Joel Lindgren and took him at 36. He dressed for none of our first 17 games. Leaving it alone created no obligation. With a six-game promise and the coach still choosing, he sat all ten and asked what happened after Buffalo. Locking him on the fourth line instead gave him ten appearances. His first re-signing window opened Cool in the first promise career and Warm in the second. No change to the player's ratings came from the conversation.
 
-Questions can cite public games. Replies and follow-ups are authored, with no effect on scouting or player development. A later gameplay pass can revisit what someone said in Talks when there is new evidence. Keep private interview answers out of public coverage unless someone actually makes them public.
+## Ordered work for the next run
 
-## Separate gameplay dependencies
+Treat 2+ as repeated handoffs. Check current PRs and live ownership again. No approval is implied for integration, merging or publication. Work through the first independent task while a dependency is open.
 
-- **Scouts and interviews.** `sendScout` queues the prospect. `tripScout` assigns by region or head scout. Check who actually returned before attributing a follow-up. Ground conflicting opinions in each scout’s viewings. Durable interviews need dated exchanges, participant IDs, access rules and save support.
-- **Public history.** For prospect hype and draft retrospectives, retain dated public takes by speaker, player and event. Revisit them only when real outcomes warrant it. A private scout call cannot establish what a fan predicted.
-- **Relationships.** Track mentorship and specific promises across seasons. Check commitments against actual usage and let the outcome affect later decisions and conversations.
-
-**Future injury work** belongs to the simulation team. The [play notes](superpowers/specs/notes-engine-play.md#injuries-that-match-what-was-seen-owner-2026-11-23) call for injuries that fit the play. Medical updates, availability and lineup decisions need the same underlying event.
-
-For gameplay work, compare acting and advancing past the same decision in test fixtures. Verify reload, rollover and older saves. Keep facts under league control, voices individual and quick sim independent of text generation.
+| Owner and priority | Handoffs | Dependency and next move |
+|---|---|---|
+| Director and trade worker · retained offers | 2+ | PRs 1 and 2 overlap. PR 5 combines earlier redesign with PR 4. Compare the same retained contract and negative-value asset in Shop, Acquire, Compare and acceptance. Resolve a single pricing path without duplicating or merging those branches. |
+| People worker · negotiations | 2+ | PR 8 owns persistent terms. The current opening mood was verified at expiry. Compare the original offer and later response against the proposed thread design. Preserve one private person identity and one record of terms. |
+| Scout worker · individual voices | 2+ | Before junior games there is less evidence. Compare ten players per position at opening, winter and lottery. Replace repeated secondary reads with specific hockey decisions or let a player have little to add. |
+| Lineup worker · coach and mentorship | 2+ | Shared minutes are now measured. Check roster changes and role outcomes with coach decisions. A strong pair's results alone do not establish mentorship. |
+| Simulation worker · availability | 1 | Use the [injury notes](superpowers/specs/notes-engine-play.md#injuries-that-match-what-was-seen-owner-2026-11-23). Tie a real play to availability, medical news, replacements and a fair exception for missed promised games. |
+| Director · other open work | 1 | PR 3 is planning, PR 6 owns full draft order and PR 7 owns player search. Compare routes after changes. Keep public rumour sources separate from private knowledge. |

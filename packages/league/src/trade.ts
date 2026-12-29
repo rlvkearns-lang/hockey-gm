@@ -5,6 +5,7 @@
  * is retooling or rebuilding); a modified clause names ten teams he will not go to, drawn once for the contract from the stream `trade:list:<last season>`.
  * Nothing else draws from a stream. States are replaced, never edited.
  */
+import { settleRoles } from './role-promise';
 import { ordinal } from './careers';
 import { streamOf } from './growth';
 import { firstYear } from './labels';
@@ -408,7 +409,7 @@ export function makeTrade(st: LeagueState, deal: Deal): LeagueState {
   }
   const gone = new Set(moves.flatMap((m) => (m.kind === 'player' ? [m.p.id] : m.kind === 'prospect' ? [m.pr.id] : [])));
   return {
-    ...out,
+    ...(out.talk?.roles?.some(r => !r.outcome && gone.has(r.id)) ? settleRoles(out) : out),
     news: news.news,
     trade: { ...trade, picks: ownedPicks, got, done: [...trade.done, record].slice(-D.record), block: trade.block.filter((id) => !gone.has(id)), next: trade.next + 1 },
   };

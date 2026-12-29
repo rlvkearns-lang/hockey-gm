@@ -360,6 +360,8 @@ export type LeagueState = {
   scouts?: Scout[];
   /** The people who write to the GM, what they remember and the scouts' calls (talk.ts). Absent: no talk, and the league plays as before. Loading does not fill it: the page's worker calls `withTalk` on a league with scouts. */
   talk?: TalkState;
+  /** Public opinions about completed selections, independent of private scouting. */
+  publicPicks?: { rank: number; year: number; overall: number; team: string; id: string; name: string; date: string; handle: string; text: string; position: string }[];
   /** Prospect ids the user has sent a scout to see: each gets his region's scout at least `sentViews` games the next month, then leaves the list. */
   sent?: string[];
   /** The focus of each pending trip, by prospect id (a prospect in `sent` with no entry has a plain trip). Absent reads as none. */
@@ -485,6 +487,8 @@ export type Scout = { id: string; name: string; region: Region; ability: number;
 /** `club` is the team that uses the pick (the owner when trades are on); `from` the team whose finish placed it, set only when that is another team. */
 export type DraftPick = { round: number; overall: number; club: string; prospect: string | null; from?: string };
 export type DraftState = {
+  /** The GM entered the live draft, including manual pace before the very first pick. */
+  interviewsClosed?: true;
   year: number;
   /** The 16 teams that missed the playoffs, by pick after the draws; `before` and `after` are pick numbers. */
   lottery: { club: string; before: number; after: number }[];

@@ -10,10 +10,11 @@ import { keepCardTaps } from './profile-taps';
 import type { ClubPatch } from '@hockey/league';
 import type { LineGroup, LineGroupKey, LineOption, LinesView } from '../protocol';
 import { playerThumbnail } from './portrait';
-import { initialName, money, yrs } from '../format';
+import { initialName, money, toi, yrs } from '../format';
 import { autosave } from '../store';
 import type { App } from './app';
 import { shortBench } from './roster';
+import { roleLink } from './talk';
 import { handMark, handWords, h, playerHref, playerLink, potStars, teamHeading, teamTabs } from './dom';
 import { swipeOf, type Touch } from './swipe';
 import { isLineGroup, lineupOf, patchOf, lockSlot, placePlayer, shown, swapSlots, trayIds, unlockSlot, type Moved, type Own, type SlotRef } from './lines-model';
@@ -54,6 +55,33 @@ function writeDetails(app: App, expanded: boolean): void {
 
 /** Remember the Stats choice across Advance and profile visits for this team's season. */
 type Phase = 'regular' | 'playoffs';
+// Only actual shared shifts count. A line that was broken up remains a
+// comparison while its players are still available to this GM.
+export function fiveOnFive(v: LinesView, phase: Phase): HTMLDetailsElement | null {
+  const units = v.together?.[phase];
+  if (!units?.length) return null;
+  const players = new Map(v.skaters.map(p => [p.id, p]));
+  const current = new Map(v.groups.filter(g => isLineGroup(g.key)).flatMap(g =>
+    g.units.map(u => [u.slots.map(s => s.playing).sort().join('|'), u.label] as const)));
+  const rows = units.filter(u => u.ids.every(id => players.has(id))).map(u => {
+    const label = current.get(u.ids.join('|'));
+    const names = u.ids.flatMap((id, i) => {
+      const p = players.get(id)!;
+      return [i ? ' · ' : '', playerLink(id, initialName(p.name), p.position)];
+    });
+    return h('tr', null, h('th', { scope: 'row' }, label && h('b', null, label + ' '), ...names),
+      h('td', null, toi(u.seconds)), h('td', null, u.attemptsFor + '–' + u.attemptsAgainst),
+      h('td', null, u.goalsFor + '–' + u.goalsAgainst));
+  });
+  if (!rows.length) return null;
+  return h('details', { class: 'unit-results' },
+    h('summary', null, '5-on-5 · ' + (phase === 'regular' ? 'Regular season' : 'Playoffs') + ' · 10+ min'),
+    h('div', { class: 'table-wrap' }, h('table', { class: 'compact' },
+      h('thead', null, h('tr', null, h('th', null, 'On ice together'), h('th', null, 'TOI'),
+        h('th', null, 'Attempts F–A'), h('th', null, 'Goals F–A'))),
+      h('tbody', null, ...rows))));
+}
+
 const phaseByApp = new WeakMap<App, { club: string; season?: string; seed?: number; phase: Phase }>();
 /** A profile detour keeps just the open benches from the current Lineup visit. */
 const benchesByApp = new WeakMap<App, { from: App['from']; summary: App['summary']; open: Set<LineGroupKey> }>();
@@ -511,10 +539,13 @@ export async function linesPage(app: App, root: HTMLElement, args: string[] = []
       const visible = unitView === 'all' || unitView === group.dataset.group;
       special.append(h('div', { hidden: !visible }, group));
     }
+    const results = side === 'stats' && (unitView === 'even' || unitView === 'all') ? fiveOnFive(v, phase) : null;
+    if (results && body.querySelector<HTMLDetailsElement>('details.unit-results')?.open) results.open = true;
     body.replaceChildren(
       notes ?? '',
+      ...v.skaters.flatMap(p => p.roleStatus ? [roleLink(p, true)!] : []),
       unitView === 'scratches' ? scratches() : scratched.length === 0 ? '' : h('p', { class: 'small' }, h('b', null, 'Scratched: '), ...scratched.flatMap((o, i) => [i > 0 ? ', ' : '', playerLink(o.id, o.name, o.position)])),
-      even, special);
+      even, special, results ?? '');
     if (focus) restoreFocus(focus);
   }
 

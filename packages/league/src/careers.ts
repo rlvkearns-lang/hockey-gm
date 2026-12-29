@@ -7,7 +7,7 @@ import { firstYear } from './labels';
 import { teamParts } from './stats';
 import type { CareerBook, CareersFile, GoalieLine, LeaguePlayer, LeagueState, SkaterLine } from './types';
 
-/** The current books as one line each: `r` for every man with a regular-season game, `p` too when he played in the playoffs. */
+/** Archive each competition independently. A playoff debut needs no regular-season row. */
 export function seasonLines(st: LeagueState): Record<string, CareerBook> {
   const year = firstYear(st.season);
   const out: Record<string, CareerBook> = {};
@@ -18,13 +18,17 @@ export function seasonLines(st: LeagueState): Record<string, CareerBook> {
   const goalie = (b: LeagueState['stats']['regular']['goalies'][string]): GoalieLine => [year, team(b), b.gp, b.w, b.l, b.otl, b.sa, b.ga, b.so, b.toi];
   for (const [id, s] of Object.entries(reg.skaters)) {
     if (s.gp === 0) continue;
-    const q = po.skaters[id];
-    out[id] = { r: [skater(s)], p: q !== undefined && q.gp > 0 ? [skater(q)] : [] };
+    out[id] = { r: [skater(s)], p: [] };
   }
   for (const [id, g] of Object.entries(reg.goalies)) {
     if (g.gp === 0) continue;
-    const q = po.goalies[id];
-    out[id] = { r: [goalie(g)], p: q !== undefined && q.gp > 0 ? [goalie(q)] : [] };
+    out[id] = { r: [goalie(g)], p: [] };
+  }
+  for (const [id, s] of Object.entries(po.skaters)) {
+    if (s.gp > 0) out[id] = { r: out[id]?.r ?? [], p: [skater(s)] };
+  }
+  for (const [id, g] of Object.entries(po.goalies)) {
+    if (g.gp > 0) out[id] = { r: out[id]?.r ?? [], p: [goalie(g)] };
   }
   return out;
 }

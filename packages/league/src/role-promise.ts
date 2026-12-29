@@ -1,0 +1,151 @@
+/** A private commitment about games for a young skater. The actual ten boxes
+ * settle it, even when the GM leaves the lineup to the coach or sims past it. */
+import { interviewFor } from './interviews';
+import { firstYear } from './labels';
+import { personalityOf } from './makeup';
+import { TWO_WORD_NICKS } from './scout-draft';
+import { remember, say, todayOf } from './talk';
+import type { GameSlot, LeagueState } from './types';
+
+export type RolePromise = {
+  id: string; name: string; team: string; season: string; date: string;
+  /** Exact upcoming slots as of the conversation. played counts team games, dressed his appearances. */
+  games: string[]; played: number; dressed: number;
+  outcome?: 'kept' | 'broken' | 'traded'; settled?: string;
+};
+
+const teamOf = (st: LeagueState) => st.clubs.find(c => c.id === st.userClub);
+const latest = (st: LeagueState, id: string) => st.talk?.roles?.filter(r => r.team === st.userClub && r.id === id).at(-1);
+const regular = (team: string, g: GameSlot) => g.round === undefined && (g.home === team || g.away === team);
+
+function opponentOf(st: LeagueState, slot: GameSlot): string {
+  const rival = slot.home === st.userClub ? slot.away : slot.home;
+  const name = st.clubs.find(c => c.id === rival)?.name ?? rival;
+  return TWO_WORD_NICKS.find(n => name.endsWith(' ' + n)) ?? name.slice(name.lastIndexOf(' ') + 1);
+}
+
+/** One appearance, by the same rule as the GP column. A trimmed box is not evidence of a scratch. */
+function appearance(st: LeagueState, slot: GameSlot, id: string): boolean | undefined {
+  const box = st.results[slot.id];
+  if (!box || box.trimmed || !regular(st.userClub, slot)) return;
+  return box.result.skaters.some(s => s.id === id && slot[s.side] === st.userClub);
+}
+
+function opportunity(st: LeagueState, id: string) {
+  if (!/^p\d{4}-\d+$/.test(id) || st.phase !== 'regular' || st.offseason || latest(st, id)?.season === st.season) return;
+  const team = teamOf(st), player = team?.players.find(p => p.id === id);
+  if (!team || !player || player.position === 'G' || player.nhlId !== 0 || player.real !== null || player.age > 24) return;
+  if ((st.gamesBefore[id] ?? 0) + (st.stats.regular.skaters[id]?.gp ?? 0) >= 100) return;
+  const met = interviewFor(st, id);
+  if (!met?.turns.length || met.year > firstYear(st.season)) return;
+  const schedule = st.schedule.filter(g => regular(team.id, g)).sort((a, b) => a.day - b.day);
+  const games = schedule.filter(g => g.day >= st.day && !st.results[g.id]).slice(0, 10).map(g => g.id);
+  if (games.length !== 10) return;
+  const arrival = st.trade?.got[id];
+  const after = arrival?.season === st.season ? arrival.day : -1;
+  const recent = schedule.filter(g => g.day > after && st.results[g.id]).slice(-10).map(g => appearance(st, g, id));
+  const dressed = recent.filter(Boolean).length;
+  const limited = recent.length >= 3 && !recent.includes(undefined) && dressed * 10 < recent.length * 6;
+  if (!team.scratches.includes(id) && !limited) return;
+  const key = [team.id, id, st.season, todayOf(st), games[0], team.scratches.includes(id)].join('|');
+  return { player, games, key, limited, dressed, total: recent.length };
+}
+
+const label = 'I’ll play you in at least six of our next ten.';
+export function roleOffer(st: LeagueState, id: string): { key: string; label: string } | undefined {
+  const offer = opportunity(st, id);
+  if (offer) return { key: offer.key, label };
+}
+
+export function promiseRole(st: LeagueState, id: string, key: string): LeagueState {
+  const offer = opportunity(st, id);
+  if (!st.talk || !offer || key !== offer.key) return st;
+  const { games, player, limited, dressed, total } = offer;
+  const role: RolePromise = { id, name: player.name, team: st.userClub, season: st.season, date: todayOf(st), games, played: 0, dressed: 0 };
+  const roles = [...(st.talk.roles ?? []), role];
+  const who = 'player:' + id, prospect = { id, name: role.name };
+  const proposed = say({ ...st, talk: { ...st.talk, roles } }, { from: 'me', who, prospect, kind: 'role', text: label });
+  const me = personalityOf(st.seed, id);
+  const opponent = opponentOf(st, st.schedule.find(g => g.id === games[0])!);
+  const text = limited
+    ? dressed === 0 ? `I’ve watched the last ${total}. Any chance I’m in against the ${opponent}?`
+      : `I got into ${dressed} of the last ${total}. Can I get a couple in a row this time?`
+    : me.quiet > me.ego ? `All right. Am I still sitting against the ${opponent}?`
+      : `Put me in against the ${opponent}. I’d like to make it hard to take me back out.`;
+  return say(proposed, { from: 'them', who, prospect, kind: 'role', text });
+}
+
+export function roleStatus(st: LeagueState, id: string): string | undefined {
+  const r = latest(st, id);
+  if (!r || r.season !== st.season) return;
+  if (r.outcome === 'traded') return 'Traded · ' + r.dressed + ' GP';
+  return r.played ? `${r.dressed} of ${r.played} GP · 6 promised` : '6 GP promised · 10 left';
+}
+
+/** Role commitments fade more slowly than routine questions. A player can
+ * remember his rookie year at the table when his entry contract runs out. */
+export function roleMood(st: LeagueState, id: string): number {
+  const roles = st.talk?.roles;
+  if (!roles?.length || !teamOf(st)?.players.some(p => p.id === id)) return 0;
+  const r = roles.filter(x => x.id === id && x.team === st.userClub && (x.outcome === 'kept' || x.outcome === 'broken')).at(-1);
+  if (!r) return 0;
+  const age = firstYear(st.season) - firstYear(r.season);
+  if (age < 0) return 0;
+  return r.outcome === 'broken' ? (age <= 3 ? -1 : 0) : (age <= 2 ? 1 : 0);
+}
+
+export function settleRoles(st: LeagueState): LeagueState {
+  const roles = st.talk?.roles;
+  if (!roles?.some(r => !r.outcome && r.team === st.userClub && r.season === st.season)) return st;
+  const team = teamOf(st);
+  if (!team) return st;
+  const changes: RolePromise[] = [];
+  const next = roles.map(r => {
+    if (r.outcome || r.team !== team.id || r.season !== st.season) return r;
+    let { played, dressed } = r;
+    while (played < r.games.length) {
+      const game = r.games[played]!;
+      if (!st.results[game]) break;
+      const slot = st.schedule.find(g => g.id === game);
+      const on = slot && appearance(st, slot, r.id);
+      if (on === undefined) break;
+      played++;
+      if (on) dressed++;
+    }
+    const gone = !team.players.some(p => p.id === r.id);
+    if (played === r.played && !gone) return r;
+    const updated: RolePromise = { ...r, played, dressed };
+    if (played === 10 || gone) {
+      updated.outcome = played < 10 ? 'traded' : dressed >= 6 ? 'kept' : 'broken';
+      updated.settled = todayOf(st);
+    }
+    changes.push(updated);
+    return updated;
+  });
+  if (!changes.length) return st;
+  let out: LeagueState = { ...st, talk: { ...st.talk!, roles: next } };
+  for (const r of changes) if (r.outcome) out = respond(out, r);
+  return out;
+}
+
+function respond(st: LeagueState, r: RolePromise): LeagueState {
+  const who = 'player:' + r.id;
+  const prospect = { id: r.id, name: r.name };
+  // A trade ends our ability to dress him. No claim about who wanted
+  // the move, and no promise or apology on the GM's behalf.
+  if (r.outcome === 'traded') return st;
+  const kept = r.outcome === 'kept';
+  const out = remember(st, who, { what: kept ? 'keptRole' : 'brokeRole', about: r.id, weight: kept ? 0.6 : -1 });
+  const me = personalityOf(st.seed, r.id);
+  if (kept && me.quiet > me.loyal) return out;
+  const last = st.schedule.find(g => g.id === r.games[9])!;
+  const opponent = opponentOf(st, last);
+  const played = appearance(st, last, r.id);
+  const run = r.dressed === 10 ? 'I played all ten.' : `I got into ${r.dressed} of the ten.`;
+  const text = kept ? (played ? `${run} I’d like to stay in after the ${opponent} game.`
+    : `I know I sat against the ${opponent}. I still got my ${r.dressed} games. Thanks for giving me the run.`)
+    : r.dressed === 0 ? `I was still out against the ${opponent}. I sat all ten since we talked. You said I’d get at least six. What changed?`
+      : played ? `Even counting the ${opponent} game, I only got ${r.dressed}. I thought we’d agreed on six.`
+        : `I sat against the ${opponent}. That left me at ${r.dressed} out of ten. What changed?`;
+  return say(out, { who, from: 'them', prospect, kind: 'role', text });
+}

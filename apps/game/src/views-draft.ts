@@ -89,6 +89,7 @@ export function draftDayView(st: LeagueState, past?: readonly CompPlayer[], band
   const next = all && !over ? d.picks.slice(d.at).find((k) => k.club === me) : undefined;
   return {
     year: d.year,
+    ...(d.interviewsClosed ? { interviewsClosed: true as const } : {}),
     lottery: revealed(st).map((l) => {
       // Who holds this team's first-round pick, when it is another team (a traded pick).
       const owner = st.trade?.picks.find((x) => x.year === d.year && x.round === 1 && x.original === l.club)?.owner;

@@ -135,6 +135,10 @@ export type Request =
   /** Answer a letter by one of its choices (`key` is the choice's key); a refused answer changes nothing and the reply says why in a few words. */
   | { type: 'talkAnswer'; msg: number; key: string }
   /** Ask the scout who knows a man best what he makes of him; a refusal says why in a few words. `who` is the scout asked. */
+  | { type: 'promiseRole'; player: string; key: string }
+  | { type: 'startDraft' }
+  | { type: 'interviewOptions'; prospect: string; key: string }
+  | { type: 'interview'; prospect: string; key: string; check?: boolean; choice?: number }
   | { type: 'talkAsk'; prospect: string }
   /** (The message is `msg`, not `id`: `id` is the request's own.) What the AI wrote for message `msg`, for the facts `k` (stored cleaned, silently refused when the message or its facts moved). */
   | { type: 'talkAi'; msg: number; k: string; text: string }
@@ -377,6 +381,7 @@ export type RosterView = {
 
 /** `style`: his type, "secondary primary" ("Playmaker Sniper"), the primary alone when pure, null for a goalie or a man with none. `record`: a goalie's "W-L-OTL · .917" once he has played, else ''. */
 export type LineOption = {
+  roleStatus?: string;
   id: string; name: string; nhlId?: number;
   /** Display label, primary first (e.g. RW/LW). The actual slot has its own label. */
   position: string; /** Which hand: his `shoots`; a goalie's catching hand. */ shoots: 'L' | 'R'; overall: number; points: number; record: string; style: string | null; scratched: boolean; potential: Potential | null; trend: Trend;
@@ -393,7 +398,9 @@ export type LineOption = {
 export type LineSlot = { label: string; own: string; playing: string; off: boolean; /** The man locked into this slot ('' none). The coach may skip a lock he cannot honour: `playing` is who plays. */ lock: string };
 export type LineGroupKey = 'forwards' | 'defence' | 'powerPlay' | 'penaltyKill' | 'overtime';
 export type LineGroup = { key: LineGroupKey; label: string; coach: boolean; units: { label: string; slots: LineSlot[] }[] };
+export type UnitResults = NonNullable<import('@hockey/sim').SimResult['units']>;
 export type LinesView = {
+  together?: { regular: UnitResults; playoffs: UnitResults };
   club: string;
   skaters: LineOption[]; goalies: LineOption[];
   groups: LineGroup[];
@@ -435,6 +442,8 @@ export type GameLogRow = {
 /** `split`: his line with one team in a season a trade split (the season's own row, team TOT, holds the whole of it). */
 export type CareerRow = { label: string; team: string; kind: 'real' | 'part' | 'sim' | 'now' | 'split' | 'total'; cells: string[] };
 export type PlayerView = {
+  roleOffer?: { key: string; label: string }; roleStatus?: string;
+  interview?: import('@hockey/league').InterviewTurn[];
   deployment?: { label: string; members: { id: string; name: string; role: string }[] };
   nhlId?: number;
   signings?: { season: string; team: string; years: number; capHit: number }[];
@@ -659,6 +668,7 @@ export type RecordsView = {
  * A prospect no scout of the team has watched has `scouted: false` and no stars, range, role, type, `now` or `sure`.
  */
 export type ProspectRow = {
+  interviewed?: true;
   id: string; name: string; position: string; age: number; country: string;
   team: string; league: string; grade: 'A' | 'B' | 'C' | 'D';
   /** This season: a skater's games, goals, assists and points; a goalie's games and save percentage. gp 0: no line yet. */
@@ -693,6 +703,7 @@ export type PanelGame = ProspectGame;
  * only, no written part); a man already picked has no note, facts or bust mark (the league's `report`). `games` is his last seven (empty from the summer step); `season` the cells of his line.
  */
 export type ProspectPanelView = {
+  interview?: import('@hockey/league').InterviewView & { check?: { who: string; label: string; key: string } };
   /** Only fictional, unpicked members of the current class. */
   interviewYear?: number;
   interviewStage?: 'ready' | 'live';
@@ -724,6 +735,7 @@ export type DraftBoardView = {
  * (`prospect` null: not made yet); `at` is the index of the pick on the clock.
  */
 export type DraftDayView = {
+  interviewsClosed?: true;
   year: number;
   /** `heldBy`: the team that holds this team's first-round pick, when it is another one. */
   lottery: { club: string; name: string; before: number; after: number; mine: boolean; heldBy?: string }[];
@@ -779,7 +791,7 @@ export type StaffPickerView = {
 export type TalkListView = { threads: { who: string; name: string; job: string; last: string; date: string; unread: number; waiting?: boolean }[] };
 /** One line of a thread; `prospect.id` is null when he can no longer be opened; `ai` is there only while the AI may still be asked for it (the facts it was written from still stand). */
 export type TalkLine = {
-  id: number; date: string; mine: boolean; text: string; prospect: { id: string | null; name: string } | null;
+  id: number; date: string; mine: boolean; text: string; prospect: { id: string | null; name: string; player?: true } | null;
   choices: Choice[]; picked: string | null; ai: { k: string; prompt: string } | null;
   /** A GM's line: what it is (`offer`, `proposal`, `answer`, `ask`, `packages`, `moving`), the trade cards it carries, what he decided, the man asked about, the men he would move. Absent on a scout's line. */
   kind?: string; cards?: CardView[]; yes?: boolean; reason?: string; about?: { id: string; name: string }; men?: { id: string; name: string; wants: string }[];

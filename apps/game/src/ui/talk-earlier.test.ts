@@ -1,4 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import type { LeagueState } from '@hockey/league';
+import { talkThreadView } from '../views-talk';
 import type { TalkLine } from '../protocol';
 import type { App } from './app';
 import { talkPage } from './talk';
@@ -56,4 +58,32 @@ it('keeps missing history, unknown prospects and previous threads out of the jum
   ]);
   expect(root.querySelector('.tl-earlier')).toBeNull();
   expect(root.querySelector('a.tl-man')?.getAttribute('href')).toBe('#/prospect/p1');
+});
+
+it('opens the same player from a letter and a private check after promotion, a move or retirement', async () => {
+  const id = 'p2027-8';
+  const messages = [id, 'other', id, 'missing'].map((person, i) => ({
+    id: i + 1, date: '2027-03-01', who: 's1', from: 'them', kind: i === 2 ? 'reply' : 'trip',
+    prospect: { id: person, name: 'Alex Roy' }, text: 'Watch his first pass.', ...(i === 2 ? { interviewCheck: true } : {}),
+  }));
+  const base = {
+    season: '2029-30', start: '2029-10-01', day: 1, offseason: null,
+    talk: { messages }, clubs: [], prospects: [{ id: 'other' }],
+  };
+  for (const location of [
+    { clubs: [{ players: [{ id }] }] },
+    { freeAgents: [{ player: { id } }] },
+    { offseason: { retired: [], released: [{ id }] } },
+    { alumni: { [id]: { name: 'Alex Roy', position: 'C', club: 'TOR' } } },
+  ]) {
+    const { lines } = talkThreadView({ ...base, ...location } as unknown as LeagueState, 's1');
+    const { row, earlier, client } = await thread('s1', lines);
+    const link = (i: number) => row(i).querySelector('a.tl-man')?.getAttribute('href');
+    expect([1, 2, 3, 4].map(link)).toEqual(['#/player/' + id, '#/prospect/other', '#/player/' + id, undefined]);
+    expect(row(4).querySelector('span.tl-man')?.textContent).toBe('Alex Roy');
+    expect(earlier(4)).toBeNull();
+    earlier(3)!.click();
+    expect(document.activeElement).toBe(row(1));
+    expect(client.talkAsk).not.toHaveBeenCalled();
+  }
 });

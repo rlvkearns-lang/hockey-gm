@@ -58,6 +58,15 @@ export function loadFromJson(text: string, file?: LeagueFile, careers?: CareersF
   if (s.playoffs === undefined) bad('playoffs', 'is missing');
   if (s.prospects !== undefined) s.prospects = prospectsFromSaved(s.prospects);
   if (s.talk !== undefined) s.talk = talkFromSaved(s.talk);
+  // Draft-night voices can return seasons later. Keep the original speaker
+  // and words together and refuse a partial record at load, before the ticker.
+  if (s.publicPicks !== undefined && (!Array.isArray(s.publicPicks) || s.publicPicks.length > 16 ||
+      s.publicPicks.some(t => !isObj(t) || !Number.isSafeInteger(t.year) || !Number.isSafeInteger(t.overall)
+        || !Number.isSafeInteger(t.rank) || typeof t.id !== 'string' || !t.id.startsWith('p' + t.year + '-')
+        || typeof t.name !== 'string' || typeof t.position !== 'string' || !ids.has(t.team as string)
+        || typeof t.date !== 'string' || typeof t.handle !== 'string' || typeof t.text !== 'string' || t.text.length > 120))) {
+    bad('publicPicks', 'has an incomplete draft post');
+  }
   if (s.version === 3) {
     if (typeof s.growth !== 'boolean') bad('growth', 'is not true or false');
     if (!isObj(s.dev)) bad('dev', 'is missing');

@@ -8,8 +8,9 @@
  * client.ts); the bottom of the file wires it to the worker's message port when this runs as a Web Worker.
  */
 import type { CompsFile } from '@hockey/data';
+import { rememberPublicPicks } from './social';
 import { holdDay } from './today';
-import { answerOfferTalk, askTalk, bestOffersFor, enableTrades, gmId, movingTalk, offersNow, proposeTalk, setBlock, threadOf, draftVoices, isThinLine, answerLetter, askScoutAbout, keepAi, markRead, withTalk, keepSaid, saidFor, advanceMarket, talkResign, bid, buyOut, cancelSend, closeSeason, enableMarket, marketProblems, marketSim, offerResign, setAutoContracts, setQualify, signFreeAgent, withdrawBid, draftPick, sendScout, setSendFocus, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setAutoScout, setDraftAuto, simUntil, nextGameDay, startNextSeason, type GameSlot, type CareersFile, type PicksFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
+import { promiseRole, checkInterview, interviewOptions, interviewTurn, lotteryShown, answerOfferTalk, askTalk, bestOffersFor, enableTrades, gmId, movingTalk, offersNow, proposeTalk, setBlock, threadOf, draftVoices, isThinLine, answerLetter, askScoutAbout, keepAi, markRead, withTalk, keepSaid, saidFor, advanceMarket, talkResign, bid, buyOut, cancelSend, closeSeason, enableMarket, marketProblems, marketSim, offerResign, setAutoContracts, setQualify, signFreeAgent, withdrawBid, draftPick, sendScout, setSendFocus, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setAutoScout, setDraftAuto, simUntil, nextGameDay, startNextSeason, type GameSlot, type CareersFile, type PicksFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
 import { simulateQuick, type GameSimulator } from '@hockey/sim';
 import type { TalkAiReply, TalkReply, SaidAiReply, AutoScoutReply, DraftReply, FromWorker, MarketReply, Request, ScratchReply, SendScoutReply, SimReply, StarReply, ToWorker, TradeReply, ViewRequest } from './protocol';
 import { draftOver, boxView, clubScheduleView, clubTags, dayView, home, standingsView, summary, summerStep, tickersView } from './views';
@@ -189,6 +190,31 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
         const reply: ScratchReply = { summary: summary(state), freed: r.freed, dressed: r.dressed };
         return reply;
       }
+      case 'promiseRole': {
+        const st = need();
+        const next = promiseRole(st, msg.player, msg.key);
+        if (next === st) throw new Error('The lineup has changed');
+        state = next;
+        return;
+      }
+      case 'startDraft': {
+        const st = need(), d = st.draft;
+        if (d && !d.interviewsClosed && !d.done && d.at === 0 && lotteryShown(d) === d.lottery.length) {
+          state = { ...st, draft: { ...d, interviewsClosed: true } };
+        }
+        return;
+      }
+      case 'interviewOptions': return interviewOptions(need(), msg.prospect, msg.key);
+      case 'interview': {
+        const st = need();
+        if (st.draft?.interviewsClosed || st.draft?.done || (st.draft?.at ?? 0) > 0) throw new Error('Draft underway');
+        const next = msg.check ? checkInterview(st, msg.prospect, msg.key)
+          : interviewTurn(st, msg.prospect, msg.key, msg.choice);
+        if (next === st) throw new Error('Question no longer available');
+        const panel = prospectPanelView(next, msg.prospect, comps?.players);
+        state = next;
+        return panel;
+      }
       case 'star': {
         state = toggleStar(need(), msg.prospect);
         const reply: StarReply = { starred: state.starred?.includes(msg.prospect) === true };
@@ -287,7 +313,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
           }
         }
         // The GM on the clock: his scouts speak (after the staff's own pick has put auto back, and after he turns it off).
-        state = speak(st);
+        state = speak((st.draft?.at ?? 0) > before.draft.at ? rememberPublicPicks(st, before) : st);
         const reply: DraftReply = { summary: summary(state), board: draftBoardView(state, comps?.players), ...(refused === undefined ? {} : { refused }), ...(staffPick === undefined ? {} : { staffPick }) };
         return reply;
       }

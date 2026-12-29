@@ -469,7 +469,7 @@ function addCareers(st: LeagueState): void {
   const gone = new Set(st.clubs.flatMap((c) => c.players.map((p) => p.id)));
   for (const c of st.clubs) for (const p of c.players) if (base[p.id] === undefined) base[p.id] = [0, 0, 0];
   for (const [id, l] of Object.entries(lines)) {
-    if (!gone.has(id)) continue;
+    if (!gone.has(id) || !l.r.length) continue;
     const b = base[id] ?? [0, 0, 0], r = l.r[0]!;
     base[id] = [b[0]! + r[2]!, b[1]! + r[3]!, b[2]! + (st.stats.regular.goalies[id] !== undefined ? r[8]! : r[4]!)];
   }
@@ -654,6 +654,26 @@ export function startNextSeason(input: LeagueState): LeagueState {
     records, stats: { regular: emptyBook(), playoffs: emptyBook() },
     trend: null, offseason: null,
   };
+  // Old summer saves can still supply a playoff debut just before the books
+  // are cleared. Never count it in regular-season milestones.
+  const needsRecovery = (id: string) => !state.careers?.[id]?.p.some(row => row[0] === year - 1);
+  const { regular, playoffs } = state.stats;
+  if (state.careers && (Object.keys(playoffs.skaters).some(id => !regular.skaters[id]?.gp && needsRecovery(id))
+      || Object.keys(playoffs.goalies).some(id => !regular.goalies[id]?.gp && needsRecovery(id)))) {
+    const missing = Object.entries(seasonLines(state)).filter(([id, b]) =>
+      !b.r.length && b.p.length && needsRecovery(id));
+    if (missing.length) {
+      next.careers = { ...state.careers };
+      for (const [id, b] of missing) {
+        const old = state.careers[id];
+        next.careers[id] = { r: old?.r ?? [], p: [...(old?.p ?? []), ...b.p] };
+      }
+    }
+  }
+  if (next.talk?.roles) {
+    const roles = next.talk.roles.filter(r => year - firstYear(r.season) < 4);
+    next.talk = { ...next.talk, roles };
+  }
   // The viewings of a class member nobody picked (gone with the class) are dropped; this season's month-by-month marks start empty.
   dropGone(next);
   return next;

@@ -1,5 +1,7 @@
 # Team redesign
 
+[Living League](living-league-direction.md) governs current work and acceptance. Dated entries below are historical records.
+
 Check each route after desktop and phone play, including older saves. Compare origin/season before integration.
 
 ## Features
@@ -13,7 +15,7 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] Open the exact game day from either Home matchup team. Give namesakes distinct scoring links for screen readers.
 - [x] Preserve open Lineup benches through profiles. Keep the selected skater when closing Tickers or Advance with Escape.
 - [x] Verify team colours, contrast, fonts, logos, skater G/A/PTS and goalie GP/SV%/GAA across phases.
-- [ ] Show chemistry when the game supplies a line or pair score.
+- [x] Compare shared 5-on-5 minutes, attempts and goals on Lineup with the skaters who played them. Coach response is still open.
 - [x] Player banner, portrait rendering and offline team crests.
 - [x] Include the 804 opening roster portraits in the private offline build. Keep team logos available.
 - [x] Rank regular-season PP and PK on Home when every team has a complete record.
@@ -31,12 +33,12 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] Ask the assigned scout separately from Interview, return to the transcript and jump to earlier mentions in Talks.
 - [x] Link Staff letters to draft outcomes and known profiles. Show only confirmed public trade reactions.
 - [x] Update grouped scout alerts after a successful thread read without removing other alerts.
-- [ ] Leave persistent interview memories and consequences to gameplay development.
+- [x] Carry interviews into private scout checks, Staff calls, profile notes and NHL role promises. Keep individual dialogue under review.
 - [x] Show headshots on Lineup, including special teams, goalies, bench and scratches. Respect the Team logos setting and keep crests offline.
 - [x] Confirm live NHL portrait delivery in connected profiles and the trade picker, and verify the crest offline (December 24).
 - [x] Audit draft year/team/round/pick, all seasons and playoffs, alumni and free agents
 - [x] Show playoff debuts on Career through the offseason even with zero regular-season games.
-- [ ] After the league archives playoff-only seasons, verify those rows after rollover and reload. Current saves can omit them.
+- [x] Archive playoff-only skater and goalie debuts independently. Recover old summer rows before rollover when the games still exist.
 - [x] Test recorded player trades both ways and check an entry contract after rollover and reload.
 - [x] Include earlier trades and contract seasons where the bundled records agree. Omit missing or ambiguous events. Coverage is partial (December 24).
 - [x] Calendar and standings
@@ -1276,3 +1278,12 @@ The Features and Routes lists above track current status. Earlier entries below 
 - [x] Reproduced ten failures before fixes across rookie eligibility, tied goalies, blank rates and summer careers. Offline install, workspace typecheck, final game typecheck, both single-file builds and 270 distinct tests across 27 game files passed. Existing assertions unchanged.
 - [x] Full offline layout script passed with the private build. Checked portraits, benches, keyboard and Menu, profile returns, three laptop Lineups, ten Home result sizes and all six full layouts from 320 × 640 through 1440 × 840. Rechecked both heads and open PRs before commit. No upstream changes.
 - [ ] Next assignments await season. Trades checks #1 panels and cap bars with #4 Shop and Acquire, multi-player offers, retained pricing and public estimates. Avoid overlapping #5. Draft checks #6 order, Stats checks #7 search against these rankings, and Contracts checks #8 persistent Talks. #3 is a roadmap. Chemistry, lasting draft interview consequences and playoff-only archives require gameplay support. Extend historical transactions only with verified sources. Repeat the full league and game suites and visual checks after integration before marking #2 ready.
+
+## December 29 · Director review
+
+- [x] Replace the gameplay handoff with the [director's map, acceptance rules and assignments](living-league-direction.md). The hourly builder uses the same ownership lock. PRs 1 through 8 reviewed, none imported.
+- [x] Play both sides of the 2027 draft and reload through 2030. Run `node --import tsx apps/game/scripts/check-living-league.ts`. Vancouver checked Čermák with Žák, the Islanders took him, and a public forecast missed by eleven points. New York's Lindgren opened his first re-signing window Cool after sitting for ten promised opportunities and Warm after playing all ten. No promise and no obligation on the third path.
+- [x] Open the final offline build in Chromium. Tested 320, 390 and 1440 px, prospect filtering and return focus, the lottery, read-only notes on pick one, measured line and pair results, and Lindgren's private thread through profile and Lineup.
+- [x] Offline dependency install, full typecheck, standalone build with 804 portraits, strict replay script check and whitespace check. The league run initially passed 1,118 of 1,120. Rollover passed in isolation at 1.69 seconds. Removed duplicate monthly rating conversions and reused fixed weight rows. Both growth files passed all 38 checks, including a 90.2 ms month step. The complete seed 7 and 14 season saves were byte-identical before and after the optimization. Also passed 130 focused league checks, the sim shift test and 23 data checks.
+- [x] The broad game run had three failures and a dropped Trades worker. Reran Trades navigation, Talk back and promoted-player history successfully. The Trades file passed in three disjoint groups of 36, 37 and 23. The six focused game files passed all 35 tests, including the new files added after discovery. Results combine runs. There was no single clean full-suite pass.
+- [ ] Continue from the director's ordered queue. Keep early repeated interview answers, broader role commitments, coach decisions and the retained-pricing overlap open. No publication or merge.

@@ -609,7 +609,11 @@ html {scrollbar-gutter:stable}
   font:600 14px/1.25 var(--sans);text-transform:none;letter-spacing:normal;
 }
 .lines .coach-toggle input {width:16px;height:16px;accent-color:var(--accent)}
-.line-bench summary {min-height:44px;padding:12px 8px;font:600 14px/20px var(--sans);color:var(--accent);cursor:pointer;border-radius:6px}
+.unit-results {min-width:0;margin-top:12px}
+.unit-results th[scope=row] {text-align:left;white-space:normal;min-width:10em;font-weight:400}
+.unit-results th[scope=row] a {white-space:nowrap}
+.unit-results .table-wrap {overflow-x:auto}
+.unit-results summary,.line-bench summary {min-height:44px;padding:12px 8px;font:600 14px/20px var(--sans);color:var(--accent);cursor:pointer;border-radius:6px}
 .lines .coach-toggle:focus-within,.line-bench summary:focus-visible {outline:2px solid var(--accent);outline-offset:-2px}
 @media (hover:hover) {
   .lines .coach-toggle:hover,.line-bench summary:hover {background:var(--hover);color:var(--text)}

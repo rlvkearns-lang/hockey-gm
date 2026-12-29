@@ -9,7 +9,7 @@ import { typeAbbr } from '../type-abbr';
 import type { Focus } from '@hockey/league';
 import type { ProspectPanelView, ProspectRow } from '../protocol';
 import { autosave } from '../store';
-import { clearInterviews, hasInterview } from './draft-interview';
+import { clearInterviews, interviewActions } from './draft-interview';
 import { askAbout } from './talk';
 import type { App } from './app';
 import { h, stars } from './dom';
@@ -62,7 +62,6 @@ const rangeCell = (r: ProspectRow): HTMLElement =>
 
 /** Everything the board needs of the page around it: a first column of its own (draft day's button) and the pick or rank column. */
 export type BoardOptions = {
-  classYear?: number;
   startInterview?: boolean;
   mode: 'rank' | 'pick'; leagues: string[]; extra?: Column<ProspectRow>[];
   /** The Draft button of the panel (draft day, the team on the clock). */
@@ -94,7 +93,7 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
     return h('span', { title: r.type }, abbr ?? r.type);
   };
   const mark = (r: ProspectRow): (HTMLElement | string)[] => [
-    opts.classYear !== undefined && hasInterview(opts.classYear, r.id)
+    r.interviewed
       ? h('span', { class: 'met-prospect', title: 'Interviewed', 'aria-label': 'Interviewed' }, '✓ ') : '',
     r.starred ? h('span', { class: 'm-star', title: 'Saved' }, '★ ') : '',
     h('a', { href: prospectHref(r.id), class: 'plink', title: r.name, onclick: (ev: Event) => { const e = ev as MouseEvent; if (!e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) { e.preventDefault(); void choose(r.id); } } }, r.name),
@@ -154,6 +153,8 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
   const draw = (): void => {
     const query = fold(search.value);
     let shown = rows.filter((r) => (!query || fold(r.name).includes(query)) && (state.pos === 'All' || GROUP(r.position) === state.pos) && (state.league === 'All' || r.league === state.league) && KEEP[state.show](r));
+    // A filtered-out prospect must not remain the person you are interviewing.
+    if (opts.startInterview && state.sel && !shown.some(r => r.id === state.sel)) close();
     updateCount(shown.length);
     const cols = state.view === 'stats' ? stats() : scouting();
     let sort = state.sort;
@@ -218,9 +219,11 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
     const paint = (view: ProspectPanelView): void => {
       side.replaceChildren(prospectPanel(view, {
         startInterview: opts.startInterview,
-        onMeeting: () => { if (row) markRow(row); },
+        ...interviewActions(app, id, fresh => {
+          if (row) { Object.assign(row, fresh); markRow(row); }
+        }),
         onSaid: async (k, text) => { await app.client.saidAi(id, k, text); if (app.summary !== null) void autosave(app.summary); },
-      onAsk: askAbout(app, id),
+        onAsk: askAbout(app, id),
         onStar: async () => {
           try {
             const r = await app.client.star(id);
@@ -233,11 +236,20 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
         },
         ...trips(id, () => row, async () => { const fresh = await app.client.get({ kind: 'prospectPanel', id }); if (mine === asked) paint(fresh); }),
         ...(opts.onDraft !== undefined && row !== undefined ? { onDraft: () => opts.onDraft!(row) } : {}),
-        onClose: close,
+        onClose: () => {
+          close();
+          if (opts.startInterview) {
+            const tr = [...out.querySelectorAll<HTMLElement>('tr[data-id]')].find(t => t.dataset.id === id);
+            (tr?.querySelector<HTMLElement>('a.plink') ?? search).focus();
+          }
+        },
       }));
       side.classList.add('open');
     };
     paint(v);
+    if (opts.startInterview && keep) {
+      side.querySelector<HTMLElement>('[data-tab="interview"]')?.focus({ preventScroll: true });
+    }
     if (keep && !wide()) { try { side.scrollIntoView({ block: 'nearest' }); } catch { /* no layout */ } }
   }
 

@@ -389,3 +389,26 @@ export async function askScout(sample: Sample, prompt: string): Promise<{ text: 
     return typeof e === 'object' && e !== null && (e as { code?: unknown }).code === 'not_granted' ? { refused: true } : null;
   }
 }
+
+/** Choose delivery only. No names, prior conversation, scout material or hidden
+ * ratings go to the host, and no generated words can enter the record. */
+export async function interviewDelivery(lines: readonly string[]): Promise<number> {
+  if (lines.length < 2 || !mayAsk('interview')) return 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const select = async () => {
+    const sample = await sampleOf();
+    if (!sample) return 0;
+    const result = await askScout(sample, [
+      'Pick the most natural spoken reply from a young hockey prospect talking to a GM in private.',
+      'Prefer a specific hockey thought to a rehearsed answer. Return only its number, starting at 1.',
+      ...lines.map((s, i) => (i + 1) + '. ' + s),
+    ].join('\n'));
+    if (result && 'refused' in result) setRefused();
+    if (!result || !('text' in result) || !/^[1-9]\d*$/.test(result.text)) return 0;
+    const n = Number(result.text) - 1;
+    return n < lines.length ? n : 0;
+  };
+  try {
+    return await Promise.race([select(), new Promise<number>(done => { timer = setTimeout(() => done(0), 3000); })]);
+  } finally { clearTimeout(timer); }
+}

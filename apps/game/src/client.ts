@@ -10,6 +10,7 @@
 import type { CompsFile } from '@hockey/data';
 import type { Asset, Terms, CareersFile, ClubPatch, Deal, LeagueFile, PicksFile, ProspectsFile, RecordsFile, SimStop } from '@hockey/league';
 import type { Focus } from '@hockey/league';
+import { interviewDelivery, mayAsk } from './ai-voice';
 import { forgetTradeDraft } from './trade-draft';
 import type { Said } from '@hockey/league';
 import type { TalkAiReply, TalkReply, AutoScoutReply, SaidAiReply, DraftReply, FromWorker, MarketReply, Request, ScratchReply, SendScoutReply, SimReply, StarReply, Summary, ToWorker, TradeReply, ViewRequest, Views } from './protocol';
@@ -48,6 +49,7 @@ export class Client {
   private worker: Worker | null = null;
   private local: ((m: ToWorker) => void) | null = null;
   private next = 1;
+  private career = 0;
   private pending = new Map<number, Pending>();
   private heard = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -122,6 +124,7 @@ export class Client {
   }
 
   private game(req: Request): Promise<Summary> {
+    this.career++;
     this.opts.onGameSent?.();
     forgetTradeDraft(); // a new game or a load: the deal the GM was building belonged to the one before
     return this.send<Summary>(req).then((s) => { this.opts.onGame?.(); return s; }).finally(() => { this.opts.onGameEnd?.(); });
@@ -132,6 +135,19 @@ export class Client {
   nextSeason(): Promise<Summary> { return this.send({ type: 'nextSeason' }); }
   setClub(club: string, patch: ClubPatch): Promise<Summary> { return this.send({ type: 'setClub', club, patch }); }
   scratch(player: string, scratched: boolean): Promise<ScratchReply> { return this.send({ type: 'scratch', player, scratched }); }
+  promiseRole(player: string, key: string): Promise<void> { return this.send({ type: 'promiseRole', player, key }); }
+  startDraft(): Promise<void> { return this.send({ type: 'startDraft' }); }
+  async interview(prospect: string, key: string, check = false): Promise<Views['prospectPanel']> {
+    const career = this.career;
+    let choice = 0;
+    if (!check && mayAsk('interview')) {
+      const lines = await this.send<string[]>({ type: 'interviewOptions', prospect, key });
+      if (career !== this.career) throw new Error('Game changed');
+      choice = await interviewDelivery(lines);
+      if (career !== this.career) throw new Error('Game changed');
+    }
+    return this.send({ type: 'interview', prospect, key, check, choice });
+  }
   star(prospect: string): Promise<StarReply> { return this.send({ type: 'star', prospect }); }
   sendScout(prospect: string, focus?: Focus): Promise<SendScoutReply> { return this.send({ type: 'sendScout', prospect, ...(focus === undefined ? {} : { focus }) }); }
   setSendFocus(prospect: string, focus: Focus | null): Promise<SendScoutReply> { return this.send({ type: 'setSendFocus', prospect, focus }); }

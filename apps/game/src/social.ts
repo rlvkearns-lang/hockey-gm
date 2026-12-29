@@ -2,9 +2,9 @@
  * The social ticker's posts: a pure function from the save (its news list, game records and, in the summer, the
  * off-season summary) to short posts by eight invented accounts. A post states what happened in the sim and reacts to
  * it; it never puts words in a real person's mouth. Which account speaks, and which of its wordings, comes from a seeded
- * stream on the item's id and the save's seed, so a save always shows the same posts.
+ * stream on the item's id and the save's seed. A few draft-night predictions stay on the record across seasons.
  */
-import type { LeagueState, NewsItem } from '@hockey/league';
+import { draftYear, isRealProspect, publicRank, type LeagueState, type NewsItem } from '@hockey/league';
 import { listOf } from '@hockey/league/src/trade';
 import { addDays, splitClub } from './format';
 import { fightCount } from './penalty-words';
@@ -160,6 +160,105 @@ function hashString(s: string): number {
 }
 
 const MAX = 120;
+type Take = NonNullable<LeagueState['publicPicks']>[number];
+
+/** Keep only bets made while the pick was announced. Never fill gaps from a loaded draft. */
+export function rememberPublicPicks(st: LeagueState, before: LeagueState): LeagueState {
+  const d = st.draft, old = before.draft;
+  if (!d || !old || d.year !== old.year || d.at <= old.at) return st;
+  const picks = d.picks.slice(old.at, d.at).filter(k => k.prospect && (k.round === 1 || k.club === st.userClub));
+  if (!picks.length) return st;
+  const year = d.year, date = addDays(st.start, st.day);
+  const past = (st.publicPicks ?? []).filter(t => year >= t.year && year - t.year <= 3);
+  const ranks = publicRank(before, year);
+  const made = past.filter(t => t.year === year);
+  let changed = past.length !== (st.publicPicks?.length ?? 0);
+  for (const { prospect, overall, club: team } of picks) {
+    if (made.some(t => t.overall === overall)) continue;
+    const p = before.prospects?.find(m => m.id === prospect);
+    if (!p || p.club !== null || p.year !== year || isRealProspect(p)) continue;
+    const { id, name, position } = p;
+    const rank = ranks.indexOf(id) + 1;
+    if (!rank) continue;
+    const angle = overall === 1 ? '@LateChangeLou' : rank - overall >= 8 ? '@PuckOverGlass'
+      : overall - rank >= 8 ? '@NeutralZoneNed' : undefined;
+    const handle = angle && !made.some(t => t.handle === angle) ? angle
+      : team === st.userClub && !made.some(t => t.team === team) ? '@FourthLineGrind' : undefined;
+    if (!handle) continue;
+    const text = prediction(handle, name, team, position, overall, rank);
+    if (text.length > MAX) continue;
+    const take = { year, overall, team, id, name, position, date, handle, text, rank };
+    past.push(take);
+    made.push(take);
+    changed = true;
+  }
+  return changed ? { ...st, publicPicks: past } : st;
+}
+
+const scoring = (position: string) => position === 'G' ? { target: 15, stat: 'wins', unit: 'win' }
+  : position.endsWith('D') ? { target: 30, stat: 'points', unit: 'point' } : { target: 20, stat: 'goals', unit: 'goal' };
+const workload = (position: string) => position === 'G' ? 20 : 50;
+
+function prediction(handle: string, name: string, team: string, position: string, overall: number, rank: number): string {
+  const { target, stat, unit } = scoring(position);
+  switch (handle) {
+    case '@LateChangeLou': return rank === 1
+      ? `${team} takes ${name} first, right off the top of the board! Put me down for ${target} ${stat} next season.`
+      : `${team} takes ${name} first overall! Ranked ${rank}? I bet he puts up ${target} ${stat} next season.`;
+    case '@FourthLineGrind': return `${name} to ${team} at ${overall}, ranked ${rank}. Give him three years. I'll bet he plays ${workload(position)} NHL games in a season.`;
+    case '@PuckOverGlass': return `${team} took ${name} at ${overall}? Ranked ${rank}. I doubt he plays ${workload(position)} NHL games in the next three years.`;
+    default: return `Ranked ${rank}, down to ${team} at ${overall}. I'll take ${name} for a 10-${unit} season within three years.`;
+  }
+}
+
+/** On draft day one account may revisit a call. Compare only completed NHL regular seasons.
+ * One combined line per year includes every team he played for, even after a trade. */
+function lookBack(st: LeagueState): SocialPost | undefined {
+  const draft = st.draft;
+  if (!draft || !st.publicPicks) return;
+  let other: SocialPost | undefined;
+  for (const t of st.publicPicks) {
+    const { year, name, team, handle, position } = t;
+    if (draft.year - year !== (handle === '@LateChangeLou' ? 1 : 3)) continue;
+    const lines = st.careers?.[t.id]?.r.filter(l => l[0] >= year && l[0] < draft.year && l[2] > 0);
+    if (!lines?.length) continue;
+    // A changed template or a partial old record must never turn into a different prediction.
+    if (prediction(handle, name, team, position, t.overall, t.rank) !== t.text) continue;
+    const { target, stat, unit } = scoring(position);
+    const total = lines.reduce((n, l) => n + l[2], 0);
+    const played = total === 1 ? 'one game' : `${total} games`;
+    const best = Math.max(...lines.map(l => l[3] + (stat === 'points' ? l[4] : 0)));
+    const games = workload(position);
+    let text: string;
+    switch (handle) {
+      case '@LateChangeLou':
+        text = `I had ${name} down for ${target} ${stat} when ${team} took him first. ${best} in ${played}. ${best >= target ? 'How about that!' : 'Got ahead of myself.'}`;
+        break;
+      case '@FourthLineGrind': {
+        const peak = Math.max(...lines.map(l => l[2]));
+        text = peak >= games
+          ? `${name} played ${peak} games in a season. I wanted ${games} when ${team} took him at ${t.overall}. I'll take that.`
+          : `I thought ${name} would get a ${games}-game season by now. Three years since ${team} took him and his best is ${peak}.`;
+        break;
+      }
+      case '@PuckOverGlass':
+        text = total >= games
+          ? `I doubted ${name} would play ${games} games in three years. He's played ${total}. I owe ${team} an apology.`
+          : `${name} has played ${played} in three years. Short of ${games}. I still wouldn't take him at ${t.overall}.`;
+        break;
+      case '@NeutralZoneNed':
+        text = `I called a 10-${unit} season for ${name} at pick ${t.overall}. His best was ${best}. ${best >= 10 ? 'Worth the wait.' : 'I aimed too high.'}`;
+        break;
+      default: continue;
+    }
+    if (text.length > MAX) continue;
+    const post = { id: `again:${year}:${t.overall}`, handle, text, date: addDays(st.start, st.day), mine: team === st.userClub };
+    if (post.mine) return post;
+    other ??= post;
+  }
+  return other;
+}
+
 const fill = (t: string, ctx: Record<string, string | number>): string => t.replace(/\{(\w+)\}/g, (_, k: string) => String(ctx[k] ?? ''));
 
 // News carries no trade ID. Match the whole public announcement, including
@@ -349,14 +448,23 @@ function events(st: LeagueState): Ev[] {
   return out;
 }
 
-/** Posts for the social ticker, newest first, at most `limit`; at most one in three is about another team. */
+/** Posts for the social ticker, newest first, at most `limit`; at most one in three is about another team outside the draft. */
 export function socialPosts(st: LeagueState, limit: number): SocialPost[] {
   const posts: SocialPost[] = [];
   const seen = new Set<string>();
+  const takes = new Map(st.publicPicks?.map(t => [`pick:${t.year}:${t.overall}`, t]));
+  const again = lookBack(st);
   let other = 0;
   for (const e of events(st)) {
     if (seen.has(e.id)) continue;
     if (!e.mine && e.open !== true && (other + 1) * 3 > posts.length + 1) continue;
+    const original = takes.get(e.id);
+    if (original && original.team === e.ctx.c && original.name === e.ctx.p) {
+      const { date, handle, text } = original;
+      posts.push({ id: e.id, handle, text, date, mine: e.mine });
+      seen.add(e.id);
+      continue;
+    }
     const speakers = VOICES.filter((v) => v.says[e.kind] !== undefined);
     const h = (hashString(`social:${e.id}`) ^ st.seed) >>> 0;
     let voice = speakers[0]!;
@@ -377,6 +485,14 @@ export function socialPosts(st: LeagueState, limit: number): SocialPost[] {
     seen.add(e.id);
     if (!e.mine && e.open !== true) other++;
     posts.push({ id: e.id, handle: voice.handle, text, date: e.date, mine: e.mine });
+  }
+  if (again) posts.splice(st.draft?.at ? 1 : 0, 0, again);
+  // Last summer's picks are older than any news of the new season. Let them scroll off naturally.
+  if (!st.draft && takes.size && posts.length < limit) {
+    const last = draftYear(st) - 1;
+    for (const [id, t] of [...takes].reverse()) {
+      if (t.year === last) posts.push({ id, date: t.date, handle: t.handle, text: t.text, mine: t.team === st.userClub });
+    }
   }
   return posts.slice(0, limit);
 }

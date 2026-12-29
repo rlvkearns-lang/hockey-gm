@@ -3,6 +3,7 @@
  * of the men who think overnight. A man's personality never leaves this package: `wantsOf` is for a view to read only after "wants" was said to him.
  * Streams: `market:wants:<want>`, `market:resignday:<season>`, `market:think:<season>:<day>`.
  */
+import { roleMood } from './role-promise';
 import { streamOf } from './growth';
 import { personalityOf } from './makeup';
 import { cannotSign, gmStanding, signTo, upperFor } from './market';
@@ -45,7 +46,9 @@ export function moodOf(st: LeagueState, playerId: string): Mood {
   const t = talkOf(st, playerId);
   if (t?.mood !== undefined) return t.mood;
   const P = personalityOf(st.seed, playerId);
-  return clampMood((P.loyal > 0.8 ? 1 : 0) + (P.ego > 0.8 ? -1 : 0));
+  // Private promises shape the opening conversation. A negotiation already
+  // in progress keeps its own mood and is never charged a second time.
+  return clampMood((P.loyal > 0.8 ? 1 : 0) + (P.ego > 0.8 ? -1 : 0) + roleMood(st, playerId));
 }
 
 /** Whether a clause may be asked for him: he is 27 or older in the first season of the deal (next season, in the summer). */
