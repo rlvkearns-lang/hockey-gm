@@ -77,6 +77,22 @@ try {
   assert.equal(await find('.tr-find input:checked').count(), 2);
   assert.equal(await find('.tr-find-retain select').first().inputValue(), '50%');
   await page.setViewportSize({ width: 1440, height: 840 });
+  const age = find('.tr-find [data-sort=age]');
+  await age.press('Enter');
+  assert(await age.evaluate(el => el === document.activeElement));
+  await page.setViewportSize({ width: 320, height: 568 });
+  const strip = find('.tr-find .tr-package');
+  const offset = await strip.evaluate(el => {
+    el.scrollLeft = el.scrollWidth;
+    return el.scrollLeft;
+  });
+  assert(offset > 0);
+  const sort = find('.tr-find [data-act=asset-sort]');
+  await sort.press('Enter');
+  await age.press('Enter');
+  assert(await sort.evaluate(el => el === document.activeElement));
+  assert.equal(await strip.evaluate(el => el.scrollLeft), offset);
+  await page.setViewportSize({ width: 1440, height: 840 });
   await find('[data-act=find]').tap();
   await find('[data-act=compare]').tap();
   const rows = find('.tr-compare > li');
@@ -143,6 +159,19 @@ try {
   await page.goBack();
   await find('.tr-found-at').filter({ hasText: '2 / ' }).waitFor();
   assert.equal(await details.evaluate(el => el.scrollTop), detailsY);
+  // Loading from Details and reconsidering must work just like a profile visit.
+  const slide = find('.tr-found > li').nth(1);
+  const quote = await slide.innerText();
+  await slide.locator('[data-act=load]').tap();
+  await find('#trade-build:visible .tr-box.mine .tr-asset').first().waitFor();
+  assert.equal(await find('.tr-box.mine [data-act=keep]').first().inputValue(), '50');
+  await page.keyboard.press('Tab');
+  await page.goBack();
+  await find('.tr-found-at').filter({ hasText: '2 / ' }).waitFor({ timeout: 5000 });
+  assert.equal(await slide.innerText(), quote);
+  assert.equal(await details.evaluate(el => el.scrollTop), detailsY);
+  assert.equal(await find('.tr-find input:checked').count(), 2);
+  assert.equal(await find('.tr-find-retain select').first().inputValue(), '50%');
   await find('[data-act=compare]').tap();
   await list.waitFor();
   assert.equal(await list.evaluate(el => el.scrollTop), listY);
@@ -160,6 +189,44 @@ try {
   assert.equal(await find('.tr-box.mine select[data-act=keep]').first().inputValue(), '50');
   assert.deepEqual([Number(await find('[data-get]').first().textContent()), Number(await find('[data-give]').first().textContent())],
     quotes[1].sides.map(side => side.sum));
+
+  // Try a rival listing on a phone, then return to the same filtered block.
+  await find('[data-tab=blocks]').tap();
+  const rival = find('.tr-others [data-block]').first();
+  const team = await rival.getAttribute('data-team');
+  const filter = find('.tr-others [data-filter]');
+  const order = find('[aria-label="Sort other blocks"]');
+  const search = find('[aria-label="Search other blocks"]');
+  await filter.selectOption(team);
+  await order.selectOption('age');
+  await search.fill(team);
+  const id = await rival.getAttribute('data-block');
+  await rival.tap({ position: { x: 8, y: 8 } });
+  await find(`.tr-box.theirs [data-key="p:${id}"]`).waitFor();
+  await page.goBack();
+  await filter.waitFor();
+  assert.equal(await filter.inputValue(), team);
+  assert.equal(await search.inputValue(), team);
+  assert.equal(await order.inputValue(), 'age');
+  assert.equal(await rival.getAttribute('data-block'), id);
+
+  // On short phones the fixed Add bar used to cover the focused options.
+  await page.setViewportSize({ width: 568, height: 302 });
+  await find('[data-act=block-add]').tap();
+  await find('.tr-addpage input[type=search]').focus();
+  const visibleFocus = async selector => {
+    await page.keyboard.press('Tab');
+    assert(await find('.tr-addpage ' + selector).evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return el === document.activeElement && el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    }), 'Focus hidden on ' + selector);
+  };
+  await visibleFocus('[data-act=asset-filter]');
+  await visibleFocus('[data-act=asset-sort]');
+  await page.keyboard.press('Enter');
+  await visibleFocus('[data-sort=name]');
+  await page.keyboard.press('Enter');
+  assert(await find('.tr-addpage [data-act=asset-sort]').evaluate(el => el === document.activeElement));
   assert.deepEqual(errors, []);
   console.log(quotes.length + ' mixed returns, all values and totals, retention, profile return and Load passed');
 } finally {

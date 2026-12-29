@@ -49,6 +49,17 @@ function partRow(p: LeaguePlayer | undefined, goalie: boolean): CareerRow | null
   return { label, team: '', kind: 'part', cells: skaterCells(s.gp, s.goals, s.assists, '', '', s.shots, s.toi) };
 }
 
+/** seasonLines starts with regular-season appearances, so a playoff debut can be missing even in summer. */
+function playoffLine(st: LeagueState, id: string, goalie: boolean, year: number): Line | null {
+  const team = (s: { club: string; teams?: string[] }) => [...new Set([...(s.teams ?? []), s.club])].join(',');
+  if (goalie) {
+    const g = st.stats.playoffs.goalies[id];
+    return g && g.gp > 0 ? [year, team(g), g.gp, g.w, g.l, g.otl, g.sa, g.ga, g.so, g.toi] : null;
+  }
+  const s = st.stats.playoffs.skaters[id];
+  return s && s.gp > 0 ? [year, team(s), s.gp, s.g, s.a, s.pm, s.pim, s.s, s.toi] : null;
+}
+
 /** The table of `id` (a man on a team or one who has retired); `real` is the careers file, absent when the page has none. */
 export function careerRows(st: LeagueState, real: CareersFile | undefined, id: string): PlayerView['career'] {
   const player = st.clubs.flatMap((c) => c.players).find((x) => x.id === id)
@@ -79,6 +90,14 @@ export function careerRows(st: LeagueState, real: CareersFile | undefined, id: s
     if (part !== null) rows.push(part);
     for (const l of sim?.[which] ?? []) season(l, seasonLabel(l[0]), 'sim', simSplit);
     for (const l of now?.[which] ?? []) season(l, 'This season', 'now', nowSplit);
+    if (which === 'p') {
+      const year = Number(st.season.slice(0, 4));
+      if (!lines.some(l => l[0] === year)) {
+        const line = playoffLine(st, id, goalie, year);
+        const open = st.offseason === null;
+        if (line !== null) season(line, open ? 'This season' : seasonLabel(year), open ? 'now' : 'sim', []);
+      }
+    }
     if (lines.length === 0) return rows;
     rows.push(totalRow(goalie, lines));
     return rows;

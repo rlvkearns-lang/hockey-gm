@@ -128,7 +128,8 @@
     z-index:19;background:var(--bg);border-top:1px solid var(--line)
   }
   .tr-add-top .tr-add-done {min-height:44px}
-  .tr-addpage .tr-add-row :is(input,a) {scroll-margin-bottom:calc(132px + env(safe-area-inset-bottom, 0px))}
+  /* The fixed Add bar covers filters and sort headings as well as player rows. */
+  html:has(.tr-addpage) {scroll-padding-bottom:calc(132px + env(safe-area-inset-bottom, 0px))}
 }
 @media(min-width:701px){
   .tr-add-top .tr-add-done {min-width:100px;min-height:44px}

@@ -93,7 +93,7 @@ type Answer = { kind: 'propose' | 'ask' | 'moving' | 'accept' | 'rule'; yes?: bo
 /** The small red mark of a contract that weighs on him. */
 const overMark = (over: boolean | undefined): HTMLElement | null => (over === true ? h('span', { class: 'tr-over', role: 'img', 'aria-label': 'Contract' }, '$') : null);
 type Found = { draft?: boolean; team: string; teamName: string; card: CardView; detailsTop?: number }[];
-// A profile detour only. Replacing the summary (sim, trade, load, new game)
+// A profile or builder detour only. Replacing the summary (sim, trade, load, new game)
 // invalidates the preview without writing anything to the save.
 type AssetSelection = { keys: string[]; view: TableView; query: string };
 const profileReturns = new WeakMap<App, { summary: App['summary']; pageTop: number } & (
@@ -173,7 +173,9 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     const release = () => { if (profileReturns.get(app) === snapshot) profileReturns.delete(app); };
     root.addEventListener('click', release, { capture: true, once: true });
     root.addEventListener('input', release, { capture: true, once: true });
-    root.addEventListener('keydown', release, { capture: true, once: true });
+    // Tabbing through a loaded deal or using Alt+Left leaves the source list intact.
+    const loadedDeal = section === 'build' && !addTo && (snapshot.page === 'blocks' || snapshot.page === 'find');
+    if (!loadedDeal) root.addEventListener('keydown', release, { capture: true, once: true });
   }
   if (section === 'blocks' && returning?.page === 'blocks' && returning.summary === app.summary) {
     blockTeam = returning.team;
@@ -198,7 +200,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   }
   const rememberFind = (e: MouseEvent): void => {
     if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || !(e.target instanceof Element)) return;
-    const link = e.target.closest('a.plink, .tr-pick-team, .tr-compare button[data-act="load"]');
+    const link = e.target.closest('a.plink, .tr-pick-team, button[data-act="load"]');
     if (!link || busy) return;
     const slide = link.closest('.tr-found > li');
     const index = slide?.parentElement ? Array.from(slide.parentElement.children).indexOf(slide)
@@ -791,12 +793,12 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   }
 
   // Keep checked assets visible and removable even when filtered out of the list.
-  function selectionStrip(t: TradeTeam, keys: Set<string>, controls?: (row: AssetRow) => HTMLElement | null) {
+  function selectionStrip(t: TradeTeam, keys: Set<string>, controls?: (row: AssetRow) => HTMLElement | null, onRemove?: () => void) {
     const node = h('div', { class: 'tr-package', role: 'group', 'aria-label': 'Selected assets' });
     const refresh = (): void => {
       node.replaceChildren(...rowsOf(t).filter(r => keys.has(keyOf(r.asset))).map(r => {
         const remove = h('button', { type: 'button', class: 'mini', disabled: busy, 'aria-label': 'Remove ' + r.text,
-          onclick: () => { keys.delete(keyOf(r.asset)); paint(); } }, r.text, ' ×');
+          onclick: () => { keys.delete(keyOf(r.asset)); onRemove?.(); paint(); } }, r.text, ' ×');
         const extra = controls?.(r);
         return extra ? h('div', { class: 'tr-find-retain' }, remove, extra) : remove;
       }));
@@ -841,6 +843,8 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   function findSection(): HTMLElement {
     const t = findOther ?? v.mine;
     const done = h('button', { type: 'button', class: 'primary', 'data-act': 'find' });
+    const rule = findRule === null ? null : h('p', { class: 'trade-rule', 'data-rule': '' }, findRule);
+    const clearRule = () => { findRule = null; rule?.remove(); };
     const selected = selectionStrip(t, findTicked, row => {
       if (t.id !== user || !row.player?.salary) return null;
       const key = keyOf(row.asset);
@@ -853,13 +857,14 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       };
       menu.value = findKeep.has(key) ? findKeep.get(key)! * 100 + '%' : 'Auto';
       menu.onchange = () => {
+        clearRule();
         if (menu.value === 'Auto') findKeep.delete(key);
         else findKeep.set(key, parseInt(menu.value, 10) / 100);
         update();
       };
       update();
       return h('label', null, h('span', null, 'Retain', cost), menu);
-    });
+    }, clearRule);
     const count = (): void => {
       done.textContent = findTicked.size ? 'Find · ' + findTicked.size : 'Find';
       (done as HTMLButtonElement).disabled = !findTicked.size || busy;
@@ -914,9 +919,9 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       'aria-label': 'Search trade assets', value: findQuery });
     const panel = h('section', { class: 'tr-find panel' },
       h('div', { class: 'panel-head' }, h('h2', { class: 'sr-only' }, 'Find a trade'), done),
-      findRule === null ? null : h('p', { class: 'trade-rule', 'data-rule': '' }, findRule),
+      rule,
       h('div', { class: 'tr-selection' }, search, selected.node), empty,
-      ...assetTable({ act: 'find-pick', t, players: t.players, prospects: t.prospects, picks: t.picks, taken: new Set(), onBlock: new Set(t.block.map(b => b.id)), sel: findTicked, view: findView, onCount: count }));
+      ...assetTable({ act: 'find-pick', t, players: t.players, prospects: t.prospects, picks: t.picks, taken: new Set(), onBlock: new Set(t.block.map(b => b.id)), sel: findTicked, view: findView, onCount: () => { clearRule(); count(); } }));
     keepCardTaps(panel, '.tr-add-row', 'a.plink');
     panel.addEventListener('click', rememberFind, true);
     filterAssets(panel, t, search, empty, value => { findQuery = value; });
@@ -1031,8 +1036,8 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     });
     box.addEventListener('click', (e) => {
       // Details can scroll inside each offer. Keep each offset with its quote
-      // before switching views or opening a roster or profile.
-      if (!compare && e.target instanceof Element && e.target.closest('[data-act="compare"], a.plink, .tr-pick-team')) {
+      // before switching views, loading a deal or opening a roster or profile.
+      if (!compare && e.target instanceof Element && e.target.closest('[data-act="compare"], [data-act="load"], a.plink, .tr-pick-team')) {
         track.querySelectorAll<HTMLElement>('.tc-cols').forEach((cols, i) => { list[i]!.detailsTop = cols.scrollTop; });
       }
       rememberFind(e);
@@ -1135,6 +1140,25 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     };
     tools.append(toggle('asset-filter', 'Show', view.chip),
       toggle('asset-sort', 'Sort', (metric.key === 'name' ? 'Name' : metric.label) + (current.up ? ' ↑' : ' ↓')));
+    const redraw = (event: Event) => {
+      const button = event.currentTarget as HTMLElement;
+      const picker = o.act === 'find-pick' ? '#trade-find:not([hidden]) .tr-find' : '#trade-add .tr-addpage';
+      const panel = root.querySelector(picker);
+      const left = panel?.querySelector('.tr-package')?.scrollLeft ?? 0;
+      // The same column occurs in several groups. Sorting preserves heading
+      // order, and filtering preserves chip order even when groups disappear.
+      const options = button.hasAttribute('data-chip') ? '[data-chip]' : '[data-sort]';
+      const index = panel && button === document.activeElement ? [...panel.querySelectorAll(options)].indexOf(button) : -1;
+      const disclosure = tools.querySelector('[aria-expanded=true]')?.getAttribute('data-act');
+      const collapsed = disclosure && getComputedStyle(tools).display !== 'none';
+      paint();
+      const next = root.querySelector(picker);
+      if (!next) return;
+      if (left) next.querySelector<HTMLElement>('.tr-package')!.scrollLeft = left;
+      if (index < 0) return;
+      const target = collapsed ? next.querySelector<HTMLElement>(`[data-act="${disclosure}"]`) : next.querySelectorAll<HTMLElement>(options)[index];
+      target?.focus();
+    };
     const head = (label: string) => {
       const player = label === 'Player';
       const sort = player ? view.sort : plainSort;
@@ -1143,9 +1167,9 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
         ...(player ? cols : cols.slice(0, 2)).map(c => h('button', {
           type: 'button', class: `tr-col tr-col-${c.key}`, 'data-sort': c.key,
           'aria-sort': c.key === sort.key ? (sort.up ? 'ascending' : 'descending') : null,
-          onclick: () => {
+          onclick: (event: Event) => {
             view.sort = { key: c.key, up: c.key === sort.key ? !sort.up : c.key === 'name' };
-            paint();
+            redraw(event);
           },
         }, c.key === 'name' ? label : c.label)));
     };
@@ -1169,7 +1193,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     return [
       tools,
       h('div', { class: 'tr-chips', role: 'group', 'aria-label': 'Show' }, ...chips.map((c) => h('button', {
-        type: 'button', class: 'tr-chip', 'data-chip': c, 'aria-pressed': String(view.chip === c), onclick: () => { view.chip = c; paint(); },
+        type: 'button', class: 'tr-chip', 'data-chip': c, 'aria-pressed': String(view.chip === c), onclick: (event: Event) => { view.chip = c; redraw(event); },
       }, c))),
       view.chip === 'Prospects' || view.chip === 'Picks' ? null : group('Players', shown, playerRow, head('Player')),
       view.chip === 'All' || view.chip === 'Prospects' ? group('Prospects', plainRows(prospects), plainRow, head('Prospect')) : null,
@@ -1367,7 +1391,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       }
       root.querySelector('#trade-blocks')!.addEventListener('click', e => {
         if (!(e instanceof MouseEvent) || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || busy) return;
-        if (e.target instanceof Element && e.target.closest('a.plink')) {
+        if (e.target instanceof Element && e.target.closest('a.plink, .tr-others button[data-block]')) {
           profileReturns.set(app, { page: 'blocks', summary: app.summary, query: blockQuery, team: blockTeam,
             sort: blockSort, ascending: blockAscending, scroll: scroll.scrollTop, pageTop: window.scrollY });
         }
