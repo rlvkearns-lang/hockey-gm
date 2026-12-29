@@ -54,6 +54,13 @@ function season(seed: number, injuries: boolean) {
   const used = process.cpuUsage(cpu);
   assert.equal(games, 1344);
   const cases = end.health?.cases ?? [];
+  const departed = cases.filter(c => c.exit);
+  if (injuries) {
+    assert.ok(departed.length > 0);
+    assert.ok(departed.every(c => c.kind !== 'save' && !c.missed.includes(c.game)));
+    assert.ok(departed.every(c => c.exit!.period > c.period ||
+      (c.exit!.period === c.period && c.exit!.elapsed >= c.elapsed)));
+  } else assert.equal(cases.length, 0);
   const lost = cases.reduce((a, c) => a + c.missed.length, 0);
   if (injuries) assert.equal(new Set(cases.filter(c => c.missed.length).map(c => c.team)).size, 32);
   assert.ok([...skaterTotals(end), ...goalieTotals(end)].every(p => !p.name.startsWith('emergency-')));
@@ -61,6 +68,8 @@ function season(seed: number, injuries: boolean) {
   assert.equal(Object.values(minutes).reduce((n, group) => n + group.ppGoals, 0), ppg);
   const per = (n: number) => +(n / games).toFixed(3);
   return { seed, injuries, games, lost, perTeam: lost / 32, perSide: per(lost / 2), cases: cases.length,
+    exits: departed.length, skaterCases: cases.filter(c => c.kind !== 'save').length,
+    exitsByTeam: new Set(departed.map(c => c.team)).size,
     goals: per(goals), shots: per(shots), hits: per(hits), blocks: per(blocks), pim: per(pim),
     pp: +(100 * ppg / pp).toFixed(2), save: +(sv / sa).toFixed(4), recalls, teams: teams.size, seconds: +seconds.toFixed(2),
     cpuSeconds: +((used.user + used.system) / 1e6).toFixed(2),

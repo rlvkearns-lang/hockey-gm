@@ -8,7 +8,9 @@ import { remember, say, standingWith, todayOf } from './talk';
 import type { RolePromise } from './role-promise';
 import type { ClubState, LeagueState } from './types';
 
-export type TrialBlock = { game: string; play: BlockPlay };
+/** Lives only until the games of the day are settled. The pregame bench
+ * excludes absences, but includes anyone who left during the game. */
+export type TrialWatch = Map<string, { bench: ClubState; blocks: BlockPlay[]; swap?: { id: string; out: string } }>;
 export type CoachRequest = { game: string; out: string; accepted: boolean };
 
 function trialSlot(position: string) {
@@ -109,14 +111,17 @@ export function askCoach(st: LeagueState, id: string, key: string): LeagueState 
 
 /** Project the same single substitution for previews and the actual box.
  * Never persist a lock. A trade, scratch or a GM's own unit takes precedence. */
-export function coachRoster(st: LeagueState, team: ClubState, game?: string): ClubState {
+export function coachRoster(st: LeagueState, team: ClubState, game?: string, watch?: TrialWatch): ClubState {
   team = availableTeam(st, team);
   if (team.id !== st.userClub || team.lineControl === 'manual' || st.phase !== 'regular') return team;
+  if (watch && game) watch.set(game, { bench: team, blocks: [] });
   const r = st.talk?.roles?.find(x => x.team === team.id && !x.outcome && x.season === st.season
     && x.coach?.accepted && x.coach.game === x.games[x.played]);
   if (!r?.coach || (game !== undefined && r.coach.game !== game) || st.results[r.coach.game]) return team;
   const spot = opening(team, r.id);
   if (!spot || spot.out.id !== r.coach.out) return team;
+  const trial = watch?.get(r.coach.game);
+  if (trial) trial.swap = { id: r.id, out: spot.out.id };
   spot.unit[spot.slot] = r.id;
   return { ...team, lines: spot.lines };
 }
@@ -124,13 +129,15 @@ export function coachRoster(st: LeagueState, team: ClubState, game?: string): Cl
 /** A single night isn't a verdict on the player. The coach can remember
  * a good suggestion or question another push after a bad outing. No box,
  * a changed lineup, or nothing that stood out means no claim either way. */
-export function reviewTrial(st: LeagueState, role: RolePromise, blocks?: TrialBlock[]): LeagueState {
+export function reviewTrial(st: LeagueState, role: RolePromise, watch?: TrialWatch): LeagueState {
   const request = role.coach;
   if (!request || role.team !== st.userClub || st.season !== role.season) return st;
   // Settled on the same day, before the roster changes. A GM override
   // can put the very same two names in and out without taking our plan.
-  const team = st.clubs.find(c => c.id === role.team);
-  if (!team || team.lineControl === 'manual') return st;
+  const trial = watch?.get(request.game);
+  if (!trial) return st;
+  const team = trial.bench;
+  if (team.id !== role.team || team.lineControl === 'manual') return st;
   const box = st.results[request.game];
   const slot = st.schedule.find(g => g.id === request.game);
   if (!slot || !box || box.trimmed) return st;
@@ -152,16 +159,16 @@ export function reviewTrial(st: LeagueState, role: RolePromise, blocks?: TrialBl
       text: `You asked me about ${role.name} and I said I wanted ${incumbent.name} in that spot against ${opponent}. If you’re picking the lineup, I’d like to know that up front.` });
     return remember(response, who, { what: 'overruled', about: role.id, weight: -0.3 });
   }
-  if (box.result.skaters.some(p => p.id === request.out) || opening(team, role.id)?.out.id !== request.out) return st;
+  if (trial.swap?.id !== role.id || trial.swap.out !== request.out || box.result.skaters.some(p => p.id === request.out)) return st;
   // A goal or a costly turnover can stand on its own. Give the coach
   // a defensive read too, only when he saw the shot and knows who took it.
   const rival = slot.home === role.team ? slot.away : slot.home;
-  const stop = line.blocks > 0 && blocks?.find(({ game, play: p }) =>
-    game === request.game && p.blocker === role.id && p.side === line.side &&
+  const stop = line.blocks > 0 && trial.blocks.find(p =>
+    p.blocker === role.id && p.side === line.side &&
     ((p.period === 3 && p.elapsed >= 900 && p.elapsed <= 1200 && (p.margin === 0 || p.margin === 1)) ||
       (p.period === 4 && box.result.periods >= 4 && p.elapsed >= 0 && p.elapsed <= 300 && p.margin === 0)) &&
     box.result.skaters.some(s => s.id === p.shooter && slot[s.side] === rival && s.attempts > 0));
-  const shooter = stop && st.clubs.find(c => c.id === rival)?.players.find(p => p.id === stop.play.shooter);
+  const shooter = stop && st.clubs.find(c => c.id === rival)?.players.find(p => p.id === stop.shooter);
   const points = line.goals + line.assists;
   const costly = line.giveaways >= 2 && line.takeaways === 0;
   const text = points > 0
@@ -170,7 +177,7 @@ export function reviewTrial(st: LeagueState, role: RolePromise, blocks?: TrialBl
     : costly
       ? `I gave ${role.name} a look against ${opponent}. It’s the ${line.giveaways} giveaways that stick with me. I need him to take better care of the puck.`
       : shooter && stop
-        ? `Did you see ${role.name} block ${shooter.name}’s shot ${stop.play.period > 3 ? 'in overtime' : stop.play.margin ? 'late with a one-goal lead' : 'late in a tie game'}? That’s a shift I can use.`
+        ? `Did you see ${role.name} block ${shooter.name}’s shot ${stop.period > 3 ? 'in overtime' : stop.margin ? 'late with a one-goal lead' : 'late in a tie game'}? That’s a shift I can use.`
         : undefined;
   if (!text) return st;
   const out = say(st, { who, from: 'them', kind: 'role', prospect: { id: role.id, name: role.name }, text });

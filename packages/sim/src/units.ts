@@ -141,10 +141,10 @@ export function coachUnits(team: SimTeam): { powerPlay: string[][]; penaltyKill:
  * Fills `out` with the `n` men to send out from `wanted` (a unit, or a line and a pair) and returns how many there are
  * (fewer only when fewer are free). `box[i]` > 0 means skater i is in the box.
  */
-export function composeInto(out: number[], wanted: readonly number[], n: number, box: ArrayLike<number>, rank: Rank, isD: readonly boolean[], kind: UnitKind): number {
+export function composeInto(out: number[], wanted: readonly number[], n: number, box: ArrayLike<number>, rank: Rank, isD: readonly boolean[], kind: UnitKind, withdrawn?: ReadonlySet<number>): number {
   let count = 0;
   const has = (i: number) => { for (let k = 0; k < count; k++) if (out[k] === i) return true; return false; };
-  const ok = (i: number) => box[i] === 0 && !has(i);
+  const ok = (i: number) => box[i] === 0 && !withdrawn?.has(i) && !has(i);
   const best = (list: number[]) => { for (const i of list) if (ok(i)) return i; return -1; };
   const add = (i: number) => {
     let pick = ok(i) ? i : best(isD[i] ? rank.d : rank.f);
@@ -164,16 +164,16 @@ export function composeInto(out: number[], wanted: readonly number[], n: number,
     for (const i of sorted) if (chosen.length < n && !chosen.includes(i)) chosen.push(i);
     for (const i of chosen) add(i);
   }
-  return addBest(out, count, n, box, rank);
+  return addBest(out, count, n, box, rank, withdrawn);
 }
 
 /** Adds the best free men of `rank` (forwards first) until `n` are on; returns the count. */
-export function addBest(out: number[], count: number, n: number, box: ArrayLike<number>, rank: Rank): number {
+export function addBest(out: number[], count: number, n: number, box: ArrayLike<number>, rank: Rank, withdrawn?: ReadonlySet<number>): number {
   while (count < n) {
     let pick = -1;
     for (const list of [rank.f, rank.d]) {
       for (const i of list) {
-        if (box[i] !== 0) continue;
+        if (box[i] !== 0 || withdrawn?.has(i)) continue;
         let on = false;
         for (let k = 0; k < count; k++) if (out[k] === i) { on = true; break; }
         if (!on) { pick = i; break; }

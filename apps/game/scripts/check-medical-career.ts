@@ -1,6 +1,7 @@
 // node --import tsx apps/game/scripts/check-medical-career.ts
 // Follow a simulated injury across a calendar and a summer with no fabricated box scores.
 import assert from 'node:assert/strict';
+import { simulateQuick, type GameSimulator } from '@hockey/sim';
 import { createHandler } from '../src/worker';
 import { leagueFile } from '../src/league-file';
 import { prospectsFile } from '../src/prospects-file';
@@ -11,7 +12,7 @@ import { compsFile } from '../src/comps-file';
 import { socialPosts } from '../src/social';
 import type { Request, FromWorker, Views, ViewRequest } from '../src/protocol';
 
-const fresh = () => createHandler(undefined, leagueFile, careersFile, recordsFile, prospectsFile, compsFile, picksFile);
+const fresh = (sim?: GameSimulator) => createHandler(sim, leagueFile, careersFile, recordsFile, prospectsFile, compsFile, picksFile);
 let h = fresh(), seq = 0;
 const state = () => h.state()!;
 function call<T = unknown>(req: Request): T {
@@ -28,7 +29,9 @@ function reload(json = save()) { h = fresh(); call({ type: 'load', json }); }
 const advance = (date: string) => call({ type: 'sim', stop: { date }, archiveSpecialTeams: true });
 call({ type: 'new', seed: 7, club: 'NYI', injuries: true });
 const mine = () => state().clubs.find(c => c.id === 'NYI')!;
+let pregame = '';
 for (let n = 0; n < 30; n++) {
+  pregame = save();
   call({ type: 'sim', stop: 'nextUserGame', archiveSpecialTeams: true });
   if (state().health!.cases.some(c => c.team === 'NYI' && c.cleared - state().day > 6)) break;
 }
@@ -42,6 +45,31 @@ const hit = game();
 console.log(state().season, state().schedule.find(s => s.id === c.game)?.date, hit, 'days', c.cleared - c.day);
 const cap = mine().players.find(p => p.id === id)!.contract;
 assert.equal(hit.region, c.region);
+// Same medical stream, same bench, same night. Replay without this one exit
+// to distinguish a skater actually leaving from a label on the final box.
+assert.ok(c.exit && hit.exit);
+assert.ok(!JSON.stringify(hit).includes(c.diagnosis));
+const ice = () => {
+  const box = state().results[c.game]!;
+  assert.ok(!box.trimmed);
+  return box.result.skaters.find(p => p.id === id)!.toi;
+};
+const actual = save(), time = ice();
+h = fresh(setup => simulateQuick({ ...setup, onContact(play) {
+  setup.onContact?.(play);
+  if (play.id === id) setup.withdrawals?.pending.delete(id);
+} }));
+call({ type: 'load', json: pregame });
+call({ type: 'sim', stop: 'nextUserGame', archiveSpecialTeams: true });
+const control = game();
+assert.ok(control);
+assert.equal(control.exit, undefined);
+assert.deepEqual({ ...control, exit: hit.exit }, hit);
+assert.ok(ice() > time);
+console.log('Ice time in seconds', { withExit: time, withoutExit: ice() });
+reload(actual);
+assert.equal(ice(), time);
+assert.deepEqual(game(), hit);
 assert.equal(player().status, 'injured');
 reload();
 call({ type: 'sim', stop: 'nextUserGame', archiveSpecialTeams: true });

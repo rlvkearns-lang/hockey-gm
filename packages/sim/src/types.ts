@@ -38,6 +38,8 @@ export type SimSetup = {
   trackUnits?: Side;
   /** Observe credited blocks as they happen, without keeping a play log in the box score. */
   onContact?: (play: ContactPlay) => void;
+  /** Contact observers may queue a skater. Confirm departure only when play continues. */
+  withdrawals?: { pending: Set<string>; onExit: (id: string, period: number, elapsed: number) => void };
   onBlock?: (play: BlockPlay) => void;
 };
 

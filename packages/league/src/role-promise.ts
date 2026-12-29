@@ -1,6 +1,6 @@
 /** A private commitment about games for a young skater. The actual ten boxes
  * settle it, even when the GM leaves the lineup to the coach or sims past it. */
-import { reviewTrial, type CoachRequest, type TrialBlock } from './coach-request';
+import { reviewTrial, type CoachRequest, type TrialWatch } from './coach-request';
 import { injuryFor } from './injuries';
 import { interviewFor } from './interviews';
 import { rolePartner } from './role-partner';
@@ -106,7 +106,7 @@ export function roleMood(st: LeagueState, id: string): number {
   return r.outcome === 'broken' ? (age <= 3 ? -1 : 0) : (age <= 2 ? 1 : 0);
 }
 
-export function settleRoles(st: LeagueState, blocks?: TrialBlock[]): LeagueState {
+export function settleRoles(st: LeagueState, watch?: TrialWatch): LeagueState {
   const roles = st.talk?.roles;
   if (!roles?.some(r => !r.outcome && r.team === st.userClub && r.season === st.season)) return st;
   const team = teamOf(st);
@@ -147,7 +147,7 @@ export function settleRoles(st: LeagueState, blocks?: TrialBlock[]): LeagueState
   if (!changes.length) return st;
   let out: LeagueState = { ...st, talk: { ...st.talk!, roles: next } };
   for (const { role: r, before } of changes) {
-    if (r.coach && r.games.slice(before, r.played).includes(r.coach.game)) out = reviewTrial(out, r, blocks);
+    if (r.coach && r.games.slice(before, r.played).includes(r.coach.game)) out = reviewTrial(out, r, watch);
     if (r.outcome) out = respond(out, r);
   }
   return out;

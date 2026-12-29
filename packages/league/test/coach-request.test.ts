@@ -290,3 +290,69 @@ it('cannot infer a late block from totals alone, wrong participants or a routine
     expect(replies(played)).toEqual(replies(accepted));
   }
 });
+
+function trialWithIncumbentOut() {
+  const team = teamOf(agreed);
+  const incumbent = team.players.find(p => p.id === out)!;
+  const last = agreed.schedule.filter(g => agreed.results[g.id] && (g.home === team.id || g.away === team.id)).at(-1)!;
+  const box = agreed.results[last.id]!;
+  if (box.trimmed) throw Error('missing previous game sheet');
+  const other = box.result.skaters.find(p => last[p.side] !== team.id && p.hits > 0)!;
+  const state: LeagueState = { ...agreed, health: { latest: { [out]: 0 }, reserves: {}, cases: [{
+    id: out, name: incumbent.name, team: team.id, game: last.id, season: agreed.season,
+    day: last.day, kind: 'hit', other: other.id, period: 2, elapsed: 640, exit: { period: 2, elapsed: 655 },
+    region: 'Upper body', diagnosis: 'Bruised ribs', cleared: last.day + 20, missed: [],
+  }] } };
+  const accepted = reload(ask(state));
+  expect(role(accepted).coach?.accepted).toBe(true);
+  expect(role(accepted).coach?.out).not.toBe(out);
+  return accepted;
+}
+
+it('remembers the agreed substitution with the usual fourth-line centre already injured', () => {
+  const accepted = trialWithIncumbentOut();
+  const request = role(accepted).coach!;
+  const played = reload(trial(accepted, { assists: 1 }));
+  const box = played.results[request.game]!;
+  if (box.trimmed) throw Error('missing trial game sheet');
+  expect(box.result.skaters.some(p => p.id === request.out || p.id === out)).toBe(false);
+  expect(box.result.skaters.find(p => p.id === id)?.assists).toBe(1);
+  expect(played.health!.cases[0]!.missed).toContain(request.game);
+  expect(trialMemos(played)).toMatchObject([{ about: id }]);
+  expect(replies(played).at(-1)!.text).toContain('helped set one up');
+});
+
+it('does not claim credit when the GM sets the same substitution on a changed lineup', () => {
+  const accepted = trialWithIncumbentOut();
+  const lines = coachRoster(accepted, teamOf(accepted)).lines!;
+  [lines.forwards[0], lines.forwards[1]] = [lines.forwards[1]!, lines.forwards[0]!];
+  const played = trial(manage(accepted, { lines }), { assists: 1 });
+  const box = played.results[role(accepted).coach!.game]!;
+  if (box.trimmed) throw Error('missing trial game sheet');
+  expect(box.result.skaters.some(p => p.id === role(accepted).coach!.out)).toBe(false);
+  expect(box.result.skaters.find(p => p.id === id)?.assists).toBe(1);
+  expect(trialMemos(played)).toHaveLength(0);
+  expect(replies(played)).toEqual(replies(accepted));
+});
+
+it('keeps the assist and appearance when the rookie leaves injured during the trial', () => {
+  // Seed 242 has a first-period goal for Vancouver and an injury on the first hit.
+  const accepted = ask({ ...agreed, seed: 242, health: { latest: {}, cases: [], reserves: {} } });
+  const sim = fakeSim();
+  const played = reload(simUntil(accepted, setup => {
+    const result = sim(setup);
+    const kid = result.skaters.find(p => p.id === id);
+    if (!kid) return result;
+    result.goals.find(g => g.side === kid.side && g.period === 1 && g.scorer !== id)!.assists.push(id);
+    kid.assists = 1;
+    const hitter = result.skaters.find(p => p.side !== kid.side && p.hits > 0)!;
+    setup.onContact!({ kind: 'hit', side: kid.side, id, other: hitter.id, period: 3, elapsed: 600 });
+    expect(setup.withdrawals!.pending.has(id)).toBe(true);
+    setup.withdrawals!.onExit(id, 3, 610);
+    return result;
+  }, 'nextUserGame'));
+  expect(played.health!.cases).toMatchObject([{ id, game: role(accepted).coach!.game, exit: { period: 3, elapsed: 610 }, missed: [] }]);
+  expect(role(played)).toMatchObject({ played: 1, dressed: 1 });
+  expect(trialMemos(played)).toMatchObject([{ about: id }]);
+  expect(replies(played).at(-1)!.text).toContain('helped set one up');
+});

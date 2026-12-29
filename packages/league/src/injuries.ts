@@ -1,5 +1,5 @@
-/** A post-game assessment. The box stands, including all ice time on the
- * night of the incident. Only subsequent games can be missed. */
+/** A skater keeps his appearance and all ice time up to his departure.
+ * Only subsequent games can be missed. */
 import type { ContactPlay, SimTeam } from '@hockey/sim';
 import type { PlayerDef } from '@hockey/engine';
 import type { ClubState, GameSlot, Health, Injury, LeagueState } from './types';
@@ -81,6 +81,7 @@ export function assessGame(st: LeagueState, slot: GameSlot, seed: number, home: 
   const roll = rng(seed ^ 0x5024f5cd);
   const players = new Map([...home.players, ...away.players].map(p => [p.id, p]));
   const cases = new Map<string, Injury>();
+  const pending = new Set<string>();
   function observe(play: ContactPlay) {
     const chance = roll();
     if (chance >= risk[play.kind] * 1.8 || cases.has(play.id)) return;
@@ -97,10 +98,18 @@ export function assessGame(st: LeagueState, slot: GameSlot, seed: number, home: 
       elapsed: play.elapsed, kind: play.kind, id: p.id, name: p.name, other: play.other,
       ...findings(play.kind, days, roll()), cleared: slot.day + days, missed: [],
     });
+    if (play.kind !== 'save' && p.position !== 'G') pending.add(p.id);
+  }
+  // Contacts within a stretch can arrive out of clock order. Only the
+  // simulator knows whether there's another change before the game ends.
+  function onExit(id: string, period: number, elapsed: number) {
+    const c = cases.get(id);
+    if (pending.has(id) && c && !c.exit) c.exit = { period, elapsed };
   }
   function finish() {
+    pending.clear();
     for (const c of cases.values()) file(st.health!, c);
     return cases.values();
   }
-  return { observe, finish };
+  return { observe, withdrawals: { pending, onExit }, finish };
 }

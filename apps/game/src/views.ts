@@ -409,6 +409,7 @@ export function boxView(st: LeagueState, id: string): BoxView {
     .sort((a, b) => a.period - b.period || a.elapsed - b.elapsed)
     .map(c => ({
       team: c.team, id: c.id, name: c.name, period: periodLabel(c.period, playoff), clock: clock(c.elapsed),
+      ...(c.exit && c.kind !== 'save' ? { exit: { period: periodLabel(c.exit.period, playoff), clock: clock(c.exit.elapsed) } } : {}),
       play: c.kind === 'block' ? 'Blocked a shot by' : c.kind === 'hit' ? 'Hit by' : 'Save on',
       other: c.other, otherName: name(c.other), region: c.region,
     }));

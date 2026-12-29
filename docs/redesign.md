@@ -1311,3 +1311,9 @@ The Features and Routes lists above track current status. Earlier entries below 
 - [x] Talk, rookie Notes and saved promises now share a dated invitation and veteran answer. The ten games and later shifts stay distinct. Tested refusal, stale requests, traded and injured players, missing archives, reload and a skipped invitation. Reviewed the offline build at 320, 390 and 1440 px. [Career evidence and queue](living-league-direction.md#december-29--private-shift-review-after-e8687d1).
 - [x] Cached install, prior typecheck and focused film tests, isolated trade timing rerun and updated worker career replay through 2029–30 passed.
 - [ ] Full league and game runs incomplete. Consent is recorded, actual teaching is unresolved. Next check skater exits, depleted units, special teams and the box score. Outgoing Shop and renewal terms still overlap open PRs.
+
+### December 29 · Skater availability and coach trials
+
+- [x] Verified GitHub and local director checkpoint 5870e26bcf8287cb31446512bbd6c21520b18271. Credited hits and blocks now affect later shifts, special teams and shootout eligibility. Box score separates contact and exit. No retroactive exits in old saves. Coach reviews the substitution actually sent, even with absences.
+- [x] Reviewed the combined changes. [Islanders replay, controlled comparisons, tests and limitations](living-league-direction.md#december-29--skater-exits-and-coach-trials-after-5870e26). Standalone build and strict replay checks passed. The browser harness initially read the prior game before redraw.
+- [ ] Goalies still need backup and credit handling. Full regressions unfinished. Outstanding PR dependencies unchanged.

@@ -16,8 +16,9 @@ import type { SimResult } from './types';
 
 const S = TUNING.shootout;
 
-function shooters(t: TeamState, box: number[]): number[] {
-  const all = t.rates.map((_, i) => i).sort((x, y) => t.rates[y]!.so - t.rates[x]!.so || x - y);
+function shooters(t: TeamState, box: number[], withdrawn?: ReadonlySet<number>): number[] {
+  // Even the all-in-the-box fallback can only use players still in the game.
+  const all = t.rates.map((_, i) => i).filter(i => !withdrawn?.has(i)).sort((x, y) => t.rates[y]!.so - t.rates[x]!.so || x - y);
   const free = all.filter((i) => box[i] === 0);
   return free.length > 0 ? free : all;
 }
@@ -31,8 +32,9 @@ export function shotChance(t: TeamState, i: number, opp: TeamState): number {
 }
 
 /** Plays the shootout; returns the winning side. */
-export function shootout(rng: Rng, home: TeamState, away: TeamState, homeBox: number[], awayBox: number[], out: SimResult['shootout']): Side {
-  const order = { home: shooters(home, homeBox), away: shooters(away, awayBox) };
+export function shootout(rng: Rng, home: TeamState, away: TeamState, homeBox: number[], awayBox: number[], out: SimResult['shootout'],
+  homeWithdrawn?: ReadonlySet<number>, awayWithdrawn?: ReadonlySet<number>): Side {
+  const order = { home: shooters(home, homeBox, homeWithdrawn), away: shooters(away, awayBox, awayWithdrawn) };
   const goals = { home: 0, away: 0 }, taken = { home: 0, away: 0 };
   const shoot = (t: TeamState, opp: TeamState): void => {
     const list = order[t.side];

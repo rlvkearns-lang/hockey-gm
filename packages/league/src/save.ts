@@ -2,12 +2,13 @@
 import { habitLineOf, makeDev, ownHabits } from './growth';
 import { initialGames, shownFor } from './potential';
 import { SKATER_ATTRS } from '@hockey/engine';
+import { TUNING as SIM_TUNING } from '@hockey/sim';
 import { withCareers } from './careers';
 import { withScouts } from './scouting';
 import { talkFromSaved } from './talk';
 import { packResults, unpackResults } from './result-rows';
 import { prospectRows, prospectsFromSaved, withProspects } from './prospects';
-import type { CareersFile, Dev, LeagueFile, LeaguePlayer, LeagueState, ProspectsFile, TradeState } from './types';
+import type { CareersFile, Dev, GameSlot, Injury, LeagueFile, LeaguePlayer, LeagueState, ProspectsFile, TradeState } from './types';
 
 /** The save's text: prospects and the lists inside each game result are written as rows (one list of keys, then arrays of values). */
 export function saveToJson(state: LeagueState): string {
@@ -16,6 +17,31 @@ export function saveToJson(state: LeagueState): string {
 }
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
+
+/** The next change is in this period or at the start of the next one.
+ * A carried absence can outlive its season's schedule and box scores. */
+function validExit(c: Injury, season: string, slots: Map<string, GameSlot>, results: Record<string, unknown>): boolean {
+  const x = c.exit;
+  if (x === undefined) return true;
+  const { period, overtime } = SIM_TUNING;
+  if (!isObj(x) || Object.keys(x).length !== 2 || c.kind === 'save' || c.missed.includes(c.game)
+    || c.period < 1 || c.elapsed < 0 || c.elapsed >= period.seconds
+    || !Number.isSafeInteger(x.period) || !Number.isFinite(x.elapsed) || x.elapsed < 0 || x.elapsed >= period.seconds
+    || !(x.period === c.period && x.elapsed >= c.elapsed || x.period === c.period + 1 && x.elapsed === 0)) return false;
+  if (c.season !== season) return c.day < 0;
+  const slot = slots.get(c.game), box = results[c.game];
+  if (!slot || slot.day !== c.day || !isObj(box) || !isObj(box.result)
+    || typeof box.result.periods !== 'number' || x.period > box.result.periods) return false;
+  const side = slot.home === c.team ? 'home' : slot.away === c.team ? 'away' : undefined;
+  if (!side) return false;
+  if (slot.round === undefined && x.period > period.count &&
+    (x.period !== period.count + 1 || x.elapsed > overtime.regularSeconds ||
+      x.elapsed === overtime.regularSeconds && box.result.decidedIn !== 'shootout')) return false;
+  if (box.trimmed === true) return true;
+  const skaters = box.result.skaters;
+  return Array.isArray(skaters) && skaters.some(p => p?.side === side && p.id === c.id && (c.kind !== 'block' || p.blocks > 0))
+    && skaters.some(p => p?.side !== side && p?.id === c.other && (c.kind !== 'hit' || p.hits > 0));
+}
 
 /**
  * A state from a save. Throws "not a hockey-gm save" for text that is not JSON or not a saved league, and names the
@@ -47,6 +73,8 @@ export function loadFromJson(text: string, file?: LeagueFile, careers?: CareersF
   for (const g of s.schedule as unknown[]) {
     if (!isObj(g) || typeof g.id !== 'string' || typeof g.day !== 'number' || !ids.has(g.home as string) || !ids.has(g.away as string)) bad('schedule', 'holds a game without id and day or naming an unknown team');
   }
+  s.results = unpackResults(s.results);
+  if (!isObj(s.results)) bad('results', 'is missing');
   if (s.health !== undefined) {
     const h = s.health;
     if (!isObj(h) || !Array.isArray(h.cases) || !isObj(h.latest) || !isObj(h.reserves)
@@ -62,12 +90,14 @@ export function loadFromJson(text: string, file?: LeagueFile, careers?: CareersF
         || !Array.isArray(c.missed) || c.missed.some(g => typeof g !== 'string'))) {
       bad('health', 'has an incomplete medical record');
     } else {
+      const slots = new Map((s.schedule as GameSlot[]).map(g => [g.id, g]));
+      for (const c of h.cases) {
+        if (!validExit(c, s.season as string, slots, s.results as Record<string, unknown>)) bad('health', 'has an invalid departure');
+      }
       // An edited or stale lookup must never clear a player early.
       h.latest = Object.fromEntries(h.cases.map((c, i) => [c.id, i]));
     }
   }
-  s.results = unpackResults(s.results);
-  if (!isObj(s.results)) bad('results', 'is missing');
   if (!['regular', 'playoffs', 'done'].includes(s.phase as string)) bad('phase', `is ${JSON.stringify(s.phase)}`);
   if (s.phase !== 'regular' && !isObj(s.playoffs)) bad('playoffs', 'is missing after the regular season');
   if (s.playoffs !== null && s.playoffs !== undefined && (!isObj(s.playoffs) || !Array.isArray(s.playoffs.series))) bad('playoffs', 'has no series');

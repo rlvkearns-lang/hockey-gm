@@ -302,6 +302,8 @@ export type Injury = {
   id: string; name: string; team: string; season: string; game: string;
   day: number; period: number; elapsed: number; other: string;
   kind: 'block' | 'hit' | 'save'; region: 'Upper body' | 'Lower body';
+  /** Actual departure, in seconds from the start of the period. Separate from the contact. */
+  exit?: { period: number; elapsed: number };
   diagnosis: string; cleared: number; missed: string[];
 };
 export type Health = {

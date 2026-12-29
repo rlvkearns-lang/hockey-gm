@@ -55,6 +55,8 @@ type Prepared = {
   rank: Record<UnitKind, Rank>;
   isD: boolean[];
   box: Box;
+  /** Skater indices out for the game, independent of any running penalty. */
+  withdrawn?: Set<number>;
   /** Seconds left in regulation at which it pulls its goalie down one and down two. */
   pullAt: [number, number];
   /** Units charged this stretch (rotation, unit), to correct when the stretch ends early; and a scratch list. */
@@ -116,8 +118,12 @@ function setUnits(P: Prepared, m: number, d: number, secs: number): void {
     for (const i of pair) wanted.push(i);
     centre = f[1] ?? -1;
   } else { kind = 'ot'; wanted = use(P.otRot, P.ot); }
-  let n = composeInto(t.on, wanted, m, P.box.count, P.rank[kind], P.isD, kind);
-  if (t.pulled) n = addBest(t.on, n, n + 1, P.box.count, P.rank.pp);
+  let n = composeInto(t.on, wanted, m, P.box.count, P.rank[kind], P.isD, kind, P.withdrawn);
+  if (t.pulled) {
+    const added = addBest(t.on, n, n + 1, P.box.count, P.rank.pp, P.withdrawn);
+    if (P.withdrawn && added === n) t.pulled = false;
+    n = added;
+  }
   t.n = n;
   // The centre: the line's centre if he is on, else the best man on the draw (forwards first).
   t.centre = 0;
@@ -166,8 +172,29 @@ function pullCheck(P: Prepared, opp: TeamState, now: number, length: number): nu
 }
 
 type UnitLog = { side: Side; rows: Map<number, SimUnit> };
-type Ctx = { seed: number; g: GameState; H: Prepared; A: Prepared; penalties: PenaltySummary[]; stretch: number; units?: UnitLog };
+type Ctx = { seed: number; g: GameState; H: Prepared; A: Prepared; penalties: PenaltySummary[]; stretch: number; units?: UnitLog; withdrawals?: SimSetup['withdrawals'] };
 type Mode = 'regulation' | 'threeOnThree' | 'suddenDeath';
+
+/** The previous stretch is complete, including its hits, ice time and whistle.
+ * Only a new stretch (or a shootout) confirms that play will continue. */
+function withdraw(c: Ctx, period: number, elapsed: number): void {
+  const requests = c.withdrawals;
+  if (!requests?.pending.size) return;
+  for (const id of requests.pending) {
+    for (const team of [c.H, c.A]) {
+      const i = team.state.lines.findIndex(line => line.id === id);
+      if (i < 0) continue;
+      const out = team.withdrawn ??= new Set<number>();
+      // On a depleted bench keep at least three skaters and one outside the box.
+      if (out.has(i) || team.state.lines.length - out.size <= 3) break;
+      if (!team.box.count.some((n, j) => n === 0 && j !== i && !out.has(j))) break;
+      out.add(i);
+      requests.onExit(id, period, elapsed);
+      break;
+    }
+  }
+  requests.pending.clear();
+}
 
 /** At five on five composeInto fills the three forward slots first, then the pair,
  * replacing men in the box in place. Index by the actual skaters (at most 18 per
@@ -202,6 +229,7 @@ function playPeriod(c: Ctx, period: number, length: number, mode: Mode): void {
   let now = 0;
   while (length - now > EPS) {
     if (mode !== 'regulation' && h.score !== a.score) break;
+    withdraw(c, period, now);
     let end = Math.min(now + T.stretchSeconds, length);
     if (last) end = Math.min(end, pullCheck(H, a, now, length), pullCheck(A, h, now, length));
     end = Math.min(end, now + nextExpiry(H.box), now + nextExpiry(A.box));
@@ -265,7 +293,7 @@ export function simulateQuick(setup: SimSetup): SimResult {
     home: h, away: a, goals: [], onBlock: setup.onBlock, onContact: setup.onContact, rng: createRng(0), faceoffNext: true, w: [0, 0, 0, 0, 0, 0], scored: false, whistle: null,
     periodF: { call: 1, rough: 1, fight: 1, idx: 0 }, heat, heatStart: heat, playoff: setup.kind === 'playoff',
   };
-  const c: Ctx = { seed: setup.seed, g, H, A, penalties: [], stretch: 0 };
+  const c: Ctx = { seed: setup.seed, g, H, A, penalties: [], stretch: 0, withdrawals: setup.withdrawals };
   if (setup.trackUnits) c.units = { side: setup.trackUnits, rows: new Map() };
   for (let period = 1; period <= T.period.count; period++) playPeriod(c, period, T.period.seconds, 'regulation');
 
@@ -280,8 +308,9 @@ export function simulateQuick(setup: SimSetup): SimResult {
       playPeriod(c, periods, T.overtime.regularSeconds, 'threeOnThree');
       if (h.score === a.score) {
         decidedIn = 'shootout';
+        withdraw(c, periods, T.overtime.regularSeconds);
         g.rng.reseed(hashSeed(setup.seed, ++c.stretch));
-        soWinner = shootout(g.rng, h, a, H.box.count, A.box.count, so);
+        soWinner = shootout(g.rng, h, a, H.box.count, A.box.count, so, H.withdrawn, A.withdrawn);
         (soWinner === 'home' ? h : a).score++;
       }
     } else {

@@ -314,7 +314,7 @@ export type BoxGoal = {
   gwg: boolean;
 };
 export type BoxView = {
-  injuries?: { id: string; name: string; team: string; period: string; clock: string; play: string; other: string; otherName: string; region: string }[];
+  injuries?: { id: string; name: string; team: string; period: string; clock: string; play: string; other: string; otherName: string; region: string; exit?: { period: string; clock: string } }[];
   id: string; date: string; label: string | null;
   home: string; away: string;
   score: { home: number; away: number };
