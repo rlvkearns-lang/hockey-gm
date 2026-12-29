@@ -137,6 +137,19 @@ export function specialTeams(st: LeagueState): HomeView['specialTeams'] {
   return stats;
 }
 
+/** Between contracts only the pool may identify a player. Keep his team and totals from the season's book. */
+export function statsIdentity(st: LeagueState) {
+  const free = new Map((st.freeAgents ?? []).map(({ player }) => [player.id, player]));
+  const resolve = <T extends SkaterTotal | GoalieTotal>(row: T): T => {
+    const player = row.name === row.id ? free.get(row.id) : undefined;
+    if (!player) return row;
+    return 'position' in row
+      ? { ...row, name: player.name, position: row.position || player.position }
+      : { ...row, name: player.name };
+  };
+  return { free, resolve };
+}
+
 export function home(st: LeagueState): HomeView {
   const sum = summary(st);
   const mine = st.schedule.filter((s) => isUser(st, s));
@@ -154,8 +167,13 @@ export function home(st: LeagueState): HomeView {
   // The headline panel already is the last game; every other result of the club stays in the news.
   const shown = new Set(played.length > 0 ? [played[played.length - 1]!.id] : []);
   const who = players(st);
+  const { free, resolve } = statsIdentity(st);
+  const line = (row: SkaterTotal | GoalieTotal) => {
+    const x = resolve(row);
+    return { id: x.id, name: x.name, club: x.club, position: 'position' in x ? x.position : 'G', gp: x.gp };
+  };
   const lead = (list: SkaterTotal[], value: (x: SkaterTotal) => number): Leader[] =>
-    list.slice(0, 5).map((x) => ({ id: x.id, name: x.name, club: x.club, position: x.position, gp: x.gp, value: String(value(x)) }));
+    list.slice(0, 5).map((x) => ({ ...line(x), value: String(value(x)) }));
   const rookie = rookieIds(st);
   const book = (playoffs: boolean) => {
     const skaters = skaterTotals(st, { playoffs });
@@ -177,7 +195,7 @@ export function home(st: LeagueState): HomeView {
   const mineGk = t.goalies.filter((g) => g.club === st.userClub);
   const mineQualified = mineGk.filter((g) => g.gp >= t.minGp);
   const teamGk = (mineQualified.length > 0 ? mineQualified : mineGk.filter((g) => g.gp > 0)).sort(bySave).slice(0, 5);
-  const goalieRow = (g: GoalieTotal): Leader => ({ id: g.id, name: g.name, club: g.club, position: 'G', gp: g.gp, value: pct3(g.savePct) });
+  const goalieRow = (g: GoalieTotal): Leader => ({ ...line(g), value: pct3(g.savePct) });
   return {
     summary: sum,
     last: played.length > 0 ? gameLine(st, played[played.length - 1]!) : null,
@@ -205,13 +223,13 @@ export function home(st: LeagueState): HomeView {
     },
     scoring, teamScoring,
     topScorers: skaterTotals(st, { club: st.userClub, playoffs: teamScoring === 'playoffs' }).slice(0, 8)
-      .map((x) => ({ id: x.id, name: x.name, club: x.club, position: x.position, gp: x.gp, g: x.g, a: x.a, p: x.p, plusMinus: x.plusMinus })),
-    last5: lastFive(st, played, who),
+      .map((x) => ({ ...line(x), g: x.g, a: x.a, p: x.p, plusMinus: x.plusMinus })),
+    last5: lastFive(st, played, id => who.get(id)?.p ?? free.get(id)),
   };
 }
 
 /** The club's last five games played (oldest first) and its skaters' lines summed over them, most points first. */
-function lastFive(st: LeagueState, played: GameSlot[], who: Map<string, { p: LeaguePlayer; club: string }>): HomeView['last5'] {
+function lastFive(st: LeagueState, played: GameSlot[], playerOf: (id: string) => LeaguePlayer | undefined): HomeView['last5'] {
   const games = played.slice(-5);
   const sum = new Map<string, { gp: number; g: number; a: number; pm: number }>();
   for (const s of games) {
@@ -225,7 +243,7 @@ function lastFive(st: LeagueState, played: GameSlot[], who: Map<string, { p: Lea
     }
   }
   const scorers: ScorerRow[] = [...sum].map(([id, t]) => {
-    const p = who.get(id)?.p;
+    const p = playerOf(id);
     const gone = p === undefined ? retiredOf(st, id) : undefined;
     return { id, name: p?.name ?? gone?.name ?? id, club: st.userClub, position: p?.position ?? gone?.position ?? '', gp: t.gp, g: t.g, a: t.a, p: t.g + t.a, plusMinus: t.pm };
   }).sort((a, b) => b.p - a.p || b.g - a.g || a.gp - b.gp || (a.id < b.id ? -1 : 1)).slice(0, 8);

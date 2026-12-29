@@ -33,7 +33,7 @@ const change = (root: HTMLElement, selector: string, value: string) => {
 };
 const settle = () => new Promise(resolve => setTimeout(resolve, 0));
 
-function setup() {
+function setup(listed: AssetRow[] = []) {
   const summary = { seed: 7, season: '2026-27' } as Summary;
   const go = vi.fn((_hash: string) => true as const);
   const targets = vi.fn(() => ({ cards: [], refused: 'No fit' }));
@@ -52,7 +52,12 @@ function setup() {
     client: {
       findTrade,
       get: async (v: { kind: string; with: string | null }) => {
-        if (v.kind === 'trades') return trades(v.with);
+        if (v.kind === 'trades') {
+          const view = trades(v.with);
+          view.mine.players.push(...listed);
+          view.myBlock = listed.map(r => r.text);
+          return view;
+        }
         if (v.kind === 'tradeTargets') return targets();
         if (v.kind !== 'dealCheck') throw new Error(v.kind);
         return { give: 0, get: 15, problem: null, cap: { mine: [0, 0], other: [0, 0] }, clause: [], rows: { gives: [], gets: [] } };
@@ -73,6 +78,47 @@ function setup() {
 afterEach(() => {
   forgetTradeDraft();
   document.body.replaceChildren();
+});
+
+it('keeps a separate order and search on our block through a profile visit', async () => {
+  const first = player('Tomáš One'), second = player('Tom Two');
+  first.value = -3;
+  first.player!.pts = 11;
+  const { render, go } = setup([first, second, player('Other')]);
+  const root = await render('blocks');
+  const names = (node: HTMLElement) => [...node.querySelectorAll('.tr-block-row a.plink')].map(a => a.textContent);
+  const search = get<HTMLInputElement>(root, '.tr-block input[type=search]');
+  expect(search).toBeTruthy();
+  const filter = (value: string) => {
+    search.value = value;
+    search.dispatchEvent(new Event('input'));
+  };
+  filter('nothing');
+  expect(get(root, '.tr-block [role=status]').textContent).toBe('No matches');
+  filter('tomas');
+  expect(names(root)).toEqual([first.text]);
+  filter('tom');
+  change(root, '.tr-block select', 'value');
+  expect(names(root)).toEqual([second.text, first.text]);
+  get(root, '.tr-block [data-metric=p]').click();
+  expect(names(root)).toEqual([first.text, second.text]);
+  get(root, '.tr-block .tr-block-tools button').click();
+  expect(names(root)).toEqual([second.text, first.text]);
+  expect(get(root, '.tr-block-row [data-act=block-remove]').dataset.id).toBe(second.text);
+  change(root, '[data-filter]', 'TOR');
+  expect(names(root)).toEqual([second.text, first.text]);
+  get(root, '.tr-block .tr-scroll').scrollTop = 42;
+  const link = get(root, '.tr-block-row a.plink');
+  link.addEventListener('click', e => e.preventDefault());
+  link.click();
+  const back = await render('blocks');
+  expect(names(back)).toEqual([second.text, first.text]);
+  expect(get(back, '.tr-block .tr-scroll').scrollTop).toBe(42);
+  expect(get<HTMLInputElement>(back, '.tr-block input[type=search]').value).toBe('tom');
+  expect(get<HTMLSelectElement>(back, '.tr-block select').value).toBe('p');
+  expect(get<HTMLSelectElement>(back, '.tr-others select[data-filter]').value).toBe('TOR');
+  expect(get<HTMLSelectElement>(back, '[aria-label="Sort other blocks"]').value).toBe('team');
+  expect(go).not.toHaveBeenCalled();
 });
 
 it('returns from a loaded block listing to the filtered and sorted rival list', async () => {

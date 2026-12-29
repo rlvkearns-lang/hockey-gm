@@ -180,7 +180,9 @@ function news(v: HomeView): HTMLElement {
 
 /** A heading that is a link: the Stats page set up for what the heading says (the href is the real route, so middle-click works). */
 function statsHead(text: string | HTMLElement, q: { who: 'skaters' | 'goalies'; club?: string; sort: string; rookies?: boolean }, playoffs = false): HTMLElement {
-  return h('h2', null, h('a', { class: 'h-link', href: `#/stats/${q.who}`, onclick: () => presetStats(q, playoffs) }, text));
+  const link = h('a', { class: 'h-link', href: `#/stats/${q.who}` }, text);
+  link.addEventListener('click', e => { if (isPlainClick(e)) presetStats(q, playoffs); });
+  return h('h2', null, link);
 }
 
 function division(v: HomeView, me: string): HTMLElement {
@@ -295,7 +297,8 @@ function leaders(v: HomeView, me: string): HTMLElement {
         h('span', { class: 'nm' }, playerLink(l.id, initialName(l.name))), h('span', { class: 'm' }, h('a', { href: clubHref(l.club) }, l.club), ` · ${l.gp} GP`), h('span', { class: 'b' }, l.value)))));
     const pages = lists.map(l => h('div', { class: 'page' }, rows(l)));
     const scroller = h('div', { class: 'pages' }, ...pages);
-    const heading = h('a', { class: 'h-link', href: `#/stats/${q.who}`, onclick: () => presetStats(queries[page]!, plays[page]!) });
+    const heading = h('a', { class: 'h-link', href: `#/stats/${q.who}` });
+    heading.addEventListener('click', e => { if (isPlainClick(e)) presetStats(queries[page]!, plays[page]!); });
     const prev = h('button', { type: 'button', class: 'mini', 'aria-label': titles[0], onclick: () => go(0) }, '‹');
     const next = h('button', { type: 'button', class: 'mini', 'aria-label': titles[1], onclick: () => go(1) }, '›');
     const head = h('div', { class: 'board-head' }, h('h2', null, heading), h('div', { class: 'pg-nav' }, prev, next));
@@ -403,6 +406,10 @@ export async function homePage(app: App, root: HTMLElement): Promise<void> {
     ['Allowed', 'Goals allowed per opposing power play', pp?.penalties ? pp.allowed + '/' + pp.penalties : '—'],
   ] as const;
   const newsPanel = news(v);
+  const leadersLink = h('a', { href: '#/stats' }, 'League leaders  ›');
+  leadersLink.addEventListener('click', e => {
+    if (isPlainClick(e)) presetStats({ who: 'skaters', sort: 'p' }, v.scoring === 'playoffs');
+  });
   const newsLink = h('a', { href: '#/home' }, 'News  ›');
   newsLink.addEventListener('click', e => {
     if (!isPlainClick(e)) return;
@@ -422,6 +429,6 @@ export async function homePage(app: App, root: HTMLElement): Promise<void> {
         h('div', { class: 'rate-detail' }, ...extra.map(([label, description, value]) =>
           h('span', null, h('span', { 'aria-hidden': 'true' }, label),
             h('span', { class: 'sr-only' }, description + ' '), h('strong', null, value))))),
-      h('div', { class: 'home-jumps' }, h('a', { href: '#/stats' }, 'League leaders  ›'), newsLink)),
+      h('div', { class: 'home-jumps' }, leadersLink, newsLink)),
     ticker(v, me) ?? '', h('div', { class: 'home-grid more-home' }, newsPanel, leaders(v, me)));
 }

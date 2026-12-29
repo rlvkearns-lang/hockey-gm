@@ -74,17 +74,22 @@ const isGoalie = (p: { position: string }) => p.position === 'G';
 const isDefencePos = (pos: string) => pos === 'LD' || pos === 'RD';
 const groupOrder = (pos: string) => ['C', 'LW', 'RW', 'LD', 'RD', 'G'].indexOf(pos);
 
+// In summer the finished season's rows stay with the old team. Match today's roster by player ID.
+function seasonBook(st: LeagueState, club: ClubState, playoffs: boolean) {
+  const filter = st.offseason === null ? { club: club.id, playoffs } : { playoffs };
+  return {
+    sk: new Map(skaterTotals(st, filter).map((x) => [x.id, x])),
+    gk: new Map(goalieTotals(st, filter).map((x) => [x.id, x])),
+    sums: (playoffs ? st.stats.playoffs : st.stats.regular).skaters,
+  };
+}
+
 export function rosterView(st: LeagueState, clubId?: string): RosterView {
   const club = clubOf(st, clubId ?? st.userClub);
   const mine = club.id === st.userClub;
-  const book = (playoffs: boolean) => ({
-    sk: new Map(skaterTotals(st, { club: club.id, playoffs }).map((x) => [x.id, x])),
-    gk: new Map(goalieTotals(st, { club: club.id, playoffs }).map((x) => [x.id, x])),
-    sums: (playoffs ? st.stats.playoffs : st.stats.regular).skaters,
-  });
-  const reg = book(false), po = book(true);
+  const reg = seasonBook(st, club, false), po = seasonBook(st, club, true);
   /** One season line for a man (zeros when the book has none of him). */
-  const statsOf = (b: ReturnType<typeof book>, id: string): RosterStats => {
+  const statsOf = (b: typeof reg, id: string): RosterStats => {
     const s = b.sk.get(id), g = b.gk.get(id);
     return {
       gp: s?.gp ?? g?.gp ?? 0, g: s?.g ?? 0, a: s?.a ?? 0, p: s?.p ?? 0, plusMinus: s?.plusMinus ?? 0, pim: s?.pim ?? 0, fights: s?.fights ?? 0, shots: s?.shots ?? 0, toiPerGame: s?.toiPerGame ?? 0,
@@ -150,11 +155,9 @@ export function contractShape(c: LeaguePlayer['contract']): LineOption['contract
 
 export function linesView(st: LeagueState, clubId: string = st.userClub): LinesView {
   const club = clubOf(st, clubId);
-  const sk = new Map(skaterTotals(st, { club: club.id }).map((x) => [x.id, x]));
+  const { sk, gk: gt } = seasonBook(st, club, false);
+  const { sk: poSk, gk: poGt } = seasonBook(st, club, true);
   const scratched = new Set(club.scratches);
-  const gt = new Map(goalieTotals(st, { club: club.id }).map((x) => [x.id, x]));
-  const poSk = new Map(skaterTotals(st, { club: club.id, playoffs: true }).map((x) => [x.id, x]));
-  const poGt = new Map(goalieTotals(st, { club: club.id, playoffs: true }).map((x) => [x.id, x]));
   const playoffLine = (id: string): LineOption['playoffs'] => {
     const s = poSk.get(id), g = poGt.get(id);
     if (g !== undefined && g.gp > 0) return { gp: g.gp, g: 0, a: 0, wins: g.w, gaa: decimal(g.gaa, 2), svPct: g.sa === 0 ? '' : pct3(g.savePct) };
@@ -494,6 +497,12 @@ function profileUnit(club: ClubState, dep: ReturnType<typeof deployment>, id: st
   return { label: labels.join(' / '), members };
 }
 
+function seasonTeam(st: LeagueState, current: string, id: string, playoffs: boolean): string {
+  if (st.offseason === null) return current;
+  const book = playoffs ? st.stats.playoffs : st.stats.regular;
+  return book.skaters[id]?.club ?? book.goalies[id]?.club ?? current;
+}
+
 export function playerView(st: LeagueState, id: string, real?: CareersFile, records?: RecordsFile): PlayerView {
   let club: ClubState | undefined, p: LeaguePlayer | undefined;
   for (const c of st.clubs) { const x = c.players.find((q) => q.id === id); if (x !== undefined) { club = c; p = x; break; } }
@@ -505,8 +514,10 @@ export function playerView(st: LeagueState, id: string, real?: CareersFile, reco
     return retiredView(st, gone, real, records);
   }
   const goalie = isGoalie(p);
-  const line = (playoffs: boolean): SkaterTotal | GoalieTotal | null =>
-    (goalie ? goalieTotals(st, { club: club!.id, playoffs }) : skaterTotals(st, { club: club!.id, playoffs })).find((x) => x.id === id) ?? null;
+  const line = (playoffs: boolean): SkaterTotal | GoalieTotal | null => {
+    const filter = { club: seasonTeam(st, club!.id, id, playoffs), playoffs };
+    return (goalie ? goalieTotals(st, filter) : skaterTotals(st, filter)).find((x) => x.id === id) ?? null;
+  };
   const regular = line(false), playoffs = line(true);
   const games = (regular?.gp ?? 0) + (playoffs?.gp ?? 0);
   const dep = deployment(club);
@@ -547,13 +558,13 @@ export function playerView(st: LeagueState, id: string, real?: CareersFile, reco
     ...profileHistory(st, p.id, p.nhlId),
     real: p.real, career: careerRows(st, real, p.id), awards: [...awardRows(st.awards, p.id), ...realAwardRows(records, p.nhlId)],
     regular, playoffs,
-    ...teamsOf(st, id, club.id),
+    ...teamsOf(st, id, regular?.club ?? club.id),
     log: log.reverse(),
     logCovers: club.id === st.userClub && log.length === games ? 'all' : 'recent',
   };
 }
 
-/** The teams he has played for this season, in order, his team now last: only when more than one (a trade moved him). */
+/** Teams in the regular season, with the last team in the book last even after a summer move. */
 function teamsOf(st: LeagueState, id: string, now: string): { teams?: string[] } {
   const row = st.stats.regular.skaters[id] ?? st.stats.regular.goalies[id];
   const list = [...new Set((row?.teams ?? []).filter((t) => t !== now)), now];
@@ -567,11 +578,12 @@ export function playerCard(st: LeagueState, id: string): PlayerCard {
     if (p === undefined) continue;
     const goalie = isGoalie(p);
     let season: PlayerCard['season'] = null;
+    const filter = { club: seasonTeam(st, club.id, id, false) };
     if (goalie) {
-      const g = goalieTotals(st, { club: club.id }).find((x) => x.id === id);
+      const g = goalieTotals(st, filter).find((x) => x.id === id);
       if (g !== undefined && g.gp > 0) season = { gp: g.gp, w: g.w, svPct: g.sa === 0 ? '' : pct3(g.savePct), gaa: decimal(g.gaa, 2) };
     } else {
-      const s = skaterTotals(st, { club: club.id }).find((x) => x.id === id);
+      const s = skaterTotals(st, filter).find((x) => x.id === id);
       if (s !== undefined && s.gp > 0) season = { gp: s.gp, g: s.g, a: s.a, p: s.p };
     }
     return {

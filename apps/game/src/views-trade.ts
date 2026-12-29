@@ -97,7 +97,7 @@ function teamAssets(st: LeagueState, team: ClubState): Pick<TradeTeam, 'players'
   const mine = team.id === st.userClub;
   const summer = st.offseason !== null;
   const hold = mine ? new Set<string>() : wontSell(st, team.id);
-  const totals = new Map(skaterTotals(st, { club: team.id }).map(s => [s.id, s]));
+  const totals = new Map(skaterTotals(st, summer ? {} : { club: team.id }).map(s => [s.id, s]));
   const players: AssetRow[] = team.players.slice().sort((a, b) => b.overall - a.overall || (a.id < b.id ? -1 : 1)).map((p) => {
     const row = playerRow(st, team, p, totals.get(p.id));
     const asset = row.asset;

@@ -227,6 +227,35 @@ try {
   await visibleFocus('[data-sort=name]');
   await page.keyboard.press('Enter');
   assert(await find('.tr-addpage [data-act=asset-sort]').evaluate(el => el === document.activeElement));
+
+  // List two players. Inspect a filtered listing and remove that player on a phone.
+  await page.setViewportSize({ width: 1440, height: 840 });
+  const choices = find('.tr-addpage .tr-add-row:not(.locked) input[type=checkbox]:enabled');
+  await choices.nth(0).check();
+  await choices.nth(1).check();
+  await find('.tr-add-done').tap();
+  const mine = find('.tr-block-row a.plink');
+  await mine.nth(1).waitFor();
+  const mySort = find('.tr-block .tr-block-tools select');
+  await mySort.selectOption('name');
+  const names = await mine.allTextContents();
+  assert.equal(names.length, 2);
+  assert(names[0].localeCompare(names[1]) < 0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await find('.tr-block .tr-block-tools button').tap();
+  assert.deepEqual(await mine.allTextContents(), [names[1], names[0]]);
+  const mySearch = find('.tr-block input[type=search]');
+  await mySearch.fill(names[1]);
+  await mine.tap();
+  await find('.pl-banner').waitFor();
+  await page.goBack();
+  assert.equal(await mySearch.inputValue(), names[1]);
+  assert.equal(await mySort.inputValue(), 'name');
+  assert.deepEqual(await mine.allTextContents(), [names[1]]);
+  await find('[data-act=block-remove]').tap();
+  await find('.tr-block [role=status]').filter({ hasText: 'No matches' }).waitFor();
+  await mySearch.fill('');
+  assert.deepEqual(await mine.allTextContents(), [names[0]]);
   assert.deepEqual(errors, []);
   console.log(quotes.length + ' mixed returns, all values and totals, retention, profile return and Load passed');
 } finally {

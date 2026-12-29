@@ -52,9 +52,9 @@ function writeDetails(app: App, expanded: boolean): void {
   try { localStorage.setItem(DETAILS_KEY, String(expanded)); } catch { /* remembered for this visit */ }
 }
 
-/** Which numbers the Stats side shows once the team has played a playoff game: the playoffs' or the regular season's. The choice lasts for the visit; without one the playoffs show while they are on. */
+/** Remember the Stats choice across Advance and profile visits for this team's season. */
 type Phase = 'regular' | 'playoffs';
-let phaseChoice: Phase | null = null;
+const phaseByApp = new WeakMap<App, { club: string; season?: string; seed?: number; phase: Phase }>();
 /** The chip's last row, as parts: "12 GP", "4 G", "7 A"; a goalie's "9 GP", "6 W", ".917"; the contract's "$7.5M", "3 yrs", "UFA". */
 function lastParts(o: LineOption, side: Side, phase: Phase = 'regular'): string[] {
   if (side === 'contract') return o.contract === null ? ['—'] : [money(o.contract.capHit), yrs(o.contract.yearsLeft), o.contract.expiry];
@@ -93,10 +93,14 @@ export async function linesPage(app: App, root: HTMLElement, args: string[] = []
   }
   markSide();
   head.append(h('div', { class: 'seg chips-switch', role: 'group', 'aria-label': 'Chip shows' }, ...sideBtns.map(([, b]) => b)));
+  const { season, seed } = app.summary ?? {};
+  const saved = phaseByApp.get(app);
+  const phaseChoice = saved && saved.club === v.club && saved.season === season && saved.seed === seed ? saved.phase : null;
   let phase: Phase = !v.hasPlayoffs ? 'regular' : phaseChoice ?? (v.inPlayoffs ? 'playoffs' : 'regular');
   const phaseBtn = (p: Phase, label: string) => h('button', { type: 'button', 'aria-pressed': String(p === phase), onclick: () => {
     if (p === phase) return;
-    phase = p; phaseChoice = p;
+    phase = p;
+    phaseByApp.set(app, { club: v.club, season, seed, phase });
     for (const [q, b] of phaseBtns) b.setAttribute('aria-pressed', String(q === phase));
     draw();
   } }, label);
@@ -409,9 +413,10 @@ export async function linesPage(app: App, root: HTMLElement, args: string[] = []
     const choose = (id: string | null, o: LineOption | undefined) => h('button', {
       type: 'button', class: `chip goalie-chip${id === null ? ' rotate' : ''}`, 'data-goalie': id ?? '', 'aria-pressed': v.goalie.own === id ? 'true' : 'false',
       'aria-label': o ? [o.name, role(o), ariaOf(o)].filter(Boolean).join(', ') : null,
+      'aria-disabled': o?.scratched ? 'true' : null,
       onclick: (e: Event) => {
         // The delegated chip handler opens the profile. Don't also set a starter.
-        if (busy || (e.target as Element).closest('.chip-name[data-go]')) return;
+        if (busy || o?.scratched || (e.target as Element).closest('.chip-name[data-go]')) return;
         picked = null;
         void send({ goalie: id }, id === null ? 'Starter: coach rotates' : `Starter: ${o?.name ?? id}`);
       },

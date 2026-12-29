@@ -79,7 +79,7 @@ function pressRow(a: Asset | undefined, name: string, sub: string, side: Node, b
 }
 
 /** The lists that scroll inside the page: their scroll stays across a redraw. */
-const SCROLLERS = ['.tr-offers .tr-scroll', '.tr-others .tr-scroll', '.tr-block .tr-pick', '.tr-box.mine .tr-pick', '.tr-box.theirs .tr-pick'];
+const SCROLLERS = ['.tr-offers .tr-scroll', '.tr-others .tr-scroll', '.tr-block .tr-scroll', '.tr-box.mine .tr-pick', '.tr-box.theirs .tr-pick'];
 /** The scroll of every list that matches each selector, put back (in order) after a redraw. */
 export function keepScrolls(root: ParentNode, selectors: readonly string[]): () => void {
   const saved = selectors.map((sel) => [sel, [...root.querySelectorAll<HTMLElement>(sel)].map((el) => el.scrollTop)] as const);
@@ -95,10 +95,11 @@ const overMark = (over: boolean | undefined): HTMLElement | null => (over === tr
 type Found = { draft?: boolean; team: string; teamName: string; card: CardView; detailsTop?: number }[];
 // A profile or builder detour only. Replacing the summary (sim, trade, load, new game)
 // invalidates the preview without writing anything to the save.
+type BlockView = { query: string; sort: string; ascending: boolean };
 type AssetSelection = { keys: string[]; view: TableView; query: string };
 const profileReturns = new WeakMap<App, { summary: App['summary']; pageTop: number } & (
   | { page: 'build'; draft: string; answer: Answer }
-  | { page: 'blocks'; team: string; query: string; sort: string; ascending: boolean; scroll: number }
+  | { page: 'blocks'; team: string; mine: BlockView; others: BlockView; mineTop: number; scroll: number }
   | { page: 'compare' }
   | (AssetSelection & { page: 'find'; other: TradeTeam | null; offers: Found | null; index: number; retention: Map<string, number>; compare: boolean; top: number })
   | (AssetSelection & { page: AddTo; partner: string | null })
@@ -142,9 +143,8 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   let needsOpen = false;
   let retentionOpen = false;
   let blockTeam = '';
-  let blockQuery = '';
-  let blockSort = 'team';
-  let blockAscending = true;
+  const myBlock: BlockView = { query: '', sort: 'ovr', ascending: false };
+  const otherBlocks: BlockView = { query: '', sort: 'team', ascending: true };
   let busy = false;
   const gone = new Set<number>();
   let seq = 0;
@@ -179,9 +179,8 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   }
   if (section === 'blocks' && returning?.page === 'blocks' && returning.summary === app.summary) {
     blockTeam = returning.team;
-    blockQuery = returning.query;
-    blockSort = returning.sort;
-    blockAscending = returning.ascending;
+    Object.assign(myBlock, returning.mine);
+    Object.assign(otherBlocks, returning.others);
   }
   if (section === 'find' && returning?.page === 'find' && returning.summary === app.summary) {
     pageReturn = returning;
@@ -680,13 +679,13 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   }
 
   // Both lists use the same column widths. Small screens put labels next to the numbers.
-  function blockHead(sortBy?: (key: string) => void): HTMLElement {
+  function blockHead(mine: boolean, sortBy?: (key: string) => void): HTMLElement {
     const heading = (key: string, label: string) => {
       if (!sortBy) return h('span', null, label);
       return h('button', { type: 'button', 'data-metric': key, onclick: () => sortBy(key) }, label);
     };
     return h('div', { class: 'tr-market-head' },
-      ...cols.map(c => heading(c.key, c.label)), sortBy ? heading('wants', 'Asking price') : null);
+      ...cols.map(c => heading(c.key, c.label)), mine ? null : heading('wants', 'Asking price'));
   }
 
   function blockPlayer(row: AssetRow, team: string, scale: ReturnType<typeof valueScale>): HTMLElement {
@@ -714,82 +713,93 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   function tradeBlock(): HTMLElement {
     // Use all eligible roster values so removing or filtering a listing never moves zero.
     const scale = valueScale([...v.mine.players, ...v.blocks.map(b => b.row)]);
-    return h('div', { class: 'tr-columns' }, blockSection(scale), othersSection(scale));
+    return h('div', { class: 'tr-columns' }, blockSection(scale, true), blockSection(scale, false));
   }
 
-  function blockSection(scale: ReturnType<typeof valueScale>): HTMLElement {
-    const mineRows = v.mine.players.filter((p) => v.myBlock.includes((p.asset as { id: string }).id));
-    const toggle = (man: AssetRow, on: boolean): void => {
-      void run(() => app.client.tradeBlock((man.asset as { id: string }).id, on), (r) => { if (r.refused !== undefined) app.status(r.refused); }, true);
+  function blockSection(scale: ReturnType<typeof valueScale>, mine: boolean): HTMLElement {
+    const view = mine ? myBlock : otherBlocks;
+    const title = mine ? 'Your trade block' : 'On other blocks';
+    const header = h('div', { class: 'panel-head' }, h('h2', null, title));
+    const panel = h('section', { class: mine ? 'tr-block panel' : 'tr-others panel' }, header);
+    if (mine) {
+      header.append(h('a', { href: '#/trades/add/block', class: 'link', 'data-act': 'block-add',
+        onclick: (e: Event) => { e.preventDefault(); if (!busy) go({ add: 'block' }); } }, '+ Add'));
+      if (!v.myBlock.length) return panel;
+    } else {
+      const teams = [...new Set(v.blocks.map(b => b.team))].sort((a, b) => shortName(a).localeCompare(shortName(b)));
+      header.append(h('select', { 'aria-label': 'Filter by team', 'data-filter': '',
+        onchange: (e: Event) => { blockTeam = (e.currentTarget as HTMLSelectElement).value; paint(); } },
+        h('option', { value: '' }, 'All'), ...teams.map(id => h('option', { value: id, selected: id === blockTeam }, shortName(id)))));
+    }
+    const shown = mine ? v.mine.players.flatMap(row => row.asset.kind === 'player' && v.myBlock.includes(row.asset.id)
+      ? [{ team: v.mine.id, row, id: row.asset.id, name: row.text, line: row.sub, wants: '' }] : [])
+      : v.blocks.filter(b => !blockTeam || b.team === blockTeam);
+    const controls = !mine || shown.length > 1 || !!view.query;
+    const render = (b: TradesView['blocks'][number]) => {
+      const player = blockPlayer(b.row, b.team, scale);
+      if (!mine) return blockRow(b, b.team, player);
+      return h('li', { class: 'tr-block-row' }, player,
+        h('button', { type: 'button', class: 'mini', 'data-act': 'block-remove', 'data-id': b.id,
+          'aria-label': `Take ${b.name} off the block`, disabled: busy,
+          onclick: () => void run(() => app.client.tradeBlock(b.id, false), r => { if (r.refused !== undefined) app.status(r.refused); }, true) }, '×'));
     };
-    return h('section', { class: 'tr-block panel' },
-      h('div', { class: 'panel-head' }, h('h2', null, 'Your trade block'),
-        h('a', { href: '#/trades/add/block', class: 'link', 'data-act': 'block-add', onclick: (e: Event) => { e.preventDefault(); if (!busy) go({ add: 'block' }); } }, '+ Add')),
-      mineRows.length === 0 ? null : h('div', { class: 'tr-market-table' }, blockHead(),
-        h('ul', { class: 'tr-list' }, ...mineRows.map((p) => h('li', { class: 'tr-block-row' }, blockPlayer(p, v.mine.id, scale),
-          h('button', { type: 'button', class: 'mini', 'data-act': 'block-remove', 'data-id': (p.asset as { id: string }).id, 'aria-label': `Take ${p.text} off the block`, disabled: busy, onclick: () => toggle(p, false) }, '×'))))));
-  }
-
-  function othersSection(scale: ReturnType<typeof valueScale>): HTMLElement {
-    const teams = [...new Set(v.blocks.map((b) => b.team))].sort((a, b) => shortName(a).localeCompare(shortName(b)));
-    const shown = v.blocks.filter((b) => blockTeam === '' || b.team === blockTeam);
     const list = h('ul', { class: 'tr-list' });
-    const head = blockHead(key => changeOrder(key, key === blockSort ? !blockAscending : ascendingByDefault(key)));
-    const scroll = h('div', { class: 'tr-scroll tr-market-table', tabindex: '0', role: 'region', 'aria-label': 'Other blocks' }, head, list);
+    const head = blockHead(mine, !controls ? undefined : key => changeOrder(key, key === view.sort ? !view.ascending : ascendingByDefault(key)));
+    const scroll = h('div', { class: 'tr-scroll tr-market-table', tabindex: '0', role: 'region', 'aria-label': mine ? title : 'Other blocks' }, head, list);
     const empty = h('div', { role: 'status' });
     const filter = (): void => {
-      const terms = normalize(blockQuery).trim().split(/\s+/);
+      const terms = normalize(view.query).trim().split(/\s+/);
       const matches = shown.filter((b) => {
-        const label = normalize([b.name, b.team, shortName(b.team), b.line, b.wants].join(' '));
+        const label = normalize([b.name, b.team, shortName(b.team), b.line, b.wants, ...playerPositions(b.row)].join(' '));
         return terms.every((term) => label.includes(term));
       });
-      const metric = cols.find(c => c.key === blockSort);
-      const key = (b: typeof matches[number]) => blockSort === 'team' ? shortName(b.team) : blockSort === 'wants' ? b.wants : metric?.of(b.row) ?? b.name;
+      const metric = cols.find(c => c.key === view.sort);
+      const key = (b: typeof matches[number]) => view.sort === 'team' ? shortName(b.team) : view.sort === 'wants' ? b.wants : metric?.of(b.row) ?? b.name;
       matches.sort((a, b) => {
         const x = key(a), y = key(b);
         const diff = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y));
-        return (blockAscending ? diff : -diff) || a.name.localeCompare(b.name);
+        return (view.ascending ? diff : -diff) || a.name.localeCompare(b.name);
       });
-      list.replaceChildren(...matches.map(b => blockRow(b, b.team, blockPlayer(b.row, b.team, scale))));
+      list.replaceChildren(...matches.map(render));
       scroll.hidden = matches.length === 0;
       empty.textContent = matches.length ? '' : shown.length ? 'No matches' : 'No listings';
     };
     filter();
-    const direction = h('button', { type: 'button', 'aria-label': 'Reverse block order' });
+    if (!controls) { panel.append(scroll); return panel; }
+    const direction = h('button', { type: 'button', 'aria-label': mine ? 'Reverse your block order' : 'Reverse block order' });
     const ascendingByDefault = (key: string) => ['team', 'name', 'wants', 'pos'].includes(key);
     function updateSort() {
-      sort.value = blockSort;
-      direction.textContent = blockAscending ? '↑' : '↓';
-      direction.title = blockAscending ? 'Ascending' : 'Descending';
+      sort.value = view.sort;
+      direction.textContent = view.ascending ? '↑' : '↓';
+      direction.title = view.ascending ? 'Ascending' : 'Descending';
       for (const button of head.querySelectorAll('button')) {
-        button.setAttribute('aria-pressed', String(button.dataset.metric === blockSort));
-        button.title = button.dataset.metric === blockSort ? direction.title : 'Sort by ' + button.textContent;
-        button.setAttribute('aria-label', button.textContent + (button.dataset.metric === blockSort ? ', ' + direction.title : ''));
+        button.setAttribute('aria-pressed', String(button.dataset.metric === view.sort));
+        button.title = button.dataset.metric === view.sort ? direction.title : 'Sort by ' + button.textContent;
+        button.setAttribute('aria-label', button.textContent + (button.dataset.metric === view.sort ? ', ' + direction.title : ''));
       }
     }
     function changeOrder(key: string, ascending: boolean) {
-      blockSort = key;
-      blockAscending = ascending;
+      view.sort = key;
+      view.ascending = ascending;
       updateSort();
       filter();
       scroll.scrollTop = 0;
     }
-    direction.onclick = () => changeOrder(blockSort, !blockAscending);
+    direction.onclick = () => changeOrder(view.sort, !view.ascending);
+    const metrics = mine ? cols : [{ key: 'team', label: 'Team' }, ...cols, { key: 'wants', label: 'Asking price' }];
     const sort = h('select', {
-      'aria-label': 'Sort other blocks',
+      'aria-label': mine ? 'Sort your block' : 'Sort other blocks',
       onchange: () => changeOrder(sort.value, ascendingByDefault(sort.value)),
-    }, ...[{ key: 'team', label: 'Team' }, ...cols, { key: 'wants', label: 'Asking price' }]
-      .map(({ key, label }) => h('option', { value: key, selected: blockSort === key }, label)));
+    }, ...metrics
+      .map(({ key, label }) => h('option', { value: key, selected: view.sort === key }, label)));
     updateSort();
-    return h('section', { class: 'tr-others panel' },
-      h('div', { class: 'panel-head' }, h('h2', null, 'On other blocks'),
-        h('select', { 'aria-label': 'Filter by team', 'data-filter': '', onchange: (e: Event) => { blockTeam = (e.currentTarget as HTMLSelectElement).value; paint(); } },
-          h('option', { value: '' }, 'All'), ...teams.map((id) => h('option', { value: id, selected: id === blockTeam }, shortName(id))))),
-      h('div', { class: 'tr-block-tools' }, h('input', {
-        type: 'search', placeholder: 'Player, team or asking price', 'aria-label': 'Search other blocks',
-        style: 'width:100%;min-width:0;box-sizing:border-box', value: blockQuery,
-        oninput: (e: Event) => { blockQuery = (e.currentTarget as HTMLInputElement).value; filter(); },
-      }), sort, direction), empty, scroll);
+    panel.append(h('div', { class: 'tr-block-tools' }, h('input', {
+      type: 'search', placeholder: mine ? 'Player or position' : 'Player, team or asking price',
+      'aria-label': mine ? 'Search your block' : 'Search other blocks',
+      style: 'width:100%;min-width:0;box-sizing:border-box', value: view.query,
+      oninput: (e: Event) => { view.query = (e.currentTarget as HTMLInputElement).value; filter(); scroll.scrollTop = 0; },
+    }), sort, direction), empty, scroll);
+    return panel;
   }
 
   // Keep checked assets visible and removable even when filtered out of the list.
@@ -1378,13 +1388,15 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       });
     }
     if (section === 'blocks' && !addTo) {
+      const own = root.querySelector<HTMLElement>('.tr-block .tr-scroll');
       const scroll = root.querySelector<HTMLElement>('.tr-others .tr-scroll')!;
       if (returning?.page === 'blocks' && returning.summary === app.summary) {
-        const { scroll: top, pageTop } = returning;
+        const { scroll: top, mineTop, pageTop } = returning;
         // The router attaches the rendered page after paint.
-        if (top || pageTop) requestAnimationFrame(() => {
+        if (top || mineTop || pageTop) requestAnimationFrame(() => {
           if (!scroll.isConnected) return;
           scroll.scrollTop = top;
+          if (own) own.scrollTop = mineTop;
           if (pageTop) window.scrollTo(0, pageTop);
         });
         returning = undefined;
@@ -1392,8 +1404,8 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       root.querySelector('#trade-blocks')!.addEventListener('click', e => {
         if (!(e instanceof MouseEvent) || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || busy) return;
         if (e.target instanceof Element && e.target.closest('a.plink, .tr-others button[data-block]')) {
-          profileReturns.set(app, { page: 'blocks', summary: app.summary, query: blockQuery, team: blockTeam,
-            sort: blockSort, ascending: blockAscending, scroll: scroll.scrollTop, pageTop: window.scrollY });
+          profileReturns.set(app, { page: 'blocks', summary: app.summary, team: blockTeam,
+            mine: { ...myBlock }, others: { ...otherBlocks }, mineTop: own?.scrollTop ?? 0, scroll: scroll.scrollTop, pageTop: window.scrollY });
         }
       }, true);
     }

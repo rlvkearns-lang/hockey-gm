@@ -13,8 +13,8 @@
 .tr-add-name .tr-add-title {font:700 clamp(15px,1.2vw,18px)/1.25 var(--sans)}
 .tr-add-name .tr-portrait {width:clamp(36px,4vw,44px)}
 .tr-add-name:has(.tr-portrait) .tr-add-title {min-width:72px;flex:1;overflow-wrap:anywhere}
-.tr-others .tr-block-tools :is(button,select,input), .tr-block-row button.mini {min-height:44px;min-width:44px}
-.tr-others .tr-block-tools select {flex:1 1 135px}
+:is(.tr-others,.tr-block) .tr-block-tools :is(button,select,input), .tr-block-row button.mini {min-height:44px;min-width:44px}
+:is(.tr-others,.tr-block) .tr-block-tools select {flex:1 1 135px}
 .tr-others,.tr-block {container-type:inline-size;container-name:block-list}
 .tr-others .tr-content,.tr-block .tr-block-row,.tr-market-head {
   display:grid;align-items:center;gap:8px;grid-template-columns:minmax(0,1fr) 110px;padding:8px 4px
@@ -105,10 +105,10 @@
   .tr-add-list .tr-add-row {grid-template-columns:20px minmax(0,1fr) auto}
   .tr-add-list .tr-add-name {column-gap:5px}
 }
-.tr-others .tr-block-tools {display:grid;grid-template-columns:minmax(0,2fr) minmax(130px,1fr) 44px}
+:is(.tr-others,.tr-block) .tr-block-tools {display:grid;grid-template-columns:minmax(0,2fr) minmax(130px,1fr) 44px}
 @container block-list (width < 520px) {
-  .tr-others .tr-block-tools {grid-template-columns:minmax(0,1fr) 44px}
-  .tr-others .tr-block-tools input {grid-column:1/-1}
+  :is(.tr-others,.tr-block) .tr-block-tools {grid-template-columns:minmax(0,1fr) 44px}
+  :is(.tr-others,.tr-block) .tr-block-tools input {grid-column:1/-1}
 }
 
 /* Keep the search field and the asset list still as the package grows. */
@@ -148,7 +148,7 @@
 .tr-others .panel-head select {min-height:44px;max-width:50%}
 .tr-block.panel {margin-bottom:0;border-bottom:1px solid var(--line);padding-bottom:8px}
 #trade-blocks .tr-columns {gap:8px}
-.tr-others .tr-scroll {max-height:65vh;overscroll-behavior-y:auto}
+:is(.tr-others,.tr-block) .tr-scroll {max-height:65vh;overscroll-behavior-y:auto}
 @media(min-width:980px) {
   /* Let the search and selected players use the gap between Browse and Find.
      A refusal can still take a full line below those controls. */
@@ -156,14 +156,14 @@
   .tr-find .panel-head {float:right;margin:6px 0 6px 16px}
   .tr-find .trade-rule {clear:both}
   .tr-find .tr-selection {clear:none;grid-template-columns:minmax(220px,40%) minmax(0,1fr);margin:0 0 8px}
-  .tr-others.panel {display:grid;grid-template-columns:minmax(320px,1fr) minmax(460px,1.6fr);gap:8px 16px}
-  .tr-others .tr-block-tools {margin:0}
-  .tr-others :is([role=status],.tr-scroll) {grid-column:1/-1}
-  .tr-others [role=status]:empty {display:none}
+  :is(.tr-others,.tr-block:has(.tr-block-tools)).panel {display:grid;grid-template-columns:minmax(320px,1fr) minmax(460px,1.6fr);gap:8px 16px}
+  :is(.tr-others,.tr-block) .tr-block-tools {margin:0}
+  :is(.tr-others,.tr-block) :is([role=status],.tr-scroll) {grid-column:1/-1}
+  :is(.tr-others,.tr-block) [role=status]:empty {display:none}
 }
 @media(max-width:560px) {
   .tr-block.panel {padding-bottom:0}
-  .tr-others .tr-block-tools {margin-block:4px}
+  :is(.tr-others,.tr-block) .tr-block-tools {margin-block:4px}
 }
 .tr-add-headrow .tr-col {min-height:32px}
 @container trade-assets (min-width:900px) {
