@@ -363,9 +363,13 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
     ...(unit?.members ?? []).map(m => h('div', { class: 'pl-mate' },
       h('span', { class: 'mono-line' }, m.role),
       m.id === v.id ? h('strong', null, m.name) : playerLink(m.id, m.name))),
-    v.freeAgent !== undefined
-      ? h('div', { class: 'kvs' }, kv('Team', 'Free agent'), kv('Asks', termsText(v.freeAgent.ask)), kv('Last team', v.freeAgent.from === null ? '\u2014' : clubLink(v.freeAgent.from, true)), draftedFact(v.drafted))
-      : h('div', { class: 'kvs' }, kv('Team', clubLink(v.club, true)), v.teams === undefined || v.teams.length < 2 ? null : kv('This season', h('span', { class: 'teams-season' }, ...v.teams.map((t) => clubLink(t, false)))), kv('Next game', status), draftedFact(v.drafted)));
+    h('div', { class: 'kvs' },
+      kv('Team', v.freeAgent ? 'Free agent' : clubLink(v.club, true)),
+      v.freeAgent ? kv('Asks', termsText(v.freeAgent.ask)) : null,
+      v.freeAgent ? kv('Last team', v.freeAgent.from === null ? '—' : clubLink(v.freeAgent.from, true)) : null,
+      v.teams && v.teams.length > 1 ? kv('This season', h('span', { class: 'teams-season' }, ...v.teams.map(t => clubLink(t, false)))) : null,
+      v.freeAgent ? null : kv('Next game', status),
+      draftedFact(v.drafted)));
 
   const ratings = h('section', { class: 'panel' }, h('div', { class: 'ratings' }, ...v.ratings.map((g) => h('div', { class: 'rgroup' },
     h('h2', null, h('span', { class: 'rname' }, g.group), h('span', { class: 'rhead' }, stars(g.stars, g.was === undefined ? {} : { change: { from: g.was.stars, to: g.stars } }), groupNumber(g))),
@@ -375,8 +379,8 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
 
   const logCols: Column<GameLogRow>[] = [
     { key: 'date', label: 'Date', value: (r) => r.date, align: 'left', ascFirst: true, render: (r) =>
-      h('a', { href: boxHref(r.id), 'aria-label': dateLong(r.date) },
-        h('span', { class: 'weekday' }, dateShort(r.date).slice(0, 3)), ' ', monthDay(r.date)) },
+      h('a', { href: boxHref(r.id), 'aria-label': r.label ? `${r.label}, ${dateLong(r.date)}` : dateLong(r.date) },
+        h('span', { class: 'weekday' }, r.label ?? dateShort(r.date).slice(0, 3)), ' ', monthDay(r.date)) },
     { key: 'opp', label: 'Opp', value: (r) => r.opp, align: 'left', render: (r) => h('span', { class: 'opp' }, h('span', { class: 'vs' }, r.home ? 'vs' : '@'), clubLink(r.opp)) },
     { key: 'res', label: 'Result', value: (r) => r.result, align: 'left', render: (r) => h('a', { href: boxHref(r.id), class: 'res' }, resultLetter({ letter: r.outcome, cls: r.outcome === 'W' ? 'rl-w' : r.outcome === 'L' ? 'rl-l' : 'rl-otl' }), ` ${r.result.slice(2)}`) },
     ...(goalie ? [

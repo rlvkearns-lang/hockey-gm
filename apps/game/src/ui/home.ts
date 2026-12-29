@@ -282,7 +282,7 @@ const reducedMotion = (): boolean => {
   try { return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
 };
 
-function leaders(v: HomeView, me: string): HTMLElement {
+function leaders(v: HomeView, me: string, summary: App['summary']): HTMLElement {
   const saved = readBoards();
   const team = shortName(me, true);
   const board = (key: keyof HomeView['leaders'], names: { league: [string, string]; team: [string, string] }, q: { who: 'skaters' | 'goalies'; sort: string; rookies?: boolean }) => {
@@ -298,7 +298,11 @@ function leaders(v: HomeView, me: string): HTMLElement {
     const pages = lists.map(l => h('div', { class: 'page' }, rows(l)));
     const scroller = h('div', { class: 'pages' }, ...pages);
     const heading = h('a', { class: 'h-link', href: `#/stats/${q.who}` });
-    heading.addEventListener('click', e => { if (isPlainClick(e)) presetStats(queries[page]!, plays[page]!); });
+    heading.addEventListener('click', e => {
+      if (!isPlainClick(e)) return;
+      const minGp = key === 'savePct' ? v.goalieMinGp?.[page === 0 ? 'league' : 'team'] : undefined;
+      presetStats(queries[page]!, plays[page]!, minGp === undefined ? undefined : { minGp, summary });
+    });
     const prev = h('button', { type: 'button', class: 'mini', 'aria-label': titles[0], onclick: () => go(0) }, '‹');
     const next = h('button', { type: 'button', class: 'mini', 'aria-label': titles[1], onclick: () => go(1) }, '›');
     const head = h('div', { class: 'board-head' }, h('h2', null, heading), h('div', { class: 'pg-nav' }, prev, next));
@@ -430,5 +434,5 @@ export async function homePage(app: App, root: HTMLElement): Promise<void> {
           h('span', null, h('span', { 'aria-hidden': 'true' }, label),
             h('span', { class: 'sr-only' }, description + ' '), h('strong', null, value))))),
       h('div', { class: 'home-jumps' }, leadersLink, newsLink)),
-    ticker(v, me) ?? '', h('div', { class: 'home-grid more-home' }, newsPanel, leaders(v, me)));
+    ticker(v, me) ?? '', h('div', { class: 'home-grid more-home' }, newsPanel, leaders(v, me, app.summary)));
 }

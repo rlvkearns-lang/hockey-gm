@@ -456,7 +456,7 @@ function freeAgentView(st: LeagueState, free: NonNullable<ReturnType<typeof pool
     ratings: ratingGroups(st, p, attributePotentials(st, p), attributeWas(st, p), ratingsBefore(st, p)),
     ...profileHistory(st, p.id, p.nhlId),
     real: p.real, career: careerRows(st, real, p.id), awards: [...awardRows(st.awards, p.id), ...realAwardRows(records, p.nhlId)],
-    regular: null, playoffs: null, log: [], logCovers: 'recent',
+    ...profileSeason(st, p),
   };
 }
 
@@ -497,34 +497,27 @@ function profileUnit(club: ClubState, dep: ReturnType<typeof deployment>, id: st
   return { label: labels.join(' / '), members };
 }
 
-function seasonTeam(st: LeagueState, current: string, id: string, playoffs: boolean): string {
-  if (st.offseason === null) return current;
+/** A summer transfer or an expired contract does not move the finished season's totals. */
+function seasonLine(st: LeagueState, p: LeaguePlayer, current: string | undefined, playoffs: boolean): SkaterTotal | GoalieTotal | null {
   const book = playoffs ? st.stats.playoffs : st.stats.regular;
-  return book.skaters[id]?.club ?? book.goalies[id]?.club ?? current;
+  const club = current !== undefined && st.offseason === null ? current : book.skaters[p.id]?.club ?? book.goalies[p.id]?.club;
+  if (club === undefined) return null;
+  const filter = { club, playoffs };
+  const line = (isGoalie(p) ? goalieTotals(st, filter) : skaterTotals(st, filter)).find(x => x.id === p.id);
+  if (!line) return null;
+  // League totals look up names on rosters. The unsigned player's identity comes from the pool.
+  if (current === undefined) return { ...line, name: p.name, number: p.number, ...('position' in line ? { position: p.position } : {}) };
+  return line;
 }
 
-export function playerView(st: LeagueState, id: string, real?: CareersFile, records?: RecordsFile): PlayerView {
-  let club: ClubState | undefined, p: LeaguePlayer | undefined;
-  for (const c of st.clubs) { const x = c.players.find((q) => q.id === id); if (x !== undefined) { club = c; p = x; break; } }
-  if (club === undefined || p === undefined) {
-    const free = poolMan(st, id);
-    if (free !== undefined) return freeAgentView(st, free, real, records);
-    const gone = retiredOf(st, id);
-    if (gone === undefined) throw new Error(`no player ${id} in the league`);
-    return retiredView(st, gone, real, records);
-  }
-  const goalie = isGoalie(p);
-  const line = (playoffs: boolean): SkaterTotal | GoalieTotal | null => {
-    const filter = { club: seasonTeam(st, club!.id, id, playoffs), playoffs };
-    return (goalie ? goalieTotals(st, filter) : skaterTotals(st, filter)).find((x) => x.id === id) ?? null;
-  };
-  const regular = line(false), playoffs = line(true);
+function profileSeason(st: LeagueState, p: LeaguePlayer, club?: string): Pick<PlayerView, 'regular' | 'playoffs' | 'teams' | 'log' | 'logCovers'> {
+  const { id } = p;
+  const regular = seasonLine(st, p, club, false), playoffs = seasonLine(st, p, club, true);
   const games = (regular?.gp ?? 0) + (playoffs?.gp ?? 0);
-  const dep = deployment(club);
   const log: GameLogRow[] = [];
   for (const s of st.schedule) {
-    // Keep existing matchups. For rivals, add prior-team games only in the recent window.
-    if (club.id !== st.userClub && s.home !== club.id && s.away !== club.id && s.day < st.day - TUNING.keepFullDays) continue;
+    // Unsigned players have no current team to filter by. Keep the recent window for rivals' prior-team games.
+    if (club !== undefined && club !== st.userClub && s.home !== club && s.away !== club && s.day < st.day - TUNING.keepFullDays) continue;
     const rec = st.results[s.id];
     if (rec === undefined || rec.trimmed === true) continue;
     const r = rec.result;
@@ -544,6 +537,26 @@ export function playerView(st: LeagueState, id: string, real?: CareersFile, reco
     });
   }
   return {
+    regular, playoffs,
+    ...(regular ? teamsOf(st, id, regular.club) : {}),
+    log: log.reverse(),
+    logCovers: club === st.userClub && log.length === games ? 'all' : 'recent',
+  };
+}
+
+export function playerView(st: LeagueState, id: string, real?: CareersFile, records?: RecordsFile): PlayerView {
+  let club: ClubState | undefined, p: LeaguePlayer | undefined;
+  for (const c of st.clubs) { const x = c.players.find((q) => q.id === id); if (x !== undefined) { club = c; p = x; break; } }
+  if (club === undefined || p === undefined) {
+    const free = poolMan(st, id);
+    if (free !== undefined) return freeAgentView(st, free, real, records);
+    const gone = retiredOf(st, id);
+    if (gone === undefined) throw new Error(`no player ${id} in the league`);
+    return retiredView(st, gone, real, records);
+  }
+  const goalie = isGoalie(p);
+  const dep = deployment(club);
+  return {
     id: p.id, name: p.name, number: p.number, position: p.position, age: p.age, shoots: p.shoots, catches: goalie ? (p.catches ?? 'L') : null,
     heightCm: p.heightCm, weightKg: p.weightKg, overall: wholeRating(p.overall), club: club.id, mine: club.id === st.userClub,
     styleLabel: styleLabel(p.style),
@@ -557,10 +570,7 @@ export function playerView(st: LeagueState, id: string, real?: CareersFile, reco
     ratings: ratingGroups(st, p, attributePotentials(st, p), attributeWas(st, p), ratingsBefore(st, p)),
     ...profileHistory(st, p.id, p.nhlId),
     real: p.real, career: careerRows(st, real, p.id), awards: [...awardRows(st.awards, p.id), ...realAwardRows(records, p.nhlId)],
-    regular, playoffs,
-    ...teamsOf(st, id, regular?.club ?? club.id),
-    log: log.reverse(),
-    logCovers: club.id === st.userClub && log.length === games ? 'all' : 'recent',
+    ...profileSeason(st, p, club.id),
   };
 }
 
@@ -571,21 +581,21 @@ function teamsOf(st: LeagueState, id: string, now: string): { teams?: string[] }
   return list.length > 1 ? { teams: list } : {};
 }
 
+function cardSeason(st: LeagueState, p: LeaguePlayer, club?: string): PlayerCard['season'] {
+  const line = seasonLine(st, p, club, false);
+  if (!line || line.gp <= 0) return null;
+  return 'saves' in line
+    ? { gp: line.gp, w: line.w, svPct: line.sa === 0 ? '' : pct3(line.savePct), gaa: decimal(line.gaa, 2) }
+    : { gp: line.gp, g: line.g, a: line.a, p: line.p };
+}
+
 /** The hover card: built from the player page's own helpers (potential, trend, contract, category ratings) and the Stats totals. */
 export function playerCard(st: LeagueState, id: string): PlayerCard {
   for (const club of st.clubs) {
     const p = club.players.find((q) => q.id === id);
     if (p === undefined) continue;
     const goalie = isGoalie(p);
-    let season: PlayerCard['season'] = null;
-    const filter = { club: seasonTeam(st, club.id, id, false) };
-    if (goalie) {
-      const g = goalieTotals(st, filter).find((x) => x.id === id);
-      if (g !== undefined && g.gp > 0) season = { gp: g.gp, w: g.w, svPct: g.sa === 0 ? '' : pct3(g.savePct), gaa: decimal(g.gaa, 2) };
-    } else {
-      const s = skaterTotals(st, filter).find((x) => x.id === id);
-      if (s !== undefined && s.gp > 0) season = { gp: s.gp, g: s.g, a: s.a, p: s.p };
-    }
+    const season = cardSeason(st, p, club.id);
     return {
       id: p.id, name: p.name, number: p.number, position: p.position, shoots: goalie ? (p.catches ?? 'L') : p.shoots, age: p.age, club: club.id, overall: wholeRating(p.overall), trend: trendOf(st, p.id),
       retired: false, potential: potentialOf(st, p.id), contract: contractShape(p.contract), season,
@@ -597,7 +607,7 @@ export function playerCard(st: LeagueState, id: string): PlayerCard {
     const p = free.player, goalie = isGoalie(p);
     return {
       id: p.id, name: p.name, number: p.number, position: p.position, shoots: goalie ? (p.catches ?? 'L') : p.shoots, age: p.age, club: '', overall: wholeRating(p.overall), trend: null,
-      retired: false, freeAgent: { ask: free.ask, from: free.from }, potential: potentialOf(st, p.id), contract: contractShape(p.contract), season: null,
+      retired: false, freeAgent: { ask: free.ask, from: free.from }, potential: potentialOf(st, p.id), contract: contractShape(p.contract), season: cardSeason(st, p),
       categories: ratingGroups(st, p).map((g) => [g.group, g.average]),
     };
   }

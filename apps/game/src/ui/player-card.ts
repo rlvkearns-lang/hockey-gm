@@ -238,9 +238,9 @@ export function playerCards(deps: CardDeps): PlayerCards {
       if (!link) return;
       const source = anchor;
       hideNow();
-      // The preview lives outside Trades. Follow the original name so its
-      // panel can remember the selection, retention and quote before leaving.
-      if (isPlainClick(e) && source?.isConnected && source.matches('.page-trades a.plink') &&
+      // The preview lives outside the page. Follow the original name so
+      // the page can remember trade selections and unsent offers.
+      if (isPlainClick(e) && source?.isConnected && source.matches('.page-trades a.plink, .page-free-agents a.plink, .page-contracts a.plink') &&
           source.getAttribute('href') === link.getAttribute('href')) {
         e.preventDefault();
         swallowUntil = -Infinity;

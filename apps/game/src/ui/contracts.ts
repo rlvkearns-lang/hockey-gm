@@ -13,7 +13,7 @@ import { logoMark } from './logos';
 import type { App } from './app';
 import { chip, h, playerLink, potStars } from './dom';
 import { clauseBadge, endBadge } from './badges';
-import { cell, heldCell, offerForm, problemLabels, refusalLabel, runMarket, spaceCell } from './market';
+import { cell, heldCell, marketVisits, offerForm, problemLabels, refusalLabel, runMarket, spaceCell } from './market';
 import { sortableTable, type Column } from './table';
 
 type SheetState = {
@@ -21,6 +21,13 @@ type SheetState = {
   payroll: { key: string; desc: boolean };
   expiring?: { key: string; desc: boolean };
 };
+
+type OfferDraft = { years: string; hit: string; clause?: string };
+type ReturnVisit = {
+  state: SheetState; talking: Talking;
+  drafts: Map<string, OfferDraft>;
+};
+const profileReturns = marketVisits<ReturnVisit>();
 
 const MAX_YEARS = 7;
 /** The widths POS and NAME keep while the seasons scroll. */
@@ -64,8 +71,10 @@ function answer(r: ExpiringRow, take: (from: HTMLElement) => void): HTMLElement 
 /** What the page remembers across its redraws: the men whose Talk panel is open. */
 type Talking = Set<string>;
 
-function expiringTable(v: ContractsView, act: (ask: () => Promise<MarketReply>) => void, app: App, talking: Talking, state: SheetState): HTMLElement {
+function expiringTable(v: ContractsView, act: (ask: () => Promise<MarketReply>) => void, app: App, talking: Talking, state: SheetState, drafts?: Map<string, OfferDraft>): HTMLElement {
   const open = v.step === 'resign';
+  // Sorting rebuilds the rows. Move the original controls, including any applied counter or validation message.
+  const editors = new Map<string, HTMLElement>();
   // In free agency the men still listed are the restricted men he kept: they can be offered a deal until the window closes.
   const offers = open || v.step === 'fa';
   const off = v.auto && open;
@@ -105,6 +114,8 @@ function expiringTable(v: ContractsView, act: (ask: () => Promise<MarketReply>) 
     ...(offers ? [{
       key: 'offer', label: 'Offer', value: () => 0, sortable: false, align: 'left' as const, class: 'c-offer',
       render: (r: ExpiringRow) => {
+        const editor = editors.get(r.id);
+        if (editor) return editor;
         const said = answerOf(r);
         if (r.signed !== null || (open && r.closed !== null)) return said === '' ? '' : h('div', { class: 'offer-cell' }, said);
         const clause = r.clauses.length === 0 ? null
@@ -116,7 +127,15 @@ function expiringTable(v: ContractsView, act: (ask: () => Promise<MarketReply>) 
             if (t !== null) act(() => app.client.offerResign(r.id, t, clause === null || clause.value === '' ? undefined : (clause.value as 'NTC' | 'NMC')));
           } }, 'Offer')],
         });
-        return h('div', { class: 'offer-cell' }, h('div', { class: 'offer-wrap' }, form.el), said);
+        const draft = drafts?.get(r.id);
+        if (draft) {
+          form.years.value = draft.years;
+          form.hit.value = draft.hit;
+          if (clause && draft.clause && r.clauses.some(c => c === draft.clause)) clause.value = draft.clause;
+        }
+        const cell = h('div', { class: 'offer-cell' }, h('div', { class: 'offer-wrap' }, form.el), said);
+        editors.set(r.id, cell);
+        return cell;
       },
     }] : []),
   ];
@@ -259,12 +278,27 @@ function contractsTable(v: ContractsView, app: App, state: SheetState, act: (ask
 }
 
 export async function contractsPage(app: App, root: HTMLElement): Promise<void> {
+  const resume = profileReturns.claim(app);
+  const view = await app.client.get({ kind: 'contracts' });
+  const returning = resume();
   // Keep the order and visible columns when a market reply repaints the page.
-  const state: SheetState = { details: false, payroll: { key: 's0', desc: true } };
+  const state: SheetState = returning?.state ?? { details: false, payroll: { key: 's0', desc: true } };
   let note: string | null = null;
   let busy = false;
-  const talking: Talking = new Set();
-  const paint = (v: ContractsView): void => {
+  const talking: Talking = returning?.talking ?? new Set();
+  profileReturns.remember(app, root, () => {
+    if (busy) return;
+    const drafts = new Map<string, OfferDraft>();
+    for (const tr of root.querySelectorAll<HTMLElement>('.expiring tr[data-id]')) {
+      const years = tr.querySelector<HTMLSelectElement>('select[aria-label="Years"]');
+      const hit = tr.querySelector<HTMLInputElement>('input[aria-label="Cap hit in millions"]');
+      const clause = tr.querySelector<HTMLSelectElement>('select[aria-label="Clause"]');
+      if (tr.dataset.id && years && hit) drafts.set(tr.dataset.id, { years: years.value, hit: hit.value, clause: clause?.value });
+    }
+    return { state: { ...state }, talking: new Set(talking), drafts };
+  });
+  // A market reply always uses the worker's fresh terms, even when the offer was refused.
+  const paint = (v: ContractsView, drafts?: Map<string, OfferDraft>): void => {
     let y = 0;
     try { y = window.scrollY; } catch { /* no window */ }
     const act = (ask: () => Promise<MarketReply>): void => {
@@ -277,7 +311,7 @@ export async function contractsPage(app: App, root: HTMLElement): Promise<void> 
         else paint(r.contracts);
       }).finally(() => { busy = false; });
     };
-    const expiring = v.expiring.length === 0 ? null : h('section', { class: 'panel renewals' }, h('h2', null, `Expiring · ${v.expiring.length}`), expiringTable(v, act, app, talking, state));
+    const expiring = v.expiring.length === 0 ? null : h('section', { class: 'panel renewals' }, h('h2', null, `Expiring · ${v.expiring.length}`), expiringTable(v, act, app, talking, state, drafts));
     const sheet = contractsTable(v, app, state, act);
     const toggle = h('button', {
       type: 'button', class: 'mini', 'aria-pressed': String(state.details),
@@ -299,5 +333,5 @@ export async function contractsPage(app: App, root: HTMLElement): Promise<void> 
     ].filter((x): x is HTMLElement => x !== null));
     if (y > 0) { try { window.scrollTo(0, y); } catch { /* not every host scrolls */ } }
   };
-  paint(await app.client.get({ kind: 'contracts' }));
+  paint(view, returning?.drafts);
 }

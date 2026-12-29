@@ -4,7 +4,7 @@
  */
 import {
   askAfterTalks, askToday, mayClause, moodOf, preferredYears, wantsOf, buyOutCost, cannotSign, capNext, capRoomOf, gmHeld, gmStanding, firstSeasonOf, groupOf, lowerOf, marketHit, marketProblems, nextSeasonLabel, nextUpper, upperFor, TUNING,
-  type ClubState, type GmOffer, type LeaguePlayer, type LeagueState, type LostReason, type Mood, type OfferStand, type ResignTalk, type Said, type Want,
+  type ClubState, type FreeAgent, type GmOffer, type LeaguePlayer, type LeagueState, type LostReason, type Mood, type OfferStand, type ResignTalk, type Said, type Want,
 } from '@hockey/league';
 import { addDays } from './format';
 import type { CapView, ContractRow, Potential, ContractsView, ExpiringRow, MoodWord, FreeAgentRow, FreeAgentsView, NewsLine, OffseasonView } from './protocol';
@@ -148,10 +148,14 @@ export function buyOutCostView(st: LeagueState, player: string): { hit: number; 
 /** The men of a league in the pool, by id. */
 const poolOf = (st: LeagueState) => st.freeAgents ?? [];
 
+// Sign gives a one-year deal. The list, profile and hover card must quote the same terms.
+const outright = (st: LeagueState) => st.market?.step === 'done' || (st.market?.step === 'season' && st.offseason === null);
+const poolAsk = (st: LeagueState, f: FreeAgent) => ({ years: outright(st) ? 1 : f.ask.years, capHit: askToday(st, f) });
+
 /** A man in the free-agent pool: his player, the team he left and his ask today; undefined when he is not in it. */
 export function poolMan(st: LeagueState, id: string): { player: LeaguePlayer; from: string | null; ask: { years: number; capHit: number } } | undefined {
   const f = poolOf(st).find((x) => x.player.id === id);
-  return f === undefined ? undefined : { player: f.player, from: f.from, ask: { years: f.ask.years, capHit: askToday(st, f) } };
+  return f === undefined ? undefined : { player: f.player, from: f.from, ask: poolAsk(st, f) };
 }
 
 const typeOf = (p: LeaguePlayer): string | null => (p.position === 'G' ? null : p.style?.primary ?? null);
@@ -163,11 +167,9 @@ export function freeAgentsView(st: LeagueState): FreeAgentsView {
   const bids = new Map<string, number>();
   for (const b of m?.bids ?? []) bids.set(b.player, (bids.get(b.player) ?? 0) + 1);
   const offers = new Map<string, GmOffer>((m?.offers ?? []).map((o) => [o.player, o] as const));
-  const canSign = m !== undefined && (step === 'done' || (step === 'season' && st.offseason === null));
   const rows: FreeAgentRow[] = poolOf(st).map((f) => {
     const p = f.player;
-    // Sign gives one year, so a man who can be signed outright asks for one.
-    const ask = { years: canSign ? 1 : f.ask.years, capHit: askToday(st, f) };
+    const ask = poolAsk(st, f);
     const o = offers.get(p.id);
     const standing = m === undefined ? 0 : gmStanding(st, groupOf(p.position), p.id, true);
     return {
@@ -196,7 +198,7 @@ export function freeAgentsView(st: LeagueState): FreeAgentsView {
   return {
     step, day: m?.step === 'fa' ? m.day : 0, days: TUNING.market.fa.days, rows, cap: capView(st), auto: m?.auto === true,
     canBid: step === 'fa',
-    canSign,
+    canSign: outright(st),
   };
 }
 

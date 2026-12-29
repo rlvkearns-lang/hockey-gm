@@ -13,7 +13,7 @@ import { logoMark } from './logos';
 import type { App } from './app';
 import { endBadge } from './badges';
 import { chip, h, playerLink, potStars } from './dom';
-import { cell, heldCell, offerForm, refusalLabel, runMarket, spaceCell } from './market';
+import { cell, heldCell, marketVisits, offerForm, refusalLabel, runMarket, spaceCell } from './market';
 import { sortableTable, type Column } from './table';
 
 const wide = (): boolean => { try { return window.matchMedia('(min-width: 1280px)').matches; } catch { return false; } };
@@ -22,15 +22,32 @@ const POSITIONS: ['All' | 'F' | 'D' | 'G', string][] = [['All', 'All positions']
 
 /** The page's own filters and the man chosen, kept while the page is open. */
 type Pick = { pos: 'All' | 'F' | 'D' | 'G'; fits: boolean; sel: string | null };
+type ReturnVisit = {
+  pick: Pick; sort: { key: string; desc: boolean };
+  draft?: { years: string; hit: string };
+};
+const profileReturns = marketVisits<ReturnVisit>();
 
 export async function freeAgentsPage(app: App, root: HTMLElement): Promise<void> {
-  const pick: Pick = { pos: 'All', fits: false, sel: null };
+  const resume = profileReturns.claim(app);
+  let view: FreeAgentsView = await app.client.get({ kind: 'freeAgents' });
+  const returning = resume();
+  const pick: Pick = returning?.pick ?? { pos: 'All', fits: false, sel: null };
+  const selected = pick.sel;
+  let draft = returning?.draft;
   let note: string | null = null;
   let busy = false;
-  let sort = { key: 'ovr', desc: true };
+  let sort = returning?.sort ?? { key: 'ovr', desc: true };
   let editor: HTMLElement | undefined;
   let observer: ResizeObserver | undefined;
-  let view: FreeAgentsView = await app.client.get({ kind: 'freeAgents' });
+  profileReturns.remember(app, root, () => {
+    if (busy) return;
+    const years = editor?.querySelector('select'), hit = editor?.querySelector('input');
+    return {
+      pick: { ...pick }, sort,
+      draft: years && hit ? { years: years.value, hit: hit.value } : undefined,
+    };
+  });
 
   const mineTeam = (): string | null => app.summary?.userClub ?? null;
 
@@ -46,6 +63,11 @@ export async function freeAgentsPage(app: App, root: HTMLElement): Promise<void>
         r.mine === null ? null : h('button', { type: 'button', class: 'mini', 'data-act': 'withdraw', onclick: () => act(() => app.client.withdrawBid(r.id)) }, 'Withdraw'),
       ].filter((x): x is HTMLButtonElement => x !== null),
     });
+    // Apply raw entries only to the same player if still available in the fresh pool.
+    if (draft && selected === r.id) {
+      form.years.value = draft.years;
+      form.hit.value = draft.hit;
+    }
     const space = (): void => {
       const after = r.room - form.terms().capHit;
       left.textContent = `Space after ${capM(after, 1)}`;
@@ -101,11 +123,12 @@ export async function freeAgentsPage(app: App, root: HTMLElement): Promise<void>
       { key: 'type', class: 'c-type', label: 'Type', value: (r) => r.type ?? '', align: 'left', last: (r) => r.type === null, render: (r) => (r.type === null ? '' : h('span', { title: r.type }, typeAbbr(r.type) ?? r.type)) },
       { key: 'ovr', label: 'OVR', title: 'Overall rating', value: (r) => r.overall, class: 'c-ovr strong' },
       ...(grows ? [{ key: 'pot', class: 'c-pot', label: 'POT', title: 'Potential', value: (r: FreeAgentRow) => r.potential?.stars ?? 0, render: (r: FreeAgentRow) => (r.potential === null ? '' : potStars(r.potential.stars, r.potential)) }] : []),
-      { key: 'status', class: 'c-status', label: 'Status', value: () => 'UFA', align: 'left', sortable: false, render: () => endBadge('UFA') },
+      { key: 'status', class: 'c-status', label: 'Status', value: (r) => r.lost ? 'Signed' : 'UFA', align: 'left', sortable: false,
+        render: (r) => r.lost ? 'Signed' : endBadge('UFA') },
       { key: 'from', class: 'c-from', label: 'From', value: (r) => r.from ?? '', align: 'left', render: (r) => (r.from === null ? '—' : chip(r.from)) },
       {
-        key: 'ask', label: 'Asks', class: 'c-ask', value: (r) => r.ask.capHit, align: 'left',
-        render: (r) => !v.canBid || r.lost !== null ? termsText(r.ask) :
+        key: 'ask', label: 'Asks', class: 'c-ask', value: (r) => r.ask.capHit, last: (r) => r.lost !== null, align: 'left',
+        render: (r) => r.lost ? '—' : !v.canBid ? termsText(r.ask) :
           h('button', { type: 'button', class: 'fa-terms', 'aria-label': `Offer terms for ${r.name}, asks ${termsText(r.ask)}`,
             onclick: () => choose(r) }, termsText(r.ask)),
       },
@@ -195,4 +218,5 @@ export async function freeAgentsPage(app: App, root: HTMLElement): Promise<void>
     if (y > 0) { try { window.scrollTo(0, y); } catch { /* not every host scrolls */ } }
   };
   paint();
+  draft = undefined;
 }

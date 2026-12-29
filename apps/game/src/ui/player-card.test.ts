@@ -615,6 +615,32 @@ describe('the card on the page', () => {
     expect(location.hash).toBe('#/player/1');
   });
 
+  it.each(['free-agents', 'contracts'])('a hold preview on %s visits through the original name so the offer can be restored', async page => {
+    a.closest('main')!.classList.add('page-' + page);
+    const visit = vi.fn((e: MouseEvent) => e.preventDefault());
+    a.addEventListener('click', visit);
+    touch(a, 'touchstart');
+    await at(500);
+    touch(a, 'touchend');
+    const preview = cards()[0]!.querySelector('.pc-name-link')!;
+    touch(preview, 'touchstart');
+    touch(preview, 'touchend');
+    expect(fire(preview, 'click').defaultPrevented).toBe(true);
+    expect(visit).toHaveBeenCalledTimes(1);
+    expect(cards()).toHaveLength(0);
+  });
+
+  it('opening a market preview in another tab leaves the original name alone', async () => {
+    a.closest('main')!.classList.add('page-contracts');
+    const visit = vi.fn();
+    a.addEventListener('click', visit);
+    fire(a, 'mouseover');
+    await at(351);
+    const preview = cards()[0]!.querySelector('.pc-name-link')!;
+    expect(fire(preview, 'click', { ctrlKey: true }).defaultPrevented).toBe(false);
+    expect(visit).not.toHaveBeenCalled();
+  });
+
   it('keyboard: Tab reaches the card\'s link, which keeps the card up; Escape closes it and gives focus back', async () => {
     const anchor = link(a) as HTMLAnchorElement;
     anchor.focus();

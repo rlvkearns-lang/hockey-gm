@@ -46,3 +46,16 @@ it('keeps the team on a single-team season and on playoff numbers after a trade'
   expect(root.querySelector('.strip-team b')!.textContent).toBe('VAN');
   expect(root.querySelector('.pl-strip')!.textContent).toContain('SV%.950GAA1.50');
 });
+
+it('links each team behind an unsigned player’s combined line and keeps the asking terms', async () => {
+  const view = playerView(state, skater);
+  const unsigned = { ...view, club: '', mine: false, deployment: undefined, teams: ['TOR', 'VAN'],
+    freeAgent: { from: 'VAN', ask: { years: 2, capHit: 3_000_000 } } };
+  const root = document.createElement('div');
+  await playerPage({ client: { get: async () => unsigned }, summary: null } as unknown as App, root, [skater]);
+  const teams = root.querySelectorAll<HTMLAnchorElement>('.pl-facts .teams-season a');
+  expect([...teams].map(a => a.hash)).toEqual(['#/club/TOR', '#/club/VAN']);
+  expect(root.querySelector('.pl-facts')!.textContent).toContain('Asks');
+  expect(root.querySelector('.pl-facts')!.textContent).toContain('Last team');
+  expect(root.querySelector('.pl-facts')!.textContent).not.toContain('Next game');
+});

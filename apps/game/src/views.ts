@@ -193,8 +193,8 @@ export function home(st: LeagueState): HomeView {
   const teamByAssists = [...mineSk].sort((a, b) => b.a - a.a || b.p - a.p);
   // The team's goalies keep the league's minimum-games rule when one of them passes it, else every goalie who has played.
   const mineGk = t.goalies.filter((g) => g.club === st.userClub);
-  const mineQualified = mineGk.filter((g) => g.gp >= t.minGp);
-  const teamGk = (mineQualified.length > 0 ? mineQualified : mineGk.filter((g) => g.gp > 0)).sort(bySave).slice(0, 5);
+  const teamMinGp = mineGk.some(g => g.gp >= t.minGp) ? t.minGp : 1;
+  const teamGk = mineGk.filter(g => g.gp >= teamMinGp).sort(bySave).slice(0, 5);
   const goalieRow = (g: GoalieTotal): Leader => ({ ...line(g), value: pct3(g.savePct) });
   return {
     summary: sum,
@@ -221,7 +221,7 @@ export function home(st: LeagueState): HomeView {
       points: lead(mineSk, (x) => x.p), goals: lead(teamByGoals, (x) => x.g), assists: lead(teamByAssists, (x) => x.a),
       savePct: teamGk.map(goalieRow),
     },
-    scoring, teamScoring,
+    scoring, teamScoring, goalieMinGp: { league: league.minGp, team: teamMinGp },
     topScorers: skaterTotals(st, { club: st.userClub, playoffs: teamScoring === 'playoffs' }).slice(0, 8)
       .map((x) => ({ ...line(x), g: x.g, a: x.a, p: x.p, plusMinus: x.plusMinus })),
     last5: lastFive(st, played, id => who.get(id)?.p ?? free.get(id)),

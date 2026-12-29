@@ -318,6 +318,19 @@ async function checkRenewals(page) {
     await cancel.tap();
     assert(await buy.evaluate(el => el === document.activeElement));
   }
+  const row = page.locator('.renewals tr[data-id]:has(.offer)').first();
+  const id = await row.getAttribute('data-id');
+  const draft = page.locator(`.renewals tr[data-id="${id}"]`);
+  const hit = draft.locator('input[aria-label="Cap hit in millions"]');
+  await hit.fill('4.321');
+  await page.locator('.expiring th[data-key="age"] button').tap();
+  assert.equal(await hit.inputValue(), '4.321');
+  await draft.locator('a.plink').first().tap();
+  await page.locator('.pl-banner').waitFor();
+  await page.locator('.back a').first().tap();
+  await page.locator('.renewals tr.talk-row').first().waitFor();
+  assert.equal(await hit.inputValue(), '4.321');
+  assert.equal(await page.locator('.expiring th[aria-sort]').getAttribute('data-key'), 'age');
 }
 
 // Keep the selected player and unsent bid together across table redraws
@@ -346,6 +359,17 @@ async function checkFreeAgents(page) {
       width + 'px inaccessible free agent controls');
     assert(await page.locator('.fa-board .table-wrap').evaluate(el => el.scrollWidth <= el.clientWidth + 1),
       width + 'px free agents need sideways scrolling');
+    if (width === 390 || width === 1440) {
+      await form.locator('a.plink').first().tap();
+      await page.locator('.pl-banner').waitFor();
+      assert.match(await page.locator('.pl-bio').innerText(), /free agent/i);
+      assert.match(await page.locator('.pl-strip').textContent(), /GP[1-9]/);
+      await page.goBack();
+      await form.waitFor();
+      assert.equal(await form.getAttribute('data-man'), player);
+      assert.equal(await hit.inputValue(), '10.125');
+      assert.equal(await page.locator('.fa th[aria-sort]').getAttribute('data-key'), 'age');
+    }
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator('.fa-form-row .offer-form').waitFor();

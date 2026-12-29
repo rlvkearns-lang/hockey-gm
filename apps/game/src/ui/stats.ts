@@ -14,8 +14,13 @@ import { sortableTable, type Column } from './table';
 /** The last query of each tab, so coming back to Stats keeps the view; the club and season filters are shared. */
 const last: { skaters: StatsQuery | null; goalies: StatsQuery | null; club?: string; playoffs: boolean } = { skaters: null, goalies: null, playoffs: false };
 
-/** Sets the memory the page opens from: regular season, first page, no position filter, the sort descending, a team or all. */
-export function presetStats(q: { who: 'skaters' | 'goalies'; club?: string; sort: string; rookies?: boolean }, playoffs = false): void {
+// A Home cutoff belongs to this board and game state. Only a manual minimum persists across filters and games.
+type BoardMinimum = { minGp: number; summary: App['summary'] };
+let boardMinimum: BoardMinimum | undefined;
+
+/** Open the board's first page with the same team, phase and descending sort. */
+export function presetStats(q: { who: 'skaters' | 'goalies'; club?: string; sort: string; rookies?: boolean }, playoffs = false, minimum?: BoardMinimum): void {
+  boardMinimum = minimum;
   last[q.who] = { who: q.who, playoffs, club: q.club, pos: undefined, rookies: q.rookies === true ? true : undefined, sort: q.sort, desc: true, page: 0 };
   last.club = q.club;
   last.playoffs = playoffs;
@@ -143,9 +148,11 @@ export async function statsPage(app: App, root: HTMLElement, args: string[]): Pr
   // Replies can land out of order (two quick clicks): only the newest request's reply is drawn.
   let asked = 0;
   async function load(focusKey?: string, pageChanged = false): Promise<void> {
+    if (boardMinimum && (boardMinimum.summary !== app.summary || last.club !== q.club || last.playoffs !== q.playoffs)) boardMinimum = undefined;
+    const minimum = q.minGp ?? (who === 'goalies' && q.sort === 'savePct' ? boardMinimum?.minGp : undefined);
     last[who] = q; last.club = q.club; last.playoffs = q.playoffs;
     const n = ++asked;
-    const v: StatsView = await app.client.get({ kind: 'stats', query: { ...q, includeSecondary: who === 'skaters' } });
+    const v: StatsView = await app.client.get({ kind: 'stats', query: { ...q, minGp: minimum, includeSecondary: who === 'skaters' } });
     if (n !== asked) return;
     q = { ...v.query, minGp: q.minGp };
     if (q.minGp === undefined) minGp.placeholder = String(v.query.minGp);
@@ -183,6 +190,11 @@ export async function statsPage(app: App, root: HTMLElement, args: string[]): Pr
   club.addEventListener('change', () => { q = { ...q, club: club.value === '' ? undefined : club.value, page: 0 }; void load(); });
   pos.addEventListener('change', () => { q = { ...q, pos: pos.value === '' ? undefined : pos.value, page: 0 }; void load(); });
   rookies.addEventListener('change', () => { q = { ...q, rookies: rookies.checked ? true : undefined, page: 0 }; void load(); });
-  minGp.addEventListener('change', () => { const n = Math.floor(Number(minGp.value)); q = { ...q, minGp: minGp.value === '' || !Number.isFinite(n) ? undefined : Math.max(0, n), page: 0 }; void load(); });
+  minGp.addEventListener('change', () => {
+    if (who === 'goalies') boardMinimum = undefined;
+    const n = Math.floor(Number(minGp.value));
+    q = { ...q, minGp: minGp.value === '' || !Number.isFinite(n) ? undefined : Math.max(0, n), page: 0 };
+    void load();
+  });
   await load();
 }

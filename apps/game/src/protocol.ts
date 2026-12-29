@@ -263,6 +263,8 @@ export type HomeView = {
   leaders: { points: Leader[]; goals: Leader[]; assists: Leader[]; savePct: Leader[]; rookies: Leader[] };
   /** The same five lists for the user's team only. */
   teamLeaders: { points: Leader[]; goals: Leader[]; assists: Leader[]; savePct: Leader[]; rookies: Leader[] };
+  /** Minimum appearances for each Home save percentage board, including the team fallback. */
+  goalieMinGp?: { league: number; team: number };
   /** What `leaders` counts: playoff scoring once a playoff game is in the books, else the regular season. */
   scoring: 'regular' | 'playoffs';
   /** What `teamLeaders` and `topScorers` count: playoffs when `scoring` is and the user's team has played in them. */

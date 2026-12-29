@@ -77,6 +77,15 @@ describe('regular season and off-season', () => {
 });
 
 describe('after the playoffs', () => {
+  it('keeps the league playoff save threshold separate from a non-playoff team’s regular season', () => {
+    const v = homeView(as(done, outClub));
+    const max = Math.max(...goalieTotals(done, { playoffs: true }).map(g => g.gp));
+    expect(done.records[outClub]!.gp).toBe(84);
+    expect(v.goalieMinGp).toEqual({ league: Math.ceil(max * 0.3), team: 26 });
+    expect(v.teamLeaders.savePct.length).toBeGreaterThan(0);
+    expect(v.teamLeaders.savePct.every(g => g.gp >= 26)).toBe(true);
+  });
+
   it('league leaders are the playoff totals', () => {
     const v: HomeView = homeView(done);
     expect(v.scoring).toBe('playoffs');

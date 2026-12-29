@@ -321,7 +321,10 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     const page = ROUTES[r] ?? newGamePage;
     if (r !== 'player' && r !== 'prospect' && r !== 'new') {
       const label = r === 'club' ? 'Roster' : NAV.find((n) => n.route === r)?.label ?? TITLES[r] ?? r;
-      app.from = { hash: `#/${[r, ...args].join('/')}`, label };
+      // A profile detour belongs to the same market visit. Keep its identity
+      // so unsent terms can return without leaking into a fresh visit.
+      const hash = `#/${[r, ...args].join('/')}`;
+      if ((r !== 'contracts' && r !== 'free-agents') || app.from?.hash !== hash) app.from = { hash, label };
     }
     const where = [r, ...args].join('/');
     const man = r === 'player' || r === 'prospect';
