@@ -5,7 +5,7 @@
 import { dayHead, ord, initialName, monthDay, record } from '../format';
 import type { HomeView, Leader, ScorerRow } from '../protocol';
 import type { App } from './app';
-import { clubHref, clubName, h, playerLink, shortName, teamDate } from './dom';
+import { clubHref, clubName, h, isPlainClick, playerLink, shortName, teamDate } from './dom';
 import { logoMark } from './logos';
 import { presetStats } from './stats';
 import { boxHref, outcomeOf, resultCell, resultLetter, suffix } from './games';
@@ -171,7 +171,7 @@ function lastGame(v: HomeView): HTMLElement {
 }
 
 function news(v: HomeView): HTMLElement {
-  return h('section', { class: 'panel home-news' }, h('h2', null, 'News'),
+  return h('section', { class: 'panel home-news' }, h('h2', { tabindex: -1 }, 'News'),
     v.news.length === 0 ? h('p', { class: 'empty' }, 'Nothing yet') : h('ul', { class: 'news' }, ...v.news.map((n) => h('li', { class: `news-${n.kind}` },
       h('span', { class: 'when' }, monthDay(n.date)),
       h('span', { class: 'news-text' }, ...newsText(n)),
@@ -402,6 +402,14 @@ export async function homePage(app: App, root: HTMLElement): Promise<void> {
     ['Scored', 'Power play goals per opportunity', pp?.chances ? pp.goals + '/' + pp.chances : '—'],
     ['Allowed', 'Goals allowed per opposing power play', pp?.penalties ? pp.allowed + '/' + pp.penalties : '—'],
   ] as const;
+  const newsPanel = news(v);
+  const newsLink = h('a', { href: '#/home' }, 'News  ›');
+  newsLink.addEventListener('click', e => {
+    if (!isPlainClick(e)) return;
+    e.preventDefault();
+    newsPanel.scrollIntoView?.();
+    newsPanel.querySelector('h2')?.focus({ preventScroll: true });
+  });
   root.append(weekStrip(app, v, me),
     h('div', { class: 'home-grid' },
       h('div', { class: 'col' }, headline(v)),
@@ -414,7 +422,6 @@ export async function homePage(app: App, root: HTMLElement): Promise<void> {
         h('div', { class: 'rate-detail' }, ...extra.map(([label, description, value]) =>
           h('span', null, h('span', { 'aria-hidden': 'true' }, label),
             h('span', { class: 'sr-only' }, description + ' '), h('strong', null, value))))),
-      h('div', { class: 'home-jumps' }, h('a', { href: '#/stats' }, 'League leaders  ›'),
-        h('a', { href: '#/home', onclick: (e: Event) => { e.preventDefault(); root.querySelector('.home-news')?.scrollIntoView(); } }, 'News  ›'))),
-    ticker(v, me) ?? '', h('div', { class: 'home-grid more-home' }, news(v), leaders(v, me)));
+      h('div', { class: 'home-jumps' }, h('a', { href: '#/stats' }, 'League leaders  ›'), newsLink)),
+    ticker(v, me) ?? '', h('div', { class: 'home-grid more-home' }, newsPanel, leaders(v, me)));
 }

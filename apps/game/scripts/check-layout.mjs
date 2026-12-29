@@ -1567,6 +1567,43 @@ async function checkLeagueStats(page) {
 
 // Open Menu through both navigation bars. All destinations should be in
 // reach without scrolling on a small portrait phone and a wide landscape one.
+async function checkKeyboard(page) {
+  await page.goto(game);
+  await page.locator('.pick:has(input[value="VAN"])').click();
+  await page.locator('#seed').fill('7');
+  await page.locator('#start').click();
+  const rows = page.locator('a.r-div:visible');
+  await rows.first().waitFor();
+  await rows.first().focus();
+  for (let i = 1; i < await rows.count(); ++i) {
+    await page.keyboard.press('Tab');
+    assert(await rows.nth(i).evaluate(row => {
+      const r = row.getBoundingClientRect();
+      return row === document.activeElement && r.bottom <= document.querySelector('.bbar').getBoundingClientRect().top;
+    }), 'Home standings focus behind the phone tabs');
+  }
+  await page.locator('.home-jumps a[href="#/home"]').press('Enter');
+  await page.locator('.home-news h2:focus').waitFor();
+
+  await page.setViewportSize({ width: 568, height: 302 });
+  await page.locator('.bbar a[href="#/lines"]').press('Enter');
+  const centre = page.locator('.even-board .slots-forwards .slot-body .chip').nth(1);
+  await centre.evaluate(el => el.scrollIntoView({ block: 'center' }));
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await centre.focus();
+  const card = page.locator('#pc-card');
+  await card.waitFor();
+  assert(await centre.evaluate(el => {
+    const r = el.getBoundingClientRect();
+    const c = document.querySelector('#pc-card').getBoundingClientRect();
+    return r.bottom <= c.top || c.bottom <= r.top || r.right <= c.left || c.right <= r.left;
+  }), 'Lineup preview covers the focused centre');
+  await page.keyboard.press('Tab');
+  await card.locator('a:focus').waitFor();
+  await page.keyboard.press('Escape');
+  assert(await centre.evaluate(el => el === document.activeElement));
+}
+
 async function checkMenu(page) {
   await page.goto(game);
   await page.locator('#start').tap();
@@ -1620,6 +1657,8 @@ async function runAt(run, width, height) {
 }
 
 try {
+  await runAt(checkKeyboard, 390, 844);
+  console.log('Home and Lineup keyboard navigation passed');
   await runAt(checkMenu, 390, 844);
   console.log('Menu navigation passed');
   for (const team of ['VAN', 'MTL', 'DET']) {

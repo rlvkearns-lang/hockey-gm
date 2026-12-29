@@ -15,6 +15,13 @@
 }
 /* Short and long views share the same horizontal origin on desktop. */
 html {scrollbar-gutter:stable}
+/* Keep keyboard targets between the sticky header and the phone tabs. */
+@media (max-width:900px) {
+  html {scroll-padding-bottom:calc(64px + env(safe-area-inset-bottom, 0px))}
+}
+@media (min-width:701px) {
+  html:has(main :focus-visible) {scroll-padding-top:86px}
+}
 /* boot focuses the route title to announce navigation. Keep the ring on controls. */
 .page h1[tabindex="-1"]:focus {outline:none}
 .mast {display:none}

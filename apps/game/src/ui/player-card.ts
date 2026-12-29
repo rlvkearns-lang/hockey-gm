@@ -44,7 +44,7 @@ export type PlayerCards = {
 type Rect = { left: number; right: number; top: number; bottom: number };
 
 /** Where the card goes: below the name (above when there is no room below), its left edge at the name, shifted left to stay in the window. */
-export function cardPlace(r: Rect, size: { w: number; h: number }, win: { w: number; h: number }): { left: number; top: number; width: number } {
+export function cardPlace(r: Rect, size: { w: number; h: number }, win: { w: number; h: number }, keyboard = false): { left: number; top: number; width: number; maxHeight?: number } {
   const m = win.w < 600 ? 16 : 8;
   const width = Math.max(0, Math.min(size.w, win.w - 2 * m));
   const left = Math.max(m, Math.min(r.left, win.w - m - width));
@@ -52,6 +52,14 @@ export function cardPlace(r: Rect, size: { w: number; h: number }, win: { w: num
   const roomBelow = win.h - 8 - below, roomAbove = r.top - GAP - 8;
   let top = roomBelow >= size.h || (roomAbove < size.h && roomBelow >= roomAbove) ? below : above;
   top = Math.max(8, Math.min(top, win.h - 8 - size.h));
+  // A preview opens automatically on Tab. Leave the focused player visible
+  // beside it, or scroll the card itself if neither side fits.
+  if (keyboard && Math.max(roomAbove, roomBelow) < size.h) {
+    if (r.right + GAP + width <= win.w - m) return { left: r.right + GAP, top, width };
+    if (r.left - GAP - width >= m) return { left: r.left - GAP - width, top, width };
+    const maxHeight = Math.floor(Math.max(roomAbove, roomBelow));
+    if (maxHeight >= 56) return { left, top: roomAbove > roomBelow ? 8 : below, width, maxHeight };
+  }
   return { left, top, width };
 }
 
@@ -154,10 +162,13 @@ export function playerCards(deps: CardDeps): PlayerCards {
 
   function draw(el: HTMLElement, c: PlayerCard | ProspectPanelView): void {
     card.replaceChildren(...('row' in c ? prospectContent(c) : content(c)));
+    card.style.maxHeight = '';
     card.style.left = '0px'; card.style.top = '0px'; card.style.width = `${Math.min(CARD_W, window.innerWidth - 32)}px`;
     document.body.append(card);
     const r = el.getBoundingClientRect();
-    const p = cardPlace(r, { w: CARD_W, h: card.offsetHeight }, { w: window.innerWidth, h: window.innerHeight });
+    const p = cardPlace(r, { w: CARD_W, h: card.offsetHeight }, { w: document.documentElement.clientWidth || window.innerWidth, h: window.innerHeight }, document.activeElement === el && focusVisible(el));
+    if (p.maxHeight !== undefined) card.style.maxHeight = p.maxHeight + 'px';
+    card.scrollTop = 0;
     card.style.left = `${p.left}px`; card.style.top = `${p.top}px`; card.style.width = `${p.width}px`;
     el.setAttribute('aria-describedby', card.id);
     visible = true;

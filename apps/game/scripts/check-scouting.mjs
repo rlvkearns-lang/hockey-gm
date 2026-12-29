@@ -92,6 +92,37 @@ async function interview(page, find) {
   console.log('Interview, scout, keyboard jump and phone return passed');
 }
 
+async function gmReplies(page, find) {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(game.href + '#/trades/CHI');
+  const answer = find('.tr-answer');
+  async function inspect(kind) {
+    const reply = find('.tr-answer[data-kind="' + kind + '"]');
+    const link = reply.locator('a.plink').first();
+    await link.waitFor();
+    const before = await reply.innerText();
+    await link.tap();
+    await find('.pl-banner').waitFor();
+    await page.goBack();
+    await find('#trade-build').waitFor();
+    assert.equal(await answer.count(), 1, kind + ' disappeared after visiting the player');
+    assert.equal(await reply.innerText(), before);
+  }
+  await find('[data-act=moving]').tap();
+  await inspect('moving');
+  await answer.locator('[data-act=load]').first().tap();
+  await find('[data-act=ask]').tap();
+  await inspect('ask');
+  const quote = answer.locator('.tc').first();
+  const players = await quote.locator('a.plink').evaluateAll(links => links.map(a => a.hash));
+  assert(players.length >= 2);
+  await quote.getByRole('button', { name: 'Load' }).tap();
+  await answer.waitFor({ state: 'detached' });
+  const loaded = await find('.tr-asset a.plink').evaluateAll(links => links.map(a => a.hash));
+  assert.deepEqual(loaded.sort(), players.sort());
+  console.log('Mobile GM replies and loading the inspected package passed');
+}
+
 async function acquireVatrano(page, find) {
   await page.goto(game.href + '#/trades/find');
   await find('[data-act=find-team]').selectOption('ANA');
@@ -142,6 +173,7 @@ async function trade(page, find) {
 try {
   await check('VAN', 7, alerts);
   await check('VAN', 5, interview);
+  await check('VAN', 7, gmReplies);
   await check('SJS', 7, trade);
   await check('SJS', 7, tradedPlayer);
 } finally {

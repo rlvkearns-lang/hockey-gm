@@ -147,10 +147,12 @@ export async function linesPage(app: App, root: HTMLElement, args: string[] = []
 
   /** True from the moment a change is sent until the page has redrawn from the league's answer: chips take no moves meanwhile. */
   let busy = false;
+  // A bench player can appear in other units too. Remember the exact destination until the save redraws.
+  let placement: SlotRef | null = null;
 
   async function send(patch: ClubPatch, done: string): Promise<boolean> {
     busy = true;
-    try { return await sendNow(patch, done); } finally { busy = false; }
+    try { return await sendNow(patch, done); } finally { busy = false; placement = null; }
   }
   async function sendNow(patch: ClubPatch, done: string): Promise<boolean> {
     let refused: Error | null = null;
@@ -203,7 +205,9 @@ export async function linesPage(app: App, root: HTMLElement, args: string[] = []
     commit(swapSlots(lineup, a, b), lineup.own[b.group].coach ? `Locked: ${slotName(b)}: ${manText(b.group, A)}` : `${slotName(a)}: ${manText(a.group, B)} · ${slotName(b)}: ${manText(b.group, A)}`);
   }
   function place(s: SlotRef, id: string): void {
-    commit(placePlayer(lineup, s, id), `${lineup.own[s.group].coach ? 'Locked: ' : ''}${slotName(s)}: ${manText(s.group, id)}`);
+    const move = placePlayer(lineup, s, id);
+    if (move) placement = s;
+    commit(move, `${lineup.own[s.group].coach ? 'Locked: ' : ''}${slotName(s)}: ${manText(s.group, id)}`);
   }
 
   const refOf = (el: HTMLElement): SlotRef => ({ group: el.dataset.group as LineGroupKey, unit: Number(el.dataset.unit), slot: Number(el.dataset.slot) });
@@ -453,7 +457,12 @@ export async function linesPage(app: App, root: HTMLElement, args: string[] = []
       : a.dataset.slot !== undefined ? `.chip[data-group="${a.dataset.group}"][data-unit="${a.dataset.unit}"][data-slot="${a.dataset.slot}"]`
       : a.dataset.tray !== undefined ? `.chip[data-tray="${a.dataset.tray}"][data-player="${a.dataset.player ?? ''}"]`
       : a.dataset.goalie !== undefined ? `.chip[data-goalie="${a.dataset.goalie}"]` : a.id ? `#${a.id}` : null;
-    if (key !== null) body.querySelector<HTMLElement>(key)?.focus({ preventScroll: true });
+    const target = key === null ? null : body.querySelector<HTMLElement>(key);
+    if (target) target.focus({ preventScroll: true });
+    else if (isTray(a) && placement) {
+      const slot = slotChip(placement);
+      if (slot && slot.dataset.player === a.dataset.player && !slot.closest('[hidden]')) slot.focus();
+    }
   }
 
   function draw(disabledAction?: HTMLButtonElement): void {

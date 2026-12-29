@@ -14,7 +14,7 @@ import { autosave } from '../store';
 import { forgetTradeDraft, readTradeDraft, saveTradeDraft } from '../trade-draft';
 import type { App } from './app';
 import { logoMark } from './logos';
-import { clubHref, h, potStars, shortName, teamHeading } from './dom';
+import { clubHref, h, isPlainClick, potStars, shortName, teamHeading } from './dom';
 import { askLines, wordsOf } from './talk';
 import { assetName, pickTeam, isGone, stateMark, takeCarried, teamHead, tradeCard } from './trade-card';
 
@@ -97,6 +97,7 @@ type Found = { draft?: boolean; team: string; teamName: string; card: CardView; 
 // invalidates the preview without writing anything to the save.
 type AssetSelection = { keys: string[]; view: TableView; query: string };
 const profileReturns = new WeakMap<App, { summary: App['summary']; pageTop: number } & (
+  | { page: 'build'; draft: string; answer: Answer }
   | { page: 'blocks'; team: string; query: string; sort: string; ascending: boolean; scroll: number }
   | { page: 'compare' }
   | (AssetSelection & { page: 'find'; other: TradeTeam | null; offers: Found | null; index: number; retention: Map<string, number>; compare: boolean; top: number })
@@ -212,6 +213,8 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   /** The address names what is shown (the deal names its team or offer), so Back from a player's page opens it again (boot writes it only for this page while it is on screen). */
   const say = (): void => { app.replaceAddress?.(here(), root); };
   const save = (): void => { saveTradeDraft(app, gameKey, { team, gives, gets, loaded, origin, labels: [...labels] }); };
+  // The same players at different retained salaries are a different proposal.
+  const answerDraft = (): string => JSON.stringify([team, origin, loaded, gives, gets]);
   const keep = (): void => { save(); say(); };
   let leaving = false;
   // Never expose a temporary, interactive copy of a tab before the router
@@ -274,6 +277,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   // Where the page opens: a deal carried from Talk or the Player page, an offer by its address, a team by its address.
   const carried = takeCarried();
   if (carried !== null) {
+    if (returning?.page === 'build') profileReturns.delete(app);
     if (carried.team === null) { gives = carried.gives; await recheck(); } else await loadDeal(carried.team, carried, carried.lines);
   } else {
     // His draft comes back at the plain address, at the address of its own team and at the address of the offer it was worked from; any other address starts fresh.
@@ -536,7 +540,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       for (const label of boxes.querySelectorAll<HTMLElement>('.tr-retain')) label.hidden = !retentionOpen;
     }
     showRetention();
-    return h('section', { class: 'tr-deal panel' },
+    const panel = h('section', { class: 'tr-deal panel' },
       boxes,
       chk === null || chk.clause.length === 0 ? null : h('div', { class: 'tr-clauses' }, ...chk.clause.map((c) => h('div', { class: `tr-clause${blocksClause ? ' blocks' : ''}`, 'data-clause': '' }, h('b', null, c.name), h('span', null, c.text)))),
       h('div', { class: 'tr-caps' }, retention,
@@ -549,6 +553,16 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       problem === null ? null : h('p', { class: 'trade-rule tr-problem', 'data-problem': '' }, problem),
       h('div', { class: 'tr-buttons' }, ...buttons),
       ans === null ? null : answerBox(ans));
+    const answer = ans;
+    if (answer && (answer.kind === 'ask' || answer.kind === 'moving' || (answer.kind === 'propose' && !answer.yes))) {
+      const summary = app.summary;
+      panel.addEventListener('click', e => {
+        if (busy || ans !== answer || summary !== app.summary || !isPlainClick(e) ||
+            !(e.target instanceof Element) || !e.target.closest('a.plink, .tr-pick-team')) return;
+        profileReturns.set(app, { page: 'build', summary, pageTop: window.scrollY, draft: answerDraft(), answer });
+      }, true);
+    }
+    return panel;
   }
 
   /** The list of an offer or a block of Find a trade, in its own view. */
@@ -1368,5 +1382,12 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   }
 
   await recheck();
+  if (carried === null && section === 'build' && !addTo && returning?.page === 'build' &&
+      returning.summary === app.summary && returning.draft === answerDraft()) {
+    pageReturn = returning;
+    // Use the latest words available. A pending writer belongs to the previous page.
+    const { answer } = returning;
+    ans = answer.said ? { ...answer, said: { ...answer.said, ask: null } } : answer;
+  }
   paint();
 }
