@@ -4,6 +4,7 @@ import { draftYear } from './draft';
 import { gameOf } from './games';
 import { attrValues, makeupOf, personalityOf } from './makeup';
 import { isRealProspect } from './prospects';
+import { clean, SAID_MAX } from './said';
 import { INTERVIEW_CAP, todayOf } from './talk';
 import type { LeagueState, Prospect } from './types';
 import { hashString } from './util';
@@ -34,7 +35,7 @@ const ask = (question: string, ...replies: string[]): Question => {
 // Keep delivery separate from the read. If another kid already gave that
 // answer, draw on a different detail of this situation and why it matters.
 // The two halves must work together within this question. They never cross
-// subjects, and the host only sees phrasings of the one selected answer.
+// subjects. These written options are only used without a live reply.
 type Angles = { starts: string[]; reasons: string[] };
 const vary = (q: Question, starts: string[], reasons: string[]): Question => ({ ...q, angles: { starts, reasons } });
 
@@ -735,16 +736,96 @@ function optionFor(st: LeagueState, id: string, key: string): Option | undefined
   return p && options(st, p, interviewFor(st, id)?.turns ?? []).find(x => x.key === key);
 }
 
-/** A voice may select phrasing only. Neither user nor model supplies words or facts. */
+/** Give the writer the prospect's perspective, not the fallback dialogue,
+ * private reports, ability scores or the GM's other interviews. The question
+ * fixes the hockey decision, including the outlet the follow-up challenges. */
+function voiceFacts(st: LeagueState, p: Prospect, option: Option) {
+  const { name, team, league, position, shoots } = p;
+  const { subject, question, key } = option;
+  const goalie = position === 'G';
+  const defender = position === 'LD' || position === 'RD';
+  const side = shoots === 'R' ? 'right' : 'left';
+  const self = personalityOf(st.seed, p.id);
+  const tools = attrValues(p, st.seed);
+  const disposition = {
+    inConversation: self.quiet > .65 ? 'careful with an unfamiliar GM' : self.lead > self.quiet ? 'comfortable speaking first' : 'listens before weighing in',
+    underPressure: self.temper > self.team ? 'may need a moment to reset' : 'looks for the next job',
+    priority: self.ego > .75 ? 'earning a bigger assignment' : self.loyal > .8 ? 'protecting the guys around him'
+      : self.team > self.ego ? 'making the next play easier for a teammate' : 'showing what he can do himself',
+  };
+  // These are preferences, not events. In particular a box score can't
+  // establish who missed an assignment, or how a puck went in.
+  const approach = () => {
+    switch (subject) {
+      case 'his first pass': return position[0] !== shoots ? 'first outlet on a rim is his centre on the backhand' : 'first outlet on a rim is his winger on the wall';
+      case 'his gap control': return tools.stickChecking! > tools.bodyChecking! ? 'closing with his reach' : 'taking away space with his body';
+      case 'his shot selection': return defender ? 'getting a point shot through traffic' : tools.acceleration! > 0 ? 'shooting in stride' : 'getting inside the dots before shooting';
+      case 'his passing under pressure': return tools.vision! > tools.puckHandling! ? 'spotting a late option before the puck arrives' : 'drawing a defender before moving the puck';
+      case 'his rebound control': return tools.glove! > tools.blocker! ? 'catching pucks cleanly' : 'directing rebounds away from the middle';
+      case 'his depth in the crease': return tools.lateral! > tools.positioning! ? 'trusts his push back across' : 'wants to be set early';
+      case 'his play away from the puck': return defender ? 'arriving at the net front in time' : position === 'C' ? 'supporting his defence down low' : 'getting back on the weak side';
+      case 'his net drives': return tools.balance! > tools.speed! ? 'holding his ground in contact' : 'beating the defender to the inside';
+      case 'his rush game': return tools.speed! > tools.puckHandling! ? 'turning a defender with speed' : 'moving the puck across his body';
+      case 'how he talks to teammates': return goalie ? 'communicating on retrievals behind the net' : defender ? 'helping his partner on the breakout' : 'timing a pass with a linemate';
+      default: return self.quiet > 0 ? 'working through a mistake himself before discussing it' : 'checking a mistake with someone who had a different angle';
+    }
+  };
+  // A follow-up is still about the same night, even after another month.
+  const played = Number(key.split('.')[1]);
+  const games = Array.from({ length: Math.min(5, played) }, (_, i) => {
+    const g = gameOf(p, st.seed, st.season, played - i - 1);
+    const fixture = { date: g.date, opponent: g.opponent, away: g.away };
+    return goalie ? { ...fixture, shotsAgainst: g.sa, goalsAgainst: g.ga }
+      : { ...fixture, iceTime: g.toi, goals: g.g, assists: g.a, shots: g.s };
+  });
+  const history = (interviewFor(st, p.id)?.turns ?? []).map(({ question, reply, date }) => ({ question, reply, date }));
+  return {
+    speaker: { name, team, league, position, ...(goalie ? { catches: side } : { shoots: side }) },
+    disposition, approach: approach(), subject, question, followUp: key.endsWith('.next'), history, games,
+  };
+}
+
+export type InterviewVoice = { k: string; facts: ReturnType<typeof voiceFacts> };
+
+export function interviewVoice(st: LeagueState, id: string, key: string): InterviewVoice | undefined {
+  const p = st.prospects?.find(x => x.id === id);
+  const option = optionFor(st, id, key);
+  if (!p || !option) return;
+  const facts = voiceFacts(st, p, option);
+  const stamp = JSON.stringify([st.seed, st.userClub, id, todayOf(st), key, facts]);
+  return { k: 'interview:' + hashString(stamp), facts };
+}
+
+// The live writer is untrusted. Even when a model's wording is accepted,
+// it cannot change the recorded question, subject, scout check or outcome.
+function freshReply(st: LeagueState, text: string): string | undefined {
+  if (typeof text !== 'string' || text.length > SAID_MAX || /[<>\u0000-\u0008\u000e-\u001f]/.test(text)) return;
+  const reply = clean(text);
+  if (!/\p{L}/u.test(reply)) return;
+  const normalize = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  const whole = normalize(reply);
+  const parts = new Set(reply.split(/(?<=[.?!]) /).map(normalize).filter(part => part.length >= 25));
+  for (const record of st.talk?.interviews ?? []) {
+    if (record.team !== st.userClub) continue;
+    for (const previous of record.turns) {
+      if (whole === normalize(previous.reply) || previous.reply.split(/(?<=[.?!]) /).some(s => parts.has(normalize(s)))) return;
+    }
+  }
+  return reply;
+}
+
+/** Offline and older clients can still choose a written alternative. */
 export function interviewOptions(st: LeagueState, id: string, key: string): string[] {
   return optionFor(st, id, key)?.replies ?? [];
 }
 
-export function interviewTurn(st: LeagueState, id: string, key: string, choice = 0): LeagueState {
+export function interviewTurn(st: LeagueState, id: string, key: string, choice = 0, generated?: { k: string; text: string }): LeagueState {
   const option = optionFor(st, id, key);
   if (!st.talk || !option || !Number.isSafeInteger(choice) || choice < 0 || choice >= option.replies.length) return st;
+  if (generated !== undefined && (!generated || interviewVoice(st, id, key)?.k !== generated.k)) return st;
   const { question, focus, subject } = option;
-  const turn = { key, date: todayOf(st), question, reply: option.replies[choice]!, focus, subject };
+  const reply = (generated && freshReply(st, generated.text)) ?? option.replies[choice]!;
+  const turn = { key, date: todayOf(st), question, reply, focus, subject };
   const prior = interviewFor(st, id);
   const record = { ...prior, id, team: st.userClub, year: st.draft?.year ?? draftYear(st), turns: [...(prior?.turns ?? []), turn] };
   const interviews = [...(st.talk.interviews ?? []).filter(r => r !== prior), record].slice(-INTERVIEW_CAP);

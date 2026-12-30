@@ -13,7 +13,7 @@ export { closeSeason, openSummer, finishSummer, startNextSeason, retireChance } 
 export { lotteryOrder, draftOrder, onClock, draftPick, draftSim, setDraftAuto, draftYear, lotteryShown, revealLottery } from './draft';
 export { nextSeasonLabel } from './labels';
 export { makeRookie } from './rookies';
-export { styleName } from './makeup';
+export { styleName, personalityOf } from './makeup';
 export { TUNING } from './tuning';
 export { seasonLines, seasonSplits, careerBaseFrom, withCareers, ordinal } from './careers';
 export { seasonAwards, isRookie } from './awards';
@@ -26,7 +26,7 @@ export { type Feeling } from './scout-bits';
 export { type Standing, type Tone } from './scout-tags';
 export { SAID_MAX, clean, saidKey, keepSaid, saidFor } from './said';
 export { emptyTalk, withTalk, say, threadOf, threads, unreadCount, markRead, keepAi, remember, standingWith, earlier, todayOf as talkToday, type PersonId, type MsgKind, type Choice, type Message, type MemoKind, type Memo, type Call, type TalkState, type TradeCard } from './talk';
-export { interviewView, interviewTurn, interviewOptions, interviewFor, type InterviewTurn, type InterviewView } from './interviews';
+export { interviewVoice, type InterviewVoice, interviewView, interviewTurn, interviewOptions, interviewFor, type InterviewTurn, type InterviewView } from './interviews';
 export { checkInterview, checkOption } from './interview-check';
 export { scoutLetters, askScoutAbout, answerLetter, isThinLine } from './scout-letters';
 export { draftVoices, afterPick, aroundPick, callsOf, TWO_WORD_NICKS } from './scout-draft';

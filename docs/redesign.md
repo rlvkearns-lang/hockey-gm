@@ -1345,3 +1345,12 @@ The Features and Routes lists above track current status. Earlier entries below 
 - [x] Show one Home table at a time. Open current absences from Home, the grouped alert or Lineup. Keep the full even-strength scoring breakdown under Details. Reuse the calendar injury log.
 - [x] The game typecheck caught a nullable report passed to replaceChildren. Fixed the empty case and passed the rerun. 158 targeted tests across 19 files passed. Offline Chromium checked Home and the report at 320, 390, 880 and 1280 px, alert destinations, JSON reload and an import from the previous standalone.
 - [ ] Full game and league regression runs still pending at checkpoint.
+
+## December 29 · Private voices and broken promises
+
+- [x] Screen and layout changes are paused until Ryan supplies a design. The scheduled director has the same instruction.
+- [x] Interview turns now request original speech from the prospect’s question, hockey read, prior answers and available game lines. The numbered selector is no longer used in play. For promises, coach decisions and shared film, store the underlying event and the speaker’s intent. The simulation never waits on prose.
+- [x] A broken commitment now changes trust and the opening of future extension talks according to the individual, the shortfall and previous commitments. A negotiation in progress keeps its own mood. See the five-player replay in the director log.
+- [x] Offline install and standalone build passed. Focused checks passed for interviews (16), coach and film (33), role promises (7), and the game’s voice, role and film paths (16). The original promise test setup lacked prospects and later allowed the coach to sit all five players. It now uses the same controlled twelve forwards as the replay. One initial league typecheck ran before the voice field existed.
+- [x] Imported the five-player test save into the bundled game in Chromium with the network disabled. Verified each individual thread against its Talk preview both before and after reload. The supplied demonstration lines were written from the prompts and replayed through a test host. There is no live sampling host in this workspace.
+- [ ] Full league and game suites launched before these changes remain unfinished. They reported timing, draft clock, touch and back-navigation failures. The next director should verify broad results separately from the focused checks. A real AI host, long-term negotiations and full career replay remain to be checked.

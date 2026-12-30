@@ -119,6 +119,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     },
     // A new game or a loaded save forgets the draft clock; the autosave read when the page opens does not (a reload keeps the clock).
     // A load or new game that fails or is refused leaves the game as it was: the clock reads draft day from the worker again and goes on.
+    onVoice: () => { if (app.summary) void autosave(app.summary); },
     onGameSent: holdForGame, onGameEnd: () => { releaseGame(); void syncFromWorker(app); },
     onGame: () => { forgetSelections(); forgetStaffForm(); dropRivalWait(); if (!restoring) { clearClock(); trail = emptyTrail(); stepping = null; } },
     onDead: () => {

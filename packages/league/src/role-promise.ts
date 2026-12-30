@@ -87,7 +87,12 @@ export function promiseRole(st: LeagueState, id: string, key: string): LeagueSta
       : `I got into ${dressed} of the last ${total}. Can I get a couple in a row this time?`
     : me.quiet > me.ego ? `All right. Am I still sitting against the ${opponent}?`
       : `Put me in against the ${opponent}. I’d like to make it hard to take me back out.`;
-  return say(proposed, { from: 'them', who, prospect, kind: 'role', text });
+  const reaction = promiseReaction(st, role);
+  return say(proposed, { from: 'them', who, prospect, kind: 'role', text, voice: {
+    event: 'promise-made',
+    facts: { opponent, promised: 6, games: 10, ...(limited ? { recentGames: total, recentDressed: dressed } : {}) },
+    intent: reaction.feeling + '. ' + reaction.concern,
+  } });
 }
 
 export function roleStatus(st: LeagueState, id: string): string | undefined {
@@ -98,8 +103,65 @@ export function roleStatus(st: LeagueState, id: string): string | undefined {
   return r.played ? `${r.dressed} of ${r.played} GP · 6 promised` : '6 GP promised · 10 left';
 }
 
-/** Role commitments fade more slowly than routine questions. A player can
- * remember his rookie year at the table when his entry contract runs out. */
+// Only promises he heard here before this one. A future season or a
+// subsequent negotiation must not rewrite the reasons for an older reply.
+function previousPromise(st: LeagueState, r: RolePromise) {
+  return st.talk?.roles?.filter(old => {
+    const gap = firstYear(r.season) - firstYear(old.season);
+    return old.team === r.team && old.id === r.id && gap > 0 && gap <= 3
+      && (old.outcome === 'kept' || old.outcome === 'broken');
+  }).at(-1)?.outcome;
+}
+
+/** A private motive for the writer and the consequences for the game. The
+ * strength of today's reaction and how long he holds it are distinct. A
+ * short temper can make a near miss sting without costing years of trust.
+ * Only the engine's dated commitments and immutable personality enter here.
+ * Seasons includes the season of settlement. Negative impact is a cost. */
+export function promiseReaction(st: LeagueState, r: RolePromise) {
+  const p = personalityOf(st.seed, r.id);
+  const prior = previousPromise(st, r);
+  if (!r.outcome) {
+    const feeling = prior === 'broken' ? 'Skeptical after a previous missed commitment'
+      : prior === 'kept' ? 'Reassured by a previous opportunity that came through'
+      : p.quiet > p.ego ? 'Cautiously interested' : 'Eager to earn a regular spot';
+    return { feeling, concern: p.team > p.ego ? 'How he can help in the upcoming matchup' : 'Whether the opportunity starts next game',
+      impact: 0, seasons: 0, weight: 0 };
+  }
+  if (r.outcome === 'kept') return {
+    feeling: prior === 'broken' ? 'Relief after a previous disappointment' : 'Appreciation for the opportunity',
+    concern: p.team > p.ego ? 'Continuity with his linemates' : 'Holding his place beyond this stretch',
+    impact: 1, seasons: 3, weight: 0.6,
+  };
+  if (r.outcome !== 'broken') return { feeling: '', concern: '', impact: 0, seasons: 0, weight: 0 };
+
+  const shortfall = 6 - r.dressed;
+  const history = prior === 'broken' ? 1 : prior === 'kept' ? -0.5 : 0;
+  const sting = 0.30 + 0.09 * shortfall + 0.26 * p.ego + 0.27 * p.temper - 0.10 * p.team + 0.35 * history;
+  const impact = sting >= 1.1 ? -2 : sting >= 0.35 ? -1 : 0;
+  const years = 0.5 + 0.42 * shortfall + 0.6 * p.ego + 0.4 * p.loyal - 0.3 * p.team + history;
+  const seasons = impact ? 1 + Math.max(0, Math.min(3, Math.round(years))) : 0;
+  const weight = -Math.max(0.15, Math.min(1, sting));
+  const feeling = sting >= 1.1 ? 'Angry about losing the opportunity'
+    : sting < 0.35 ? 'Disappointed but willing to move on'
+    : p.temper > 0.8 ? 'Frustrated in the moment'
+    : p.loyal > 0.8 ? 'Personally let down by someone he trusted'
+    : 'Uneasy about where he stands';
+  const concerns: [number, string][] = [
+    [p.ego, 'The lost chance to establish his place'],
+    [p.loyal, 'Whether the GM’s word can be relied on again'],
+    [p.team, 'What job the team actually needs him to do'],
+    [p.lead, 'A straight explanation of the lineup decision'],
+    [p.quiet, p.temper > 0.8 ? 'Hesitation about pressing the GM despite his frustration' : 'What he needs to change before he dresses again'],
+    [p.temper, 'Why the plan changed without the promised appearances'],
+  ];
+  const concern = prior === 'broken' ? 'A second missed commitment from the same GM'
+    : concerns.sort(([a], [b]) => b - a)[0]![1];
+  return { feeling, concern, impact, seasons, weight };
+}
+
+/** Existing talks retain their own mood. A fresh negotiation draws on
+ * this memory once. Even a strong immediate reaction cools with time. */
 export function roleMood(st: LeagueState, id: string): number {
   const roles = st.talk?.roles;
   if (!roles?.length || !teamOf(st)?.players.some(p => p.id === id)) return 0;
@@ -107,7 +169,9 @@ export function roleMood(st: LeagueState, id: string): number {
   if (!r) return 0;
   const age = firstYear(st.season) - firstYear(r.season);
   if (age < 0) return 0;
-  return r.outcome === 'broken' ? (age <= 3 ? -1 : 0) : (age <= 2 ? 1 : 0);
+  const reaction = promiseReaction(st, r);
+  if (age >= reaction.seasons) return 0;
+  return age === 0 ? reaction.impact : Math.max(-1, reaction.impact);
 }
 
 export function settleRoles(st: LeagueState, watch?: TrialWatch): LeagueState {
@@ -157,6 +221,24 @@ export function settleRoles(st: LeagueState, watch?: TrialWatch): LeagueState {
   return out;
 }
 
+// Look only inside the agreed window. Medical absences have already been
+// removed from it. Missing boxes cannot be counted as healthy scratches.
+function lastAppearance(st: LeagueState, r: RolePromise): Record<string, string | number> {
+  for (let i = r.played - 1; i >= 0; i--) {
+    const game = r.games[i]!;
+    const slot = st.schedule.find(g => g.id === game);
+    const box = st.results[game];
+    if (!slot || !box || box.trimmed) return {};
+    const line = box.result.skaters.find(s => s.id === r.id && slot[s.side] === r.team);
+    if (!line) continue;
+    const seconds = Math.round(line.toi);
+    const toi = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+    return { lastAppearanceOpponent: opponentOf(st, slot), lastAppearanceTOI: toi, lastAppearanceShots: line.shots,
+      lastAppearanceGoals: line.goals, lastAppearanceAssists: line.assists, healthyGamesOutSince: r.played - 1 - i };
+  }
+  return { healthyGamesOutSince: r.played };
+}
+
 function respond(st: LeagueState, r: RolePromise): LeagueState {
   const who = 'player:' + r.id;
   const prospect = { id: r.id, name: r.name };
@@ -164,7 +246,8 @@ function respond(st: LeagueState, r: RolePromise): LeagueState {
   // the move, and no promise or apology on the GM's behalf.
   if (r.outcome === 'traded' || r.outcome === 'excused') return st;
   const kept = r.outcome === 'kept';
-  const out = remember(st, who, { what: kept ? 'keptRole' : 'brokeRole', about: r.id, weight: kept ? 0.6 : -1 });
+  const reaction = promiseReaction(st, r);
+  const out = remember(st, who, { what: kept ? 'keptRole' : 'brokeRole', about: r.id, weight: reaction.weight });
   const me = personalityOf(st.seed, r.id);
   if (r.played < 10 || (kept && me.quiet > me.loyal)) return out;
   const last = st.schedule.find(g => g.id === r.games[9])!;
@@ -182,7 +265,13 @@ function respond(st: LeagueState, r: RolePromise): LeagueState {
     : r.dressed === 0 ? `I was still out against the ${opponent}. I sat all ten since we talked. You said I’d get at least six. What changed?`
       : played ? `Even counting the ${opponent} game, I only got ${r.dressed}. I thought we’d agreed on six.`
         : `I sat against the ${opponent}. That left me at ${r.dressed} out of ten. What changed?`;
-  const reply = say(out, { who, from: 'them', prospect, kind: 'role', text });
+  const facts = { opponent, promised: 6, games: r.played, dressed: r.dressed, playedLast: !!played,
+    ...lastAppearance(st, r), ...(partner ? { partner: partner.name, shared: partner.games } : {}) };
+  const request = !partner ? '' : me.team > me.ego ? '. Wants to stay with that partner' : '. Wants to review their shifts together';
+  const reply = say(out, { who, from: 'them', prospect, kind: 'role', text, voice: {
+    event: kept ? 'promise-kept' : 'promise-broken', facts,
+    intent: reaction.feeling + '. ' + reaction.concern + request,
+  } });
   if (!partner) return reply;
   const talk = reply.talk!;
   return { ...reply, talk: { ...talk, roles: talk.roles!.map(item => item === r ? { ...item, partner } : item) } };

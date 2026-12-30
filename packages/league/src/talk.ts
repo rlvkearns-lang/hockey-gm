@@ -9,7 +9,7 @@ import { clean } from './said';
 import { TUNING } from './tuning';
 import type { Feeling } from './scout-bits';
 import type { Deal, LeagueState } from './types';
-import { addDays, dateOf, dayNumber } from './util';
+import { addDays, dateOf, dayNumber, hashString } from './util';
 
 export type PersonId = string;
 /**
@@ -31,6 +31,8 @@ export type Message = {
   text: string;
   k?: string;
   ai?: string;
+  /** What this speaker knew at the time. No other thread may use it. */
+  voice?: { event: string; facts: Record<string, string | number | boolean>; intent: string };
   choices?: Choice[]; picked?: string;
   read?: true;
   /** What he knew when he wrote it (a scout's letter): his own games of the man and how sure the staff was; a later letter tells what moved since. */
@@ -83,6 +85,9 @@ export function say(st: LeagueState, m: Omit<Message, 'id' | 'date'>): LeagueSta
     ...m, id: t.next, date: todayOf(st), ...(m.choices === undefined ? {} : { choices: m.choices.map((c) => ({ ...c })) }),
     ...(m.from === 'me' ? { read: true as const } : {}), ...(offSeason(st) ? { off: true as const } : {}),
   };
+  if (msg.voice && msg.kind === 'role' && msg.from === 'them') {
+    msg.k = ['private', st.seed, st.userClub, msg.who, msg.id, msg.date, hashString(JSON.stringify([msg.voice, msg.prospect]))].join('|');
+  }
   return { ...st, talk: { ...t, next: t.next + 1, messages: capped([...t.messages, msg]) } };
 }
 
@@ -138,6 +143,8 @@ export function keepAi(st: LeagueState, id: number, k: string, text: string): Le
   const i = t.messages.findIndex((m) => m.id === id);
   const m = t.messages[i];
   if (m === undefined || m.k === undefined || m.k !== k || m.ai !== undefined) return st;
+  if (m.kind === 'role' && (!m.voice || m.from !== 'them' || m.read || !k.startsWith('private|')
+    || c.length < 5 || c === m.text || t.messages.some(other => other.kind === 'role' && other.ai === c))) return st;
   const messages = t.messages.slice();
   messages[i] = { ...m, ai: c };
   return { ...st, talk: { ...t, messages } };

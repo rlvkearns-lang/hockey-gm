@@ -140,8 +140,10 @@ export type Request =
   | { type: 'askCoach'; player: string; key: string }
   | { type: 'promiseRole'; player: string; key: string }
   | { type: 'startDraft' }
+  | { type: 'privateLines'; who?: string; skip: number[] }
+  | { type: 'interviewVoice'; prospect: string; key: string }
   | { type: 'interviewOptions'; prospect: string; key: string }
-  | { type: 'interview'; prospect: string; key: string; check?: boolean; choice?: number }
+  | { type: 'interview'; prospect: string; key: string; check?: boolean; choice?: number; generated?: { k: string; text: string } }
   /** Ask the scout who knows a man best what he makes of him; a refusal says why in a few words. */
   | { type: 'talkAsk'; prospect: string }
   /** (The message is `msg`, not `id`: `id` is the request's own.) What the AI wrote for message `msg`, for the facts `k` (stored cleaned, silently refused when the message or its facts moved). */

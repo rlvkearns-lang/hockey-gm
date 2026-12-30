@@ -2,7 +2,7 @@ import { injuryFor } from './injuries';
 import { personalityOf } from './makeup';
 import type { RolePromise } from './role-promise';
 import { rolePartner } from './role-partner';
-import { say, todayOf } from './talk';
+import { say, todayOf, type Message } from './talk';
 import type { LeagueState } from './types';
 
 // Only the rookie's actual request opens the door. A past line combination
@@ -50,7 +50,15 @@ export function askFilm(st: LeagueState, id: string, key: string): LeagueState {
       : 'Just the two of us? Sure. We could compare where we want the first pass on a breakout.'
     : me.quiet > me.team ? 'I’d rather watch my shifts on my own. I’d leave that one to the coach.'
       : 'I’ll pass. I don’t want him trying to read a play my way if the coach sees it differently.';
-  return say(request, { who, prospect, kind: 'role', from: 'them', text });
+  return say(request, { who, prospect, kind: 'role', from: 'them', text,
+    voice: {
+      event: 'filmInvite',
+      facts: { rookie: rookie.name, veteran: veteran.name, position: veteran.position, gamesTogetherAtFiveOnFive: partner.games, accepted: yes },
+      intent: yes
+        ? 'Agree to review shifts together. Suggest one thing to compare in the future, without claiming a meeting or a particular play happened.'
+        : me.quiet > me.team ? 'Decline in favour of solo review.' : 'Decline out of concern about giving conflicting advice.',
+    },
+  });
 }
 
 type Sample = { games: number; seconds: number; for: number; against: number };
@@ -200,21 +208,30 @@ export function reviewFilm(st: LeagueState, player: string, key: string): League
     : { date, focus, game: night.game, ...(pending ? { opener: pending } : {}) };
   const roles = st.talk.roles.map(r => r === role ? { ...role, partner: { ...partner, review } } : r);
   let out: LeagueState = { ...st, talk: { ...st.talk, roles } };
-  function line(person: typeof kid, from: 'me' | 'them', text: string) {
-    out = say(out, { who: 'player:' + person.id, prospect: { id: person.id, name: person.name }, kind: 'role', from, text });
+  const opponent = st.clubs.find(c => c.id === night.opponent)?.name ?? night.opponent;
+  function line(person: typeof kid, text: string, voice?: NonNullable<Message['voice']>) {
+    out = say(out, { who: 'player:' + person.id, prospect: { id: person.id, name: person.name }, kind: 'role', text,
+      ...(voice ? { from: 'them', voice } : { from: 'me' }) });
   }
   const attack = focus === 'for';
-  const opponent = st.clubs.find(c => c.id === night.opponent)?.name ?? night.opponent;
+  // Both were in the film room. Neither hears the other's private answer.
+  const shared = { rookie: kid.name, veteran: vet.name, opponent, filmDate: night.played, focus, strength: 'five-on-five' };
   if (later) {
     const rate = (s: Sample) => Math.round(600 * s[focus] / s.seconds * 10) / 10;
     const before = rate(report.run), now = rate(later);
     const better = attack ? now > before : now < before;
     const target = attack ? 'our attempts' : 'attempts against us';
-    line(kid, 'me', 'Since you watched the game against ' + opponent + ', what do you make of ' + target + '?');
+    line(kid, 'Since you watched the game against ' + opponent + ', what do you make of ' + target + '?');
+    const comparison = { ...shared, gamesTogetherSince: later.games, attemptsSince: later[focus],
+      attemptsPerTenMinutesBefore: before, attemptsPerTenMinutesSince: now };
     const trend = before === now ? 'Still ' + now : 'From ' + before + ' to ' + now;
-    line(kid, 'them', trend + ' per ten minutes together at five-on-five. ' + (better
+    line(kid, trend + ' per ten minutes together at five-on-five. ' + (better
       ? 'I’d like another stretch with ' + vet.name + ' to see if we can keep that up.'
-      : 'I’m not seeing the change we wanted. Maybe try us on different units for a bit.'));
+      : 'I’m not seeing the change we wanted. Maybe try us on different units for a bit.'), {
+      event: 'filmFollowup', facts: { ...comparison, speaker: 'rookie' },
+      intent: better ? 'Encouraged by the rate together. Ask for more time together without crediting the film as the cause.'
+        : 'The rate together did not improve. Consider a spell apart without blaming your partner.',
+    });
     const count = later[focus];
     const caution = attack
       ? count === 0 ? 'We haven’t managed an attempt together. We need to start getting pucks through.'
@@ -223,22 +240,36 @@ export function reviewFilm(st: LeagueState, player: string, key: string): League
       : count === 0 ? 'We haven’t given up an attempt together. I’d still check who we were up against.'
         : count === 1 ? 'They got one attempt. I’d check where it came from.'
         : 'They got ' + count + ' attempts with us out there. I’d check how many were second chances before I put that on ' + kid.name + '.';
-    line(vet, 'them', 'We’ve had ' + later.games + ' games together since then. ' + caution);
+    line(vet, 'We’ve had ' + later.games + ' games together since then. ' + caution, {
+      event: 'filmFollowup', facts: { ...comparison, speaker: 'veteran' },
+      intent: count ? 'Withhold judgment. The location or quality of those attempts is unknown.'
+        : attack ? 'Address the lack of attempts on your shared shifts.' : 'Be cautious about the clean stretch. Check the opposition before judging.',
+    });
   } else {
     const defence = kid.position.endsWith('D');
     const leads = personalityOf(st.seed, vet.id).lead > personalityOf(st.seed, vet.id).quiet;
-    line(vet, 'me', 'Go over the ' + night.played + ' game against ' + opponent + ' with ' + kid.name + '. '
+    line(vet, 'Go over the ' + night.played + ' game against ' + opponent + ' with ' + kid.name + '. '
       + (attack ? 'What can you two build on?' : 'Where could we cut down their looks?'));
     const idea = defence
       ? attack ? 'one of us sliding down the wall while the other stays high' : 'calling the switch before either of us goes behind the net'
       : attack ? 'giving the puck carrier a short option before we stretch the ice' : 'keeping one of us above the puck when the other goes in';
-    line(vet, 'them', 'We watched it together. ' + (leads ? 'I showed him where I’d try ' : 'We talked about ') + idea + '.');
+    const session = { ...shared, reviewedTogether: true, attemptsTogetherThatNight: night[focus],
+      topic: defence ? attack ? 'defensive activation and high cover' : 'early switch calls and net-front coverage'
+        : attack ? 'short passing support before stretching the ice' : 'high forward coverage when a teammate commits' };
+    line(vet, 'We watched it together. ' + (leads ? 'I showed him where I’d try ' : 'We talked about ') + idea + '.', {
+      event: 'filmReview', facts: { ...session, speaker: 'veteran' },
+      intent: leads ? 'Offer one tactical adjustment to try together. Do not assign blame for past plays.'
+        : 'Consider how to read the same situation together. No observed mistake or proven benefit.',
+    });
     const count = night[focus];
     const read = defence
       ? attack ? 'I want to see that winger commit before I go.' : 'I need to hear the call early enough to take the front.'
       : attack ? 'I’d come back a little deeper for the first pass.' : 'I’d wait until I see him turn up ice before I jump in.';
-    line(kid, 'them', 'I went through the ' + night.opponent + ' game with ' + vet.name + '. ' + (attack ? 'We' : 'They')
-      + ' had ' + count + (count === 1 ? ' attempt' : ' attempts') + ' with us together at five-on-five. ' + read);
+    line(kid, 'I went through the ' + night.opponent + ' game with ' + vet.name + '. ' + (attack ? 'We' : 'They')
+      + ' had ' + count + (count === 1 ? ' attempt' : ' attempts') + ' with us together at five-on-five. ' + read, {
+      event: 'filmReview', facts: { ...session, speaker: 'rookie' },
+      intent: 'Pick out the decision you want to make on your next shift together. No claim that you already made it.',
+    });
   }
   return out;
 }

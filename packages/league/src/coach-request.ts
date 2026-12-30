@@ -4,7 +4,7 @@ import type { BlockPlay } from '@hockey/sim';
 import { coachSetup, lockKey } from './coach';
 import { availableTeam } from './medical-roster';
 import { personalityOf } from './makeup';
-import { remember, say, standingWith, todayOf } from './talk';
+import { remember, say, standingWith, todayOf, type Message } from './talk';
 import type { RolePromise } from './role-promise';
 import type { ClubState, LeagueState } from './types';
 
@@ -92,7 +92,8 @@ export function askCoach(st: LeagueState, id: string, key: string): LeagueState 
   // a longer look when a winger or defender has been filling the other side.
   const tilt = evidence ? (evidence.against - evidence.shots) / (evidence.shots + evidence.against) : 0;
   const fit = out.position === kid.position ? 0 : 2;
-  const patience = 4 + fit + 5 * tilt - coach.loyal + 3 * standingWith(st, who);
+  const trust = standingWith(st, who);
+  const patience = 4 + fit + 5 * tilt - coach.loyal + 3 * trust;
   const accepted = out.overall - kid.overall <= patience;
   const coachRequest = { game, out: out.id, accepted };
   const roles = st.talk.roles!.map(r => r === role ? { ...r, coach: coachRequest } : r);
@@ -100,12 +101,27 @@ export function askCoach(st: LeagueState, id: string, key: string): LeagueState 
   const me = say({ ...st, talk: { ...st.talk, roles } }, { who, prospect, from: 'me', kind: 'role',
     text: `Can you get ${kid.name} in against ${opponent}? I’d like to see him in ${out.name}’s spot.` });
   const pair = unit.length === 2 ? 'pair' : 'line';
-  const reason = evidence && Math.abs(tilt) >= 0.1 && accepted === (tilt > 0)
+  const citeUnit = Math.abs(tilt) >= 0.1 && accepted === (tilt > 0);
+  const reason = citeUnit && evidence
     ? `With that ${pair} out there we’re at ${evidence.shots} attempts for and ${evidence.against} against lately at five-on-five. ` : '';
   const reply = accepted
     ? `I’ll sit ${out.name} for this one. Let’s see how ${kid.name} handles ${opponent}.`
     : `I’m sticking with ${out.name} against ${opponent}. I don’t want to break up that ${pair} for ${kid.name}.`;
-  const answer = say(me, { who, prospect, from: 'them', kind: 'role', text: reason + reply });
+  // Capture the bench decision here. By the time the GM opens Talk the
+  // unit may be different, or the player may have moved on. No private
+  // conversation with the player entered this decision.
+  const answer = say(me, { who, prospect, from: 'them', kind: 'role', text: reason + reply,
+    voice: {
+      event: 'coachRequest',
+      facts: {
+        player: kid.name, incumbent: out.name, opponent, unit: pair, accepted,
+        requestedPosition: kid.position, incumbentPosition: out.position,
+        ...(citeUnit && evidence ? { recentFiveOnFiveAttemptsFor: evidence.shots, recentFiveOnFiveAttemptsAgainst: evidence.against } : {}),
+      },
+      intent: (accepted ? 'Approve a one-game look in the named spot.' : 'Decline the change and protect the existing unit.')
+        + (trust < -0.25 ? ' Wary of interference in lineup decisions.' : trust > 0.25 ? ' Respect the GM’s judgment.' : ''),
+    },
+  });
   return remember(answer, who, { what: 'asked', about: id, weight: -0.2 });
 }
 
@@ -156,6 +172,10 @@ export function reviewTrial(st: LeagueState, role: RolePromise, watch?: TrialWat
       team.locks?.[lockKey(group, index, spot)] === role.id;
     if (!picked || coachSetup(team, { gameSeed: 0, backToBack: false }).lines[group][index]?.[spot] !== role.id) return st;
     const response = say(st, { who, from: 'them', kind: 'role', prospect: { id: role.id, name: role.name },
+      voice: {
+        event: 'coachOverride', facts: { player: role.name, incumbent: incumbent.name, opponent, requestedPosition: kid.position },
+        intent: 'Object to the GM giving the player that spot after you declined. Ask for clarity on who chooses the lineup. The incumbent may have played elsewhere.',
+      },
       text: `You asked me about ${role.name} and I said I wanted ${incumbent.name} in that spot against ${opponent}. If you’re picking the lineup, I’d like to know that up front.` });
     return remember(response, who, { what: 'overruled', about: role.id, weight: -0.3 });
   }
@@ -171,15 +191,24 @@ export function reviewTrial(st: LeagueState, role: RolePromise, watch?: TrialWat
   const shooter = stop && st.clubs.find(c => c.id === rival)?.players.find(p => p.id === stop.shooter);
   const points = line.goals + line.assists;
   const costly = line.giveaways >= 2 && line.takeaways === 0;
-  const text = points > 0
-    ? (line.goals ? `You wanted ${role.name} in. I’ll take a goal against ${opponent} any night.`
-      : `You were right about giving ${role.name} a look. He helped set one up against ${opponent}.`)
-    : costly
-      ? `I gave ${role.name} a look against ${opponent}. It’s the ${line.giveaways} giveaways that stick with me. I need him to take better care of the puck.`
-      : shooter && stop
-        ? `Did you see ${role.name} block ${shooter.name}’s shot ${stop.period > 3 ? 'in overtime' : stop.margin ? 'late with a one-goal lead' : 'late in a tie game'}? That’s a shift I can use.`
-        : undefined;
-  if (!text) return st;
-  const out = say(st, { who, from: 'them', kind: 'role', prospect: { id: role.id, name: role.name }, text });
+  const subject = { player: role.name, opponent };
+  let text: string, intent: string, facts: NonNullable<Message['voice']>['facts'];
+  if (points > 0) {
+    facts = { ...subject, play: line.goals ? 'goal' : 'assist', goals: line.goals, assists: line.assists };
+    intent = 'Give the GM credit for suggesting the player on this night.';
+    text = line.goals ? `You wanted ${role.name} in. I’ll take a goal against ${opponent} any night.`
+      : `You were right about giving ${role.name} a look. He helped set one up against ${opponent}.`;
+  } else if (costly) {
+    facts = { ...subject, play: 'giveaways', giveaways: line.giveaways, takeaways: line.takeaways };
+    intent = 'Press for better puck management after this trial.';
+    text = `I gave ${role.name} a look against ${opponent}. It’s the ${line.giveaways} giveaways that stick with me. I need him to take better care of the puck.`;
+  } else if (shooter && stop) {
+    const situation = stop.period > 3 ? 'in overtime' : stop.margin ? 'late with a one-goal lead' : 'late in a tie game';
+    facts = { ...subject, play: 'block', shooter: shooter.name, situation };
+    intent = 'Value the defensive stop in a tight game. No conclusion about a permanent spot.';
+    text = `Did you see ${role.name} block ${shooter.name}’s shot ${situation}? That’s a shift I can use.`;
+  } else return st;
+  const out = say(st, { who, from: 'them', kind: 'role', prospect: { id: role.id, name: role.name }, text,
+    voice: { event: 'coachReview', facts, intent } });
   return remember(out, who, { what: 'trial', about: role.id, weight: points ? 0.3 : costly ? -0.1 : 0.15 });
 }

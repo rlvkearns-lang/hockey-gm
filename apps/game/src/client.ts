@@ -10,7 +10,8 @@
 import type { CompsFile } from '@hockey/data';
 import type { Asset, Terms, CareersFile, ClubPatch, Deal, LeagueFile, PicksFile, ProspectsFile, RecordsFile, SimStop } from '@hockey/league';
 import type { Focus } from '@hockey/league';
-import { interviewDelivery, mayAsk } from './ai-voice';
+import type { InterviewVoice } from '@hockey/league';
+import { canSpeak, speak, withVoiceTime, type PrivateLine } from './people-voice';
 import { forgetTradeDraft } from './trade-draft';
 import type { Said } from '@hockey/league';
 import type { TalkAiReply, TalkReply, AutoScoutReply, SaidAiReply, DraftReply, FromWorker, MarketReply, Request, ScratchReply, SendScoutReply, SimReply, StarReply, Summary, ToWorker, TradeReply, ViewRequest, Views } from './protocol';
@@ -39,6 +40,7 @@ export type ClientOptions = {
   onDead?: (why: string) => void;
   /** A new game began or a save was loaded (the page forgets what it had chosen in the old one). */
   onGame?: () => void;
+  onVoice?: () => void;
   /** A new game or a load has been sent / has settled (its reply came or it failed): the page holds what runs by the clock meanwhile. */
   onGameSent?: () => void;
   onGameEnd?: () => void;
@@ -50,6 +52,7 @@ export class Client {
   private local: ((m: ToWorker) => void) | null = null;
   private next = 1;
   private career = 0;
+  private writing = new Map<string, Promise<boolean>>();
   private pending = new Map<number, Pending>();
   private heard = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -125,6 +128,7 @@ export class Client {
 
   private game(req: Request): Promise<Summary> {
     this.career++;
+    this.writing.clear();
     this.opts.onGameSent?.();
     forgetTradeDraft(); // a new game or a load: the deal the GM was building belonged to the one before
     return this.send<Summary>(req).then((s) => { this.opts.onGame?.(); return s; }).finally(() => { this.opts.onGameEnd?.(); });
@@ -142,14 +146,16 @@ export class Client {
   startDraft(): Promise<void> { return this.send({ type: 'startDraft' }); }
   async interview(prospect: string, key: string, check = false): Promise<Views['prospectPanel']> {
     const career = this.career;
-    let choice = 0;
-    if (!check && mayAsk('interview')) {
-      const lines = await this.send<string[]>({ type: 'interviewOptions', prospect, key });
+    if (!check && canSpeak()) {
+      const turn = await this.send<InterviewVoice | undefined>({ type: 'interviewVoice', prospect, key });
       if (career !== this.career) throw new Error('Game changed');
-      choice = await interviewDelivery(lines);
-      if (career !== this.career) throw new Error('Game changed');
+      if (turn) {
+        const text = await withVoiceTime(signal => speak(turn.facts, signal));
+        if (career !== this.career) throw new Error('Game changed');
+        if (text) return this.send({ type: 'interview', prospect, key, generated: { k: turn.k, text } });
+      }
     }
-    return this.send({ type: 'interview', prospect, key, check, choice });
+    return this.send({ type: 'interview', prospect, key, check });
   }
   star(prospect: string): Promise<StarReply> { return this.send({ type: 'star', prospect }); }
   sendScout(prospect: string, focus?: Focus): Promise<SendScoutReply> { return this.send({ type: 'sendScout', prospect, ...(focus === undefined ? {} : { focus }) }); }
@@ -183,7 +189,44 @@ export class Client {
   findTrade(assets: Asset[]): Promise<TradeReply> { return this.send({ type: 'findTrade', assets }); }
   answerOffer(offer: number, accept: boolean): Promise<TradeReply> { return this.send({ type: 'answerOffer', offer, accept }); }
   tradeBlock(player: string, on: boolean): Promise<TradeReply> { return this.send({ type: 'tradeBlock', player, on }); }
-  get<K extends ViewRequest['kind']>(view: Extract<ViewRequest, { kind: K }>): Promise<Views[K]> { return this.send({ type: 'get', view }); }
+  // No calls during simulation. Write in conversation order before showing a
+  // private preview or opening its thread. A simultaneous visit shares the work.
+  private async personalReplies(who?: string): Promise<void> {
+    const career = this.career;
+    let changed = false;
+    const skip: number[] = [];
+    await withVoiceTime(async signal => {
+      while (!signal.aborted && career === this.career && canSpeak()) {
+        const batch = (await this.send<PrivateLine[]>({ type: 'privateLines', who, skip })).slice(0, 3);
+        if (!batch.length || signal.aborted || career !== this.career) return;
+        const results = await Promise.all(batch.map(line => {
+          const prior = this.writing.get(line.k);
+          if (prior) return prior;
+          const task = speak(line.context, signal).then(async text => {
+            if (!text || signal.aborted || career !== this.career) return false;
+            const { kept } = await this.talkAi(line.msg, line.k, text);
+            if (kept) changed = true;
+            return kept;
+          });
+          this.writing.set(line.k, task);
+          return task;
+        }));
+        for (const line of batch) skip.push(line.msg);
+        if (!results.some(Boolean) && !canSpeak()) return;
+      }
+    });
+    if (career !== this.career) throw new Error('Game changed');
+    if (changed) this.opts.onVoice?.();
+  }
+
+  async get<K extends ViewRequest['kind']>(view: Extract<ViewRequest, { kind: K }>): Promise<Views[K]> {
+    const request: ViewRequest = view;
+    if (canSpeak()) {
+      if (request.kind === 'talkList') await this.personalReplies();
+      if (request.kind === 'talkThread' && /^(player|coach):/.test(request.who)) await this.personalReplies(request.who);
+    }
+    return this.send({ type: 'get', view });
+  }
 }
 
 let shared: Client | null = null;

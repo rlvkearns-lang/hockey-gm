@@ -28,7 +28,7 @@ const who = (st: LeagueState, id: string, last?: Message): { name: string; job: 
 };
 
 /** What the page shows of a line's words: the AI's when kept. */
-const shown = (m: Message): string => privateThread(m.who) ? m.text : m.ai ?? m.text;
+const shown = (m: Message): string => privateThread(m.who) && !m.voice ? m.text : m.ai ?? m.text;
 
 /** A line's date: "Dec 14" (with the year when it is not this year's), "Off-season" for a summer line, "Draft 2027" at the draft. */
 function dateOf(st: LeagueState, m: Message): string {
@@ -215,8 +215,8 @@ export function talkThreadView(st: LeagueState, id: string, past?: readonly Comp
     if (players.has(p.id) || retiredOf(st, p.id)) return { id: p.id, name: p.name, player: true };
     return { id: ids.has(p.id) ? p.id : null, name: p.name };
   };
-  // A player's conversation is private. Use the actual exchange, without
-  // offering it to a writer or treating his reply as a scout's letter.
+  // Only the isolated personal voice path can write these lines. Never pass
+  // the exchange to a scout, GM or public writer.
   const offer = id.startsWith('player:') ? coachOffer(st, id.slice(7)) : undefined;
   const film = id.startsWith('player:') ? filmOffer(st, id.slice(7)) : undefined;
   const reviews = id.startsWith('player:') ? filmOptions(st, id.slice(7)) : [];
@@ -226,7 +226,7 @@ export function talkThreadView(st: LeagueState, id: string, past?: readonly Comp
     ...(offer ? { coachOffer: offer } : {}),
     who: id, ...who(st, id, all.at(-1)),
     lines: all.map(m => ({
-      id: m.id, kind: m.kind, date: dateOf(st, m), mine: m.from === 'me', text: m.text,
+      id: m.id, kind: m.kind, date: dateOf(st, m), mine: m.from === 'me', text: shown(m),
       prospect: profile(m.prospect), choices: [], picked: null, ai: null,
     })),
   };

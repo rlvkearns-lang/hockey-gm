@@ -10,7 +10,8 @@
 import type { CompsFile } from '@hockey/data';
 import { rememberPublicPicks } from './social';
 import { holdDay } from './today';
-import { reviewFilm, askFilm, askCoach, promiseRole, checkInterview, interviewOptions, interviewTurn, lotteryShown, answerOfferTalk, askTalk, bestOffersFor, enableTrades, gmId, movingTalk, offersNow, proposeTalk, setBlock, threadOf, draftVoices, isThinLine, answerLetter, askScoutAbout, keepAi, markRead, withTalk, keepSaid, saidFor, advanceMarket, talkResign, bid, buyOut, cancelSend, closeSeason, enableMarket, marketProblems, marketSim, offerResign, setAutoContracts, setQualify, signFreeAgent, withdrawBid, draftPick, sendScout, setSendFocus, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setAutoScout, setDraftAuto, simUntil, nextGameDay, startNextSeason, type GameSlot, type CareersFile, type PicksFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
+import { privateLines } from './people-voice';
+import { interviewVoice, reviewFilm, askFilm, askCoach, promiseRole, checkInterview, interviewOptions, interviewTurn, lotteryShown, answerOfferTalk, askTalk, bestOffersFor, enableTrades, gmId, movingTalk, offersNow, proposeTalk, setBlock, threadOf, draftVoices, isThinLine, answerLetter, askScoutAbout, keepAi, markRead, withTalk, keepSaid, saidFor, advanceMarket, talkResign, bid, buyOut, cancelSend, closeSeason, enableMarket, marketProblems, marketSim, offerResign, setAutoContracts, setQualify, signFreeAgent, withdrawBid, draftPick, sendScout, setSendFocus, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setAutoScout, setDraftAuto, simUntil, nextGameDay, startNextSeason, type GameSlot, type CareersFile, type PicksFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
 import { simulateQuick, type GameSimulator } from '@hockey/sim';
 import type { TalkAiReply, TalkReply, SaidAiReply, AutoScoutReply, DraftReply, FromWorker, MarketReply, Request, ScratchReply, SendScoutReply, SimReply, StarReply, ToWorker, TradeReply, ViewRequest } from './protocol';
 import { draftOver, boxView, clubScheduleView, clubTags, dayView, home, standingsView, summary, summerStep, tickersView } from './views';
@@ -219,12 +220,14 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
         }
         return;
       }
+      case 'privateLines': return privateLines(need(), msg.who, msg.skip);
+      case 'interviewVoice': return interviewVoice(need(), msg.prospect, msg.key);
       case 'interviewOptions': return interviewOptions(need(), msg.prospect, msg.key);
       case 'interview': {
         const st = need();
         if (st.draft?.interviewsClosed || st.draft?.done || (st.draft?.at ?? 0) > 0) throw new Error('Draft underway');
         const next = msg.check ? checkInterview(st, msg.prospect, msg.key)
-          : interviewTurn(st, msg.prospect, msg.key, msg.choice);
+          : interviewTurn(st, msg.prospect, msg.key, msg.choice, msg.generated);
         if (next === st) throw new Error('Question no longer available');
         const panel = prospectPanelView(next, msg.prospect, comps?.players);
         state = next;
