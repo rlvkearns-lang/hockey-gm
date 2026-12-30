@@ -9,6 +9,7 @@ import { privateVoiceKey, remember, say, standingWith, todayOf, type Message } f
 import { TUNING } from './tuning';
 import { addDays } from './util';
 import { currentRole } from './role-history';
+import { transfers } from './role-transfers';
 import type { RolePromise } from './role-promise';
 import type { ClubState, GameSlot, LeagueState } from './types';
 
@@ -140,10 +141,9 @@ function consistentPlay({ play, goals, assists, giveaways, takeaways }: NonNulla
 
 // One request per player per season. After summer the old box is gone
 // and game IDs can repeat. Match the coach's own dated records instead.
-function priorDecision(st: LeagueState, who: string, kid: { id: string; name: string }): Record<string, string> | undefined {
+function previousRequest(st: LeagueState, who: string, kid: { id: string; name: string }, year: number) {
   const talk = st.talk;
   if (!talk) return;
-  const year = firstYear(st.season) - 1;
   const previous = talk.roles?.filter(r => r.team === st.userClub && r.id === kid.id
     && firstYear(r.season) === year);
   const role = previous?.[0];
@@ -151,17 +151,70 @@ function priorDecision(st: LeagueState, who: string, kid: { id: string; name: st
     || role.season !== `${year}-${String(year + 1).slice(-2)}` || typeof role.date !== 'string' || role.date < `${year}-07-01`
     || typeof role.settled !== 'string' || role.settled >= `${year + 1}-07-01` || role.settled >= st.start
     || addDays(role.date, 0) !== role.date || addDays(role.settled, 0) !== role.settled
-    || !Number.isInteger(role.dressed) || role.dressed < 1 || role.dressed > role.played
-    || !Number.isInteger(role.played) || role.played > 10 || role.games.length !== 10 || new Set(role.games).size !== 10
+    || !Number.isInteger(role.dressed) || role.dressed < 0 || role.dressed > role.played
+    || !Number.isInteger(role.played) || role.played > 10 || !Array.isArray(role.games)
+    || role.games.length !== 10 || new Set(role.games).size !== 10 || role.games.some(g => typeof g !== 'string' || !g.trim())
     || (role.outcome === 'kept' && role.dressed < 6) || (role.outcome === 'broken' && (role.dressed >= 6 || role.played !== 10))
     || typeof role.coach.game !== 'string' || !role.coach.game.trim()
     || typeof role.coach.out !== 'string' || !role.coach.out.trim() || role.coach.out === kid.id) return;
   const index = role.games.indexOf(role.coach.game);
-  if (index < 0 || index >= role.played) return;
+  if (index < 0 || index > role.played) return;
   const settled = role.settled;
   const inWindow = (night: string) => night >= role.date && night <= settled;
   const ownReply = (m: Message) => m.kind === 'role' && m.from === 'them' && !m.off && !m.interviewCheck
     && m.prospect?.name === kid.name && Number.isSafeInteger(m.id) && m.id > 0 && m.k === privateVoiceKey(st, m);
+  const inSeason = (day: string) => day >= `${year}-07-01` && day < `${year + 1}-07-01`;
+  const messages = talk.messages.filter(m => m.who === who && m.prospect?.id === kid.id && inSeason(m.date));
+  return { role, coach: role.coach, index, settled, inWindow, inSeason, ownReply, messages };
+}
+
+// A pregame agreement belongs to the coach. Losing either skater can
+// make that particular substitution impossible even if the rookie ends
+// up playing by ordinary selection. Neither implies a trial or a verdict.
+export function interruptedPlan(st: LeagueState, kid: { id: string; name: string }, asOf: string) {
+  if (!st.talk || typeof asOf !== 'string' || addDays(asOf, 0) !== asOf || asOf > todayOf(st)) return;
+  const year = Number(asOf.slice(0, 4)) - (asOf.slice(5, 7) < '07' ? 2 : 1);
+  if (!/^p\d{4}-\d+$/.test(kid.id) || year < Number(kid.id.slice(1, 5))) return;
+  const who = 'coach:' + st.userClub;
+  const prior = previousRequest(st, who, kid, year);
+  if (!prior || prior.coach.accepted !== true) return;
+  const { role, coach, index, settled, messages, ownReply, inWindow } = prior;
+  const answers = messages.filter(m => m.voice?.event === 'coachRequest');
+  const answer = answers[0];
+  const facts = answer?.voice?.facts;
+  if (answers.length !== 1 || !answer || !facts || !ownReply(answer) || !inWindow(answer.date)
+    || answer.date < addDays(asOf, -TUNING.talk.fade.halfDays) || addDays(answer.date, 0) !== answer.date
+    || answer.date < addDays(role.date, Math.max(0, index - 1)) || answer.id >= st.talk.next
+    || facts.accepted !== true || facts.player !== kid.name || typeof facts.incumbent !== 'string' || !facts.incumbent.trim()
+    || typeof facts.opponent !== 'string' || !st.clubs.some(c => c.id !== st.userClub && facts.opponent === 'the ' + c.name)
+    || typeof facts.gameDate !== 'string' || addDays(facts.gameDate, 0) !== facts.gameDate
+    || facts.gameDate <= answer.date || facts.gameDate >= `${year + 1}-07-01`
+    || messages.some(m => m.voice?.event === 'coachReview' || m.voice?.event === 'coachOverride')) return;
+  // A review on game day would contradict the trade even if the
+  // rookie's commitment closed before that day.
+  const memos = (st.talk.memory[who] ?? []).filter(m => m.about === kid.id && prior.inSeason(m.date));
+  if (memos.length !== 1 || memos[0]?.what !== 'asked' || memos[0].date !== answer.date) return;
+
+  // Both names were here when the coach agreed. A single outgoing move
+  // that day can follow the agreement. A game-day trade has no such order.
+  const player = transfers(st, kid, answer.date, facts.gameDate);
+  const incumbent = transfers(st, { id: coach.out, name: facts.incumbent }, answer.date, facts.gameDate);
+  if (!player || !incumbent || player.length + incumbent.length !== 1) return;
+  const move = player[0] ?? incumbent[0];
+  if (!move || move.from !== st.userClub || move.date >= facts.gameDate) return;
+  if (player.length) {
+    if (role.outcome !== 'traded' || settled !== move.date || index !== role.played) return;
+  } else if (index >= role.played || settled < addDays(facts.gameDate, role.played - index - 1)) return;
+  const priorPlanMoved: 'player' | 'incumbent' = player.length ? 'player' : 'incumbent';
+  return { answer, facts: { priorPlanDate: answer.date, priorPlanOpponent: facts.opponent,
+    priorPlanGameDate: facts.gameDate, priorPlanMoved } };
+}
+
+function priorDecision(st: LeagueState, who: string, kid: { id: string; name: string }): Record<string, string> | undefined {
+  const talk = st.talk;
+  const prior = previousRequest(st, who, kid, firstYear(st.season) - 1);
+  if (!talk || !prior || prior.role.dressed < 1 || prior.index >= prior.role.played) return;
+  const { role, coach, index, settled, messages, ownReply, inWindow } = prior;
   const memos = (talk.memory[who] ?? []).filter(m => m.about === kid.id && inWindow(m.date)
     && (m.what === 'trial' || m.what === 'overruled'));
   const memo = memos[0];
@@ -169,8 +222,6 @@ function priorDecision(st: LeagueState, who: string, kid: { id: string; name: st
   if (memos.length !== 1 || !memo || !Number.isFinite(memo.weight) || typeof memo.date !== 'string'
     || addDays(memo.date, 0) !== memo.date || memo.date < since
     || memo.date < addDays(role.date, index) || memo.date > addDays(settled, index + 1 - role.played)) return;
-  const messages = talk.messages.filter(m => m.who === who && m.prospect?.id === kid.id
-    && m.date >= `${year}-07-01` && m.date < `${year + 1}-07-01`);
   const reviews = messages.filter(m => inWindow(m.date) && (m.voice?.event === 'coachReview' || m.voice?.event === 'coachOverride'));
   const review = reviews[0];
   if (reviews.length !== 1 || !review?.voice || review.date !== memo.date || !ownReply(review)) return;
@@ -186,9 +237,9 @@ function priorDecision(st: LeagueState, who: string, kid: { id: string; name: st
   if (request && (!decision || !ownReply(request) || !inWindow(request.date)
     || request.id >= review.id || messages.indexOf(request) >= messages.indexOf(review)
     || request.date > review.date || addDays(request.date, 0) !== request.date
-    || decision.accepted !== role.coach.accepted || decision.player !== kid.name || decision.opponent !== facts.opponent
+    || decision.accepted !== coach.accepted || decision.player !== kid.name || decision.opponent !== facts.opponent
     || (decision.gameDate !== undefined && decision.gameDate !== review.date))) return;
-  if (role.coach.accepted === false) {
+  if (coach.accepted === false) {
     // An appearance alone could be an automatic fill. Only reviewTrial
     // records a GM's actual substitution in the disputed spot.
     if (memo.what !== 'overruled' || memo.weight >= 0 || review.voice.event !== 'coachOverride'
@@ -198,7 +249,7 @@ function priorDecision(st: LeagueState, who: string, kid: { id: string; name: st
     return { priorOverrideDate: memo.date, priorOverrideOpponent: facts.opponent,
       ...(decision.gameDate === review.date && request.date >= since ? { priorRefusalDate: request.date } : {}) };
   }
-  if (role.coach.accepted !== true || memo.what !== 'trial' || review.voice.event !== 'coachReview' || facts.accepted === false) return;
+  if (coach.accepted !== true || memo.what !== 'trial' || review.voice.event !== 'coachReview' || facts.accepted === false) return;
   const play = consistentPlay(facts);
   if (!play || (play === 'giveaways' ? memo.weight >= 0 : memo.weight <= 0)) return;
   return { priorTrialDate: memo.date, priorTrialOpponent: facts.opponent, priorTrialPlay: play };
@@ -219,7 +270,8 @@ export function askCoach(st: LeagueState, id: string, key: string): LeagueState 
   const fit = out.position === kid.position ? 0 : 2;
   const trust = standingWith(st, who);
   const priorBenchExperience = benchExperience(st, who);
-  const prior = role.name === kid.name ? priorDecision(st, who, kid) : undefined;
+  const prior: Record<string, string> | undefined = role.name === kid.name
+    ? priorDecision(st, who, kid) ?? interruptedPlan(st, kid, todayOf(st))?.facts : undefined;
   const patience = 4 + fit + 5 * tilt - coach.loyal + 3 * trust;
   const accepted = out.overall - kid.overall <= patience;
   const coachRequest = { game, out: out.id, accepted };

@@ -1,8 +1,9 @@
 // node --import tsx apps/game/scripts/check-living-league.ts
 // Add --returning-coach for the Islanders spring trial and skip through October.
+// Use --moved-coach to trade either skater before the requested game, with and without asking.
 // Play a disposable GM career through the real command boundary. No UI caches,
 // persisted browser state or hand-built player stats can carry the story.
-import { interviewFor, lastGames, moodOf, type InterviewVoice } from '@hockey/league';
+import { interviewFor, lastGames, loadFromJson, makeTrade, moodOf, saveToJson, say, type InterviewVoice } from '@hockey/league';
 import assert from 'node:assert/strict';
 import { createHandler } from '../src/worker';
 import { leagueFile } from '../src/league-file';
@@ -30,7 +31,8 @@ function get<V extends ViewRequest>(view: V) { return call<Views[V['kind']]>({ t
 const save = () => get({ kind: 'save' });
 function reload(json = save()) { h = fresh(); call({ type: 'load', json }); }
 const advance = (date: string) => call({ type: 'sim', stop: { date }, archiveSpecialTeams: true });
-const returningCoach = process.argv.includes('--returning-coach');
+const movedCoach = process.argv.includes('--moved-coach');
+const returningCoach = movedCoach || process.argv.includes('--returning-coach');
 if (!returningCoach) {
 call({ type: 'new', seed: 7, club: 'VAN' });
 advance('2026-12-14');
@@ -235,6 +237,174 @@ if (returningCoach) {
   call({ type: 'sim', stop: 'nextUserGame', archiveSpecialTeams: true });
   promise();
   const beforeAsk = save();
+  const rollover = () => {
+    call({ type: 'sim', stop: 'end', archiveSpecialTeams: true });
+    call({ type: 'lotteryReveal', all: true });
+    call({ type: 'startDraft' });
+    call({ type: 'draftAuto', on: true });
+    call({ type: 'draftSim', until: 'end' });
+    call({ type: 'autoContracts', on: true });
+    call({ type: 'marketSim' });
+    call({ type: 'nextSeason' });
+    reload();
+  };
+  const autumnRequest = () => {
+    assert.equal(profile().club, 'NYI');
+    // Lindgren normally makes the team in October. In both forks give
+    // Prokhorov a fixed spot and ask the coach about the open fourth line.
+    call({ type: 'setClub', club: 'NYI', patch: { scratches: [rookie] } });
+    promise();
+    call({ type: 'setClub', club: 'NYI', patch: { scratches: [], locks: { 'forwards:2:0': '8485448' } } });
+    ask();
+    reload();
+    return privateLines(state(), coach)[0]!.context;
+  };
+  if (movedCoach) {
+    const incumbent = '8481732'; // Andre Lee
+    const career = (moved: 'player' | 'incumbent', requested: boolean) => {
+      reload(beforeAsk);
+      if (requested) {
+        ask();
+        call({ type: 'talkRead', who: coach });
+      }
+      const role = state().talk!.roles!.at(-1)!;
+      const game = role.games[0]!;
+      assert.deepEqual(role.coach, requested ? { game, out: incumbent, accepted: true } : undefined);
+      const spring = messages();
+      assert.equal(spring.length, requested ? 2 : 0);
+      const sent = moved === 'player' ? rookie : incumbent;
+      const stayed = sent === rookie ? incumbent : rookie;
+      // Controlled legal trades, not AI appraisals. Finish the day first so
+      // a player who dressed against Washington cannot play twice that night.
+      call({ type: 'sim', stop: 'day' });
+      reload(saveToJson(makeTrade(state(), { from: 'NYI', to: 'VAN', gives: [{ kind: 'player', id: sent }],
+        gets: [{ kind: 'pick', year: 2028, round: 2, original: 'VAN' }] })));
+      const trade = state().trade!.done.at(-1)!;
+      assert.equal(trade.date, '2028-02-29');
+      call({ type: 'sim', stop: 'nextUserGame', archiveSpecialTeams: true });
+      reload();
+      const box = state().results[game]!;
+      assert.ok(!box.trimmed);
+      const line = box.result.skaters.find(p => p.id === stayed);
+      assert.ok(line && line.toi > 0);
+      assert.ok(!box.result.skaters.some(p => p.id === sent));
+      const run = state().talk!.roles!.at(-1)!;
+      assert.equal(run.dressed, sent === rookie ? 0 : 1);
+      assert.equal(run.outcome, sent === rookie ? 'traded' : undefined);
+      assert.deepEqual(messages(), spring);
+      assert.deepEqual(state().talk!.memory[coach]?.filter(m => m.about === rookie).map(m => m.what) ?? [],
+        requested ? ['asked'] : []);
+      const posts = socialPosts(state(), 100);
+      rollover();
+      assert.deepEqual(messages(), spring);
+      if (sent === rookie) {
+        assert.equal(profile().club, 'VAN');
+        // A straight pick for Lindgren leaves NYI over the cap. Send Taylor Makar instead.
+        reload(saveToJson(makeTrade(state(), { from: 'NYI', to: 'VAN',
+          gives: [{ kind: 'player', id: '8482953' }], gets: [{ kind: 'player', id: rookie }] })));
+      }
+      const next = autumnRequest();
+      assert.equal(next.event, 'coachRequest');
+      assert.equal(next.date, '2028-10-07');
+      assert.equal(next.facts.gameDate, '2028-10-08');
+      assert.equal(next.facts.opponent, 'the Colorado Avalanche');
+      const plan = (facts: typeof next.facts) => Object.fromEntries(Object.entries(facts).filter(([k]) => k.startsWith('priorPlan')));
+      const expected = requested ? { priorPlanDate: '2028-02-28', priorPlanGameDate: '2028-03-02',
+        priorPlanOpponent: 'the Utah Mammoth', priorPlanMoved: moved } : {};
+      assert.deepEqual(plan(next.facts), expected);
+      assert.equal(next.facts.priorTrialDate, undefined);
+      assert.equal(next.facts.priorOverrideDate, undefined);
+      assert.deepEqual(next.history, [...spring, messages().at(-2)!].map(m => ({
+        date: m.date, from: m.from === 'me' ? 'GM' : 'you', text: m.ai ?? m.text,
+      })));
+      const withoutTrade = (source = state()) => {
+        // An older file may no longer have either copy of the transaction.
+        // Keep the inbox intact, but withhold the unsupported spring reference.
+        const partial = loadFromJson(saveToJson(source));
+        partial.trade!.done = partial.trade!.done.filter(d => d.id !== trade.id);
+        for (const year of partial.history) {
+          if (year.moves) year.moves.trades = year.moves.trades.filter(d => d.date !== trade.date ||
+            d.from !== trade.from || d.to !== trade.to || !d.gives.some(a => a.id === sent));
+        }
+        const restored = loadFromJson(saveToJson(partial));
+        assert.deepEqual(restored.talk!.messages, source.talk!.messages);
+        return privateLines(restored, coach)[0]!.context;
+      };
+      if (requested) {
+        const mixed = loadFromJson(save());
+        const latest = mixed.talk!.roles!.at(-1)!;
+        mixed.talk!.roles!.push({ ...latest, coach: { ...latest.coach!, accepted: false } });
+        const conflicting = privateLines(loadFromJson(saveToJson(mixed)), coach)[0]!.context;
+        assert.equal(conflicting.facts.priorPlanDate, undefined);
+        assert.deepEqual(conflicting.history, next.history.slice(-1));
+        const uncertain = withoutTrade();
+        assert.deepEqual(uncertain.history, next.history.slice(-1));
+        assert.ok(!Object.keys(uncertain.facts).some(k => k.startsWith('priorPlan')));
+        assert.equal(uncertain.facts.accepted, next.facts.accepted);
+      }
+      for (const m of spring) assert.ok(!JSON.stringify(posts).includes(m.text));
+      for (const t of profile().interview!) assert.ok(!JSON.stringify(next).includes(t.reply));
+
+      const beforeColorado = { records: state().records, autumnPosts: socialPosts(state(), 100), accepted: next.facts.accepted };
+      const fixture = state().talk!.roles!.at(-1)!.coach!.game;
+      const exchange = messages().slice(-2);
+      call({ type: 'talkRead', who: coach });
+      call({ type: 'sim', stop: 'nextUserGame', archiveSpecialTeams: true });
+      reload();
+      const colorado = state().results[fixture]!;
+      assert.ok(colorado && !colorado.trimmed);
+      const dressed = colorado.result.skaters.find(p => p.id === rookie);
+      const after = messages().filter(m => m.id > exchange[1]!.id);
+      const pending = privateLines(state(), coach);
+      assert.deepEqual(pending.map(p => p.msg), after.map(m => m.id));
+      assert.ok(after.length <= 1);
+      const checkReview = (source: ReturnType<typeof state>, review: typeof next, gameFacts: typeof next.facts) => {
+        assert.equal(review.event, next.facts.accepted ? 'coachReview' : 'coachOverride');
+        assert.equal(review.date, next.facts.gameDate);
+        assert.equal(review.facts.opponent, next.facts.opponent);
+        assert.deepEqual(plan(review.facts), expected);
+        assert.deepEqual(review.history, exchange.map(m => ({
+          date: m.date, from: m.from === 'me' ? 'GM' : 'you', text: m.ai ?? m.text,
+        })));
+        for (const t of profile().interview!) assert.ok(!JSON.stringify(review).includes(t.reply));
+        if (requested) {
+          const uncertain = withoutTrade(source);
+          assert.deepEqual(uncertain.history, []);
+          assert.deepEqual(plan(uncertain.facts), {});
+          assert.deepEqual(uncertain.facts, gameFacts);
+        }
+      };
+      if (after.length) {
+        assert.ok(dressed && dressed.toi > 0);
+        checkReview(state(), pending[0]!.context, after[0]!.voice!.facts);
+      }
+
+      // Synthetic context check only. The actual Colorado game draws no review.
+      // Discard this copy without loading it in the worker or changing a box.
+      {
+        const copy = loadFromJson(save());
+        const facts = { player: 'Joel Lindgren', opponent: 'the Colorado Avalanche', play: 'assist', assists: 1 };
+        const hypothetical = say(copy, { who: coach, from: 'them', kind: 'role', prospect: { id: rookie, name: facts.player },
+          text: 'Hypothetical assist.', voice: { event: 'coachReview', facts, intent: 'Review the assist.' } });
+        const restored = loadFromJson(saveToJson(hypothetical));
+        const synthetic = privateLines(restored, coach).find(p => p.msg === copy.talk!.next);
+        assert.ok(synthetic);
+        assert.deepEqual(synthetic.context.facts, { ...facts, ...expected });
+        checkReview(restored, synthetic.context, facts);
+        assert.deepEqual(state().talk, copy.talk);
+      }
+      const feed = socialPosts(state(), 100);
+      for (const m of messages()) assert.ok(!JSON.stringify(feed).includes(m.text));
+      console.log(trade.gives[0]!.text, 'moved', trade.date, 'remaining skater seconds', line.toi,
+        'October recall', next.facts.priorPlanMoved, 'new decision', next.facts.accepted,
+        'Colorado seconds', dressed?.toi ?? 0, after[0]?.voice?.event ?? 'no review', after[0]?.voice?.facts.play ?? '');
+      return { trade, box, posts, beforeColorado, colorado, records: state().records, feed };
+    };
+    for (const moved of ['player', 'incumbent'] as const) {
+      assert.deepEqual(career(moved, true), career(moved, false));
+    }
+    process.exit(0);
+  }
   for (const trial of [true, false]) {
     reload(beforeAsk);
     if (trial) ask();
@@ -259,24 +429,8 @@ if (returningCoach) {
       assert.equal(line, undefined);
       assert.equal(spring.length, 0);
     }
-    call({ type: 'sim', stop: 'end', archiveSpecialTeams: true });
-    call({ type: 'lotteryReveal', all: true });
-    call({ type: 'startDraft' });
-    call({ type: 'draftAuto', on: true });
-    call({ type: 'draftSim', until: 'end' });
-    call({ type: 'autoContracts', on: true });
-    call({ type: 'marketSim' });
-    call({ type: 'nextSeason' });
-    reload();
-    assert.equal(profile().club, 'NYI');
-    // Lindgren normally makes the team in October. In both forks give
-    // Prokhorov a fixed spot and ask the coach about the open fourth line.
-    call({ type: 'setClub', club: 'NYI', patch: { scratches: [rookie] } });
-    promise();
-    call({ type: 'setClub', club: 'NYI', patch: { scratches: [], locks: { 'forwards:2:0': '8485448' } } });
-    ask();
-    reload();
-    const next = privateLines(state(), coach)[0]!.context;
+    rollover();
+    const next = autumnRequest();
     console.log('Returning coach', trial, next.facts, next.history);
     assert.equal(next.event, 'coachRequest');
     assert.equal(next.date, '2028-10-07');

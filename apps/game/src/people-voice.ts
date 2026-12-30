@@ -1,5 +1,6 @@
 import { personalityOf, talkToday, TUNING, type InterviewVoice, type LeagueState, type Message } from '@hockey/league';
 import { privateInterviewTurns } from '@hockey/league/src/interviews';
+import { interruptedPlan } from '@hockey/league/src/coach-request';
 import { lastDecision } from '@hockey/league/src/role-history';
 import { returnedSincePromise, silentUsage, validUsage } from '@hockey/league/src/role-promise';
 import { repeatsReply } from '@hockey/league/src/said';
@@ -242,6 +243,27 @@ function recalledTrial(st: LeagueState, messages: Message[], current: Message, f
   return { ...prior, answer };
 }
 
+// A coach can remember agreeing to a swap that the team could no longer
+// make. Check the deal and the old approval again at read time. A later
+// move can't add a new story to a reply that's already in the inbox.
+function recalledPlan(st: LeagueState, current: Message, voice: Moment) {
+  const saved = current.voice?.facts;
+  if (voice.event !== 'coachRequest' || !saved?.priorPlanDate || !current.prospect || current.off
+    || voice.facts.priorTrialDate || voice.facts.priorOverrideDate) return;
+  const year = seasonOf(current.date);
+  const season = `${year}-${String(year + 1).slice(-2)}`;
+  const roles = st.talk?.roles?.filter(r => r.id === current.prospect!.id && r.team === st.userClub && r.season === season);
+  const role = roles?.[0];
+  if (roles?.length !== 1 || !role?.coach || role.name !== current.prospect.name || role.date > current.date
+    || role.coach.accepted !== saved.accepted || !role.games?.includes(role.coach.game)
+    || (season === st.season && !st.schedule.some(g => g.id === role.coach!.game && g.date === saved.gameDate))) return;
+  const plan = interruptedPlan(st, current.prospect, current.date);
+  if (!plan || plan.answer.id >= current.id || !sameTopic(plan.answer, current)
+    || !moment(st, plan.answer) || !words(plan.answer.ai ?? plan.answer.text)
+    || !Object.entries(plan.facts).every(([key, value]) => saved[key] === value)) return;
+  return plan;
+}
+
 // A returning player remembers his shifts even if he didn't send a
 // message. Never reconstruct his usage from reused game IDs or prose.
 // null marks conflicting evidence. Withhold the disputed conversation too.
@@ -308,7 +330,9 @@ export function privateLines(st: LeagueState, thread?: string, skip: readonly nu
     const postgame = coach && (voice.event === 'coachReview' || voice.event === 'coachOverride');
     const trial = voice.event === 'coachRequest' ? recalledTrial(st, messages, m, voice.facts) : undefined;
     if (trial) Object.assign(voice.facts, trial.details);
-    const decision = postgame ? trialRequest(messages, m, voice) : trial?.answer;
+    const plan = !trial && voice.event === 'coachRequest' ? recalledPlan(st, m, voice) : undefined;
+    if (plan) Object.assign(voice.facts, plan.facts);
+    const decision = postgame ? trialRequest(messages, m, voice) : trial?.answer ?? plan?.answer;
     // A GM question is saved immediately before the answer, without its own
     // topic. Use the matching answer to distinguish private film from promises.
     // An unclassified older exchange stays readable but isn't sent to a writer.
@@ -325,6 +349,16 @@ export function privateLines(st: LeagueState, thread?: string, skip: readonly nu
       // on as evidence when the restored transaction record can't support it.
       // The offer being answered is still the GM's own six-in-ten commitment.
       if (reply !== m && reply.voice?.facts.returnedSincePromise === true && !prior.facts.returnedSincePromise) return false;
+      // An October answer may itself mention a spring trade. Check it
+      // again before a review or another request can quote either half.
+      if (reply !== m && prior.event === 'coachRequest' && reply.voice?.facts.priorPlanDate !== undefined) {
+        const cancelled = recalledPlan(st, reply, prior);
+        if (!cancelled) return false;
+        // The approved October exchange can refer to a different game.
+        // Give both writer and reviewer the verified distinction, never
+        // the old transaction, a teammate's name or another conversation.
+        if (postgame && reply === decision) Object.assign(voice.facts, cancelled.facts);
+      }
       if ((earlier === null || earlier?.silentKept) && (prior.event === 'promise-kept' || prior.event === 'promise-broken')
         && seasonOf(reply.date) === Number(String(voice.facts.previousSeason).slice(0, 4))) return false;
       if (postgame) return reply === decision;
@@ -427,6 +461,11 @@ export function peoplePrompt(context: Context): string {
 function memoryDirection(context: Context) {
   if (!('event' in context)) return [];
   const cues: string[] = [];
+  if (context.facts.priorPlanDate) {
+    const moved = context.facts.priorPlanMoved === 'player' ? 'the requested player' : 'the skater he was going to replace';
+    if (context.event !== 'coachRequest') cues.push('Only the current game is being reviewed. No play or stat from it belongs to the cancelled plan, even against the same opponent.');
+    cues.push(`You agreed to a swap on priorPlanDate, but the team traded ${moved} before priorPlanGameDate. That specific swap never happened. The old regular may differ from today's. No reason for the trade, override, appearance, result or evaluation is known. Decide how much of that history matters when explaining today's separate choice.`);
+  }
   if (context.facts.returnedSincePromise) cues.push('This team traded you away after the earlier promise and traded for you again before the new offer. Both promises were made here. You can ask how you fit now. Neither the reason for the moves nor any conversation or playing time elsewhere is given. Mention the return only if it matters to you.');
   if (context.priorUsage) cues.push('priorUsage describes how your chances came in the ten games in previousSeason. Compare that pattern only if it matters to you. It does not tell you why you sat.');
   if (context.silentKept) cues.push('You did not reply when that earlier run ended. You can remember what you earned on the ice and what was said at the offer. Do not invent a conversation afterwards or assume what the GM thought.');
@@ -562,11 +601,45 @@ function unsupportedTradeClaim(line: string, returned: boolean) {
   return !returned && /\b(?:you (?:traded|dealt) (?:for )?me|you (?:brought|got) me back|(?:i'm|i am|i came) back (?:with|on) (?:this|the) team|i (?:was|got) traded|since (?:the|my) trade)\b/.test(line);
 }
 
+function unsupportedCoachTrade(line: string, facts: Moment['facts']) {
+  if (/\b(?:traded|dealt)\b/.test(line)) {
+    if (!facts.priorPlanDate || /\b(?:because|so that|asked for a trade|asked out)\b/.test(line)) return true;
+    const name = String(facts.player).toLowerCase().replace(/’/g, "'");
+    const rookie = /\b(?:(?:traded|dealt) him|he (?:was|got) (?:traded|dealt))\b/.test(line)
+      || [name, name.split(' ').at(-1)!].some(n => ['traded', 'dealt'].some(verb =>
+        line.includes(verb + ' ' + n) || line.includes(n + ' was ' + verb) || line.includes(n + ' got ' + verb)));
+    const regular = /\b(?:the incumbent|the (?:guy|player|skater) he was replacing)\b/.test(line);
+    if (rookie === regular || facts.priorPlanMoved !== (rookie ? 'player' : 'incumbent')) return true;
+  }
+  return false;
+}
+
+// A postgame reply has exactly one game of evidence. An earlier plan
+// isn't evidence of a second appearance, even in a rematch.
+function misplacedTrial(text: string, facts: Moment['facts']) {
+  const names = [facts.opponent, facts.shooter].filter(words).map(name => name.toLowerCase());
+  for (const part of text.replace(/\bSt\. Louis/g, 'St Louis').split(/[.!?;]|\b(?:but|and|then we)\b/i)) {
+    const clause = part.toLowerCase();
+    if (!/\b(?:played|dressed|sat|struggled|scored|goals?|assists?|giveaways?|takeaways?|shots?|blocked|won|lost)\b/.test(clause)) continue;
+    if (/\b(?:last time|back then|that night|last season|last spring)\b/.test(clause)
+      || /\bagainst [^,]{1,45} (?:too|as well)\b/.test(clause)) return true;
+    // Even a save with no surviving request can support today's opponent.
+    // Leave descriptions like "against their top line" to the reviewer.
+    for (const match of part.matchAll(/\b[Aa]gainst (?:the )?(\p{Lu}[\p{L}-]*(?: \p{Lu}[\p{L}-]*)*)/gu)) {
+      const target = match[1]!.toLowerCase();
+      if (!names.some(name => (' ' + name.replace('st. louis', 'st louis') + ' ').includes(' ' + target + ' '))) return true;
+    }
+  }
+  return false;
+}
+
 // A number can be present in the record and still belong to a different
 // claim. Keep the coach's choice and the dressing count authoritative even
 // when a writer and its reviewer make the same mistake.
 function contradictsDecision(text: string, { event, facts, date, history, priorUsage, silentKept }: PrivateFacts): boolean {
   const line = text.toLowerCase().replace(/’/g, "'");
+  if (event.startsWith('coach') && unsupportedCoachTrade(line, facts)) return true;
+  if ((event === 'coachReview' || event === 'coachOverride') && misplacedTrial(text, facts)) return true;
   if (event === 'coachOverride') {
     return /\bi (?:approved|agreed to|signed off on) (?:that|the|this|your) (?:move|change|swap|request)\b|\b(?:was|it's) my (?:call|decision)\b/.test(line);
   }
@@ -592,8 +665,10 @@ function contradictsDecision(text: string, { event, facts, date, history, priorU
       if (count !== Number(m[1])) return true;
     }
     if (facts.priorOverrideDate === undefined && /\byou (?:overruled me|went over my head) (?:on him|last time|against)\b/.test(line)) return true;
-    if (facts.priorTrialDate === undefined && /\bi (?:agreed|approved|signed off|gave him the nod) (?:last time|against|back then)\b/.test(line)) return true;
-    if (facts.priorTrialDate !== undefined && /\bi (?:refused|declined|said no|turned (?:him|you) down) (?:last time|against|back then)\b/.test(line)) return true;
+    const agreed = facts.priorTrialDate !== undefined || facts.priorPlanDate !== undefined;
+    if (!agreed && /\bi (?:agreed|approved|signed off|gave him the nod) (?:last time|against|back then)\b/.test(line)) return true;
+    if (agreed && /\bi (?:refused|declined|said no|turned (?:him|you) down) (?:last time|against|back then)\b/.test(line)) return true;
+    if (facts.priorPlanDate && /\b(?:he (?:played|dressed|sat|scored|struggled)|i (?:played|dressed|sat) him|we (?:won|lost|tried that swap)|you overruled me)\b/.test(line)) return true;
     for (const m of withCounts(line).matchAll(/\b(\d+) (?:attempts? )?for (?:and |to )?(\d+) (?:attempts? )?against\b/g)) {
       if (facts.recentFiveOnFiveAttemptsFor !== Number(m[1]) || facts.recentFiveOnFiveAttemptsAgainst !== Number(m[2])) return true;
     }

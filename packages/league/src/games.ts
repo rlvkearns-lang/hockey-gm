@@ -47,13 +47,30 @@ function poisson(r: () => number, mean: number): number {
 }
 const mmss = (minutes: number): string => { const s = Math.round(minutes * 60); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
+// Prospects with the same monthly game count share a calendar. Keep only one season's six months of dates.
+let calendarYear: number | undefined;
+const datesBySize = new Map<number, string[]>();
+
 /** The date of his game `index`: the month's games (the step's `monthGames` each) spread over October (from the 8th) to March, one calendar month a step. */
 function dateOfGame(year: number, index: number, size: number): string {
+  if (calendarYear !== year) {
+    datesBySize.clear();
+    calendarYear = year;
+  }
+  let dates = datesBySize.get(size);
+  if (!dates) {
+    dates = [];
+    datesBySize.set(size, dates);
+  }
+  const cached = dates[index];
+  if (cached !== undefined) return cached;
   const m = Math.min(5, Math.floor(index / size));
   const startOf = (k: number): number => dayNumber(`${year + (k >= 3 ? 1 : 0)}-${String(((9 + k) % 12) + 1).padStart(2, '0')}-01`);
   const from = startOf(m) + (m === 0 ? G.first - 1 : 0), to = startOf(m + 1) - 1;
   const j = Math.min(index - m * size, size - 1);
-  return dateOf(from + Math.floor(((j + 0.5) / size) * (to - from + 1)));
+  const date = dateOf(from + Math.floor(((j + 0.5) / size) * (to - from + 1)));
+  if (Number.isInteger(index) && index >= 0 && index < 6 * size) dates[index] = date;
+  return date;
 }
 
 /** His season's form on his scoring rate (one draw for all his games of the season) and a goalie's shift in save percentage. */

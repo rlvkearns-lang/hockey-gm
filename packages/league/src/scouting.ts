@@ -159,13 +159,24 @@ export function scoutMonth(st: LeagueState): Pick<LeagueState, 'viewings' | 'see
       if (letter !== undefined && !(learned[id] ?? '').includes(letter)) learned[id] = [...(learned[id] ?? '') + letter].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)).join('');
     }
     const draw = (pool: readonly Prospect[], pick: (p: Prospect) => number, limit = Infinity): void => {
-      for (let made = 0; left > 0 && made < limit; made++) {
-        const open = pool.filter((p) => total(p.id) < cap);
-        if (open.length === 0) return;
-        const w = open.map(pick), all = sum(w);
+      if (left <= 0 || limit <= 0) return;
+      // Rank and stars stay fixed for this draw. Only reaching the cap changes the pool.
+      const open = pool.filter((p) => total(p.id) < cap);
+      const w = open.map(pick);
+      let all = sum(w);
+      for (let made = 0; left > 0 && made < limit && open.length > 0; made++) {
         let x = r() * all, chosen = open[open.length - 1]!;
         for (let k = 0; k < open.length; k++) { x -= w[k]!; if (x < 0) { chosen = open[k]!; break; } }
         add(chosen.id, i, 1); left--;
+        if (total(chosen.id) >= cap) {
+          // The cap is per ID. Preserve order and re-sum in that order for seeded draws.
+          for (let k = open.length - 1; k >= 0; k--) {
+            if (open[k]!.id !== chosen.id) continue;
+            open.splice(k, 1);
+            w.splice(k, 1);
+          }
+          all = sum(w);
+        }
       }
     };
     if (auto) {

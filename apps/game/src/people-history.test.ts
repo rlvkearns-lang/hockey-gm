@@ -317,6 +317,100 @@ it('lets a coach who agreed in spring decline today without rewriting that first
   expect(await withVoiceTime(s => speak(trial, s))).toBeUndefined();
 });
 
+it.each(['player', 'incumbent'])('keeps a coach’s cancelled swap separate from tonight’s decision after a trade of the %s', async priorPlanMoved => {
+  const playerMoved = 'You traded him before the Utah game. I’ll dress him tonight.';
+  const incumbentMoved = 'You traded the guy he was replacing before the Utah game. I’ll dress him tonight.';
+  const bench: PrivateLine['context'] = {
+    event: 'coachRequest', speaker: 'Head coach', date: '2028-10-08', intent: 'Approve a one-game look.', manner: [],
+    facts: { player: 'Pat Bell', incumbent: 'Phil Lake', accepted: true, opponent: 'the Colorado Avalanche',
+      gameDate: '2028-10-08', priorPlanDate: '2028-02-28', priorPlanGameDate: '2028-03-02',
+      priorPlanOpponent: 'the Utah Mammoth', priorPlanMoved },
+    history: [
+      { date: '2028-02-28', from: 'GM', text: 'Can you put Bell in for Webb against Utah?' },
+      { date: '2028-02-28', from: 'you', text: 'I can give him that spot on the third pair.' },
+      { date: '2028-10-08', from: 'GM', text: 'What about Bell in Lake’s spot against Colorado?' },
+    ],
+  };
+  const decline = { ...bench, intent: 'Leave the pair together.', facts: { ...bench.facts, accepted: false } };
+  for (const [record, line, ok] of [
+    [bench, 'I agreed last time. Let’s give him a look tonight.', true],
+    [bench, 'We never got to try that swap against Utah. He’s in tonight.', true],
+    [bench, 'I’ll dress him tonight.', true],
+    [bench, playerMoved, priorPlanMoved === 'player'],
+    [bench, 'You traded Bell before the Utah game. I’ll dress him tonight.', priorPlanMoved === 'player'],
+    [bench, 'Pat Bell was dealt before we got that chance. He’s in tonight.', priorPlanMoved === 'player'],
+    [bench, 'You traded Lake before the Utah game. I’ll dress him tonight.', false],
+    [bench, incumbentMoved, priorPlanMoved === 'incumbent'],
+    [decline, 'I agreed last time. I won’t dress him tonight.', true],
+    [decline, 'I agreed last time. I’ll dress him tonight.', false],
+    [bench, 'I agreed last time. I won’t dress him tonight.', false],
+    [bench, 'I refused last time.', false],
+    [bench, 'You traded him because I asked.', false],
+    [bench, 'You overruled me last time.', false],
+    [bench, 'He played well against Utah.', false],
+    [bench, 'He had two giveaways against Utah.', false],
+    [bench, 'We won that game.', false],
+  ] as const) {
+    const sample = host(line, 'YES');
+    expect(await withVoiceTime(s => speak(record, s)), line).toBe(ok ? line : undefined);
+    const calls = sample.mock.calls.map(([prompt]) => JSON.parse(prompt.split('\n').at(-1)!));
+    expect(calls, line).toEqual(ok ? [record, { record, line }] : [record]);
+  }
+});
+
+it.each(['player', 'incumbent', 'unverified'])('reviews the Colorado assist without inventing a Utah trial — %s trade', async moved => {
+  const verified = moved !== 'unverified';
+  const record: PrivateLine['context'] = {
+    event: 'coachReview', speaker: 'Head coach', date: '2028-10-08', intent: 'Review the game.', manner: [],
+    facts: { player: 'Pat Bell', opponent: 'the Colorado Avalanche', play: 'assist', assists: 1,
+      ...(verified && { priorPlanDate: '2028-02-28', priorPlanGameDate: '2028-03-02',
+        priorPlanOpponent: 'the Utah Mammoth', priorPlanMoved: moved }) },
+    history: verified ? [
+      { date: '2028-10-07', from: 'GM', text: 'Can Bell play in Lake’s spot against Colorado?' },
+      { date: '2028-10-07', from: 'you', text: moved === 'player'
+        ? 'You traded him before the Utah game. I’ll dress him against Colorado.'
+        : 'You traded the guy he was replacing before the Utah game. I’ll dress him against Colorado.' },
+    ] : [],
+  };
+  for (const [line, ok] of [
+    ['He played well against Colorado tonight. I liked the pass.', true],
+    ['He played well against the Avalanche.', true],
+    ['He played well against their top line.', true],
+    ['He had one assist tonight.', true],
+    ['He had two assists tonight.', false],
+    ['He played well against Utah too.', false],
+    ['He had an assist against Utah too.', false],
+    ['He had an assist against Utah.', false],
+    ['He scored against the Mammoth.', false],
+    ['He scored last spring.', false],
+    ['You traded the incumbent before that Utah game.', moved === 'incumbent'],
+    ['You traded Bell before the Utah game. I liked his assist tonight.', moved === 'player'],
+    ['You traded Lake before the Utah game.', false],
+  ] as const) {
+    const sample = host(line, 'YES');
+    expect(await withVoiceTime(s => speak(record, s)), line).toBe(ok ? line : undefined);
+    expect(sample.mock.calls.map(([prompt]) => JSON.parse(prompt.split('\n').at(-1)!)), line)
+      .toEqual(ok ? [record, { record, line }] : [record]);
+  }
+});
+
+it('allows tonight’s trial against the very opponent the cancelled swap was scheduled for', async () => {
+  const record: PrivateLine['context'] = {
+    event: 'coachReview', speaker: 'Head coach', date: '2028-10-08', intent: 'Review the game.', manner: [],
+    facts: { player: 'Pat Bell', opponent: 'the Utah Mammoth', play: 'assist', assists: 1,
+      priorPlanDate: '2028-02-28', priorPlanGameDate: '2028-03-02', priorPlanOpponent: 'the Utah Mammoth', priorPlanMoved: 'player' },
+    history: [
+      { date: '2028-10-07', from: 'GM', text: 'Can Bell play in Lake’s spot against Utah?' },
+      { date: '2028-10-07', from: 'you', text: 'I’ll dress him tomorrow.' },
+    ],
+  };
+  const line = 'He played well against Utah tonight. I liked his pass.';
+  host(line, 'YES');
+  expect(await withVoiceTime(s => speak(record, s))).toBe(line);
+  host('He had an assist against Utah too.', 'YES');
+  expect(await withVoiceTime(s => speak(record, s))).toBeUndefined();
+});
+
 it('lets a player distinguish a kept chance from a later miss against familiar opponents', async () => {
   const second = { ...role, date: '2029-11-23', facts: { ...role.facts, dressed: 5,
     previousPromise: 'kept', previousDressed: 6, previousSeason: '2028-29', gamesBeforeFirstAppearance: 4,

@@ -121,6 +121,25 @@ it('isolates the coach from private promises and other players, preserving only 
   expect(c.facts).toEqual({ ...request.facts, priorBenchExperience: 'concerning trial' });
 });
 
+it('keeps an October review but drops the approval exchange when the spring trade can no longer be verified', () => {
+  const start = { ...initial, season: '2028-29', start: '2028-10-07', day: 0, trade: undefined };
+  const ai = 'You traded him before the Utah game. I’ll dress him against Colorado.';
+  const opponent = 'the Colorado Avalanche';
+  const approval = line(ask(start, 'Can Rookie play against Colorado?', coach), { who: coach, ai,
+    voice: { event: 'coachRequest', intent: 'Approve one game', facts: {
+      ...request.facts, accepted: true, opponent, gameDate: '2028-10-08',
+      priorPlanDate: '2028-02-28', priorPlanGameDate: '2028-03-02', priorPlanMoved: 'player', priorPlanOpponent: 'the Utah Mammoth',
+    } } });
+  const review = { event: 'coachReview', intent: 'Review the game',
+    facts: { player: prospect.name, opponent, play: 'assist', assists: 1 } };
+  const result = line({ ...markRead(approval, coach), day: 1 }, { who: coach, voice: review });
+  const restored = loadFromJson(saveToJson(result));
+  expect(restored.talk!.messages.some(m => m.ai === ai)).toBe(true);
+  const current = privateLines(restored, coach)[0]!.context;
+  expect(current).toMatchObject({ ...review, date: '2028-10-08' });
+  expect(current.history).toEqual([]);
+});
+
 it('only the interviewed player can recall what he told this GM by the date of a promise', () => {
   const first = { date: initial.start, question: 'Where do you want the first pass?', reply: 'Inside the dots.',
     focus: 'game' as const, key: 'game.0.1', subject: 'his first pass' };
