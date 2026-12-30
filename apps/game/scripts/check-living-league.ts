@@ -1,7 +1,7 @@
 // node --import tsx apps/game/scripts/check-living-league.ts
 // Play a disposable GM career through the real command boundary. No UI caches,
 // persisted browser state or hand-built player stats can carry the story.
-import { moodOf } from '@hockey/league';
+import { interviewFor, lastGames, moodOf, type InterviewVoice } from '@hockey/league';
 import assert from 'node:assert/strict';
 import { createHandler } from '../src/worker';
 import { leagueFile } from '../src/league-file';
@@ -32,7 +32,7 @@ const advance = (date: string) => call({ type: 'sim', stop: { date }, archiveSpe
 call({ type: 'new', seed: 7, club: 'VAN' });
 advance('2026-12-14');
 const from = save();
-const rank = Number(process.argv.slice(2).find(arg => arg !== '--prompt') ?? 1);
+const [rank = 1, question = 0] = process.argv.slice(2).filter(arg => arg !== '--prompt').map(Number);
 const { id, name } = get({ kind: 'draftBoard' }).rows.filter(p => !p.real)[rank - 1]!;
 const panel = () => get({ kind: 'prospectPanel', id });
 const ask = (key: string, check = false) => call<ProspectPanelView>({ type: 'interview', prospect: id, key, check });
@@ -43,17 +43,92 @@ assert.equal(messages().length, 0);
 assert.ok(!panel().interview?.turns.length);
 const skipped = panel().row.seen;
 const skipScores = state().records;
+const skipFeed = socialPosts(state(), 100);
 reload(from);
 const social = socialPosts(state(), 30);
-const first = ask(panel().interview!.choices[Number(process.argv[3] ?? 0)]!.key);
+const first = ask(panel().interview!.choices[question]!.key);
 assert.deepEqual(socialPosts(state(), 30), social);
 assert.equal(messages().length, 0);
-reload();
-const after = ask(panel().interview!.choices[0]!.key);
+const afterFirst = save();
+reload(afterFirst);
+const followUp = panel().interview!.choices[0]!;
+const voice = (key: string) => call<InterviewVoice>({ type: 'interviewVoice', prospect: id, key });
+const withoutScout = voice(followUp.key);
+const after = ask(followUp.key);
 const turns = after.interview!.turns;
 assert.deepEqual(turns[0], first.interview!.turns[0]);
 assert.equal(turns.length, 2);
 console.log(turns);
+
+// Same two answers, but the scout leaves before the follow-up or stays home.
+// Compare both private prompts and the public feed before resuming the usual trip.
+if (rank === 1 && question === 0) {
+  const [opening, second] = turns;
+  assert.ok(opening && second && withoutScout.facts.followUp);
+  assert.equal(withoutScout.facts.games[0]?.date, '2026-11-29');
+  assert.equal(withoutScout.facts.question, second.question);
+  assert.deepEqual(withoutScout.facts.history, [{ date: opening.date, question: opening.question, reply: opening.reply }]);
+  const afterBoth = save();
+  const january = () => {
+    advance('2027-01-15');
+    reload();
+    assert.deepEqual(state().records, skipScores);
+    assert.deepEqual(socialPosts(state(), 100), skipFeed);
+    assert.deepEqual(panel().interview?.turns, turns);
+    return voice(panel().interview!.choices[0]!.key);
+  };
+  const nextWithoutScout = january();
+  assert.ok(nextWithoutScout);
+  assert.equal(messages().length, 0);
+  assert.equal(panel().row.seen, skipped);
+  assert.equal(interviewFor(state(), id)?.check, undefined);
+
+  reload(afterFirst);
+  const trip = panel().interview!.check!;
+  ask(trip.key, true);
+  reload();
+  assert.ok(state().sent?.includes(id));
+  assert.equal(state().sentFor?.[id], opening.focus);
+  assert.equal(messages().length, 1);
+  assert.equal(messages()[0]!.who, trip.who);
+  assert.ok(messages()[0]!.text.includes(opening.subject));
+  assert.deepEqual(panel().interview!.choices[0], followUp);
+  assert.deepEqual(voice(followUp.key), withoutScout);
+  assert.deepEqual(ask(followUp.key).interview?.turns, turns);
+  assert.deepEqual(socialPosts(state(), 30), social);
+  reload();
+  const pending = interviewFor(state(), id)!.check!;
+  assert.equal(pending.key, opening.key);
+  assert.equal(pending.date, '2026-12-14');
+  assert.equal(pending.answered, undefined);
+  assert.equal(panel().interview?.check, undefined);
+  assert.deepEqual(january(), nextWithoutScout);
+  assert.ok(!state().sent?.includes(id));
+  assert.ok(interviewFor(state(), id)?.check?.returned);
+  assert.equal(messages().length, 2);
+  const answer = messages()[1]!;
+  const scout = state().scouts!.findIndex(s => s.id === trip.who);
+  assert.ok(state().viewings![id]![scout]! > pending.seen);
+  assert.ok(panel().row.seen > skipped);
+  assert.equal(answer.who, trip.who);
+  assert.equal(answer.from, 'them');
+  assert.equal(answer.date, '2027-01-01');
+  // The log records staff attendance, not who watched a particular game.
+  const prospect = state().prospects!.find(p => p.id === id)!;
+  const cited = lastGames(state(), prospect, 40).filter(g => answer.text.includes(g.toi));
+  assert.deepEqual(cited.map(g => g.date), ['2026-12-30', '2026-12-27']);
+  for (const g of cited) {
+    assert.ok(g.seen && pending.date < g.date && g.date < answer.date);
+    assert.ok(answer.text.includes(`${g.toi} against ${g.opponent}`));
+  }
+  for (const m of messages()) {
+    for (const t of turns) assert.ok(!m.text.includes(t.question) && !m.text.includes(t.reply));
+    assert.ok(!JSON.stringify(nextWithoutScout.facts).includes(m.text));
+    assert.ok(skipFeed.every(post => !post.text.includes(m.text)));
+  }
+  console.log('Trip during interview', trip.label, answer.date, answer.text, 'Views', skipped, 'vs', panel().row.seen);
+  reload(afterBoth);
+}
 const check = after.interview!.check!;
 console.log(check.label);
 ask(check.key, true);

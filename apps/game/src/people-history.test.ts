@@ -237,6 +237,23 @@ it('keeps a goalie on the original game when answering about tape weeks later', 
   expect(await withVoiceTime(s => speak(fresh, s))).toBe(reply);
 });
 
+it.each([
+  ['2027-12-10', 'Am I in tonight?', false],
+  ['2027-12-10', 'Am I playing tomorrow?', false],
+  ['2027-12-10', 'Am I in against the Ducks?', true],
+  ['2027-12-10', 'Can we talk tonight?', true],
+  ['2027-12-11', 'Am I playing tomorrow?', true],
+  ['2027-12-12', 'Am I in tonight?', true],
+  ['2027-12-12', 'You promised me tonight.', false],
+] as const)('checks the first game of a new promise against the date of the offer — %s, %s', async (date, reply, ok) => {
+  const offer = { ...role, date, event: 'promise-made', intent: 'Ask about the first game',
+    facts: { promised: 6, games: 10, opponent: 'Ducks', gameDate: '2027-12-12' },
+    history: [{ ...role.history[0]!, date }] };
+  const sample = host(reply, 'YES');
+  expect(await withVoiceTime(s => speak(offer, s))).toBe(ok ? reply : undefined);
+  expect(sample).toHaveBeenCalledTimes(ok ? 2 : 1);
+});
+
 it('distinguishes asking a coach on a day off from asking on game day', async () => {
   const bench = { ...role, event: 'coachRequest', speaker: 'Head coach', history: [], draftConversation: undefined,
     facts: { accepted: true, player: 'Pat Bell', incumbent: 'Phil Lake', opponent: 'Ducks', gameDate: '2027-12-12' } };

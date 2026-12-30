@@ -33,6 +33,16 @@ beforeAll(() => {
 });
 
 describe('giving a young skater a run', () => {
+  it('does not base a promise on a meeting that has not happened yet', () => {
+    const mixed = reload(st);
+    const first = mixed.talk!.interviews!.find(r => r.id === id)!.turns[0]!;
+    first.date = '2099-01-01';
+    const later = reload(mixed);
+    expect(roleOffer(later, id)).toBeUndefined();
+    expect(promiseRole(later, id, roleOffer(st, id)!.key)).toBe(later);
+    expect(later.talk!.interviews![0]!.turns[0]).toEqual(first);
+  });
+
   it('requires the interview and a real opening, ten games left and a current offer', () => {
     expect(kid).toMatchObject({ nhlId: 0, real: null });
     const offer = roleOffer(st, id)!;

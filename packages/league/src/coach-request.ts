@@ -57,7 +57,7 @@ function option(st: LeagueState, id: string) {
 
 // The GM can ask on a day off. Keep the matchup date separate from the
 // reply date, and only if the upcoming fixture is unambiguous.
-function requestedGameDate(st: LeagueState, slot: GameSlot) {
+export function requestedGameDate(st: LeagueState, slot: GameSlot) {
   if (slot.round !== undefined || !Number.isSafeInteger(slot.day) || slot.day < st.day
     || slot.date !== addDays(st.start, slot.day) || slot.home === slot.away) return;
   const candidates = st.schedule.filter(g => g.id === slot.id || (g.round === undefined

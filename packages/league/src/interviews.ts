@@ -736,14 +736,25 @@ function topics(st: LeagueState, p: Prospect, played: number): Record<Focus, Top
   return { game: gameRead(), character: character(), type: role() };
 }
 
+/** Only a game-defined topic can leave the interview. Old wording stays
+ * readable, but arbitrary text in an imported subject is not a scout brief. */
+export function matchesInterviewTopic(st: LeagueState, p: Prospect, turn: InterviewTurn): boolean {
+  const played = Number(turn.key.split('.')[1]);
+  return Number.isSafeInteger(played) && played >= 0 && played <= (p.lines.find(l => l[0] === p.year - 1)?.[2] ?? 0)
+    && turn.subject === topics(st, p, played)[turn.focus]?.subject;
+}
+
 function options(st: LeagueState, p: Prospect, turns: InterviewTurn[]): Option[] {
   const draft = st.draft;
   if (!st.talk || isRealProspect(p) || p.club !== null || p.picked !== null || p.year !== (draft?.year ?? draftYear(st))
       || draft?.done || draft?.interviewsClosed || (draft?.at ?? 0) !== 0) return [];
+  // Appending even an offline answer before an imported turn would make
+  // the next save unreadable. Leave those notes alone until their date.
+  const prior = turns.at(-1);
+  if (prior && prior.date > todayOf(st)) return [];
   const index = p.lines.find(l => l[0] === p.year - 1)?.[2] ?? 0;
   const reads = topics(st, p, index);
   const result: Option[] = [];
-  const prior = turns.at(-1);
   if (prior && !prior.key.endsWith('.next')) {
     // The same clip even after the next month of games or a reload. Game numbers
     // start at one here. Zero means we met before his first game.

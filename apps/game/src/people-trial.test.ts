@@ -33,6 +33,7 @@ it('keeps the rookie and coach on their own side of a trial even when both threa
     id: 'march-' + i, date: addDays('2028-03-04', 2 * i), home: 'VAN', away: 'NYI',
   }));
   schedule.unshift({ id: 'other', date: '2028-03-02', home: 'OTT', away: 'BUF' });
+  const opener = schedule.find(g => g.home === 'VAN' || g.away === 'VAN')!;
   const base = newLeague({ ...FILE, clubs, season: '2027-28', schedule }, 'VAN', 7, { growth: true });
   const spring = { ...base, talk: met.talk };
   const coach = 'coach:VAN', player = 'player:' + p.id;
@@ -41,6 +42,8 @@ it('keeps the rookie and coach on their own side of a trial even when both threa
     let s = reload(spring);
     team(s).scratches = [p.id];
     s = promiseRole(s, p.id, roleOffer(s, p.id)!.key);
+    const offer = s.talk!.messages.find(m => m.who === player && m.voice?.event === 'promise-made')!;
+    expect(s.talk!.roles![0]!.games[0]).toBe(opener.id);
     team(s).scratches = [];
     // Force only the strength of the coach's alternative in this fixture.
     // The game makes the decision and supplies every actual appearance.
@@ -60,6 +63,11 @@ it('keeps the rookie and coach on their own side of a trial even when both threa
     const played = choice === 'accept' || choice === 'override';
     expect(s.talk!.roles![0]).toMatchObject({ outcome: 'broken', played: 10, dressed: Number(played) });
     expect(rookie.map(c => c.event)).toEqual(['promise-made', 'promise-broken']);
+    // The offer preceded the bench decision. Every rematch has the same opponent.
+    expect(rookie[0]!.date).toBe('2028-03-02');
+    expect(rookie[0]!.facts).toEqual({ opponent: 'Islanders', gameDate: opener.date, promised: 6, games: 10 });
+    expect(rookie[0]!.facts).toEqual(offer.voice!.facts);
+    expect(rookie[1]!.facts.openingDate).toBe(opener.date);
     expect(rookie[1]).toMatchObject({ date: '2028-03-22', facts: { playedOpener: played, healthyGamesOutSince: played ? 9 : 10 } });
     if (choice === 'skip') expect(bench).toEqual([]);
     else expect(bench[0]).toMatchObject({ event: 'coachRequest', date: '2028-03-02',
@@ -80,7 +88,8 @@ it('keeps the rookie and coach on their own side of a trial even when both threa
     expect(!next.trimmed && next.result.skaters.some(q => q.id === p.id)).toBe(true);
     expect(unread(later, coach)).toEqual(bench);
     expect(unread(later, player)).toEqual(rookie);
-    return rookie;
+    const replies = later.talk!.messages.filter(m => m.who === player && m.from === 'them').map(m => m.ai ?? m.text);
+    return { rookie, replies };
   }
 
   // The bench dispute is private. With no change in usage, asking and

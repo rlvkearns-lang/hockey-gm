@@ -37,6 +37,37 @@ beforeAll(() => {
   finished = play(ninth, false);
 }, 60_000);
 
+it('dates the next matchup on an off day without promising the player that game', () => {
+  expect(facts(offered).gameDate).toBe('2027-10-07');
+  const offDay = play(start, false);
+  const made = reload(promiseRole(offDay, id, roleOffer(offDay, id)!.key));
+  expect(reply(made)).toMatchObject({ date: '2027-10-08', who: 'player:' + id, voice: { event: 'promise-made' } });
+  expect(reply(made).k).toBe(privateVoiceKey(made, reply(made)));
+  expect(facts(made)).toEqual({ promised: 6, games: 10, opponent: 'Kings', gameDate: '2027-10-10' });
+  expect(made.talk!.roles![0]).toMatchObject({ played: 0, dressed: 0 });
+  for (const dress of [false, true]) {
+    const later = reload(play(made, dress));
+    expect(later.talk!.roles![0]).toMatchObject({ played: 1, dressed: Number(dress) });
+    expect(later.talk!.messages.find(m => m.id === reply(made).id)).toEqual(reply(made));
+  }
+});
+
+it('omits an unavailable or ambiguous fixture date while keeping the six-in-ten offer', () => {
+  const [first, ...rest] = start.schedule;
+  for (const schedule of [
+    [{ ...first!, date: '' }, ...rest],
+    [{ ...first!, date: '2027-10-08' }, ...rest],
+    [...start.schedule, { ...first!, id: 'same-day', away: 'SEA' }],
+    [...start.schedule, { ...first!, day: 23, date: '2027-10-30' }],
+  ]) {
+    const st = { ...start, schedule };
+    const made = promiseRole(st, id, roleOffer(st, id)!.key);
+    expect(reply(made).voice!.event).toBe('promise-made');
+    expect(facts(made)).toMatchObject({ promised: 6, games: 10 });
+    expect(facts(made)).not.toHaveProperty('gameDate');
+  }
+});
+
 it('keeps the opener, his last appearance and the final scratch distinct across reload', () => {
   expect(facts(offered)).not.toHaveProperty('openingDate');
   expect(facts(ninth)).not.toHaveProperty('lastAppearanceGame');
@@ -77,6 +108,20 @@ it('keeps an independently proved last game when the offer reply is missing', ()
   expect(result).not.toHaveProperty('openingDate');
   expect(result).not.toHaveProperty('openingOpponent');
   expect(result).toMatchObject({ lastAppearanceGame: 9, lastAppearanceDate: '2027-10-23' });
+});
+
+it('accepts the undated legacy offer but never treats a dated Anaheim rematch as the opener', () => {
+  for (const legacy of [true, false]) {
+    const saved = reload(ninth);
+    const offer = saved.talk!.messages.find(m => m.voice?.event === 'promise-made')!;
+    if (legacy) delete offer.voice!.facts.gameDate;
+    else offer.voice!.facts.gameDate = '2027-10-23';
+    offer.k = privateVoiceKey(saved, offer);
+    const settled = reload(play(reload(saved), false));
+    expect(facts(settled)).toMatchObject({ lastAppearanceDate: '2027-10-23', dressed: 5 });
+    if (legacy) expect(facts(settled)).toMatchObject({ openingDate: '2027-10-07', playedOpener: false });
+    else expect(facts(settled)).not.toHaveProperty('openingDate');
+  }
 });
 
 it('withholds the last line and run for ambiguous sheets without changing the settled tally', () => {

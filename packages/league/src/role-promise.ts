@@ -1,6 +1,6 @@
 /** A private commitment about games for a young skater. The actual ten boxes
  * settle it, even when the GM leaves the lineup to the coach or sims past it. */
-import { reviewTrial, type CoachRequest, type TrialWatch } from './coach-request';
+import { requestedGameDate, reviewTrial, type CoachRequest, type TrialWatch } from './coach-request';
 import { injuryFor } from './injuries';
 import { interviewFor } from './interviews';
 import { rolePartner } from './role-partner';
@@ -55,7 +55,7 @@ function opportunity(st: LeagueState, id: string) {
   if (!team || !player || player.position === 'G' || player.nhlId !== 0 || player.real !== null || player.age > 24) return;
   if ((st.gamesBefore[id] ?? 0) + (st.stats.regular.skaters[id]?.gp ?? 0) >= 100) return;
   const met = interviewFor(st, id);
-  if (!met?.turns.length || met.year > firstYear(st.season)) return;
+  if (!met?.turns.length || met.year > firstYear(st.season) || met.turns[0]!.date > todayOf(st)) return;
   const schedule = st.schedule.filter(g => regular(team.id, g)).sort((a, b) => a.day - b.day);
   const games = schedule.filter(g => g.day >= st.day && !st.results[g.id]).slice(0, 10).map(g => g.id);
   if (games.length !== 10) return;
@@ -86,7 +86,11 @@ export function promiseRole(st: LeagueState, id: string, key: string): LeagueSta
   const who = 'player:' + id, prospect = { id, name: role.name };
   const proposed = say({ ...st, talk: { ...st.talk, roles } }, { from: 'me', who, prospect, kind: 'role', text: label });
   const me = personalityOf(st.seed, id);
-  const opponent = opponentOf(st, st.schedule.find(g => g.id === games[0])!);
+  const first = st.schedule.find(g => g.id === games[0])!;
+  const opponent = opponentOf(st, first);
+  // The team schedule is shared. The coach's choice is private, and the
+  // first scheduled game may not end up counting towards the promise.
+  const gameDate = requestedGameDate(st, first);
   const text = limited
     ? dressed === 0 ? `I’ve watched the last ${total}. Any chance I’m in against the ${opponent}?`
       : `I got into ${dressed} of the last ${total}. Can I get a couple in a row this time?`
@@ -95,7 +99,8 @@ export function promiseRole(st: LeagueState, id: string, key: string): LeagueSta
   const reaction = promiseReaction(st, role);
   return say(proposed, { from: 'them', who, prospect, kind: 'role', text, voice: {
     event: 'promise-made',
-    facts: { opponent, promised: 6, games: 10, ...previousFacts(st, role), ...(limited ? { recentGames: total, recentDressed: dressed } : {}) },
+    facts: { opponent, ...(gameDate ? { gameDate } : {}), promised: 6, games: 10, ...previousFacts(st, role),
+      ...(limited ? { recentGames: total, recentDressed: dressed } : {}) },
     intent: reaction.feeling + '. ' + reaction.concern,
   } });
 }
@@ -316,6 +321,7 @@ function opener(st: LeagueState, r: RolePromise, slot: GameSlot, playedOpener: b
   const openingOpponent = opponentOf(st, slot);
   if (offers.length !== 1 || !offer || offer.prospect?.id !== r.id || offer.prospect.name !== r.name
     || offer.k !== privateVoiceKey(st, offer) || offer.voice?.facts?.promised !== 6 || offer.voice.facts.games !== 10
+    || (offer.voice.facts.gameDate !== undefined && offer.voice.facts.gameDate !== slot.date)
     || openingOpponent !== offer.voice.facts.opponent || (playedOpener ? !r.dressed : r.dressed === 10)) return;
   return { openingOpponent, openingDate: slot.date, playedOpener };
 }
