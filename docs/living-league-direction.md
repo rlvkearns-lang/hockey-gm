@@ -36,7 +36,7 @@ Each row names the source of truth, its consumers and the gap to investigate. Re
 | Proposals, incoming calls, deadline, history | Legal assets, cap, clauses and rival decisions | Transfers, retained salary, team splits, GM messages and news | No negotiation over waiving a clause |
 | Contracts, qualifying, buyouts, re-signing | Expiry, rights, demands, absences, mood and cap | Offers, counters, salary obligations, market access | Verified one RFA refused even his full ask until free agency after a missed commitment. Auto and staff respect refusals and qualifying rights. Prior terms in Talks await PR 8 coordination |
 | Free agency | Available players, bids, needs and cap | Signings, rosters, market news and history | No lasting role commitments |
-| News and social ticker | Public games, picks, board ranks and transactions | Dated predictions by speaker and later checks against regular-season totals | Verified career crossings use regular games and archived lines. Missing or contradictory ledgers suppress the career post. Only a few draft takes persist. No rumour sources |
+| News and social ticker | Public games, picks, board ranks and transactions | Dated predictions by speaker and later checks against regular-season totals | Verified career crossings use regular games and archived lines. Missing or contradictory ledgers suppress the career post. Original credit survives a trade. Only a few draft takes persist. No rumour sources |
 | Offseason and rollover | Awards, picks, market, player growth, retirements | Recap, arrivals, new schedule, careers, scout records | Ordinary news resets. A missing playoff debut can be recovered only while that summer still has the boxes |
 
 ## Decisions and evidence
@@ -272,6 +272,12 @@ Tessier dressed 3, 0 and 84 times. He signed for three years at $1.075M on day o
 
 **Goalie evidence.** The [NHL recap for January 7, 2025](https://www.nhl.com/news/edmonton-oilers-boston-bruins-game-recap-january-7) documents a return after 5:25 of relief without a shot. Skinner finished with 26 saves but no individual shutout. The sim already excludes individual shutouts after a change. A temporary return needs separate evidence from an absence. One example cannot set rates. No injury tuning.
 
+## December 29 · Whose milestone survives a trade?
+
+Run `node --import tsx apps/game/scripts/check-career-credit.ts`. The director used a disposable Islanders season with injuries, seed 7 and the bundled careers. On November 12 the game credited Tony DeAngelo with 500 regular games, 482 earlier and 18 this year. Keep him or make a controlled legal exchange for Simon Nemec. The simulation makes no claim that Calgary would have proposed it. The original date, player and public credit survived a reload after the deal. Withhold the real archive and the post is suppressed.
+
+In the control, 75 games with New York closed at 557 career games. In the other run a further move produced one NYI, CGY and SJS row with 66 games, closing at 548. These are simulated records. Both branches rechecked the career games, goals and assists after summer reload. The remaining schedules had three and six shared shutouts respectively. No goalie received personal shutout credit, including in the milestone news. The outcomes differ across the two schedules and do not establish an injury effect from the trade.
+
 ## Ordered work for the next run
 
 Keep all screen work on hold until the new design arrives. Treat 2+ as repeated handoffs. Recheck locks and private commits first. Work on the next independent task during any PR dependency.
@@ -284,5 +290,5 @@ Keep all screen work on hold until the new design arrives. Treat 2+ as repeated 
 | Director · player search, draft order | Paused | Wait for Ryan’s new design. PR 3 is planning, PR 6 owns draft order and PR 7 owns player search. Compare after changes without importing draft code. |
 | Simulation worker · goalie exits | 2+ | One documented temporary return and the paired cases above. Seek independent season-wide injury substitutions and temporary returns. Preserve controls and compare games missed separately before tuning. |
 | People and lineup · pair decisions | 0 | Verified separation versus unchanged lines. Consider a second read only after new shared ice and consent. No teaching bonus or layout work. |
-| Game worker · public history | 0 | Regular career wins and points verified against archives. Check a traded skater and a shared shutout through summer before extending credit to non-roster players. No inferred identities. |
+| Game worker · public history | 0 | Regular career wins and points verified against archives. A traded skater, multiple teams and shared shutouts verified through summer. Keep unsupported reserve or retired-player claims out until their event identities and complete opening books can be established. |
 | Director · injury log | 0 | Dated legacy transfer and ambiguity controls passed. Absent or same-day history cannot be resolved from the current roster. Preserve live team markers. |
