@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
-import { loadFromJson, markRead, newLeague, saveToJson, say, type LeagueState, type Message } from '@hockey/league';
+import { loadFromJson, markRead, newLeague, saveToJson, say, type LeagueState, type Message, type RolePromise } from '@hockey/league';
 import { privateVoiceKey } from '@hockey/league/src/talk';
 import { forgetAsked, setRefused } from './ai-voice';
 import { privateLines, speak, withVoiceTime } from './people-voice';
@@ -59,9 +59,27 @@ it('remembers deployment only from one matching settled promise and its own veri
   const talk = returning.talk!;
   const messages = talk.messages;
   const then = messages.find(m => m.voice?.event === 'promise-broken')!;
-  const read = (roles = [old], thread = messages) => privateLines({ ...returning,
+  const read = (roles: RolePromise[] = [old], thread = messages) => privateLines({ ...returning,
     talk: { ...talk, messages: thread, roles } }, who)[0]!.context;
   expect(read().priorUsage).toEqual(usage);
+  expect(read().history.map(h => h.text)).toContain(then.text);
+  // Even a fresh key on an imported message cannot prove a round trip.
+  const current: RolePromise = { ...prospect, team: 'NYI', season: returning.season, date: returning.start,
+    games: old.games, played: 0, dressed: 0 };
+  const claimed = messages.map(m => {
+    if (m.voice?.event !== 'promise-made') return m;
+    const changed = { ...m, voice: { ...m.voice, facts: { ...m.voice.facts,
+      returnedSincePromise: true, tradeReason: 'Private negotiation', otherGM: 'Another team' } } };
+    changed.k = privateVoiceKey(returning, changed);
+    return changed;
+  });
+  expect(claimed).not.toEqual(messages);
+  expect(read([old, current], claimed)).toEqual(read());
+  const disputed = read([{ ...old, silent: [0, 6, 4, 0, 0] }]);
+  expect(disputed.history).toEqual([]);
+  expect(disputed.priorUsage).toBeUndefined();
+  expect(disputed.silentKept).toBeUndefined();
+  expect(disputed.facts.previousPromise).toBe('broken');
   expect(JSON.stringify(read())).not.toContain('GM only');
   expect(read([]).priorUsage).toBeUndefined();
   expect(read([old, old]).priorUsage).toBeUndefined();
@@ -76,6 +94,20 @@ it('remembers deployment only from one matching settled promise and its own veri
     expect(read([old], messages.map(m => m === then ? { ...m, ...change } : m)).priorUsage).toBeUndefined();
   }
   expect(read([old], messages.filter(m => m !== then)).priorUsage).toBeUndefined();
+});
+
+it('keeps a disputed return out of the next reply without erasing the saved exchange', () => {
+  const start = { ...initial, season: '2029-30', start: '2029-10-01', day: 0 };
+  const prior = line(ask(start, 'Can I count on you?'), { ai: 'You traded for me again.', voice: {
+    ...voice, facts: { ...voice.facts, previousSeason: '2027-28', previousPromise: 'kept', previousDressed: 6,
+      returnedSincePromise: true },
+  } });
+  const result = line({ ...markRead(prior, who), day: 25 }, { voice: {
+    event: 'promise-broken', intent: 'Ask why', facts: { games: 10, promised: 6, dressed: 5 },
+  } });
+  const restored = loadFromJson(saveToJson(result));
+  expect(restored.talk!.messages.some(m => m.ai === 'You traded for me again.')).toBe(true);
+  expect(privateLines(restored, who)[0]!.context.history).toEqual([]);
 });
 
 it('isolates the coach from private promises and other players, preserving only the named request', () => {

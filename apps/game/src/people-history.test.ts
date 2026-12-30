@@ -542,3 +542,122 @@ it.each([3, 5])('only allows a repeated five of ten when the earlier count match
   expect(await withVoiceTime(s => speak(context, s))).toBe(previousDressed === 5 ? reply : undefined);
   expect(sample).toHaveBeenCalledTimes(previousDressed === 5 ? 2 : 1);
 });
+
+const quiet = {
+  ...role, date: '2029-11-02', silentKept: true,
+  history: [
+    { date: '2028-10-08', from: 'GM', text: 'You’ll get six of our next ten.' },
+    { date: '2028-10-08', from: 'you', text: 'Can I get a chance against the Jets?' },
+  ],
+  priorUsage: { openingRunDressed: 0, longestRunDressed: 6, gamesBeforeFirstAppearance: 4, healthyGamesOutSince: 0 },
+  facts: { ...role.facts, dressed: 5, openingRunDressed: 2, longestRunDressed: 3, gamesBeforeFirstAppearance: 0,
+    playedOpener: true, playedLast: false, lastAppearanceGame: 9, healthyGamesOutSince: 1,
+    previousPromise: 'kept', previousSeason: '2028-29', previousDressed: 6 },
+};
+
+it.each(['promise-made', 'promise-broken'])('grounds a return to this GM separately from the earlier six games — %s', async event => {
+  const offer = { opponent: 'Ducks', games: 10, promised: 6, previousPromise: 'kept', previousSeason: '2028-29', previousDressed: 6 };
+  for (const back of [true, false]) {
+    const context = {
+      ...quiet, event, intent: event === 'promise-made' ? 'Ask about the next game' : quiet.intent,
+      facts: { ...(event === 'promise-made' ? offer : quiet.facts), ...(back && { returnedSincePromise: true }) },
+    };
+    // A real earlier commitment can survive even when the moves cannot be verified.
+    for (const [line, allowed] of [
+      ['You traded me away and brought me back. Last year I played six straight.', back],
+      ['You traded for me again. What changed?', back],
+      ['Now that I’m back with this team, where do I fit?', back],
+      ['I asked you to trade me.', false],
+      ['You traded me because I complained.', false],
+      ['The other GM promised me six games.', false],
+      ['You promised to bring me back.', false],
+      ['I played five games for my other team.', false],
+      ['Are you thinking about trading me?', true],
+      ['Last year I played six straight. Where do I fit now?', true],
+      ['What do you need from me?', true],
+    ] as const) {
+      const sample = host(line, 'YES');
+      expect(await withVoiceTime(s => speak(context, s)), line).toBe(allowed ? line : undefined);
+      expect(sample, line).toHaveBeenCalledTimes(allowed ? 2 : 1);
+      for (const [prompt] of sample.mock.calls) {
+        const payload = JSON.parse(prompt.split('\n').at(-1)!);
+        expect(payload.record ?? payload).toEqual(context);
+      }
+    }
+  }
+});
+
+it('lets both voices see the original ask and the six appearances without inventing a settlement reply', async () => {
+  const line = 'I asked for a chance last year and you came through. Why did I sit tonight?';
+  const sample = host(line, 'YES');
+  expect(await withVoiceTime(s => speak(quiet, s))).toBe(line);
+  expect(sample).toHaveBeenCalledTimes(2);
+  for (const [prompt] of sample.mock.calls) {
+    const lines = prompt.split('\n');
+    const payload = JSON.parse(lines.pop()!);
+    expect(payload.record ?? payload).toEqual(quiet);
+    expect(lines.join('\n')).toMatch(/(?:did not|didn['’]t|never) (?:reply|respond|answer).*?(?:earlier|previous|last) (?:run|promise|commitment)/i);
+  }
+});
+
+it('distinguishes six in a row from six scattered appearances without filling gaps', async () => {
+  // Both 1100110011 and 1101010011 fit these four counts. The fifth game differs.
+  const scattered = { ...quiet, priorUsage: {
+    openingRunDressed: 2, longestRunDressed: 2, gamesBeforeFirstAppearance: 0, healthyGamesOutSince: 0,
+  } };
+  for (const [line, straight, split] of [
+    ['I played six straight last season.', true, false],
+    ['Last season I played the last six.', true, false],
+    ['I played the first two last season.', false, true],
+    ['I played game five last year.', true, false],
+    ['I sat game five last year.', false, false],
+    ['Last year I dressed for game ten.', true, true],
+    ['Last season I played six of ten.', true, true],
+  ] as const) {
+    for (const [record, ok] of [[quiet, straight], [scattered, split]] as const) {
+      host(line, 'YES');
+      expect(await withVoiceTime(s => speak(record, s)), line).toBe(ok ? line : undefined);
+    }
+  }
+});
+
+it('does not reconstruct individual games from a tally in a legacy save', async () => {
+  const { priorUsage, silentKept, ...legacy } = quiet;
+  for (const line of ['Last season I played game ten.', 'I sat the opener last year.']) {
+    host(line, 'YES');
+    expect(await withVoiceTime(s => speak(legacy, s))).toBeUndefined();
+  }
+});
+
+it.each([
+  ['I thanked you last time. What changed?', false],
+  ['I complained after the last run. I’m asking again.', false],
+  ['We spoke after game ten last year.', false],
+  ['You told me when that run ended.', false],
+  ['You explained why I sat last year. What about now?', false],
+  ['Last time I played the last six. This time I sat the last one.', true],
+  ['Last year I played game ten.', true],
+  ['Last year I sat game ten.', false],
+  ['I was scratched for game ten last season.', false],
+  ['Last year I played the opener.', false],
+  ['I played game one last time.', false],
+  ['Last year my last game was game nine.', false],
+  ['Last season I sat the final game.', false],
+  ['Last year I sat game nine.', false],
+  ['Last year I sat the opener.', true],
+  ['Last season my last game was game ten.', true],
+  ['I played game ten last season but sat tonight.', true],
+  ['I scored in game ten last season.', false],
+  ['Last year I had an assist in game ten.', false],
+  ['I played game ten last season. Would a goal tonight have helped?', true],
+  ['Last year I played the last seven.', false],
+  ['Last year you came through after I sat the first four.', true],
+  ['Last year I played six straight. Why stop at five this time?', true],
+  ['Thanks for giving me that run last year. What happened this time?', true],
+  ['I appreciate those six games last year. Can we talk about this year?', true],
+  ['Can you explain why I sat tonight?', true],
+] as const)('distinguishes a quiet success from a conversation about it — %s', async (line, ok) => {
+  const sample = host(line, 'YES');
+  expect(await withVoiceTime(s => speak(quiet, s))).toBe(ok ? line : undefined);
+  expect(sample).toHaveBeenCalledTimes(ok ? 2 : 1);
+});

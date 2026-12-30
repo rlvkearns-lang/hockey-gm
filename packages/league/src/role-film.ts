@@ -3,6 +3,7 @@ import { personalityOf } from './makeup';
 import { currentRole } from './role-history';
 import type { RolePromise } from './role-promise';
 import { rolePartner } from './role-partner';
+import { arrivalDay } from './role-transfers';
 import { say, todayOf, type Message } from './talk';
 import type { LeagueState } from './types';
 
@@ -100,11 +101,7 @@ function evidence(st: LeagueState, id: string) {
   const vet = team?.players.find(p => p.id === partner.id);
   if (!kid || !vet || vet.name !== partner.name || vet.id === id || kid.position === 'G' || vet.position === 'G' || kid.position.endsWith('D') !== vet.position.endsWith('D')) return;
   const size = kid.position.endsWith('D') ? 2 : 3;
-  const arrived = (player: string) => {
-    const move = st.trade?.got[player];
-    return move?.season === st.season ? move.day : -1;
-  };
-  const togetherFrom = Math.max(arrived(id), arrived(vet.id));
+  const togetherFrom = Math.max(arrivalDay(st, kid), arrivalDay(st, vet));
   const games = new Set(role.games);
   const trial: Night[] = [], later: Night[] = [];
   for (const slot of st.schedule) {

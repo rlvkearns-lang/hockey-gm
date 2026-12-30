@@ -3,6 +3,8 @@
 // Use --short-spring for a medical interruption after five or six appearances and matching skips.
 // Use --return-spring to promise six in ten again after an excused spring or a skip.
 // Use --older-kept for a rookie success and the same deployment without a promise.
+// Use --quiet for a rookie who says nothing when the GM delivers, then misses by one next year.
+// Use --homecoming to trade the same rookie away and bring him back before the second offer.
 // Use --older-miss to compare the same interrupted spring with and without a broken rookie promise.
 // Use --topic alone to compare asking about a goal, following up, or skipping straight to character.
 // Add --prompt to inspect the second missed commitment without calling a model.
@@ -13,9 +15,9 @@
 // expiry, or eligibility. Nothing is read from or written to browser storage.
 import assert from 'node:assert/strict';
 import {
-  advanceMarket, buyOut, draftPick, draftSim, interviewFor, interviewTurn, interviewView, loadFromJson,
+  advanceMarket, askTalk, buyOut, cannotTrade, draftPick, draftSim, enableTrades, interviewFor, interviewTurn, interviewView, loadFromJson, makeTrade,
   marketProblems, marketSim, markRead, minimumHit, moodOf, newLeague, offerResign, openSummer, promiseRole,
-  revealLottery, roleOffer, saveToJson, setAutoContracts, setClub, setDraftAuto, simUntil, standingWith,
+  personalityOf, revealLottery, roleOffer, saveToJson, setAutoContracts, setClub, setDraftAuto, simUntil, standingWith,
   startNextSeason, talkResign, TUNING, upperFor, type InterviewTurn, type LeagueState,
 } from '@hockey/league';
 import { assessGame, newHealth } from '@hockey/league/src/injuries';
@@ -28,6 +30,7 @@ import { peoplePrompt, privateLines } from '../src/people-voice';
 import { prospectsFile } from '../src/prospects-file';
 import { socialPosts } from '../src/social';
 import { contractsView } from '../src/views-market';
+import { gmFactsOf, gmPromptOf } from '../src/views-trade';
 
 const team = 'NYI';
 const ids = [6, 7, 12, 39, 48].map(i => 'p2027-' + i);
@@ -376,6 +379,180 @@ if (process.argv.includes('--spring') || process.argv.includes('--short-spring')
   assert.ok(early.trust < late.trust && early.mood < late.mood);
   assert.deepEqual(early.terms.ask, late.terms.ask);
   assert.deepEqual(early.control, late.control);
+  process.exit(0);
+}
+
+// Porter gets identical shifts in both careers. Only the commitment differs.
+// His answer to the initial offer isn't a thank-you after the tenth game.
+const homecoming = process.argv.includes('--homecoming');
+if (homecoming || process.argv.includes('--quiet')) {
+  const id = ids[0]!, thread = 'player:' + id;
+  const person = personalityOf(night.seed, id);
+  assert.ok(person.quiet > person.loyal);
+  const career = (promise: boolean) => {
+    let s = reload(night);
+    const runs = [], publicRecord = [], prompts = [], moves = [];
+    let rival;
+    const original: { date: string; from: string; text: string }[] = [];
+    const messages = () => s.talk!.messages.filter(m => m.who === thread && m.kind === 'role');
+    for (const first of [true, false]) {
+      s = markRead(s, thread);
+      if (homecoming && !first) {
+        // One completed NYI game while away cannot count as a scratch.
+        s = simUntil(simUntil(s, simulateQuick, 'nextUserGame'), simulateQuick, 'day');
+        assert.ok(s.clubs.find(c => c.id === 'VAN')!.players.some(p => p.id === id));
+        assert.equal(roleOffer(s, id), undefined);
+        // Ask on a disposable copy, so the controlled trade does not
+        // imply that Vancouver accepted a particular price in negotiation.
+        const { state, packages } = askTalk(reload(s), id);
+        const answer = state.talk!.messages.at(-1)!;
+        assert.equal(answer.who, 'gm:VAN');
+        assert.equal(answer.kind, 'packages');
+        const prompt = gmPromptOf(state, answer)?.prompt;
+        assert.ok(prompt);
+        for (const { text } of original) assert.ok(!prompt.includes(text));
+        for (const { question, reply } of interviewFor(s, id)!.turns) {
+          assert.ok(!prompt.includes(question) && !prompt.includes(reply));
+        }
+        assert.doesNotMatch(prompt, /returnedSincePromise|silentKept|priorUsage|previousPromise|keptRole/);
+        const facts = gmFactsOf(state, answer);
+        assert.ok(facts);
+        // The fallback wording varies with message ID. Compare the actual
+        // offers and knowledge, checking his dialogue against his own thread.
+        const { meant, before, ...knowledge } = facts;
+        assert.equal(meant, answer.text);
+        assert.deepEqual(before, state.talk!.messages.filter(m => m.who === answer.who && m.id < answer.id && m.text !== '')
+          .slice(-6).map(m => ({ him: m.from === 'them', text: m.ai ?? m.text })));
+        rival = { packages, knowledge };
+        s = reload(makeTrade(s, { from: team, to: 'VAN', gives: [{ kind: 'pick', year: 2029, round: 2, original: team }],
+          gets: [{ kind: 'player', id }] }));
+        moves.push(s.trade!.done.at(-1)!);
+        assert.deepEqual(interviewFor(s, id), interviewFor(night, id));
+      }
+      s = setClub(s, team, { lineControl: 'manual', scratches: [id] });
+      if (homecoming && !first) for (let i = 0; i < 3; i++) s = simUntil(s, simulateQuick, 'nextUserGame');
+      const games = s.schedule.filter(g => (g.home === team || g.away === team) && !s.results[g.id]).slice(0, 10);
+      if (promise || !first) {
+        s = reload(promiseRole(s, id, roleOffer(s, id)!.key));
+        const [offer] = privateLines(s, thread);
+        assert.equal(offer?.context.event, 'promise-made');
+        if (!first) {
+          if (homecoming) {
+            console.log('return', moves.map(m => m.date), offer.context.facts);
+            assert.equal(offer.context.facts.recentGames, 3);
+            assert.equal(offer.context.facts.recentDressed, 0);
+            assert.equal(offer.context.facts.returnedSincePromise, promise ? true : undefined);
+            const incomplete = reload(s);
+            delete incomplete.trade!.got[id];
+            const [uncertain] = privateLines(reload(incomplete), thread);
+            assert.equal(uncertain?.context.event, 'promise-made');
+            assert.equal(uncertain.context.facts.returnedSincePromise, undefined);
+            assert.deepEqual(uncertain.context.history, offer.context.history);
+            assert.deepEqual(uncertain.context.priorUsage, offer.context.priorUsage);
+          }
+          prompts.push(offer.context);
+          if (promise) {
+            // Old careers saved the verdict and tally, but not the order of appearances.
+            const legacy = reload(s);
+            const prior = legacy.talk!.roles!.find(r => r.id === id && r.season === night.season)!;
+            assert.ok(prior.silent);
+            delete prior.silent;
+            const [old] = privateLines(reload(legacy), thread);
+            assert.equal(old?.context.event, 'promise-made');
+            assert.deepEqual(old.context.facts, offer.context.facts);
+            assert.deepEqual(old.context.history, offer.context.history);
+            assert.equal(old.context.priorUsage, undefined);
+            assert.equal(old.context.silentKept, undefined);
+          }
+        }
+        s = markRead(s, thread);
+      }
+      const before = messages();
+      for (let i = 0; i < 10; i++) {
+        if (i === 4) s = setClub(s, team, { scratches: [], locks: { 'forwards:3:2': id } });
+        if (!first && i === 9) s = setClub(s, team, { scratches: [id], locks: {} });
+        s = simUntil(s, simulateQuick, 'nextUserGame');
+      }
+      s = reload(s);
+      const boxes = games.map(g => {
+        const box = s.results[g.id]!;
+        assert.ok(!box.trimmed);
+        return box.result.skaters.find(p => p.id === id && g[p.side] === team);
+      });
+      assert.deepEqual(boxes.map(Boolean), [false, false, false, false, true, true, true, true, true, first]);
+      const role = s.talk!.roles?.find(r => r.id === id && r.season === s.season);
+      assert.equal(role?.outcome, first ? (promise ? 'kept' : undefined) : 'broken');
+      if (first) {
+        assert.deepEqual(messages(), before);
+        assert.deepEqual(privateLines(s, thread), []);
+        assert.equal(s.talk!.memory[thread]?.some(m => m.what === 'keptRole') ?? false, promise);
+        for (const m of before) original.push({ date: m.date, from: m.from === 'me' ? 'GM' : 'you', text: m.ai ?? m.text });
+        assert.equal(original.length, promise ? 2 : 0);
+      } else {
+        const [complaint] = privateLines(s, thread);
+        assert.equal(complaint?.context.event, 'promise-broken');
+        assert.equal(complaint.context.facts.dressed, 5);
+        if (homecoming) {
+          assert.equal(complaint.context.facts.returnedSincePromise, promise ? true : undefined);
+          const incomplete = reload(s);
+          delete incomplete.trade!.got[id];
+          const [uncertain] = privateLines(reload(incomplete), thread);
+          assert.equal(uncertain?.context.event, 'promise-broken');
+          assert.equal(uncertain.context.facts.returnedSincePromise, undefined);
+          assert.deepEqual(uncertain.context.history, promise ? original : complaint.context.history);
+        }
+        prompts.push(complaint.context);
+      }
+      runs.push({ trust: standingWith(s, thread), mood: moodOf(s, id) });
+      if (first && homecoming) {
+        // Close the tenth game day before moving him. Both legs use the
+        // league's trade checks and records. Neither side tests AI pricing.
+        s = enableTrades(simUntil(s, simulateQuick, 'day'));
+        const deal = { from: team, to: 'VAN', gives: [{ kind: 'player' as const, id }],
+          gets: [{ kind: 'pick' as const, year: 2028, round: 2, original: 'VAN' }] };
+        s = reload(makeTrade(s, deal));
+        moves.push(s.trade!.done.at(-1)!);
+        assert.equal(cannotTrade(s, { ...deal, gets: deal.gives, gives: deal.gets }), 'Cannot go straight back');
+        assert.equal(roleOffer(s, id), undefined);
+        assert.deepEqual(messages(), before);
+      }
+      s = reload(windowOf(draft(setClub(s, team, { lineControl: 'coach', scratches: [], locks: {} }))));
+      publicRecord.push({ boxes, records: s.records, picks: s.draft!.picks, posts: socialPosts(s, 100) });
+      s = roll(reload(marketSim(s)));
+    }
+    s = reload(windowOf(draft(s)));
+    assert.equal(s.season, '2029-30');
+    publicRecord.push({ records: s.records, picks: s.draft!.picks, posts: socialPosts(s, 100) });
+    const terms = () => contractsView(s).expiring.find(r => r.id === id)!;
+    const { name, ask, mood } = terms();
+    console.log(name, promise ? 'silent success' : 'skip', runs, 'renewal', mood, ask);
+    s = reload(offerResign(s, id, ask));
+    assert.deepEqual(terms().signed, ask);
+    return { promise, original, runs, publicRecord, prompts, mood, ask, moves, rival };
+  };
+  const kept = career(true), skipped = career(false);
+  assert.deepEqual(kept.moves, skipped.moves);
+  assert.equal(kept.moves.length, homecoming ? 2 : 0);
+  assert.deepEqual(kept.rival, skipped.rival);
+  assert.deepEqual(kept.publicRecord, skipped.publicRecord);
+  assert.deepEqual(kept.ask, skipped.ask);
+  assert.ok(kept.runs[0]!.trust > skipped.runs[0]!.trust);
+  assert.ok(kept.runs[1]!.trust > skipped.runs[1]!.trust);
+  assert.ok(kept.runs[1]!.mood > skipped.runs[1]!.mood);
+  assert.notEqual(kept.mood, skipped.mood);
+  for (const { promise: promised, original, prompts } of [kept, skipped]) {
+    for (const context of prompts) {
+      const record = JSON.parse(peoplePrompt(context).split('\n').at(-1)!);
+      assert.equal(record.facts.previousPromise, promised ? 'kept' : undefined);
+      assert.equal(record.facts.previousDressed, promised ? 6 : undefined);
+      assert.equal(record.facts.returnedSincePromise, homecoming && promised ? true : undefined);
+      assert.equal(record.silentKept, promised ? true : undefined);
+      assert.deepEqual(record.priorUsage, promised ? {
+        openingRunDressed: 0, longestRunDressed: 6, gamesBeforeFirstAppearance: 4, healthyGamesOutSince: 0,
+      } : undefined);
+      assert.deepEqual(context.history.filter(h => h.date < '2028-07-01'), original);
+    }
+  }
   process.exit(0);
 }
 

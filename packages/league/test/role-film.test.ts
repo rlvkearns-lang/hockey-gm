@@ -3,10 +3,12 @@ import { coachSetup } from '../src/coach';
 import { askFilm, filmOffer, filmOptions, filmReport, reviewFilm } from '../src/role-film';
 import { rolePartner } from '../src/role-partner';
 import type { RolePromise } from '../src/role-promise';
+import { arrivalDay } from '../src/role-transfers';
 import { loadFromJson, saveToJson } from '../src/save';
 import { newLeague, simUntil } from '../src/season';
 import { emptyTalk, todayOf } from '../src/talk';
-import type { LeagueState } from '../src/types';
+import type { LeagueState, TradeRecord } from '../src/types';
+import { addDays } from '../src/util';
 import { fakeSim, leagueFile } from './helpers';
 
 const id = 'p2025-1', veteran = 'p2018-2';
@@ -83,6 +85,47 @@ it('requires the same day, both current skaters and unchanged evidence', () => {
   }
   role(st).partner!.seconds++;
   expect(askFilm(st, id, key)).toBe(st);
+});
+
+it('keeps the old consent private to the former stint when only dated trades survive reload', () => {
+  const before = run();
+  const asked = askFilm(before, id, filmOffer(before, id)!.key);
+  const team = before.clubs.find(c => c.id === before.userClub)!;
+  const other = team.players.find(p => p.id !== id && p.id !== veteran)!;
+  function returned(st: LeagueState, player: string) {
+    const asset = team.players.find(p => p.id === player)!;
+    const route = [team.id, 'SEA', 'EDM', team.id];
+    const done = route.slice(1).map((to, i): TradeRecord => {
+      const day = st.day + i + 1;
+      return { id: i + 1, from: route[i]!, to, day, stamp: day, step: 'season', season: st.season,
+        date: addDays(st.start, day), gives: [{ kind: 'player', id: player, text: asset.name }],
+        gets: [{ kind: 'pick', text: to + ' 2027 Round 2' }] };
+    });
+    const saved = reload({ ...st, day: st.day + 3, trade: { done, next: 4, got: {}, picks: [], offers: [],
+      block: [], refused: { day: -1, keys: [] } } });
+    expect(saved.trade!.done).toEqual(done);
+    expect(saved.trade!.got[player]).toBeUndefined();
+    expect(arrivalDay(saved, asset)).toBe(saved.day);
+    return saved;
+  }
+  // Use keys from the same day with a different teammate moved, so their
+  // date alone cannot explain why the commands stop working.
+  const available = returned(before, other.id), accepted = returned(asked, other.id);
+  const invite = filmOffer(available, id)!.key;
+  const meeting = filmOptions(accepted, veteran)[0]!.key;
+  expect(role(askFilm(available, id, invite)).partner!.asked).toBeDefined();
+  expect(role(reviewFilm(accepted, veteran, meeting)).partner!.review).toBeDefined();
+  for (const player of [id, veteran]) {
+    const ready = returned(before, player), agreed = returned(asked, player);
+    expect(role(ready).partner).toEqual(role(before).partner);
+    expect(rolePartner(ready, role(ready))).toBeUndefined();
+    expect(filmOffer(ready, id)).toBeUndefined();
+    expect(askFilm(ready, id, invite)).toBe(ready);
+    expect(role(agreed).partner!.asked?.yes).toBe(true);
+    expect(filmReport(agreed, id)).toBeUndefined();
+    expect(filmOptions(agreed, veteran)).toEqual([]);
+    expect(reviewFilm(agreed, veteran, meeting)).toBe(agreed);
+  }
 });
 
 it('does not carry a disputed rookie identity into an invitation or a private review', () => {

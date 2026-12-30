@@ -1,6 +1,7 @@
 import { personalityOf, talkToday, TUNING, type InterviewVoice, type LeagueState, type Message } from '@hockey/league';
 import { privateInterviewTurns } from '@hockey/league/src/interviews';
 import { lastDecision } from '@hockey/league/src/role-history';
+import { returnedSincePromise, silentUsage, validUsage } from '@hockey/league/src/role-promise';
 import { repeatsReply } from '@hockey/league/src/said';
 import { privateVoiceKey } from '@hockey/league/src/talk';
 import { addDays } from '@hockey/league/src/util';
@@ -15,6 +16,7 @@ type PrivateFacts = Moment & {
   draftConversation?: Exchange & { opening?: Exchange };
   draftDates?: { opening?: string; reply: string };
   earlierGoal?: DatedExchange & { followUp?: DatedExchange };
+  silentKept?: boolean;
   priorUsage?: { openingRunDressed: number; longestRunDressed: number; gamesBeforeFirstAppearance: number; healthyGamesOutSince: number };
 };
 export type PrivateLine = { msg: number; k: string; who: string; context: PrivateFacts };
@@ -154,6 +156,19 @@ function moment(st: LeagueState, m: Message): Moment | undefined {
     selected[key] = v;
   }
   if (!Object.keys(selected).length || !consistentRecall(selected, m.date)) return;
+  // The saved turn must already have known about the return. A subsequent
+  // trade can't turn an unread offer into a conversation about coming back.
+  if (event.startsWith('promise-') && facts.returnedSincePromise === true && selected.previousSeason) {
+    const year = seasonOf(m.date);
+    const old = lastDecision(st, m.prospect, st.userClub, year, false);
+    const current = st.talk?.roles?.filter(r => r.id === m.prospect!.id && r.team === st.userClub
+      && r.season === year + '-' + String(year + 1).slice(-2));
+    const role = current?.length === 1 ? current[0] : undefined;
+    if (old && old.season === selected.previousSeason && old.outcome === selected.previousPromise
+      && old.dressed === selected.previousDressed && role && role.name === subject
+      && (event === 'promise-made' ? role.date === m.date : role.settled === m.date && event === 'promise-' + role.outcome)
+      && returnedSincePromise(st, old, role)) selected.returnedSincePromise = true;
+  }
   return { event, facts: selected, intent };
 }
 
@@ -227,17 +242,24 @@ function recalledTrial(st: LeagueState, messages: Message[], current: Message, f
   return { ...prior, answer };
 }
 
-// A returning player's own dated ten-game reply can outlive the box
-// scores. Never reconstruct his usage from reused game IDs or prose.
-function earlierUsage(st: LeagueState, m: Message, voice: Moment): PrivateFacts['priorUsage'] {
+// A returning player remembers his shifts even if he didn't send a
+// message. Never reconstruct his usage from reused game IDs or prose.
+// null marks conflicting evidence. Withhold the disputed conversation too.
+function earlierUsage(st: LeagueState, m: Message, voice: Moment): Pick<PrivateFacts, 'priorUsage' | 'silentKept'> | null | undefined {
   const { previousSeason, previousPromise, previousDressed } = voice.facts;
   if (!voice.event.startsWith('promise-') || !previousSeason || !m.prospect) return;
   const old = lastDecision(st, m.prospect, st.userClub, seasonOf(m.date), false);
   if (!old || old.season !== previousSeason || old.outcome !== previousPromise || old.played !== 10
     || old.dressed !== previousDressed || !old.dressed || !old.settled
-    || old.games.length !== 10 || new Set(old.games).size !== 10 || old.settled < addDays(old.date, 9)) return;
+    || !Array.isArray(old.games) || old.games.length !== 10 || new Set(old.games).size !== 10 || old.settled < addDays(old.date, 9)) return;
   const candidates = st.talk!.messages.filter(x => x.who === m.who && x.date === old.settled
     && (x.voice?.event === 'promise-broken' || x.voice?.event === 'promise-kept'));
+  if (old.silent !== undefined) {
+    const priorUsage = silentUsage(st, old);
+    // A contradictory imported reply must not supply words or establish
+    // the order of appearances. An absent reply alone never proves silence.
+    return priorUsage && !candidates.length ? { priorUsage, silentKept: true } : null;
+  }
   const reply = candidates[0];
   if (candidates.length !== 1 || !reply || reply.id >= m.id || reply.off || reply.kind !== 'role' || reply.interviewCheck
     || !dated(reply, m.date) || seasonOf(reply.date) !== Number(old.season.slice(0, 4)) || !sameTopic(reply, m)) return;
@@ -246,12 +268,8 @@ function earlierUsage(st: LeagueState, m: Message, voice: Moment): PrivateFacts[
     || prior.facts.promised !== 6 || !prior.facts.lastAppearanceDate) return;
   const { openingRunDressed: first, longestRunDressed: longest, gamesBeforeFirstAppearance: before, healthyGamesOutSince: after } = prior.facts;
   if (typeof first !== 'number' || typeof longest !== 'number' || typeof before !== 'number' || typeof after !== 'number'
-    || ![first, longest, before, after].every(n => Number.isInteger(n) && n >= 0)
-    || (before === 0) !== (first > 0) || longest < 1 || longest > old.dressed || first > longest
-    || before + after > 10 - old.dressed || (longest === old.dressed) !== (before + after === 10 - old.dressed)
-    || (first && first < longest && first + longest > old.dressed)
-    || (first && longest === old.dressed && first !== longest)) return;
-  return { openingRunDressed: first, longestRunDressed: longest, gamesBeforeFirstAppearance: before, healthyGamesOutSince: after };
+    || !validUsage(old.dressed, first, longest, before, after)) return;
+  return { priorUsage: { openingRunDressed: first, longestRunDressed: longest, gamesBeforeFirstAppearance: before, healthyGamesOutSince: after } };
 }
 
 /** Select only private messages about to be read. Rebuild between turns so a
@@ -286,7 +304,7 @@ export function privateLines(st: LeagueState, thread?: string, skip: readonly nu
   return [...pending.values()].map(({ message: m, voice }) => {
     const coach = m.who.startsWith('coach:');
     const subject = m.prospect!;
-    const priorUsage = earlierUsage(st, m, voice);
+    const earlier = earlierUsage(st, m, voice);
     const postgame = coach && (voice.event === 'coachReview' || voice.event === 'coachOverride');
     const trial = voice.event === 'coachRequest' ? recalledTrial(st, messages, m, voice.facts) : undefined;
     if (trial) Object.assign(voice.facts, trial.details);
@@ -303,6 +321,12 @@ export function privateLines(st: LeagueState, thread?: string, skip: readonly nu
         || (x.from === 'me' && (x.ai !== undefined || x.voice || x.k || reply.id !== x.id + 1))) return false;
       const prior = moment(st, reply);
       if (!prior || !sameTopic(reply, m)) return false;
+      // A saved answer might mention the trip back. Don't pass that pair
+      // on as evidence when the restored transaction record can't support it.
+      // The offer being answered is still the GM's own six-in-ten commitment.
+      if (reply !== m && reply.voice?.facts.returnedSincePromise === true && !prior.facts.returnedSincePromise) return false;
+      if ((earlier === null || earlier?.silentKept) && (prior.event === 'promise-kept' || prior.event === 'promise-broken')
+        && seasonOf(reply.date) === Number(String(voice.facts.previousSeason).slice(0, 4))) return false;
       if (postgame) return reply === decision;
       // Don't reintroduce a stale trial through the transcript after the
       // underlying bench memory has gone or its identity became ambiguous.
@@ -326,7 +350,7 @@ export function privateLines(st: LeagueState, thread?: string, skip: readonly nu
     return { msg: m.id, k: m.k!, who: m.who, context: {
       ...voice, speaker: coach ? 'Head coach' : subject.name, date: m.date,
       manner: manner(st.seed, coach ? m.who : subject.id), history,
-      ...(priorUsage && { priorUsage }),
+      ...earlier,
       ...(earlierGoal && { earlierGoal }),
       ...(interview ? { draftDates: { ...(opening && { opening: opening.date }), reply: interview.date }, draftConversation: {
         ...(opening && { opening: { question: opening.question, reply: opening.reply } }),
@@ -403,11 +427,13 @@ export function peoplePrompt(context: Context): string {
 function memoryDirection(context: Context) {
   if (!('event' in context)) return [];
   const cues: string[] = [];
+  if (context.facts.returnedSincePromise) cues.push('This team traded you away after the earlier promise and traded for you again before the new offer. Both promises were made here. You can ask how you fit now. Neither the reason for the moves nor any conversation or playing time elsewhere is given. Mention the return only if it matters to you.');
   if (context.priorUsage) cues.push('priorUsage describes how your chances came in the ten games in previousSeason. Compare that pattern only if it matters to you. It does not tell you why you sat.');
+  if (context.silentKept) cues.push('You did not reply when that earlier run ended. You can remember what you earned on the ice and what was said at the offer. Do not invent a conversation afterwards or assume what the GM thought.');
   if (context.facts.unfinishedSeason) {
     cues.push('Last season the run ended before ten games could count. Neither kept nor broken. No cause or tally is given for that run. Any previousPromise is older.');
     if (context.event === 'promise-broken' && context.facts.previousPromise === 'broken') {
-      cues.push('You have been let down twice, with the unfinished run in between. The two misses were not consecutive. You can question the GM’s word without blaming him for last spring.');
+      cues.push('You have been let down twice, with the unfinished run in between. The two misses were not consecutive. You can question the GM’s word without blaming him for the unfinished run.');
     }
   }
   if (context.earlierGoal) cues.push('earlierGoal is what you said in junior. It can inform what matters to you. It proves neither a current preference nor a commitment by the GM. Leave it out if irrelevant.');
@@ -492,25 +518,54 @@ function promisePeriod(marker: string, facts: Moment['facts'], season: number) {
   return years === 1 && facts.interveningGP !== undefined ? 'season' : 'unknown';
 }
 
+// Summaries establish the boundaries of a run. In between, only a
+// continuous stretch proves who dressed in a particular game.
+function dressedIn(game: number, usage: Moment['facts']) {
+  const { openingRunDressed, gamesBeforeFirstAppearance: before, healthyGamesOutSince: after } = usage;
+  if (game === 1 && typeof usage.playedOpener === 'boolean') return usage.playedOpener;
+  if (game === 10 && typeof usage.playedLast === 'boolean') return usage.playedLast;
+  if (typeof openingRunDressed === 'number' && game <= openingRunDressed) return true;
+  if (typeof openingRunDressed === 'number' && game === openingRunDressed + 1) return false;
+  if (typeof before === 'number' && game <= before) return false;
+  if (typeof after === 'number' && game > 10 - after) return false;
+  if (typeof before === 'number' && game === before + 1) return true;
+  if (typeof after === 'number' && game === 10 - after) return true;
+  if (typeof before === 'number' && typeof after === 'number' && usage.longestRunDressed === 10 - before - after) return true;
+}
+
 // The last appearance might be against tonight's opponent. Check positive
 // assertions in their own clause so "I scored there and sat tonight" stands.
-function misplacedAppearance(line: string, facts: Moment['facts']) {
-  for (const clause of withCounts(line).split(/[.!?;]|\b(?:but|and|then)\b/)) {
+function misplacedAppearance(line: string, usage: Moment['facts'], earlier: boolean) {
+  for (const clause of line.split(/\b(?:and|then)\b/)) {
     const last = /\b(?:my last game was|i last (?:played|dressed)) (?:in )?game (\d+)\b/.exec(clause);
-    if (last && Number(last[1]) !== facts.lastAppearanceGame) return true;
+    if (last && Number(last[1]) !== (earlier ? 10 - Number(usage.healthyGamesOutSince) : usage.lastAppearanceGame)) return true;
     const played = /\bi (?:played|dressed|got (?:in|into)|scored|assisted|had an assist)\b/.test(clause);
     const sat = /\bi (?:sat|missed|was scratched|didn't (?:dress|play))\b/.test(clause);
     if (!played && !sat) continue;
-    if (/\b(?:tonight|game 10|the last game)\b/.test(clause)
-      && (facts.playedLast === false && played || facts.playedLast === true && sat)) return true;
+    const fixture = /\b(?:game (\d+)|the (?:opener|first game|final game|last game)|tonight)\b/.exec(clause);
+    if (!fixture) continue;
+    const game = fixture[1] ? Number(fixture[1]) : /opener|first/.test(fixture[0]) ? 1 : 10;
+    if (game < 1 || game > 10) return true;
+    const dressed = dressedIn(game, usage);
+    if (dressed === undefined ? earlier : dressed ? sat : played) return true;
   }
   return false;
+}
+
+// A pair of transactions establishes a return, not either GM's motives,
+// the player's wishes, or what happened in the other dressing room.
+function unsupportedTradeClaim(line: string, returned: boolean) {
+  if (/\bi (?:asked|requested|demanded) (?:you to trade me|(?:for )?a trade|out)\b/.test(line)
+    || /\b(?:traded|moved|dealt|sent|brought) me(?: (?:away|back))? (?:because|so that|for complaining)\b/.test(line)
+    || /\b(?:you promised (?:me )?to bring me back|(?:other|previous|last|former) (?:gm|coach|team) (?:promised|told|gave|said|offered))\b/.test(line)
+    || /\b(?:played|dressed|sat|got|scored)\b[^.!?]{0,50}\b(?:for|with|on|at) (?:my|the) (?:other|previous|last|former) team\b/.test(line)) return true;
+  return !returned && /\b(?:you (?:traded|dealt) (?:for )?me|you (?:brought|got) me back|(?:i'm|i am|i came) back (?:with|on) (?:this|the) team|i (?:was|got) traded|since (?:the|my) trade)\b/.test(line);
 }
 
 // A number can be present in the record and still belong to a different
 // claim. Keep the coach's choice and the dressing count authoritative even
 // when a writer and its reviewer make the same mistake.
-function contradictsDecision(text: string, { event, facts, date, history, priorUsage }: PrivateFacts): boolean {
+function contradictsDecision(text: string, { event, facts, date, history, priorUsage, silentKept }: PrivateFacts): boolean {
   const line = text.toLowerCase().replace(/’/g, "'");
   if (event === 'coachOverride') {
     return /\bi (?:approved|agreed to|signed off on) (?:that|the|this|your) (?:move|change|swap|request)\b|\b(?:was|it's) my (?:call|decision)\b/.test(line);
@@ -552,6 +607,14 @@ function contradictsDecision(text: string, { event, facts, date, history, priorU
     return reversedSwap(line, facts) || (facts.accepted === false ? dresses.test(line) : sits.test(line));
   }
   if (!event.startsWith('promise-')) return false;
+  if (unsupportedTradeClaim(line, facts.returnedSincePromise === true)) return true;
+  if (silentKept) {
+    // His reply to the original offer is real. A conversation at the
+    // end of the run isn't. He can still thank the GM for it now.
+    if (/\b(?:i (?:thanked you|said thanks|complained)|you explained why i sat)\b/.test(line)) return true;
+    if (/\b(?:i (?:wrote back|replied)|we (?:talked|spoke)|you told me)\b/.test(line)
+      && /\b(?:after (?:game (?:10|ten)|the tenth game)|(?:after|about) (?:that|the|the last) run|when (?:it|that run) ended)\b/.test(line)) return true;
+  }
   // Six appearances say nothing about special teams. A player may ask
   // for the job he mentioned in junior but cannot claim it was promised.
   if (/\byou (?:promised|guaranteed) (?:me )?(?:(?:a spot|time|minutes|a shift) (?:on )?)?(?:the )?(?:first |second )?(?:power[ -]?play|penalty kill|pp|pk)\b/.test(line)) return true;
@@ -581,11 +644,6 @@ function contradictsDecision(text: string, { event, facts, date, history, priorU
   // Contrast two windows without letting a true number or verdict from
   // one excuse an incorrect claim about the other. No promise of game one.
   if (/\byou (?:guaranteed|promised) (?:me )?(?:the opener|the (?:[\p{L}.'-]+ ){1,4}game|game one|tonight|a game against)\b/u.test(line)) return true;
-  if (typeof facts.playedOpener === 'boolean') {
-    if (facts.playedOpener ? /\bi (?:sat|missed|sat out) the (?:opener|first game)\b/.test(line)
-      : /\bi (?:played|dressed for|got into) the (?:opener|first game)\b/.test(line)) return true;
-  }
-  if (typeof facts.playedLast === 'boolean' && misplacedAppearance(line, facts)) return true;
   const repeatedMiss = event === 'promise-broken' && facts.previousPromise === 'broken';
   if (!repeatedMiss) {
     if (/\byou (?:broke your (?:word|promise)|came up short|let me down) (?:again|twice)\b/.test(line)
@@ -604,6 +662,8 @@ function contradictsDecision(text: string, { event, facts, date, history, priorU
   const streak = /\bi (never )?(?:played|dressed(?: for)?|got(?: into)?) (\d+) (?:straight|consecutive|(?:games? )?in a row)\b/g;
   for (const clause of counted.split(/[!?;.]|\b(?:but|this time|this year|this season)\b/)) {
     const which = promisePeriod(clause, facts, season);
+    // Prior deployment proves appearances only, never production.
+    if (which !== 'current' && /\bi (?:scored|assisted|(?:got|had|recorded|picked up) (?:an?|\d+) (?:goals?|assists?|points?|shots?))\b/.test(clause)) return true;
     // A short spring can earn credit without establishing a ten-game
     // record. A verdict alone does not tell us which season it was.
     if ((which === 'unfinished' || which === 'unknown' || (which === 'earlier' && !facts.previousPromise))
@@ -614,9 +674,18 @@ function contradictsDecision(text: string, { event, facts, date, history, priorU
     if (outcome === 'broken' && /\b(?:you (?:kept (?:your|the) (?:word|promise|deal)|honou?red|delivered)|you came through|got all 6|played all 10)\b/.test(clause)) return true;
     if (outcome === 'kept' && /\byou (?:(?:broke|didn't keep) your (?:word|promise)|didn't come through|came up short|let me down)\b/.test(clause)) return true;
     const usage = which === 'earlier' ? priorUsage : which === 'current' ? facts : undefined;
-    // Even a complete summary doesn't give a closing streak of appearances
-    // or a longest streak of scratches. Don't swap those for the other run.
-    if (which !== 'current' && /\bi (?:(?:never )?(?:played|dressed(?: for)?|got(?: into)?) (?:the )?last \d+|(?:sat(?: out)?|missed) \d+ (?:straight|consecutive|(?:games? )?in a row)|never (?:played|dressed|got|sat|missed) (?:the )?(?:first|last) \d+)\b/.test(clause)) return true;
+    const past = which === 'earlier' && priorUsage;
+    if (which !== 'current' || facts.playedLast !== undefined || facts.playedOpener !== undefined) {
+      if (misplacedAppearance(clause, usage ?? {}, which !== 'current')) return true;
+    }
+    if (which !== 'current' && /\bi (?:(?:sat(?: out)?|missed) \d+ (?:straight|consecutive|(?:games? )?in a row)|never (?:played|dressed|got|sat|missed) (?:the )?(?:first|last) \d+)\b/.test(clause)) return true;
+    // A single unbroken stretch ending at game ten proves the closing
+    // run. A longest streak somewhere in the middle doesn't.
+    if (which !== 'current') {
+      for (const match of clause.matchAll(/\bi (?:played|dressed(?: for)?|got(?: into)?) (?:the )?last (\d+)\b/g)) {
+        if (!past || past.healthyGamesOutSince !== 0 || past.longestRunDressed !== facts.previousDressed || Number(match[1]) > past.longestRunDressed) return true;
+      }
+    }
     // A run of games isn't the total dressed. A player can truthfully say
     // he played two straight even when he appeared three times overall.
     const run = usage?.longestRunDressed;

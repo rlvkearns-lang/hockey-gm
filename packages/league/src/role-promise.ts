@@ -5,12 +5,13 @@ import { injuryFor } from './injuries';
 import { interviewFor } from './interviews';
 import { lastDecision, singleRole } from './role-history';
 import { rolePartner } from './role-partner';
+import { arrivalDay, transfers, type Transfer } from './role-transfers';
 import { firstYear } from './labels';
 import { personalityOf } from './makeup';
 import { TWO_WORD_NICKS } from './scout-draft';
 import { privateVoiceKey, remember, say, todayOf } from './talk';
 import type { GameSlot, LeagueState, MovedAsset } from './types';
-import { addDays, gameSeed } from './util';
+import { addDays, gameSeed, hashString } from './util';
 
 export type RolePromise = {
   /** How this player knew this GM at the time. No transcript or other team. */
@@ -26,6 +27,8 @@ export type RolePromise = {
   /** A medically missed slot rolls forward. Only available games count toward played. */
   games: string[]; played: number; dressed: number;
   outcome?: 'kept' | 'broken' | 'traded' | 'excused'; settled?: string;
+  /** Sheet evidence for a kept run when the player sent no closing message. */
+  silent?: [opening: number, longest: number, before: number, after: number, key: number];
 };
 
 const teamOf = (st: LeagueState) => st.clubs.find(c => c.id === st.userClub);
@@ -60,8 +63,7 @@ function opportunity(st: LeagueState, id: string) {
   const schedule = st.schedule.filter(g => regular(team.id, g)).sort((a, b) => a.day - b.day);
   const games = schedule.filter(g => g.day >= st.day && !st.results[g.id]).slice(0, 10).map(g => g.id);
   if (games.length !== 10) return;
-  const arrival = st.trade?.got[id];
-  const after = arrival?.season === st.season ? arrival.day : -1;
+  const after = arrivalDay(st, player);
   const completed = schedule.filter(g => g.day > after && st.results[g.id]);
   const available = completed.filter(g => !missed(st, id, g.id)).slice(-10);
   const recent = available.map(g => appearance(st, g, id));
@@ -155,15 +157,55 @@ function knownRun(history: RolePromise[], old: RolePromise, r: RolePromise) {
   const start = firstYear(old.season);
   return old.name === r.name && history.filter(x => firstYear(x.season) === start).length === 1
     && start >= Number(r.id.slice(1, 5)) && old.season === `${start}-${String(start + 1).slice(-2)}`
-    && old.games.length === 10 && new Set(old.games).size === 10 && old.games.every(g => g.trim())
+    && Array.isArray(old.games) && old.games.length === 10 && new Set(old.games).size === 10
+    && old.games.every(g => typeof g === 'string' && g.trim())
     && Number.isInteger(old.played) && old.played >= 0 && old.played <= 10
     && Number.isInteger(old.dressed) && old.dressed >= 0 && old.dressed <= old.played
-    && !!old.settled && addDays(old.date, 0) === old.date && addDays(old.settled, 0) === old.settled
+    && typeof old.settled === 'string' && typeof old.date === 'string'
+    && addDays(old.date, 0) === old.date && addDays(old.settled, 0) === old.settled
     && old.date >= `${start}-07-01` && old.settled < `${start + 1}-07-01`
     && old.settled >= addDays(old.date, Math.max(0, old.played - 1)) && old.settled < r.date;
 }
 
-function previousFacts(st: LeagueState, r: RolePromise): Record<string, string | number> {
+// A trade log can establish that the player left and came back. It
+// cannot say why, what he wanted, or what anyone elsewhere told him.
+export function returnedSincePromise(st: LeagueState, old: RolePromise, current: RolePromise): boolean {
+  return old.played === 10 && lastDecision(st, current, current.team, firstYear(current.season), false) === old
+    && verifiedReturn(st, old, current);
+}
+
+function verifiedReturn(st: LeagueState, old: RolePromise, current: RolePromise): boolean {
+  const year = firstYear(current.season);
+  if (!old.settled || old.team !== st.userClub || current.team !== old.team
+    || old.id !== current.id || old.name !== current.name || !/^p\d{4}-\d+$/.test(current.id)
+    || current.season !== `${year}-${String(year + 1).slice(-2)}`
+    || typeof current.date !== 'string' || addDays(current.date, 0) !== current.date || current.date > todayOf(st)
+    || current.date < `${year}-07-01` || current.date >= `${year + 1}-07-01`
+    || !knownRun([old], old, current)) return false;
+  const moves = transfers(st, current, old.settled, current.date);
+  // Only the trade itself can close an unfinished run on the day he left.
+  // For a completed verdict the two events must be separately dated.
+  if (!moves || moves.length < 2 || (moves[0]!.date === old.settled) !== (old.outcome === 'traded')) return false;
+  let owner = current.team;
+  let prior: Transfer | undefined;
+  for (const move of moves) {
+    // cannotTrade rules out a direct reversal during the same season.
+    if (move.from !== owner || (prior?.season === move.season && prior.from === move.to)) return false;
+    owner = move.to;
+    prior = move;
+  }
+  if (owner !== current.team) return false;
+  // The live marker is dropped on a subsequent season's first trade.
+  // A later deal cannot establish or erase a past round trip.
+  if (current.season !== st.season) return true;
+  const last = moves.at(-1)!;
+  const marker = st.trade?.got?.[current.id];
+  if (last.date < st.start) return marker?.season !== current.season;
+  return marker?.season === current.season && marker.from === last.from
+    && Number.isSafeInteger(marker.day) && addDays(st.start, marker.day) === last.date;
+}
+
+function previousFacts(st: LeagueState, r: RolePromise): Record<string, string | number | boolean> {
   const year = firstYear(r.season);
   const history = st.talk?.roles?.filter(old => old.team === r.team && old.id === r.id
     && firstYear(old.season) >= year - 3 && firstYear(old.season) < year) ?? [];
@@ -171,7 +213,8 @@ function previousFacts(st: LeagueState, r: RolePromise): Record<string, string |
   // He remembers the unfinished opportunity, even if the last promise
   // he can judge is older. No reason for the interruption goes to the writer.
   const last = history.find(x => firstYear(x.season) === year - 1);
-  if (last?.outcome === 'excused' && last.played < 10 && last.dressed < 6 && knownRun(history, last, r)) {
+  if (last && last.played < 10 && last.dressed < 6 && knownRun(history, last, r)
+    && (last.outcome === 'excused' || (last.outcome === 'traded' && verifiedReturn(st, last, r)))) {
     facts.unfinishedSeason = last.season;
   }
   const verdict = previousPromise(st, r);
@@ -182,6 +225,7 @@ function previousFacts(st: LeagueState, r: RolePromise): Record<string, string |
     || (old.dressed >= 6) !== (old.outcome === 'kept')) return facts;
   const start = firstYear(old.season);
   return { ...facts, previousSeason: old.season, previousDressed: old.dressed,
+    ...(returnedSincePromise(st, old, r) ? { returnedSincePromise: true } : {}),
     ...(start < year - 1 ? interveningGames(st, r, year - 1) : {}) };
 }
 
@@ -319,6 +363,7 @@ export function settleRoles(st: LeagueState, watch?: TrialWatch): LeagueState {
     const gone = !player;
     if (played === r.played && games === r.games && !gone && !excused) return r;
     const updated: RolePromise = { ...r, played, dressed, games };
+    delete updated.silent;
     if (!coach) delete updated.coach;
     if (played === 10 || gone || excused) {
       updated.outcome = gone && played < 10 ? 'traded' : dressed >= 6 ? 'kept' : excused ? 'excused' : 'broken';
@@ -374,7 +419,7 @@ function opener(st: LeagueState, r: RolePromise, offer: ReturnType<typeof openin
 
 // Derive his last game and his run from the same ten sheets. If a later
 // fixture was deferred or cannot be verified, the opener can still stand.
-function fixtureFacts(st: LeagueState, r: RolePromise): Record<string, string | number | boolean> {
+function fixtureFacts(st: LeagueState, r: RolePromise, requireDatedOffer = false): Record<string, string | number | boolean> {
   const players = teamOf(st)?.players.filter(p => p.id === r.id);
   const games = new Set(r.games);
   if (players?.length !== 1 || players[0]!.name !== r.name || players[0]!.position === 'G'
@@ -385,6 +430,7 @@ function fixtureFacts(st: LeagueState, r: RolePromise): Record<string, string | 
   const slots = st.schedule.filter(g => regular(r.team, g) && g.date >= r.date && g.day <= st.day)
     .sort((a, b) => a.day - b.day);
   const offer = openingOffer(st, r);
+  if (requireDatedOffer && !offer?.gameDate) return {};
   // Other teams can still be playing when the GM makes a promise after
   // our game. Exclude that completed sheet only when the saved offer names
   // the next fixture. An older undated offer cannot resolve the ambiguity.
@@ -418,6 +464,44 @@ function fixtureFacts(st: LeagueState, r: RolePromise): Record<string, string | 
   return { ...opening, ...last, openingRunDressed, longestRunDressed, gamesBeforeFirstAppearance };
 }
 
+// The same game IDs recur every season. Bind this small summary to the
+// original ten and their owner so a mixed save cannot lend it to another run.
+function usageKey(st: LeagueState, r: RolePromise, counts: readonly number[]) {
+  return hashString(JSON.stringify([st.seed, r.team, r.id, r.name, r.season, r.date, r.settled, r.games, r.dressed, counts]));
+}
+
+// Every absence inside the run can separate at most two stretches of play.
+// The opener, if played, consumes one stretch of a known length.
+export function validUsage(dressed: number, first: number, longest: number, before: number, after: number) {
+  if (!Number.isInteger(dressed) || dressed < 1 || dressed > 10
+    || ![first, longest, before, after].every(n => Number.isInteger(n) && n >= 0 && n <= 10)
+    || (first > 0) !== (before === 0) || first > longest || longest > dressed) return false;
+  const inside = 10 - dressed - before - after;
+  if (!inside) return longest === dressed && (!first || first === longest);
+  const rest = dressed - first;
+  return inside > 0 && longest < dressed && (first === longest || rest >= longest)
+    && rest <= (inside + (first ? 0 : 1)) * longest;
+}
+
+/** For the player's own later conversation only. Missing evidence in an
+ * older save leaves his original verdict intact, without a guessed pattern. */
+export function silentUsage(st: LeagueState, r: RolePromise) {
+  const year = firstYear(r.season), now = firstYear(st.season);
+  if (!Array.isArray(r.silent) || r.silent.length !== 5 || r.team !== st.userClub || r.partner
+    || r.outcome !== 'kept' || r.played !== 10 || !/^p\d{4}-\d+$/.test(r.id) || !r.name
+    || year > now || year < now - 3 || lastDecision(st, r, r.team, year, true) !== r
+    || typeof r.date !== 'string' || addDays(r.date, 0) !== r.date || r.date < `${year}-07-01`
+    || typeof r.settled !== 'string' || addDays(r.settled, 0) !== r.settled || r.settled < addDays(r.date, 9)
+    || r.settled >= `${year + 1}-07-01` || r.settled > todayOf(st)
+    || !Array.isArray(r.games) || r.games.length !== 10 || new Set(r.games).size !== 10
+    || r.games.some(game => typeof game !== 'string' || !game)) return;
+  const me = personalityOf(st.seed, r.id);
+  const [openingRunDressed, longestRunDressed, gamesBeforeFirstAppearance, healthyGamesOutSince, key] = r.silent;
+  const counts = [openingRunDressed, longestRunDressed, gamesBeforeFirstAppearance, healthyGamesOutSince] as const;
+  if (!(me.quiet > me.loyal) || !validUsage(r.dressed, ...counts) || key !== usageKey(st, r, counts)) return;
+  return { openingRunDressed, longestRunDressed, gamesBeforeFirstAppearance, healthyGamesOutSince };
+}
+
 function respond(st: LeagueState, r: RolePromise): LeagueState {
   const who = 'player:' + r.id;
   const prospect = { id: r.id, name: r.name };
@@ -428,7 +512,17 @@ function respond(st: LeagueState, r: RolePromise): LeagueState {
   const reaction = promiseReaction(st, r);
   const out = remember(st, who, { what: kept ? 'keptRole' : 'brokeRole', about: r.id, weight: reaction.weight });
   const me = personalityOf(st.seed, r.id);
-  if (r.played < 10 || (kept && me.quiet > me.loyal)) return out;
+  if (r.played < 10) return out;
+  if (kept && me.quiet > me.loyal) {
+    const { openingDate, lastAppearanceDate, openingRunDressed, longestRunDressed, gamesBeforeFirstAppearance, healthyGamesOutSince } = fixtureFacts(st, r, true);
+    if (!openingDate || !lastAppearanceDate || st.schedule.find(g => g.id === r.games[9])?.date !== r.settled
+      || typeof openingRunDressed !== 'number' || typeof longestRunDressed !== 'number'
+      || typeof gamesBeforeFirstAppearance !== 'number' || typeof healthyGamesOutSince !== 'number') return out;
+    const counts = [openingRunDressed, longestRunDressed, gamesBeforeFirstAppearance, healthyGamesOutSince] as const;
+    const silent: RolePromise['silent'] = [...counts, usageKey(st, r, counts)];
+    const talk = out.talk!;
+    return { ...out, talk: { ...talk, roles: talk.roles!.map(item => item === r ? { ...item, silent } : item) } };
+  }
   const last = st.schedule.find(g => g.id === r.games[9])!;
   const opponent = opponentOf(st, last);
   const played = appearance(st, last, r.id);
