@@ -7,9 +7,10 @@
  * the card waits for lines.ts, which calls the pick-up off after 650 ms of a still finger and announces the hold. It never shows while a mouse button is down, a Lineup chip is
  * picked up or dragged, or the top bar is busy simulating. Times come from the event's `timeStamp` and from timers.
  */
+import { positionLabel } from '../positions';
 import { money, termsText, yrs } from '../format';
 import type { PlayerCard, ProspectPanelView } from '../protocol';
-import { chip, h, handMark, playerHref, potStars, trendMark } from './dom';
+import { chip, h, handMark, isPlainClick, playerHref, potStars, trendMark } from './dom';
 import { barWidth } from './player';
 import { sizeText } from './prospect-panel';
 
@@ -43,7 +44,7 @@ export type PlayerCards = {
 type Rect = { left: number; right: number; top: number; bottom: number };
 
 /** Where the card goes: below the name (above when there is no room below), its left edge at the name, shifted left to stay in the window. */
-export function cardPlace(r: Rect, size: { w: number; h: number }, win: { w: number; h: number }): { left: number; top: number; width: number } {
+export function cardPlace(r: Rect, size: { w: number; h: number }, win: { w: number; h: number }, keyboard = false): { left: number; top: number; width: number; maxHeight?: number } {
   const m = win.w < 600 ? 16 : 8;
   const width = Math.max(0, Math.min(size.w, win.w - 2 * m));
   const left = Math.max(m, Math.min(r.left, win.w - m - width));
@@ -51,6 +52,14 @@ export function cardPlace(r: Rect, size: { w: number; h: number }, win: { w: num
   const roomBelow = win.h - 8 - below, roomAbove = r.top - GAP - 8;
   let top = roomBelow >= size.h || (roomAbove < size.h && roomBelow >= roomAbove) ? below : above;
   top = Math.max(8, Math.min(top, win.h - 8 - size.h));
+  // A preview opens automatically on Tab. Leave the focused player visible
+  // beside it, or scroll the card itself if neither side fits.
+  if (keyboard && Math.max(roomAbove, roomBelow) < size.h) {
+    if (r.right + GAP + width <= win.w - m) return { left: r.right + GAP, top, width };
+    if (r.left - GAP - width >= m) return { left: r.left - GAP - width, top, width };
+    const maxHeight = Math.floor(Math.max(roomAbove, roomBelow));
+    if (maxHeight >= 56) return { left, top: roomAbove > roomBelow ? 8 : below, width, maxHeight };
+  }
   return { left, top, width };
 }
 
@@ -68,7 +77,8 @@ const focusVisible = (el: Element): boolean => { try { return el.matches(':focus
 
 export function content(c: PlayerCard): Node[] {
   const name = h('div', { class: 'pc-name' }, h('a', { class: 'pc-name-link', href: playerHref(c.id) }, c.name));
-  if (c.retired) return [name, h('div', { class: 'pc-retired' }, c.released === true ? 'Released' : 'Retired')];
+  if (c.assignment === 'Minors' && c.contract === null) return [name, h('div', { class: 'pc-meta' }, `${positionLabel(c)} · ${c.assignment}`)];
+  if (c.retired) return [name, h('div', { class: 'pc-retired' }, c.released === true ? 'Released' : c.unsigned ? 'Unsigned' : 'Retired')];
   const p = c.potential;
   const sec = (label: string, ...body: Parameters<typeof h>[2][]) => h('div', { class: 'pc-sec' }, h('div', { class: 'pc-h' }, label), ...body);
   const season = c.season === null ? '—' : 'w' in c.season
@@ -77,8 +87,10 @@ export function content(c: PlayerCard): Node[] {
   return [
     name,
     h('div', { class: 'pc-id' },
-      h('span', { class: 'pc-meta' }, c.freeAgent !== undefined ? 'Free agent' : chip(c.club), ` ${c.position} · `, handMark(c.position, c.shoots), ` · ${c.age}y · #${c.number}`),
+      h('span', { class: 'pc-meta' }, c.freeAgent !== undefined ? 'Free agent' : chip(c.club), ` ${positionLabel(c)} · `, handMark(c.position, c.shoots), ` · ${c.age}y · #${c.number}`),
       h('span', { class: 'pc-ovr num' }, c.overall, trendMark(c.trend))),
+    c.medical ? sec('Out', h('div', { class: 'pc-val' }, c.medical)) : null,
+    c.assignment ? sec('Assignment', h('div', { class: 'pc-val' }, c.assignment)) : null,
     p === null ? null : sec('Potential', h('div', { class: 'pc-pot' },
       potStars(p.stars, p, 'pc-stars'),
       h('span', { class: 'pc-tier' }, p.tier),
@@ -106,7 +118,10 @@ function prospectContent(v: ProspectPanelView): Node[] {
       h('span', { class: 'pc-meta' }, `${r.position} · ${v.bio.shoots} · ${r.age}y · ${sizeText(v.bio.height, v.bio.weight)}`),
       r.rank === null ? null : h('span', { class: 'pc-rank num', title: 'Consensus rank' }, `#${r.rank}`)),
     h('div', { class: 'pc-sec pc-team' }, h('div', { class: 'pc-val' }, r.team), h('div', { class: 'pc-sub' }, r.league)),
-    r.picked === null || r.club === null ? null : sec('Drafted', h('div', { class: 'pc-val pc-pick num' }, chip(r.club), ` R${r.picked.round} · ${r.picked.overall} · ${r.picked.year}`)),
+    // The rights can move. The pick records the slot and year only.
+    r.picked === null && r.club === null ? null : h('div', { class: 'pc-pick' },
+      r.club === null ? null : sec('Rights', chip(r.club)),
+      r.picked === null ? null : sec('Drafted', h('div', { class: 'pc-val num' }, `R${r.picked.round} · ${r.picked.overall} · ${r.picked.year}`))),
     sec('This season', h('div', { class: 'pc-val num' }, r.gp === 0 && v.season.length === 0 ? '—' : v.season.slice(0, 4).map((c) => `${c.v} ${c.k}`).join(' · '))),
     !r.scouted || r.stars === null ? h('div', { class: 'pc-sec pc-none' }, 'Not scouted')
       : sec('Scouting',
@@ -150,10 +165,13 @@ export function playerCards(deps: CardDeps): PlayerCards {
 
   function draw(el: HTMLElement, c: PlayerCard | ProspectPanelView): void {
     card.replaceChildren(...('row' in c ? prospectContent(c) : content(c)));
+    card.style.maxHeight = '';
     card.style.left = '0px'; card.style.top = '0px'; card.style.width = `${Math.min(CARD_W, window.innerWidth - 32)}px`;
     document.body.append(card);
     const r = el.getBoundingClientRect();
-    const p = cardPlace(r, { w: CARD_W, h: card.offsetHeight }, { w: window.innerWidth, h: window.innerHeight });
+    const p = cardPlace(r, { w: CARD_W, h: card.offsetHeight }, { w: document.documentElement.clientWidth || window.innerWidth, h: window.innerHeight }, document.activeElement === el && focusVisible(el));
+    if (p.maxHeight !== undefined) card.style.maxHeight = p.maxHeight + 'px';
+    card.scrollTop = 0;
     card.style.left = `${p.left}px`; card.style.top = `${p.top}px`; card.style.width = `${p.width}px`;
     el.setAttribute('aria-describedby', card.id);
     visible = true;
@@ -219,8 +237,18 @@ export function playerCards(deps: CardDeps): PlayerCards {
   const onUp = () => { mouseDown = false; };
   const onClick = (e: MouseEvent) => {
     if (e.target instanceof Node && card.contains(e.target)) {
-      // The card's own link: the page opens (boot follows it) and the card goes.
-      if (e.target instanceof Element && e.target.closest('.pc-name-link') !== null) hideNow();
+      const link = e.target instanceof Element && e.target.closest('a.pc-name-link');
+      if (!link) return;
+      const source = anchor;
+      hideNow();
+      // The preview lives outside the page. Follow the original name so
+      // the page can remember trade selections and unsent offers.
+      if (isPlainClick(e) && source?.isConnected && source.matches('.page-trades a.plink, .page-free-agents a.plink, .page-contracts a.plink') &&
+          source.getAttribute('href') === link.getAttribute('href')) {
+        e.preventDefault();
+        swallowUntil = -Infinity;
+        source.click();
+      }
       return;
     }
     // The click that ends a hold is not a click on the link.

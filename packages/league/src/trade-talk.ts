@@ -354,18 +354,20 @@ const ASKED_NO: ReadonlySet<string> = new Set(['Not for sale', 'No fit', 'He wil
  * man himself), `Window closed` (the window is shut, whatever `whatItTakes` says). Other words of `whatItTakes` (the GM's own roster room, cap, dressing numbers, tonight's game)
  * are not said: they come back for the page. Throws `Trades are off`, `Gone` (a man in no team), `Not his` (the GM's own man).
  */
-export function askTalk(st: LeagueState, playerId: string): { state: LeagueState; packages: Deal[] | string } {
+export function askTalk(st: LeagueState, playerId: string, keep?: 0 | 0.25 | 0.5): { state: LeagueState; packages: Deal[] | string } {
   if (st.trade === undefined) throw new Error('Trades are off');
   const team = st.clubs.find((c) => c.players.some((p) => p.id === playerId));
   if (team === undefined) throw new Error('Gone');
   if (team.id === st.userClub) throw new Error('Not his');
-  const packages = whatItTakes(st, playerId);
+  const packages = whatItTakes(st, playerId, keep);
+  if (packages === 'Not his') return { state: st, packages };
   const shut = typeof packages === 'string' && !tradeOpen(st);
   if (st.talk === undefined || (typeof packages === 'string' && !shut && !ASKED_NO.has(packages))) return { state: st, packages };
   const gm = gmOf(st, team.id);
   const name = team.players.find((p) => p.id === playerId)!.name;
   const slots = { last: lastOf(name) };
-  let out = say(st, { who: gm.id, from: 'me', kind: 'ask', about: { id: playerId, name }, text: myLine(st, gm.id, ME_BITS.ask, slots) });
+  const question = keep ? { last: `${slots.last} if you keep ${keep * 100}%` } : slots;
+  let out = say(st, { who: gm.id, from: 'me', kind: 'ask', about: { id: playerId, name }, text: myLine(st, gm.id, ME_BITS.ask, question) });
   const k = keyOf(out, `packages|${playerId}`);
   if (typeof packages === 'string') {
     // Only the team's own no leaves room for "something else"; a rule's does not.

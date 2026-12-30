@@ -26,7 +26,8 @@ export type GoalieLine = [number, string, number, number, number, number, number
 /** A man's seasons, oldest first: `r` regular season, `p` playoffs. */
 export type CareerBook = { r: (SkaterLine | GoalieLine)[]; p: (SkaterLine | GoalieLine)[] };
 /** The real careers of the league file's players through `through` ("2025-26"), by NHL id (packages/data restates this; test/types.test.ts checks they match). */
-export type CareersFile = { through: string; players: Record<string, CareerBook> };
+/** `splits`: the regular seasons a trade split, one line a team in the order he played for them (the combined line stays in `players`), by NHL id. */
+export type CareersFile = { through: string; players: Record<string, CareerBook>; splits?: Record<string, (SkaterLine | GoalieLine)[]> };
 
 /** A real drafted player who is not in the league file (packages/data restates this; test/types.test.ts checks they match). */
 export type RealProspect = {
@@ -105,6 +106,9 @@ export type ClubState = {
   id: string; name: string; conference: string; division: string; colour: string;
   players: LeaguePlayer[];
   cap: ClubCap;
+  /** Old saves infer shared control from existing orders. Manual control
+   * leaves the coach out of decisions about overruling his recommendation. */
+  lineControl?: 'coach' | 'shared' | 'manual';
   /** The owner's lines; null = the coach decides. */
   lines: SimTeam['lines'] | null;
   /** The owner's special-teams units; null = the coach decides. */
@@ -128,7 +132,13 @@ export type GameSlot = { id: string; day: number; date: string; home: string; aw
  * the score, winner, how it was decided, the goals, the stars and the seed (TrimmedResult).
  */
 export type TrimmedResult = Pick<SimResult, 'score' | 'winner' | 'decidedIn' | 'periods' | 'goals' | 'stars' | 'seed'>;
-export type GameRecord = { id: string; result: SimResult; trimmed?: undefined } | { id: string; result: TrimmedResult; trimmed: true };
+export type GameRecord = { id: string; result: SimResult; trimmed?: undefined } | {
+  id: string; result: TrimmedResult; trimmed: true;
+  /** Retain the actual goalie changes after the full lines age out. */
+  relief?: [starter: string, replacement: string][];
+  /** Home's league ranks need the box totals after trimming. Absent in older archives. */
+  pp?: readonly [homeGoals: number, homeChances: number, awayGoals: number, awayChances: number];
+};
 
 /** A club's regular-season record, kept as running sums. `last`: one letter a game, oldest first (W, L, O). */
 export type ClubRecord = {
@@ -168,8 +178,13 @@ export type SkaterSums = {
   ppg: number; ppa: number; shg: number; sha: number; gwg: number;
   s: number; hits: number; blk: number; fow: number; fol: number; gv: number; tk: number;
   toi: number; toiPp: number; toiSh: number;
+  /** What he did with each earlier team this season, in the order of `teams` (a trade adds one). Absent: no trade, or a save from before parts were kept. */
+  parts?: SkaterPart[];
 };
-export type GoalieSums = { club: string; /** As on `SkaterSums`. */ teams?: string[]; gp: number; gs: number; w: number; l: number; otl: number; ga: number; sa: number; sv: number; so: number; toi: number };
+/** A skater's sums with one team: what he did there before a trade took him away. */
+export type SkaterPart = Omit<SkaterSums, 'teams' | 'parts'>;
+export type GoalieSums = { club: string; /** As on `SkaterSums`. */ teams?: string[]; gp: number; gs: number; w: number; l: number; otl: number; ga: number; sa: number; sv: number; so: number; toi: number; /** As on `SkaterSums`. */ parts?: GoaliePart[] };
+export type GoaliePart = Omit<GoalieSums, 'teams' | 'parts'>;
 export type StatBook = { skaters: Record<string, SkaterSums>; goalies: Record<string, GoalieSums> };
 
 /** A skater's line as an NHL stats page shows it. `toiPerGame` in seconds. */
@@ -222,6 +237,8 @@ export type NewsItem = {
   kind: 'result' | 'hatTrick' | 'shutout' | 'milestone' | 'lineup' | 'playoffs' | 'series' | 'champion' | 'streak' | 'stars' | 'clinch' | 'eliminated' | 'trade';
   text: string;
   club?: string; player?: string; game?: string;
+  /** Regular season only. Prior seasons plus this season through the game can exceed the target on a multi-point night. */
+  careerMark?: { stat: 'games' | 'wins' | 'shutouts' | 'goals' | 'points'; target: number; prior: number; thisSeason: number };
   /** A trade's item: the `tradeStamp` and the step of the calendar when it was made (the summer's days share one `day`). */
   stamp?: number; step?: 'season' | 'draft' | 'resign' | 'fa' | 'close';
 };
@@ -235,7 +252,7 @@ export type OffseasonPlayer = {
   career?: { gp: number; g: number; a: number; p: number; w?: number };
 };
 /** A man who retired in this save, kept for good. `last`: the last season he played ("2031-32"). */
-export type Alumnus = { name: string; position: string; nhlId: number; club: string; last: string; /** 'released': pushed out by an arrival; 'unsigned': left the free-agent pool unsigned; absent: retired. */ left?: 'released' | 'unsigned'; drafted?: [year: number, round: number, pick: number, club: string] };
+export type Alumnus = { name: string; position: string; nhlId: number; club: string; last: string; /** 'released': pushed out by an arrival; 'unsigned': left the free-agent pool unsigned; 'reserve': returned to minors after playing; absent: retired. */ left?: 'released' | 'unsigned' | 'reserve'; drafted?: [year: number, round: number, pick: number, club: string] };
 export type Mover = { id: string; name: string; from: number; to: number };
 /** What the summer did, kept from `closeSeason` until `startNextSeason`. Clubs are ids. */
 export type OffseasonSummary = {
@@ -285,7 +302,23 @@ export type AwardYear = {
   allRookie: AwardPick[];
 };
 
+export type Injury = {
+  id: string; name: string; team: string; season: string; game: string;
+  day: number; period: number; elapsed: number; other: string;
+  kind: 'block' | 'hit' | 'save'; region: 'Upper body' | 'Lower body';
+  /** Actual departure, in seconds from the start of the period. Separate from the contact. */
+  exit?: { period: number; elapsed: number; replacement?: string };
+  diagnosis: string; cleared: number; missed: string[];
+  /** Subset of missed games spent with a club other than the one at injury. */
+  missedElsewhere?: string[];
+};
+export type Health = {
+  cases: Injury[]; latest: Record<string, number>; reserves: Record<string, LeaguePlayer[]>;
+};
+
 export type LeagueState = {
+  /** Absent in older or injury-free careers. All dates use the season day index. */
+  health?: Health;
   /** 3: growth fields added (a version 2 save is converted on load); a version 1 save holds the old rating scale and is refused. */
   version: 3;
   season: string;
@@ -326,6 +359,8 @@ export type LeagueState = {
   history: HistoryEntry[];
   /** Each man's sim seasons, one line a season, by player id (kept for good, retired men too). Absent reads as empty. */
   careers?: Record<string, CareerBook>;
+  /** The regular seasons he split between teams: one line a team, the season's first year as the career line's (the combined line stays in `careers`). Absent reads as empty. */
+  careerSplits?: Record<string, (SkaterLine | GoalieLine)[]>;
   /** Every man who retired in this save, by player id. Absent reads as empty. */
   alumni?: Record<string, Alumnus>;
   /** Regular-season sums before the current season (real seasons plus sim seasons), men on a roster only: skater [gp, g, a], goalie [gp, w, so]. Absent reads as zeros. */
@@ -348,6 +383,8 @@ export type LeagueState = {
   scouts?: Scout[];
   /** The people who write to the GM, what they remember and the scouts' calls (talk.ts). Absent: no talk, and the league plays as before. Loading does not fill it: the page's worker calls `withTalk` on a league with scouts. */
   talk?: TalkState;
+  /** Public opinions about completed selections, independent of private scouting. */
+  publicPicks?: { rank: number; year: number; overall: number; team: string; id: string; name: string; date: string; handle: string; text: string; position: string }[];
   /** Prospect ids the user has sent a scout to see: each gets his region's scout at least `sentViews` games the next month, then leaves the list. */
   sent?: string[];
   /** The focus of each pending trip, by prospect id (a prospect in `sent` with no entry has a plain trip). Absent reads as none. */
@@ -358,6 +395,7 @@ export type LeagueState = {
   autoScout?: boolean;
   /** The market (contracts that end, the free-agent pool, the cap as a rule). Absent: contracts re-sign by themselves as before. */
   market?: MarketState;
+  contractHistory?: { id: string; season: string; team: string; years: number; capHit: number }[];
   /** Men without a team (market leagues only). */
   freeAgents?: FreeAgent[];
   /** Trades (needs the market): owned draft picks, offers, the block, the record. Absent: no trades and the draft is as before. */
@@ -472,6 +510,8 @@ export type Scout = { id: string; name: string; region: Region; ability: number;
 /** `club` is the team that uses the pick (the owner when trades are on); `from` the team whose finish placed it, set only when that is another team. */
 export type DraftPick = { round: number; overall: number; club: string; prospect: string | null; from?: string };
 export type DraftState = {
+  /** The GM entered the live draft, including manual pace before the very first pick. */
+  interviewsClosed?: true;
   year: number;
   /** The 16 teams that missed the playoffs, by pick after the draws; `before` and `after` are pick numbers. */
   lottery: { club: string; before: number; after: number }[];

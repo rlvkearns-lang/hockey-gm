@@ -35,10 +35,17 @@ export function recordsView(st: LeagueState, records: RecordsFile, careers: Care
   const names = new Map(st.clubs.map((c) => [c.id, c.name] as const));
   const clubName = (id: string) => names.get(id) ?? id;
 
-  // Everyone the save knows: on a roster or retired.
+  // Include returned recalls while their season is closed but before rollover.
   const men = new Map<string, Man>();
   const byNhl = new Map<number, string>();
   for (const c of st.clubs) for (const p of c.players) { men.set(p.id, { id: p.id, name: p.name, nhlId: p.nhlId, goalie: p.position === 'G', known: true }); if (p.nhlId > 0) byNhl.set(p.nhlId, p.id); }
+  for (const pool of Object.values(st.health?.reserves ?? {})) {
+    for (const p of pool) {
+      if (!men.has(p.id) && st.careers?.[p.id]) {
+        men.set(p.id, { id: p.id, name: p.name, nhlId: p.nhlId, goalie: p.position === 'G', known: true });
+      }
+    }
+  }
   for (const [id, a] of Object.entries(st.alumni ?? {})) {
     if (men.has(id)) continue;
     men.set(id, { id, name: a.name, nhlId: a.nhlId, goalie: a.position === 'G', known: true });

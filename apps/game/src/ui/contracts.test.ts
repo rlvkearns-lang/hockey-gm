@@ -175,6 +175,21 @@ describe('the Contracts page in the re-signing window', () => {
     expect(r.went).toEqual(['#/free-agents']);
   });
 
+  it('keeps payroll details and both sort orders when a re-signing action redraws the page', async () => {
+    const r = market('resign');
+    const root = await page(contractsPage, r.app);
+    await click(sel(root, '.pay-heading button'));
+    await click(sel(root, 'table.contracts [data-key="s3"] button'));
+    await click(sel(root, 'table.expiring [data-key="age"] button'));
+    await click(sel(root, 'button[data-act="auto"]'));
+    expect(sel(root, '.pay-heading button').getAttribute('aria-pressed')).toBe('true');
+    expect(sel(root, 'table.contracts [aria-sort]').dataset.key).toBe('s3');
+    expect(sel(root, 'table.expiring [aria-sort]').dataset.key).toBe('age');
+    expect(root.querySelectorAll('table.contracts thead .pay-year')).toHaveLength(5);
+    expect(root.querySelectorAll('table.contracts thead .pay-detail')).toHaveLength(4);
+    expect(r.sent).toEqual([{ type: 'autoContracts', on: true }]);
+  });
+
   it('the contracts table has the five seasons and a foot row of totals', async () => {
     const r = market('resign');
     const v = r.contracts();
@@ -445,4 +460,15 @@ describe('the re-signing days and the talk on the Contracts page', () => {
     expect(root.querySelector('.wants')).toBeNull();
     expect(root.textContent).not.toContain('Signed around the league');
   });
+});
+
+it('measures cap usage from available space and keeps the overage visible', async () => {
+  const { capMeter } = await import('./cap-meter');
+  const normal = capMeter(100_000_000, 6_500_000);
+  expect(normal.querySelector('[role=meter]')!.getAttribute('aria-valuenow')).toBe('93.5');
+  expect(normal.textContent).toContain('$6.5M free');
+  const over = capMeter(100_000_000, -1_500_000);
+  expect(over.querySelector<HTMLElement>('.cap-track span')!.style.width).toBe('100%');
+  expect(over.textContent).toContain('$1.5M over');
+  expect(capMeter(100_000_000, 0).textContent).toContain('At limit');
 });

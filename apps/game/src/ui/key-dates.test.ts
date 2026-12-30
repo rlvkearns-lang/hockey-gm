@@ -135,3 +135,15 @@ describe('key dates on the Calendar: the Key dates block', () => {
     expect(root.querySelectorAll('.kd-list li').length).toBeGreaterThan(5);
   });
 });
+
+it('keeps the full key dates list open when choosing a future game', async () => {
+  const { app } = setup(json.mid);
+  const root = await show(app);
+  const allDates = () => root.querySelector<HTMLInputElement>('.kd-toggle input')!;
+  expect(allDates().checked).toBe(false);
+  allDates().click();
+  root.querySelector<HTMLButtonElement>('.cell.pickable button.n')!.click();
+  expect(allDates().checked).toBe(true);
+  allDates().click();
+  expect(allDates().checked).toBe(false);
+});

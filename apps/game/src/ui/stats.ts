@@ -3,21 +3,35 @@
  * filtered by club and position, sorted by any column. The worker filters, sorts and pages (fifty rows a page), so a
  * click never sends the whole league. Rate stats (P/GP, S%, TOI/GP, FO%, SV%, GAA) rank only men with enough games.
  */
+import { positionLabel } from '../positions';
 import type { GoalieTotal, SkaterTotal } from '@hockey/league';
 import { decimal, pct3, signed, toi } from '../format';
 import { PAGE_SIZE, type ClubTag, type StatsQuery, type StatsView } from '../protocol';
 import type { App } from './app';
-import { clubLink, h, playerLink } from './dom';
+import { clubLink, h, playerLink, teamHeading } from './dom';
 import { sortableTable, type Column } from './table';
 
 /** The last query of each tab, so coming back to Stats keeps the view; the club and season filters are shared. */
 const last: { skaters: StatsQuery | null; goalies: StatsQuery | null; club?: string; playoffs: boolean } = { skaters: null, goalies: null, playoffs: false };
 
-/** Sets the memory the page opens from: regular season, first page, no position filter, the sort descending, a team or all. */
-export function presetStats(q: { who: 'skaters' | 'goalies'; club?: string; sort: string; rookies?: boolean }, playoffs = false): void {
+// A Home cutoff belongs to this board and game state. Only a manual minimum persists across filters and games.
+type BoardMinimum = { minGp: number; summary: App['summary'] };
+let boardMinimum: BoardMinimum | undefined;
+
+/** Open the board's first page with the same team, phase and descending sort. */
+export function presetStats(q: { who: 'skaters' | 'goalies'; club?: string; sort: string; rookies?: boolean }, playoffs = false, minimum?: BoardMinimum): void {
+  boardMinimum = minimum;
   last[q.who] = { who: q.who, playoffs, club: q.club, pos: undefined, rookies: q.rookies === true ? true : undefined, sort: q.sort, desc: true, page: 0 };
   last.club = q.club;
   last.playoffs = playoffs;
+}
+
+const compactViews = new WeakMap<App, boolean>();
+const essentials = new Set(['name', 'club', 'gp', 'g', 'a', 'p', 'w', 'savePct', 'gaa']);
+
+function statsColumns<R>(columns: Column<R>[], sort: string): Column<R>[] {
+  return columns.map(c => essentials.has(c.key) ? c :
+    { ...c, class: [c.class, c.key === sort ? 'st-retained' : 'st-extra'].filter(Boolean).join(' ') });
 }
 
 const pct1 = (x: number) => decimal(100 * x, 1);
@@ -26,7 +40,7 @@ function skaterColumns(): Column<SkaterTotal>[] {
   return [
     { key: 'name', label: 'Player', value: (r) => r.name, align: 'left', render: (r) => playerLink(r.id, r.name), stick: 170, class: 'stick-name' },
     { key: 'club', label: 'Team', value: (r) => r.club, align: 'left', render: (r) => clubLink(r.club) },
-    { key: 'position', label: 'Pos', value: (r) => r.position, align: 'left' },
+    { key: 'position', label: 'Pos', value: (r) => r.position, render: positionLabel, align: 'left' },
     { key: 'gp', label: 'GP', title: 'Games played', value: (r) => r.gp },
     { key: 'g', label: 'G', title: 'Goals', value: (r) => r.g },
     { key: 'a', label: 'A', title: 'Assists', value: (r) => r.a },
@@ -63,7 +77,7 @@ function goalieColumns(): Column<GoalieTotal>[] {
     { key: 'sa', label: 'SA', title: 'Shots against', value: (r) => r.sa },
     { key: 'saves', label: 'SV', title: 'Saves', value: (r) => r.saves },
     { key: 'ga', label: 'GA', title: 'Goals against', value: (r) => r.ga },
-    { key: 'savePct', label: 'SV%', title: 'Save percentage', value: (r) => r.savePct, render: (r) => pct3(r.savePct) },
+    { key: 'savePct', label: 'SV%', title: 'Save percentage', value: (r) => r.savePct, render: (r) => r.sa > 0 ? pct3(r.savePct) : '' },
     { key: 'gaa', label: 'GAA', title: 'Goals against a game (60 minutes)', value: (r) => r.gaa, render: (r) => decimal(r.gaa, 2), ascFirst: true },
     { key: 'shutouts', label: 'SO', title: 'Shutouts', value: (r) => r.shutouts },
     { key: 'toi', label: 'TOI', title: 'Ice time', value: (r) => r.toi, render: (r) => toi(r.toi) },
@@ -88,7 +102,7 @@ export async function statsPage(app: App, root: HTMLElement, args: string[]): Pr
     h('option', { value: 'regular' }, 'Regular season'), h('option', { value: 'playoffs' }, 'Playoffs'));
   phase.value = q.playoffs ? 'playoffs' : 'regular';
   const club = h('select', { id: 'st-club', 'aria-label': 'Team' }, h('option', { value: '' }, 'All teams'),
-    ...[...clubs].sort((a, b) => a.name.localeCompare(b.name)).map((c) => h('option', { value: c.id }, `${c.name} (${c.id})`)));
+    ...[...clubs].sort((a, b) => a.name.localeCompare(b.name)).map((c) => h('option', { value: c.id }, `${c.id} · ${c.name}`)));
   club.value = q.club ?? '';
   const pos = h('select', { id: 'st-pos', 'aria-label': 'Position', hidden: who === 'goalies' },
     ...[['', 'All skaters'], ['F', 'Forwards'], ['D', 'Defencemen'], ['C', 'Centres'], ['LW', 'Left wings'], ['RW', 'Right wings']].map(([v, l]) => h('option', { value: v! }, l!)));
@@ -99,20 +113,46 @@ export async function statsPage(app: App, root: HTMLElement, args: string[]): Pr
   const filters = h('div', { class: 'filters' },
     h('label', null, h('span', null, 'Games'), phase),
     h('label', null, h('span', null, 'Team'), club),
-    who === 'skaters' ? h('label', null, h('span', null, 'Position'), pos) : null,
     h('label', null, h('span', null, 'Min. GP'), minGp),
-    h('label', { class: 'check' }, rookies, h('span', null, 'Rookies')));
-  const note = h('p', { class: 'muted small', id: 'st-min-note' });
-  const out = h('div', { class: 'stats-out' });
+    h('label', { class: 'check' }, rookies, h('span', null, 'Rookies')),
+    who === 'skaters' ? h('label', null, h('span', null, 'Position'), pos) : null);
+  const note = h('p', { class: 'muted small', id: 'st-min-note', role: 'status' });
+  const out = h('div', { class: `stats-out st-${who}`, tabindex: -1, role: 'region', 'aria-label': who === 'goalies' ? 'Goalie stats' : 'Skater stats' });
+  out.addEventListener('focusin', ({ target }) => {
+    if (target instanceof HTMLElement && target.matches('button.sort:focus-visible, .clink:focus-visible, .plink:focus-visible')) {
+      target.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    }
+  });
+  let compact = compactViews.get(app) ?? (window.matchMedia?.('(max-width: 700px)').matches ?? false);
+  const toggle = h('button', { type: 'button', class: 'switch st-compact', 'aria-pressed': String(compact),
+    onclick: () => {
+      compact = !compact;
+      compactViews.set(app, compact);
+      toggle.setAttribute('aria-pressed', String(compact));
+      out.classList.toggle('st-short', compact);
+      const wrap = out.querySelector<HTMLElement>('.table-wrap');
+      if (wrap) showSort(wrap);
+    },
+  }, 'Key stats');
+  out.classList.toggle('st-short', compact);
   const pager = h('div', { class: 'pager' });
-  root.append(h('div', { class: 'page-head' }, h('h1', null, 'Stats'), tabs), filters, note, out, pager);
+  root.append(teamHeading('Stats', app.summary), h('div', { class: 'league-views' }, tabs, toggle), filters, note, out, pager);
+
+  // Returning from a profile or switching views should leave the ranked stat in sight.
+  function showSort(wrap: HTMLElement): void {
+    wrap.scrollLeft = 0;
+    const sorted = wrap.querySelector('th[aria-sort]');
+    if (sorted) wrap.scrollLeft = Math.max(0, sorted.getBoundingClientRect().right - wrap.getBoundingClientRect().right);
+  }
 
   // Replies can land out of order (two quick clicks): only the newest request's reply is drawn.
   let asked = 0;
-  async function load(focusKey?: string): Promise<void> {
+  async function load(focusKey?: string, pageChanged = false): Promise<void> {
+    if (boardMinimum && (boardMinimum.summary !== app.summary || last.club !== q.club || last.playoffs !== q.playoffs)) boardMinimum = undefined;
+    const minimum = q.minGp ?? (who === 'goalies' && q.sort === 'savePct' ? boardMinimum?.minGp : undefined);
     last[who] = q; last.club = q.club; last.playoffs = q.playoffs;
     const n = ++asked;
-    const v: StatsView = await app.client.get({ kind: 'stats', query: q });
+    const v: StatsView = await app.client.get({ kind: 'stats', query: { ...q, minGp: minimum, includeSecondary: who === 'skaters' } });
     if (n !== asked) return;
     q = { ...v.query, minGp: q.minGp };
     if (q.minGp === undefined) minGp.placeholder = String(v.query.minGp);
@@ -121,26 +161,40 @@ export async function statsPage(app: App, root: HTMLElement, args: string[]): Pr
     const onSort = (key: string, desc: boolean) => { q = { ...q, sort: key, desc, page: 0 }; void load(key); };
     const me = app.summary?.userClub;
     const table = who === 'goalies'
-      ? sortableTable(goalieColumns(), v.rows as GoalieTotal[], { sort: { key: v.query.sort, desc: v.query.desc }, onSort, rowClass: (r) => (r.club === me ? 'mine' : ''), class: 'compact stats', scroll: true, empty: 'No games yet.' })
-      : sortableTable(skaterColumns(), v.rows as SkaterTotal[], { sort: { key: v.query.sort, desc: v.query.desc }, onSort, rowClass: (r) => (r.club === me ? 'mine' : ''), class: 'compact stats', scroll: true, empty: 'No games yet.' });
+      ? sortableTable(statsColumns(goalieColumns(), v.query.sort), v.rows as GoalieTotal[], { sort: { key: v.query.sort, desc: v.query.desc }, onSort, rowClass: (r) => (r.club === me ? 'mine' : ''), class: 'compact stats', scroll: true, empty: 'No games yet.' })
+      : sortableTable(statsColumns(skaterColumns(), v.query.sort), v.rows as SkaterTotal[], { sort: { key: v.query.sort, desc: v.query.desc }, onSort, rowClass: (r) => (r.club === me ? 'mine' : ''), class: 'compact stats', scroll: true, empty: 'No games yet.' });
     // A rank column: the row's place in this sort (in the whole league when a club is picked).
     const first = v.query.page * PAGE_SIZE;
     table.querySelectorAll('tbody tr').forEach((tr, i) => tr.prepend(h('td', { class: 'num muted rank' }, v.ranks[i] ?? first + i + 1)));
     table.querySelector('thead tr')?.prepend(h('th', { class: 'num', scope: 'col' }, '#'));
+    // A worker reply replaces the whole table. Keep the same columns under the pointer.
+    const left = out.querySelector('table')?.parentElement?.scrollLeft;
     out.replaceChildren(table);
+    // The router mounts the page only after its first worker reply.
+    if (left === undefined) window.requestAnimationFrame?.(() => { if (table.isConnected) showSort(table); });
+    else table.scrollLeft = left;
     const from = v.total === 0 ? 0 : first + 1, to = Math.min(v.total, first + PAGE_SIZE);
-    const go = (page: number) => () => { q = { ...q, page }; void load(); };
+    const go = (page: number) => () => { q = { ...q, page }; void load(undefined, true); };
     pager.replaceChildren(
       h('button', { type: 'button', id: 'st-prev', disabled: v.query.page === 0, onclick: go(v.query.page - 1) }, '‹ Previous'),
       h('span', { class: 'muted num', role: 'status' }, `${from}–${to} of ${v.total}`),
       h('button', { type: 'button', id: 'st-next', disabled: v.query.page >= v.pages - 1, onclick: go(v.query.page + 1) }, 'Next ›'));
-    if (focusKey !== undefined) (out.querySelector(`th[data-key="${focusKey}"] button`) as HTMLElement | null)?.focus();
+    if (focusKey !== undefined) table.querySelector<HTMLElement>(`th[data-key="${focusKey}"] button`)?.focus({ preventScroll: true });
+    if (pageChanged) {
+      out.focus({ preventScroll: true });
+      out.scrollIntoView?.({ block: 'start' });
+    }
   }
 
   phase.addEventListener('change', () => { q = { ...q, playoffs: phase.value === 'playoffs', page: 0 }; void load(); });
   club.addEventListener('change', () => { q = { ...q, club: club.value === '' ? undefined : club.value, page: 0 }; void load(); });
   pos.addEventListener('change', () => { q = { ...q, pos: pos.value === '' ? undefined : pos.value, page: 0 }; void load(); });
   rookies.addEventListener('change', () => { q = { ...q, rookies: rookies.checked ? true : undefined, page: 0 }; void load(); });
-  minGp.addEventListener('change', () => { const n = Math.floor(Number(minGp.value)); q = { ...q, minGp: minGp.value === '' || !Number.isFinite(n) ? undefined : Math.max(0, n), page: 0 }; void load(); });
+  minGp.addEventListener('change', () => {
+    if (who === 'goalies') boardMinimum = undefined;
+    const n = Math.floor(Number(minGp.value));
+    q = { ...q, minGp: minGp.value === '' || !Number.isFinite(n) ? undefined : Math.max(0, n), page: 0 };
+    void load();
+  });
   await load();
 }

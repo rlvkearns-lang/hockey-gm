@@ -8,8 +8,10 @@
  * dynamic import and replays the requests still waiting. The page then pauses while it sims, and says so.
  */
 import type { CompsFile } from '@hockey/data';
-import type { Terms, CareersFile, ClubPatch, Deal, LeagueFile, PicksFile, ProspectsFile, RecordsFile, SimStop } from '@hockey/league';
+import type { Asset, Terms, CareersFile, ClubPatch, Deal, LeagueFile, PicksFile, ProspectsFile, RecordsFile, SimStop } from '@hockey/league';
 import type { Focus } from '@hockey/league';
+import type { InterviewVoice } from '@hockey/league';
+import { canSpeak, speak, withVoiceTime, type PrivateLine } from './people-voice';
 import { forgetTradeDraft } from './trade-draft';
 import type { Said } from '@hockey/league';
 import type { TalkAiReply, TalkReply, AutoScoutReply, SaidAiReply, DraftReply, FromWorker, MarketReply, Request, ScratchReply, SendScoutReply, SimReply, StarReply, Summary, ToWorker, TradeReply, ViewRequest, Views } from './protocol';
@@ -38,6 +40,7 @@ export type ClientOptions = {
   onDead?: (why: string) => void;
   /** A new game began or a save was loaded (the page forgets what it had chosen in the old one). */
   onGame?: () => void;
+  onVoice?: () => void;
   /** A new game or a load has been sent / has settled (its reply came or it failed): the page holds what runs by the clock meanwhile. */
   onGameSent?: () => void;
   onGameEnd?: () => void;
@@ -48,6 +51,9 @@ export class Client {
   private worker: Worker | null = null;
   private local: ((m: ToWorker) => void) | null = null;
   private next = 1;
+  private career = 0;
+  private voiceSession = new AbortController();
+  private writing = new Map<string, Promise<boolean>>();
   private pending = new Map<number, Pending>();
   private heard = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -122,16 +128,47 @@ export class Client {
   }
 
   private game(req: Request): Promise<Summary> {
+    this.career++;
+    // Discard pending permission, writing and verification work together.
+    // A late first draft must not send the old record again from another save.
+    this.voiceSession.abort();
+    this.voiceSession = new AbortController();
+    this.writing.clear();
     this.opts.onGameSent?.();
     forgetTradeDraft(); // a new game or a load: the deal the GM was building belonged to the one before
     return this.send<Summary>(req).then((s) => { this.opts.onGame?.(); return s; }).finally(() => { this.opts.onGameEnd?.(); });
   }
-  newGame(club: string, seed: number, keep = false): Promise<Summary> { return this.game({ type: 'new', club, seed, keep }); }
+  newGame(club: string, seed: number, keep = false, injuries = false): Promise<Summary> { return this.game({ type: 'new', club, seed, keep, injuries }); }
   load(json: string): Promise<Summary> { return this.game({ type: 'load', json }); }
-  sim(stop: SimStop, progress?: (done: number, total: number) => void): Promise<SimReply> { return this.send({ type: 'sim', stop }, progress); }
+  sim(stop: SimStop, progress?: (done: number, total: number) => void): Promise<SimReply> { return this.send({ type: 'sim', stop, archiveSpecialTeams: true }, progress); }
   nextSeason(): Promise<Summary> { return this.send({ type: 'nextSeason' }); }
   setClub(club: string, patch: ClubPatch): Promise<Summary> { return this.send({ type: 'setClub', club, patch }); }
   scratch(player: string, scratched: boolean): Promise<ScratchReply> { return this.send({ type: 'scratch', player, scratched }); }
+  reviewFilm(player: string, key: string): Promise<Summary> { return this.send({ type: 'reviewFilm', player, key }); }
+  askFilm(player: string, key: string): Promise<Summary> { return this.send({ type: 'askFilm', player, key }); }
+  askCoach(player: string, key: string): Promise<Summary> { return this.send({ type: 'askCoach', player, key }); }
+  promiseRole(player: string, key: string): Promise<void> { return this.send({ type: 'promiseRole', player, key }); }
+  startDraft(): Promise<void> { return this.send({ type: 'startDraft' }); }
+  async interview(prospect: string, key: string, check = false): Promise<Views['prospectPanel']> {
+    const career = this.career;
+    if (!check && canSpeak()) {
+      const turn = await this.send<InterviewVoice | undefined>({ type: 'interviewVoice', prospect, key });
+      if (career !== this.career) throw new Error('Game changed');
+      if (turn) {
+        // Don't record the question twice. Check for a recycled answer before
+        // the one authoritative interview turn, within the original deadline.
+        const text = await withVoiceTime(signal => speak(turn.facts, signal, async draft => {
+          const repeated = await this.send<boolean>({ type: 'interviewRepeat', prospect, key, k: turn.k, text: draft });
+          return repeated ? 'repeat' : 'keep';
+        }), this.voiceSession.signal);
+        if (career !== this.career) throw new Error('Game changed');
+        // Even a fallback belongs to the original moment. A stale follow-up
+        // must not become a new interview on a later day.
+        return this.send({ type: 'interview', prospect, key, generated: { k: turn.k, text: text ?? '' } });
+      }
+    }
+    return this.send({ type: 'interview', prospect, key, check });
+  }
   star(prospect: string): Promise<StarReply> { return this.send({ type: 'star', prospect }); }
   sendScout(prospect: string, focus?: Focus): Promise<SendScoutReply> { return this.send({ type: 'sendScout', prospect, ...(focus === undefined ? {} : { focus }) }); }
   setSendFocus(prospect: string, focus: Focus | null): Promise<SendScoutReply> { return this.send({ type: 'setSendFocus', prospect, focus }); }
@@ -159,12 +196,52 @@ export class Client {
   marketSim(): Promise<MarketReply> { return this.send({ type: 'marketSim' }); }
   signFreeAgent(player: string): Promise<MarketReply> { return this.send({ type: 'signFreeAgent', player }); }
   proposeTrade(deal: Deal): Promise<TradeReply> { return this.send({ type: 'proposeTrade', deal }); }
-  whatItTakes(player: string): Promise<TradeReply> { return this.send({ type: 'whatItTakes', player }); }
+  whatItTakes(player: string, keep?: 0 | 0.25 | 0.5): Promise<TradeReply> { return this.send({ type: 'whatItTakes', player, keep }); }
   whoMoving(team: string): Promise<TradeReply> { return this.send({ type: 'whoMoving', team }); }
-  findTrade(player: string): Promise<TradeReply> { return this.send({ type: 'findTrade', player }); }
+  findTrade(assets: Asset[]): Promise<TradeReply> { return this.send({ type: 'findTrade', assets }); }
   answerOffer(offer: number, accept: boolean): Promise<TradeReply> { return this.send({ type: 'answerOffer', offer, accept }); }
   tradeBlock(player: string, on: boolean): Promise<TradeReply> { return this.send({ type: 'tradeBlock', player, on }); }
-  get<K extends ViewRequest['kind']>(view: Extract<ViewRequest, { kind: K }>): Promise<Views[K]> { return this.send({ type: 'get', view }); }
+  // No calls during simulation. Write in conversation order before showing a
+  // private preview or opening its thread. A simultaneous visit shares the work.
+  private async personalReplies(who?: string): Promise<void> {
+    const career = this.career;
+    let changed = false;
+    const skip: number[] = [];
+    await withVoiceTime(async signal => {
+      while (!signal.aborted && career === this.career && canSpeak()) {
+        const batch = (await this.send<PrivateLine[]>({ type: 'privateLines', who, skip })).slice(0, 3);
+        if (!batch.length || signal.aborted || career !== this.career) return;
+        const results = await Promise.all(batch.map(line => {
+          const prior = this.writing.get(line.k);
+          if (prior) return prior;
+          // A host can ignore cancellation. Settle the shared task too, so
+          // returning to the thread cannot wait on the same timed-out call.
+          // The worker arbitrates collisions between simultaneous replies.
+          // Only an otherwise valid duplicate gets one more attempt.
+          const task = withVoiceTime(turn => speak(line.context, turn, async text => {
+            const { kept, repeated } = await this.talkAi(line.msg, line.k, text);
+            if (kept) changed = true;
+            return kept ? 'keep' : repeated ? 'repeat' : 'discard';
+          }), signal).then(Boolean);
+          this.writing.set(line.k, task);
+          return task;
+        }));
+        for (const line of batch) skip.push(line.msg);
+        if (!results.some(Boolean) && !canSpeak()) return;
+      }
+    }, this.voiceSession.signal);
+    if (career !== this.career) throw new Error('Game changed');
+    if (changed) this.opts.onVoice?.();
+  }
+
+  async get<K extends ViewRequest['kind']>(view: Extract<ViewRequest, { kind: K }>): Promise<Views[K]> {
+    const request: ViewRequest = view;
+    if (canSpeak()) {
+      if (request.kind === 'talkList') await this.personalReplies();
+      if (request.kind === 'talkThread' && /^(player|coach):/.test(request.who)) await this.personalReplies(request.who);
+    }
+    return this.send({ type: 'get', view });
+  }
 }
 
 let shared: Client | null = null;

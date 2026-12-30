@@ -5,6 +5,7 @@
  * The GM can ask the scout who knows a man best (`askScoutAbout`) and answer a letter (`answerLetter`). Every choice is a draw of a named stream or a hash: the same save writes the same
  * letters. Nothing here changes a rating, a ranking or a pick; a league without `talk` is returned as it is.
  */
+import { answerCheck } from './interview-check';
 import { draftYear } from './draft';
 import { streamOf } from './growth';
 import { isRealProspect } from './prospects';
@@ -54,7 +55,7 @@ type Knew = { seen: number; sure: Sure };
 type Moved = 'surer' | 'cooler' | 'same';
 
 /** What he has written or said about a man (his letters and his answers when asked), oldest first. */
-const lettersAbout = (st: LeagueState, who: string, prospectId: string): Message[] => earlier(st, who, prospectId).filter((m) => m.from === 'them' && (m.kind === 'trip' || m.kind === 'again' || m.kind === 'reply'));
+const lettersAbout = (st: LeagueState, who: string, prospectId: string): Message[] => earlier(st, who, prospectId).filter((m) => !m.interviewCheck && m.from === 'them' && (m.kind === 'trip' || m.kind === 'again' || m.kind === 'reply'));
 
 /** What moved since his last letter about the man: his feeling (down: cooler; up: surer), the staff's sureness up (surer), or three games more (same); null when nothing did. */
 export function movedSince(last: Message, feeling: Feeling, knew: Knew): { moved: Moved; up: boolean } | null {
@@ -173,8 +174,14 @@ export function scoutLetters(st: LeagueState, before: Record<string, number[]> |
     if (rose.length === 0) return;
     const standing = standingWith(st, scout.id);
     const cands: Candidate[] = [];
+    let checks = 0;
     for (const p of rose) {
       const wasSent = (sent ?? []).includes(p.id) && tripScout(st, p.id) === scout.id;
+      if (wasSent && out.talk?.interviews) {
+        const response = answerCheck(out, p, scout.id, true);
+        // One trip, one answer from the scout who actually went, in place of a generic trip letter.
+        if (response !== out) { out = response; checks++; continue; }
+      }
       const input = noteInput(st, p);
       const lead = input !== null && input.scout.id === scout.id;
       const seen = st.viewings?.[p.id]?.[i] ?? 0;
@@ -207,9 +214,9 @@ export function scoutLetters(st: LeagueState, before: Record<string, number[]> |
     const chosen: Candidate[] = cands.filter((c) => c.sent);
     const rest = cands.filter((c) => !c.sent).sort((a, b) => b.score - a.score || (a.p.id < b.p.id ? -1 : 1));
     const u = streamOf(st.seed, `${stamp}:${scout.id}`, 'talk:letter')();
-    if (rest[0] !== undefined && chosen.length < 2 && u < Math.min(1, rest[0].score)) {
+    if (rest[0] !== undefined && chosen.length + checks < 2 && u < Math.min(1, rest[0].score)) {
       chosen.push(rest[0]);
-      if (rest[1] !== undefined && chosen.length < 2 && u < Math.min(1, rest[1].score) * L.second) chosen.push(rest[1]);
+      if (rest[1] !== undefined && chosen.length + checks < 2 && u < Math.min(1, rest[1].score) * L.second) chosen.push(rest[1]);
     }
     for (const c of chosen) { const letter = letterOf(out, scout, c, stamp, i); if (letter !== null) out = say(out, letter); }
   });
@@ -312,7 +319,7 @@ export function askScoutAbout(st: LeagueState, prospectId: string): LeagueState 
   const scout = by.scout, key = `${today}|${scout.id}|${p.id}`;
   const rep = report(st, p), k = rep === null ? undefined : saidKey(rep);
   // One ask a man until something moved: his last word on the man is an answer, given today, from the same facts (in the summer the date does not move).
-  const last = earlier(st, scout.id, p.id).filter((m) => m.from === 'them').pop();
+  const last = earlier(st, scout.id, p.id).filter((m) => !m.interviewCheck && m.from === 'them').pop();
   if (last !== undefined && last.kind === 'reply' && last.date === today && last.k === k) throw new Error('Already asked');
   const ask = BITS.gm.ask[Math.floor(unit(hashString(`ask|${key}`)) * BITS.gm.ask.length)]!;
   let out = say(st, { who: scout.id, from: 'me', kind: 'asked', prospect: { id: p.id, name: p.name }, text: fill(ask, { last: lastName(p) }) });

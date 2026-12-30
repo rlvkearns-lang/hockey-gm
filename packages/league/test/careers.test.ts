@@ -241,3 +241,23 @@ describe('career milestones in the news', () => {
     expect(st.news.filter((n) => n.kind === 'milestone' && /(his \d[\d,]*(st|nd|rd|th) (goal|game|shutout)|reaches [\d,]{5,} points)/.test(n.text))).toEqual([]);
   });
 });
+
+it('keeps a playoff-only debut through summer, old summer saves and reload without adding regular games', () => {
+  const regular = structuredClone(done1.stats.regular);
+  const ids = [skaterTotals(done1, { playoffs: true })[0]!.id, goalieTotals(done1, { playoffs: true })[0]!.id];
+  delete regular.skaters[ids[0]!];
+  delete regular.goalies[ids[1]!];
+  const done = { ...done1, stats: { ...done1.stats, regular } };
+  const closed = closeSeason(done);
+  const older = { ...closed, careers: { ...closed.careers } };
+  for (const id of ids) {
+    expect(closed.careers![id]!.r).toEqual([]);
+    expect(closed.careers![id]!.p).toHaveLength(1);
+    if (closed.careerBase![id]) expect(closed.careerBase![id]).toEqual(done.careerBase![id]);
+    delete older.careers[id];
+  }
+  for (const summer of [closed, older]) {
+    const next = loadFromJson(saveToJson(startNextSeason(loadFromJson(saveToJson(summer)))));
+    for (const id of ids) expect(next.careers![id]).toEqual(closed.careers![id]);
+  }
+});

@@ -1,3 +1,4 @@
+import { agePlayer } from './size';
 /**
  * The off-season: what happens between the final and the next season's first game. `closeSeason` (growth on, phase
  * 'done') writes the history entry, grows every player a summer, moves the hidden potential, retires the old and the
@@ -5,8 +6,9 @@
  * older and sets up the next schedule. Every draw comes from a named stream on the save's seed, the season label and the
  * player id, so the same save always has the same summer.
  */
+import { carryRoles } from './role-promise';
 import { seasonAwards } from './awards';
-import { seasonLines } from './careers';
+import { seasonLines, seasonSplits } from './careers';
 import { firstYear, flatContract, nextSeasonLabel } from './labels';
 import { generateSchedule } from './schedule';
 import { playedShare } from './season';
@@ -26,6 +28,8 @@ import { tradeDay } from './trade-day';
 import { marketProblems } from './market-gm';
 import { rollPicks } from './picks';
 import { askOf, directionsOf, lowerOf, minimumHit } from './value';
+import { nextHealth } from './injuries';
+import { prepareReserves } from './medical-roster';
 import { mix32 } from './util';
 import type { FreeAgent, Alumnus, CareerBook, LastSeason, ClubState, Contract, Dev, HistoryEntry, LeaguePlayer, LeagueState, Mover, OffseasonPlayer, OffseasonSummary, Prospect, Signing, YearMoves } from './types';
 
@@ -306,6 +310,7 @@ function signNew(st: LeagueState, retiredNames: readonly string[]): { rookies: O
     for (const p of c.players) have[groupKey(p)]++;
     return { have, miss: { G: Math.max(0, R.minimum.G - have.G), D: Math.max(0, R.minimum.D - have.D), F: Math.max(0, R.minimum.F - have.F) } };
   };
+  const agreements: NonNullable<LeagueState['contractHistory']> = [];
   const add = (c: ClubState, p0: LeaguePlayer, d0: Dev, rid: string, rnd: () => number): void => {
     let p = p0;
     // Market leagues: an entry deal is never under the league minimum of the coming season.
@@ -316,6 +321,7 @@ function signNew(st: LeagueState, retiredNames: readonly string[]): { rookies: O
     if (p.position !== 'G') d.habits = ownHabits(p, potentialOverall(p, d));
     dev[rid] = d;
     byId.set(c.id, { ...c, players: [...c.players, p] });
+    if (p.contract !== null) agreements.push({ id: p.id, team: c.id, season: next, years: p.contract.years.length, capHit: p.contract.capHit });
     rookies.push({ id: rid, name: p.name, club: c.id, age: p.age, position: p.position, overall: p.overall });
   };
   const arriveOne = (c: ClubState, pr: Prospect): void => {
@@ -423,6 +429,7 @@ function signNew(st: LeagueState, retiredNames: readonly string[]): { rookies: O
       st.market = { ...st.market, signed: st.market.signed.filter((x) => !out.has(x.id)) };
     }
   }
+  if (agreements.length) st.contractHistory = [...(st.contractHistory ?? []), ...agreements];
   return { rookies, released, added, holes };
 }
 
@@ -465,11 +472,14 @@ function addCareers(st: LeagueState): void {
   const gone = new Set(st.clubs.flatMap((c) => c.players.map((p) => p.id)));
   for (const c of st.clubs) for (const p of c.players) if (base[p.id] === undefined) base[p.id] = [0, 0, 0];
   for (const [id, l] of Object.entries(lines)) {
-    if (!gone.has(id)) continue;
+    if (!gone.has(id) || !l.r.length) continue;
     const b = base[id] ?? [0, 0, 0], r = l.r[0]!;
     base[id] = [b[0]! + r[2]!, b[1]! + r[3]!, b[2]! + (st.stats.regular.goalies[id] !== undefined ? r[8]! : r[4]!)];
   }
+  const splits = { ...st.careerSplits };
+  for (const [id, l] of Object.entries(seasonSplits(st))) splits[id] = [...(splits[id] ?? []), ...l];
   st.careers = careers; st.careerBase = base;
+  if (Object.keys(splits).length > 0) st.careerSplits = splits;
 }
 
 /** A market league's summer opens: the men still in the pool leave the league unsigned (their per-id records go like a retired man's); dead money that ended is dropped. */
@@ -506,6 +516,11 @@ export function openSummer(state: LeagueState, opts?: { staff?: boolean }): Leag
     retired, risers: [], fallers: [], rookies: [], resigned: [], holes,
   };
   summary.resigned = rollContracts(st);
+  // Without the market these renewals bypass signTo.
+  if (summary.resigned.length) {
+    st.contractHistory = [...(st.contractHistory ?? []), ...summary.resigned.map(({ id, club, years, capHit }) =>
+      ({ id, team: club, years, capHit, season: summary.next }))];
+  }
   if (st.market !== undefined) st.market = { ...st.market, step: 'season', day: 0, bids: [], offers: [], signed: [], talks: [], unqualified: [], directions: directionsOf(st) };
   st.history.push(entry);
   summary.awards = awards;
@@ -593,6 +608,25 @@ export function closeSeason(state: LeagueState): LeagueState {
   return draftSim(setDraftAuto(open, true), 'end');
 }
 
+/** Keep the identity behind each reserve's career lines before the season's
+ * recall pool is cleared. A dressed backup can finish the year without playing. */
+function alumniAfterRecalls(st: LeagueState): LeagueState['alumni'] {
+  if (!st.health) return st.alumni;
+  const played: Record<string, Alumnus> = {};
+  for (const [club, pool] of Object.entries(st.health.reserves)) {
+    for (const p of pool) {
+      if (st.alumni?.[p.id]) continue;
+      const group = p.position === 'G' ? 'goalies' : 'skaters';
+      const appeared = [st.stats.regular, st.stats.playoffs].some(book => {
+        const line = book[group][p.id];
+        return line?.club === club && line.gp > 0;
+      });
+      if (appeared) played[p.id] = { name: p.name, position: p.position, nhlId: p.nhlId, club, last: st.season, left: 'reserve' };
+    }
+  }
+  return Object.keys(played).length ? { ...st.alumni, ...played } : st.alumni;
+}
+
 /**
  * From a closed season: everyone a year older (the summer's rookies are not: they are signed for the coming season at
  * 19 to 23), books and records cleared, a new 84-game schedule starting 7 October of the new year with ids that start with
@@ -613,25 +647,28 @@ export function startNextSeason(input: LeagueState): LeagueState {
   const year = firstYear(o.next);
   const start = `${year}-10-07`;
   const rookies = new Set(o.rookies.map((r) => r.id));
-  const clubs = state.clubs.map((c) => ({ ...c, players: c.players.map((p) => (rookies.has(p.id) ? p : { ...p, age: p.age + 1 })) }));
+  const clubs = state.clubs.map((c) => ({ ...c, players: c.players.map((p) => (rookies.has(p.id) ? p : agePlayer(state.seed, p))) }));
   const market = state.market === undefined ? undefined : { ...state.market, before: bigOnes(state.market.signed).sort(bySigning).slice(0, 10), step: 'season' as const, day: 0, bids: [], offers: [], signed: [], talks: [], unqualified: [] };
   // Offers to the GM are counted in the summer's days: none carries into the season.
   const trade = state.trade === undefined ? undefined : { ...state.trade, offers: [], refused: { day: -1, keys: [] } };
-  const pool = state.freeAgents === undefined ? undefined : state.freeAgents.map((f) => ({ ...f, player: { ...f.player, age: f.player.age + 1 } }));
+  const pool = state.freeAgents === undefined ? undefined : state.freeAgents.map((f) => ({ ...f, player: agePlayer(state.seed, f.player) }));
   const schedule = generateSchedule(clubs, mix32(state.seed ^ year), 84, { start }).map((g) => ({ ...g, id: `${year}-${g.id}` }));
   const records: LeagueState['records'] = {};
   for (const c of clubs) records[c.id] = emptyRecord();
+  const alumni = alumniAfterRecalls(state);
   // Prospects: the class just drafted that nobody holds is dropped, the next class is made; ages follow from the birth dates.
   let prospects = state.prospects;
   if (prospects !== undefined) {
     const kept = prospects.filter((p) => !(p.year === year && p.club === null));
     const moved = refreshPlaces(kept, o.next, clubs);
-    prospects = [...moved, ...makeClass(state.seed, year + 1, undefined, takenNames({ clubs, alumni: state.alumni, prospects: moved }))];
+    prospects = [...moved, ...makeClass(state.seed, year + 1, undefined, takenNames({ clubs, alumni, prospects: moved }))];
   }
   const { draft: _draft, seenIn: _seen, ...rest } = state;
   const starred = rest.starred === undefined || prospects === undefined ? undefined : rest.starred.filter((id) => prospects!.some((p) => p.id === id));
   const next: LeagueState = {
     ...rest,
+    ...(alumni ? { alumni } : {}),
+    ...(state.health ? { health: nextHealth(state, start) } : {}),
     ...(prospects !== undefined ? { prospects } : {}),
     ...(starred !== undefined ? { starred } : {}),
     ...(market !== undefined ? { market } : {}),
@@ -642,6 +679,27 @@ export function startNextSeason(input: LeagueState): LeagueState {
     records, stats: { regular: emptyBook(), playoffs: emptyBook() },
     trend: null, offseason: null,
   };
+  if (next.health) for (const team of next.clubs) prepareReserves(next, team);
+  // Old summer saves can still supply a playoff debut just before the books
+  // are cleared. Never count it in regular-season milestones.
+  const needsRecovery = (id: string) => !state.careers?.[id]?.p.some(row => row[0] === year - 1);
+  const { regular, playoffs } = state.stats;
+  if (state.careers && (Object.keys(playoffs.skaters).some(id => !regular.skaters[id]?.gp && needsRecovery(id))
+      || Object.keys(playoffs.goalies).some(id => !regular.goalies[id]?.gp && needsRecovery(id)))) {
+    const missing = Object.entries(seasonLines(state)).filter(([id, b]) =>
+      !b.r.length && b.p.length && needsRecovery(id));
+    if (missing.length) {
+      next.careers = { ...state.careers };
+      for (const [id, b] of missing) {
+        const old = state.careers[id];
+        next.careers[id] = { r: old?.r ?? [], p: [...(old?.p ?? []), ...b.p] };
+      }
+    }
+  }
+  if (next.talk?.roles) {
+    const roles = carryRoles(next, year);
+    next.talk = { ...next.talk, roles };
+  }
   // The viewings of a class member nobody picked (gone with the class) are dropped; this season's month-by-month marks start empty.
   dropGone(next);
   return next;

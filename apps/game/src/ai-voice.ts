@@ -17,16 +17,32 @@ export const SLANT = { nights: 0.45, nightsAtTable: 0.2, day: 0.3, sure: 0.35, c
 export type Sample = (input: string, opts?: { modelTier?: 'quick' | 'default' | 'complex' }) => Promise<{ text: string; truncated: boolean }>;
 type Host = { use?: (name: string) => Promise<unknown> };
 
+// Hosts and browser models signal denial differently. Neither permits
+// trying another provider. AbortError only cancels the current turn.
+export function voiceDenied(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  return ('code' in error && error.code === 'not_granted')
+    || ('name' in error && error.name === 'NotAllowedError');
+}
+
 /** The host's `sample` function; null when the page has no host, no such capability, or asking for it throws. */
 export async function sampleOf(): Promise<Sample | null> {
+  if (isRefused()) return null;
   try {
     const host = (globalThis as { claude?: Host }).claude;
     if (host === undefined || host === null || typeof host.use !== 'function') return null;
     const s = await host.use('sample');
+    if (isRefused()) return null;
     if (typeof s === 'function') return s as Sample;
     asking.dry = true;
     return null;
-  } catch { asking.dry = true; return null; }
+  } catch (error) {
+    // Permission can be declined before the host even returns a sampler.
+    // Treat that like a refusal during generation, including local fallbacks.
+    if (voiceDenied(error)) setRefused();
+    else asking.dry = true;
+    return null;
+  }
 }
 
 const TONE: Record<Tone, string> = { hedge: 'You are careful and hedge.', sure: 'You are certain and never hedge.', even: '' };
@@ -381,11 +397,36 @@ export const isWriting = (key: string): boolean => mayAsk(key) && !timedOut.has(
 
 /** One request: an answer (cleaned), a refusal by the viewer, or null (nothing usable). Never throws. */
 export async function askScout(sample: Sample, prompt: string): Promise<{ text: string } | { refused: true } | null> {
+  if (isRefused()) return { refused: true };
   try {
     const r = await sample(prompt, { modelTier: 'default' });
+    if (isRefused()) return { refused: true };
     const text = typeof r?.text === 'string' ? clean(r.text) : '';
     return text === '' ? null : { text };
   } catch (e) {
-    return typeof e === 'object' && e !== null && (e as { code?: unknown }).code === 'not_granted' ? { refused: true } : null;
+    return voiceDenied(e) ? { refused: true } : null;
   }
+}
+
+/** Choose delivery only. No names, prior conversation, scout material or hidden
+ * ratings go to the host, and no generated words can enter the record. */
+export async function interviewDelivery(lines: readonly string[]): Promise<number> {
+  if (lines.length < 2 || !mayAsk('interview')) return 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const select = async () => {
+    const sample = await sampleOf();
+    if (!sample) return 0;
+    const result = await askScout(sample, [
+      'Pick the most natural spoken reply from a young hockey prospect talking to a GM in private.',
+      'Prefer a specific hockey thought to a rehearsed answer. Return only its number, starting at 1.',
+      ...lines.map((s, i) => (i + 1) + '. ' + s),
+    ].join('\n'));
+    if (result && 'refused' in result) setRefused();
+    if (!result || !('text' in result) || !/^[1-9]\d*$/.test(result.text)) return 0;
+    const n = Number(result.text) - 1;
+    return n < lines.length ? n : 0;
+  };
+  try {
+    return await Promise.race([select(), new Promise<number>(done => { timer = setTimeout(() => done(0), 3000); })]);
+  } finally { clearTimeout(timer); }
 }

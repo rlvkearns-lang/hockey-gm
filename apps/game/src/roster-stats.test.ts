@@ -7,7 +7,7 @@ import { goalieTotals, newLeague, simUntil, skaterTotals, type LeagueFile, type 
 import { simulateQuick } from '@hockey/sim';
 import leagueJson from '@hockey/data/league.json';
 import type { RosterView } from './protocol';
-import { rosterView } from './views-club';
+import { linesView, rosterView } from './views-club';
 import { rosterPage } from './ui/roster';
 import type { App } from './ui/app';
 
@@ -169,5 +169,31 @@ describe('the switch', () => {
     localStorage.setItem('hockey-gm.rosterPhase', 'playoffs');
     const root = await draw(rosterView(playoffs, clubIn()), 'club');
     expect(btn(root, 'Playoffs')!.getAttribute('aria-pressed')).toBe('true');
+  });
+});
+
+describe('opponent lineup cards', () => {
+  it('keeps the active unit and reads the same season as the roster tables', async () => {
+    const team = skaterTotals(playoffs, { playoffs: true })[0]!.club;
+    const roster = rosterView(playoffs, team);
+    const lines = linesView(playoffs, team);
+    const app = { client: { get: async (q: { kind: string }) => q.kind === 'lines' ? lines : roster } } as unknown as App;
+    const root = document.createElement('div');
+    await rosterPage(app, root, [team, 'powerPlay'], 'club');
+    const values = (group: string) => [...root.querySelectorAll(`.cl-${group} .cl-man .cl-stats strong`)].map(el => el.textContent);
+    const id = lines.groups.find(g => g.key === 'powerPlay')!.units[0]!.slots[0]!.playing;
+    const player = lines.skaters.find(p => p.id === id)!;
+    const starter = lines.goalies.find(p => p.id === lines.goalie.starter)!;
+    for (const phase of ['Playoffs', 'Regular season']) {
+      btn(root, phase)!.click();
+      expect(root.querySelector('.cl-nav [aria-current]')!.textContent).toBe('Power play');
+      expect(root.querySelector('.cl-powerPlay')!.hasAttribute('hidden')).toBe(false);
+      expect(root.querySelector('.cl-forwards')!.hasAttribute('hidden')).toBe(true);
+      const s = phase === 'Playoffs' ? player.playoffs : player;
+      const g = phase === 'Playoffs' ? starter.playoffs : starter;
+      expect(values('powerPlay').slice(0, 3)).toEqual(s ? [String(s.g), String(s.a), String(s.g + s.a)] : ['—', '—', '—']);
+      expect(values('goalies').slice(0, 3)).toEqual([String(g?.gp ?? '—'), g?.svPct || '—', g?.gaa || '—']);
+    }
+    expect(root.querySelector('.cl-nav [aria-current]')!.getAttribute('href')).toBe(`#/club/${team}/powerPlay`);
   });
 });

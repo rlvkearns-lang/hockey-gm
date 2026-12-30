@@ -4,7 +4,7 @@ import { isRookie, type LeagueState } from '@hockey/league';
 /**
  * The ids of the season's rookie class. Once the season has closed (the off-season, before the next one starts) the books still
  * show the season just played, but `careerBase` and `gamesBefore` already count it: take its games off again, so the class is
- * the one that stood before that season. A man no longer on a roster (retired) has no age here and is left out.
+ * the one that stood before that season. An unsigned player still has his age in the free agent pool.
  */
 export function rookieIds(st: LeagueState): Set<string> {
   let view = st;
@@ -22,5 +22,6 @@ export function rookieIds(st: LeagueState): Set<string> {
   }
   const out = new Set<string>();
   for (const c of st.clubs) for (const p of c.players) if (isRookie(view, p)) out.add(p.id);
+  for (const { player } of st.freeAgents ?? []) if (isRookie(view, player)) out.add(player.id);
   return out;
 }

@@ -12,6 +12,21 @@ const players = league.clubs.flatMap((c) => c.players);
 const byName = (n: string) => players.find((p) => p.name === n)!;
 
 describe('careers file', () => {
+  it('every traded regular season has a line a team: the teams are the season line\'s and the games, goals (wins) and assists (losses) add up', () => {
+    const splits = careers.splits ?? {};
+    let seasons = 0;
+    for (const [id, book] of Object.entries(careers.players)) {
+      for (const l of book.r.filter((x) => x[1].includes(','))) {
+        const parts = (splits[id] ?? []).filter((x) => x[0] === l[0]);
+        expect(parts.map((x) => x[1]).sort()).toEqual(l[1].split(',').sort());
+        for (const k of [2, 3, 4]) expect(parts.reduce((a, x) => a + (x[k] as number), 0)).toBe(l[k]);
+        seasons++;
+      }
+    }
+    expect(seasons).toBe(323);
+    for (const id of Object.keys(splits)) expect(careers.players[id]).toBeDefined();
+  });
+
   it('equals a fresh build', () => {
     expect(buildCareers(dataDir)).toEqual(careers);
     expect(careers.through).toBe('2025-26');

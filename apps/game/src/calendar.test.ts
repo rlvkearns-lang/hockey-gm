@@ -18,6 +18,17 @@ describe('calendar months', () => {
     expect(monthName('2026-11')).toEqual({ name: 'November', year: '2026' });
   });
 
+  it('lays out the Monday-first calendar through the last Sunday, even across years', () => {
+    const feb = monthCells('2027-02', 'Mon');
+    expect(feb).toHaveLength(28);
+    expect(feb[0]).toBe('2027-02-01');
+    expect(feb.at(-1)).toBe('2027-02-28');
+    const dec = monthCells('2024-12', 'Mon');
+    expect(dec).toHaveLength(42);
+    expect(dec[0]).toBe('2024-11-25');
+    expect(dec.at(-1)).toBe('2025-01-05');
+  });
+
   it('cells run Sunday to Saturday in whole weeks and cover the month', () => {
     const c = monthCells('2026-11');
     expect(c.length % 7).toBe(0);

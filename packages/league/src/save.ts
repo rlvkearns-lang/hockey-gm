@@ -1,13 +1,15 @@
 /** Saving and loading: a save is `JSON.stringify` of the state. */
+import { addDays } from './util';
 import { habitLineOf, makeDev, ownHabits } from './growth';
 import { initialGames, shownFor } from './potential';
 import { SKATER_ATTRS } from '@hockey/engine';
+import { TUNING as SIM_TUNING } from '@hockey/sim';
 import { withCareers } from './careers';
 import { withScouts } from './scouting';
 import { talkFromSaved } from './talk';
 import { packResults, unpackResults } from './result-rows';
 import { prospectRows, prospectsFromSaved, withProspects } from './prospects';
-import type { CareersFile, Dev, LeagueFile, LeaguePlayer, LeagueState, ProspectsFile, TradeState } from './types';
+import type { CareersFile, Dev, GameSlot, Injury, LeagueFile, LeaguePlayer, LeagueState, ProspectsFile, TradeState } from './types';
 
 /** The save's text: prospects and the lists inside each game result are written as rows (one list of keys, then arrays of values). */
 export function saveToJson(state: LeagueState): string {
@@ -16,6 +18,87 @@ export function saveToJson(state: LeagueState): string {
 }
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
+
+/** Legacy cases predate the team marker. A head-to-head appears on both
+ * schedules, so only a dated chain of completed player moves can settle it.
+ * Work on parsed JSON only. Never infer the side from today's roster, a name,
+ * the trade block or the relative order of events on the same game day. */
+function recoverSharedAbsences(st: LeagueState, slots: Map<string, GameSlot>) {
+  const deals = st.trade?.done;
+  if (!st.health || !Array.isArray(deals) || !deals.length) return;
+  const moves = new Map<string, { day: number; from: string; to: string }[]>();
+  for (const d of deals) {
+    if (!d || d.season !== st.season) continue;
+    if (d.step === undefined) return;
+    if (d.step !== 'season') continue;
+    if (!Number.isSafeInteger(d.day) || d.day < 0 || d.day > st.day || (d.stamp !== undefined && d.stamp !== d.day)
+        || d.date !== addDays(st.start, d.day)
+        || !Array.isArray(d.gives) || !Array.isArray(d.gets)) return;
+    for (const side of ['gives', 'gets'] as const) {
+      const [from, to] = side === 'gives' ? [d.from, d.to] : [d.to, d.from];
+      for (const asset of d[side]) {
+        if (asset?.kind !== 'player') continue;
+        if (!asset.id) return;
+        const list = moves.get(asset.id) ?? [];
+        list.push({ day: d.day, from, to });
+        moves.set(asset.id, list);
+      }
+    }
+  }
+  for (const c of st.health.cases) {
+    const list = moves.get(c.id);
+    if (!list || c.missedElsewhere || c.season !== st.season) continue;
+    const elsewhere = c.missed.filter(id => {
+      const game = slots.get(id);
+      if (!game || !st.results[id] || game.day <= c.day || game.day >= c.cleared
+        || (game.home !== c.team && game.away !== c.team)) return false;
+      let owner = c.team, since = c.day;
+      for (const move of list) {
+        if (move.day < c.day || move.day > game.day) continue;
+        if (move.day === game.day || move.day <= since || move.from !== owner) return false;
+        owner = move.to;
+        since = move.day;
+      }
+      return owner === (game.home === c.team ? game.away : game.home);
+    });
+    if (elsewhere.length) c.missedElsewhere = elsewhere;
+  }
+}
+
+/** A goalie change can wait for the extra attacker to come off.
+ * A carried absence can outlive its season's schedule and box scores. */
+function validExit(c: Injury, season: string, slots: Map<string, GameSlot>, results: Record<string, unknown>): boolean {
+  const x = c.exit;
+  if (x === undefined) return true;
+  const { period, overtime } = SIM_TUNING;
+  const goalie = c.kind === 'save';
+  if (!isObj(x) || Object.keys(x).length !== (goalie ? 3 : 2) || c.missed.includes(c.game)
+    || c.period < 1 || c.elapsed < 0 || c.elapsed > period.seconds
+    || !Number.isSafeInteger(x.period) || !Number.isFinite(x.elapsed) || x.elapsed < 0 || x.elapsed >= period.seconds
+    || !(x.period === c.period && x.elapsed >= c.elapsed || x.period === c.period + 1 && x.elapsed === 0)) return false;
+  if (goalie && (typeof x.replacement !== 'string' || !x.replacement.trim()
+    || x.replacement === c.id || x.replacement === c.other)) return false;
+  if (c.season !== season) return c.day < 0;
+  const slot = slots.get(c.game), box = results[c.game];
+  if (!slot || slot.day !== c.day || !isObj(box) || !isObj(box.result)
+    || typeof box.result.periods !== 'number' || x.period > box.result.periods) return false;
+  const side = slot.home === c.team ? 'home' : slot.away === c.team ? 'away' : undefined;
+  if (!side) return false;
+  if (slot.round === undefined && x.period > period.count &&
+    (x.period !== period.count + 1 || x.elapsed > overtime.regularSeconds ||
+      x.elapsed === overtime.regularSeconds && (goalie || box.result.decidedIn !== 'shootout'))) return false;
+  if (box.trimmed === true) {
+    return !goalie || Array.isArray(box.relief) && box.relief.some(pair =>
+      Array.isArray(pair) && pair.length === 2 && pair[0] === c.id && pair[1] === x.replacement);
+  }
+  const { skaters, goalies } = box.result;
+  const opponent = side === 'home' ? 'away' : 'home';
+  if (!Array.isArray(skaters) || !skaters.some(p => p?.side === opponent && p.id === c.other &&
+    (c.kind === 'hit' ? p.hits > 0 : !goalie || p.shots > 0))) return false;
+  if (!goalie) return skaters.some(p => p?.side === side && p.id === c.id && (c.kind !== 'block' || p.blocks > 0));
+  return Array.isArray(goalies) && goalies.some(p => p?.side === side && p.id === c.id && !p.relief && p.saves > 0)
+    && goalies.some(p => p?.side === side && p.id === x.replacement && p.relief === true && p.toi > 0);
+}
 
 /**
  * A state from a save. Throws "not a hockey-gm save" for text that is not JSON or not a saved league, and names the
@@ -38,6 +121,8 @@ export function loadFromJson(text: string, file?: LeagueFile, careers?: CareersF
   const ids = new Set<string>();
   for (const c of s.clubs as unknown[]) {
     if (!isObj(c) || typeof c.id !== 'string' || typeof c.name !== 'string' || !Array.isArray(c.players) || !Array.isArray(c.scratches)) bad('clubs', 'holds a team without id, name, players or scratches');
+    if (isObj(c) && c.lineControl !== undefined && c.lineControl !== 'manual' && c.lineControl !== 'shared' && c.lineControl !== 'coach')
+      bad('clubs', 'unknown lineup control');
     ids.add((c as { id: string }).id);
   }
   if (typeof s.userClub !== 'string' || !ids.has(s.userClub)) bad('userClub', 'names no team in the save');
@@ -47,6 +132,33 @@ export function loadFromJson(text: string, file?: LeagueFile, careers?: CareersF
   }
   s.results = unpackResults(s.results);
   if (!isObj(s.results)) bad('results', 'is missing');
+  if (s.health !== undefined) {
+    const h = s.health;
+    if (!isObj(h) || !Array.isArray(h.cases) || !isObj(h.latest) || !isObj(h.reserves)
+      || Object.entries(h.reserves).some(([team, pool]) => !ids.has(team) || !Array.isArray(pool)
+        || pool.some(p => !isObj(p) || typeof p.id !== 'string' || !p.id.startsWith('emergency-')
+          || typeof p.name !== 'string' || !isObj(p.attrs) || !isObj(p.contract)))
+      || h.cases.some(c => !isObj(c) || !ids.has(c.team as string) || typeof c.id !== 'string'
+        || typeof c.game !== 'string' || typeof c.season !== 'string' || typeof c.other !== 'string'
+        || typeof c.name !== 'string' || typeof c.diagnosis !== 'string' || !Number.isSafeInteger(c.period)
+        || !Number.isFinite(c.elapsed) || !['hit', 'save', 'block'].includes(c.kind as string)
+        || !['Upper body', 'Lower body'].includes(c.region as string) || !Number.isSafeInteger(c.day)
+        || !Number.isSafeInteger(c.cleared) || Number(c.day) >= Number(c.cleared)
+        || !Array.isArray(c.missed) || c.missed.some(g => typeof g !== 'string'))) {
+      bad('health', 'has an incomplete medical record');
+    } else {
+      const slots = new Map((s.schedule as GameSlot[]).map(g => [g.id, g]));
+      for (const c of h.cases) {
+        const elsewhere = c.missedElsewhere;
+        if (elsewhere !== undefined && (!Array.isArray(elsewhere) || new Set(elsewhere).size !== elsewhere.length
+          || elsewhere.some(g => !c.missed.includes(g)))) bad('health', 'has invalid absences after a move');
+        if (!validExit(c, s.season as string, slots, s.results as Record<string, unknown>)) bad('health', 'has an invalid departure');
+      }
+      recoverSharedAbsences(s as unknown as LeagueState, slots);
+      // An edited or stale lookup must never clear a player early.
+      h.latest = Object.fromEntries(h.cases.map((c, i) => [c.id, i]));
+    }
+  }
   if (!['regular', 'playoffs', 'done'].includes(s.phase as string)) bad('phase', `is ${JSON.stringify(s.phase)}`);
   if (s.phase !== 'regular' && !isObj(s.playoffs)) bad('playoffs', 'is missing after the regular season');
   if (s.playoffs !== null && s.playoffs !== undefined && (!isObj(s.playoffs) || !Array.isArray(s.playoffs.series))) bad('playoffs', 'has no series');
@@ -58,6 +170,15 @@ export function loadFromJson(text: string, file?: LeagueFile, careers?: CareersF
   if (s.playoffs === undefined) bad('playoffs', 'is missing');
   if (s.prospects !== undefined) s.prospects = prospectsFromSaved(s.prospects);
   if (s.talk !== undefined) s.talk = talkFromSaved(s.talk);
+  // Draft-night voices can return seasons later. Keep the original speaker
+  // and words together and refuse a partial record at load, before the ticker.
+  if (s.publicPicks !== undefined && (!Array.isArray(s.publicPicks) || s.publicPicks.length > 16 ||
+      s.publicPicks.some(t => !isObj(t) || !Number.isSafeInteger(t.year) || !Number.isSafeInteger(t.overall)
+        || !Number.isSafeInteger(t.rank) || typeof t.id !== 'string' || !t.id.startsWith('p' + t.year + '-')
+        || typeof t.name !== 'string' || typeof t.position !== 'string' || !ids.has(t.team as string)
+        || typeof t.date !== 'string' || typeof t.handle !== 'string' || typeof t.text !== 'string' || t.text.length > 120))) {
+    bad('publicPicks', 'has an incomplete draft post');
+  }
   if (s.version === 3) {
     if (typeof s.growth !== 'boolean') bad('growth', 'is not true or false');
     if (!isObj(s.dev)) bad('dev', 'is missing');

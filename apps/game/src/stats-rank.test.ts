@@ -1,11 +1,56 @@
 /** Owner comment on Stats: filtered to one club, the number in the first column is the league place, not 1..n in the club. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import leagueJson from '@hockey/data/league.json';
-import type { LeagueFile } from '@hockey/league';
+import { newLeague, type LeagueFile } from '@hockey/league';
+import { home } from './views';
+import { statsView } from './views-stats';
 import type { FromWorker, Request, StatsQuery, StatsView } from './protocol';
 import { createHandler } from './worker';
 
 const FILE = leagueJson as unknown as LeagueFile;
+
+it.each(['faceoffPct', 'shootingPct'])('keeps blank %s after measured zeroes in both directions', sort => {
+  const st = newLeague(FILE, 'VAN', 7);
+  const line = { club: 'VAN', gp: 1, g: 0, a: 0, pm: 0, pim: 0, ppg: 0, ppa: 0, shg: 0, sha: 0, gwg: 0,
+    s: 2, hits: 0, blk: 0, fow: 0, fol: 2, gv: 0, tk: 0, toi: 900, toiPp: 0, toiSh: 0 };
+  st.stats.regular.skaters = {
+    blank: { ...line, a: 2, ...(sort === 'faceoffPct' ? { fol: 0 } : { s: 0 }) },
+    zero: line,
+    half: { ...line, club: 'EDM', g: 1, fow: 1, fol: 1 },
+    full: { ...line, g: 2, fow: 2, fol: 0 },
+  };
+  for (const desc of [true, false]) {
+    const query = { who: 'skaters', sort, desc, playoffs: false, page: 0 } as const;
+    const measured = desc ? ['full', 'half', 'zero'] : ['zero', 'half', 'full'];
+    expect(statsView(st, query).rows.map(r => r.id)).toEqual([...measured, 'blank']);
+    const team = statsView(st, { ...query, club: 'VAN' });
+    expect(team.rows.map(r => r.id)).toEqual([measured[0], measured[2], 'blank']);
+    expect(team.ranks.slice(0, 2)).toEqual([1, 3]);
+  }
+});
+
+it('keeps the same fifth goalie on Home and in Stats when save percentages tie', () => {
+  const st = newLeague(FILE, 'VAN', 7);
+  const pair = st.clubs.find(c => c.id === 'VAN')!.players.filter(p => p.position === 'G').slice(0, 2);
+  const leaders = st.clubs.filter(c => c.id !== 'VAN').slice(0, 4).map(c => c.players.find(p => p.position === 'G')!);
+  for (const [i, player] of [...leaders, ...pair].entries()) {
+    const gp = i === 5 ? 4 : 6;
+    const w = i === 4 ? 1 : 3;
+    const ga = i < 4 ? 9 : 15;
+    st.stats.regular.goalies[player.id] = {
+      club: st.clubs.find(c => c.players.includes(player))!.id, gp, gs: gp, w, l: gp - w, otl: 0,
+      ga, sa: 150, sv: 150 - ga, so: 0, toi: 3600 * gp,
+    };
+  }
+  const board = home(st);
+  const query = { who: 'goalies', sort: 'savePct', desc: true, playoffs: false, page: 0, minGp: 1 } as const;
+  expect(board.leaders.savePct[4]?.id).toBe(pair[0]!.id);
+  expect(statsView(st, query).rows.slice(0, 5).map(r => r.id)).toEqual(board.leaders.savePct.map(r => r.id));
+  const team = statsView(st, { ...query, club: 'VAN' });
+  expect(team.rows.map(r => r.id)).toEqual(board.teamLeaders.savePct.map(r => r.id));
+  expect(team.ranks).toEqual([5, 6]);
+});
+
 const handler = createHandler(undefined, FILE);
 let id = 0;
 const call = <T,>(msg: Request): T => {

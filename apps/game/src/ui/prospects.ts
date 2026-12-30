@@ -9,9 +9,11 @@ import { typeAbbr } from '../type-abbr';
 import type { Focus } from '@hockey/league';
 import type { ProspectPanelView, ProspectRow } from '../protocol';
 import { autosave } from '../store';
+import { clearInterviews, interviewActions } from './draft-interview';
 import { askAbout } from './talk';
 import type { App } from './app';
 import { h, stars } from './dom';
+import { logoMark } from './logos';
 import { gemMark, gradeTag, prospectPanel, sentText } from './prospect-panel';
 import { sortableTable, type Column } from './table';
 
@@ -24,7 +26,7 @@ export type BoardState = { pos: 'All' | 'F' | 'D' | 'G'; league: string; show: S
 const boards: BoardState[] = [];
 export const newBoardState = (sort?: { key: string; desc: boolean }): BoardState => { const s: BoardState = { pos: 'All', league: 'All', show: 'all', view: 'scouting', sel: null, sort, first: sort }; boards.push(s); return s; };
 /** A new game or a loaded save: no man is chosen any more (a real prospect's id is the same in every game) and the sort is the page's own again. */
-export const forgetSelections = (): void => { for (const b of boards) { b.sel = null; b.sort = b.first; } };
+export const forgetSelections = (): void => { clearInterviews(); for (const b of boards) { b.sel = null; b.sort = b.first; } };
 
 const GROUP = (position: string): 'F' | 'D' | 'G' => (position === 'G' ? 'G' : position === 'LD' || position === 'RD' ? 'D' : 'F');
 const POSITIONS: [BoardState['pos'], string][] = [['All', 'All positions'], ['F', 'Forwards'], ['D', 'Defence'], ['G', 'Goalies']];
@@ -60,6 +62,7 @@ const rangeCell = (r: ProspectRow): HTMLElement =>
 
 /** Everything the board needs of the page around it: a first column of its own (draft day's button) and the pick or rank column. */
 export type BoardOptions = {
+  startInterview?: boolean;
   mode: 'rank' | 'pick'; leagues: string[]; extra?: Column<ProspectRow>[];
   /** The Draft button of the panel (draft day, the team on the clock). */
   onDraft?: (row: ProspectRow) => void;
@@ -90,6 +93,8 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
     return h('span', { title: r.type }, abbr ?? r.type);
   };
   const mark = (r: ProspectRow): (HTMLElement | string)[] => [
+    r.interviewed
+      ? h('span', { class: 'met-prospect', title: 'Interviewed', 'aria-label': 'Interviewed' }, '✓ ') : '',
     r.starred ? h('span', { class: 'm-star', title: 'Saved' }, '★ ') : '',
     h('a', { href: prospectHref(r.id), class: 'plink', title: r.name, onclick: (ev: Event) => { const e = ev as MouseEvent; if (!e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) { e.preventDefault(); void choose(r.id); } } }, r.name),
     r.word ? h('span', { class: 'm-word', title: 'A scout’s word', 'aria-label': 'A scout’s word' }, '“') : '',
@@ -133,7 +138,7 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
     { key: 'gp', label: 'GP', title: 'Games played', value: (r) => r.gp, render: (r) => (noGames(r) ? DASH : r.gp), class: 'c-n' },
     { key: 'g', label: 'G', title: 'Goals', value: (r) => (skater(r) ? r.g : -1), render: (r) => (skater(r) ? cell(r, r.g) : DASH), class: 'c-n' },
     { key: 'a', label: 'A', title: 'Assists', value: (r) => (skater(r) ? r.a : -1), render: (r) => (skater(r) ? cell(r, r.a) : DASH), class: 'c-n' },
-    { key: 'p', label: 'P', title: 'Points; a goalie shows save percentage', value: (r) => (r.position === 'G' ? r.savePct ?? 0 : r.p), render: (r) => (noGames(r) ? DASH : r.position === 'G' ? pct3(r.savePct ?? 0) : r.p), class: 'strong c-p' },
+    { key: 'p', label: 'P', title: 'Points; a goalie shows save percentage', value: (r) => (r.position === 'G' ? r.savePct ?? 0 : r.p), render: (r) => (noGames(r) ? DASH : r.position === 'G' ? cell(r, r.savePct, pct3) : r.p), class: 'strong c-p' },
     { key: 's', label: 'S', title: 'Shots', value: (r) => (skater(r) ? r.s ?? -1 : -1), render: (r) => (skater(r) ? cell(r, r.s) : DASH), class: 'c-s' },
     { key: 'pm', label: '+/−', title: 'Plus-minus', value: (r) => (skater(r) ? r.plusMinus ?? -99 : -99), render: (r) => (skater(r) ? cell(r, r.plusMinus, signed) : DASH), class: 'c-pm' },
     { key: 'pim', label: 'PIM', title: 'Penalty minutes', value: (r) => r.pim ?? -1, render: (r) => (r.pim === null || noGames(r) ? DASH : r.pim), class: 'c-pim' },
@@ -141,8 +146,16 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
     ...(opts.extra ?? []),
   ];
 
+  const search = h('input', { type: 'search', placeholder: 'Find prospect', 'aria-label': 'Filter prospects by name' });
+  const count = h('span', { role: 'status', class: 'pb-count' });
+  const fold = (name: string) => name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+  const updateCount = (n: number) => { count.textContent = n === 0 ? 'No matches' : n + ' of ' + rows.length; };
   const draw = (): void => {
-    let shown = rows.filter((r) => (state.pos === 'All' || GROUP(r.position) === state.pos) && (state.league === 'All' || r.league === state.league) && KEEP[state.show](r));
+    const query = fold(search.value);
+    let shown = rows.filter((r) => (!query || fold(r.name).includes(query)) && (state.pos === 'All' || GROUP(r.position) === state.pos) && (state.league === 'All' || r.league === state.league) && KEEP[state.show](r));
+    // A filtered-out prospect must not remain the person you are interviewing.
+    if (opts.startInterview && state.sel && !shown.some(r => r.id === state.sel)) close();
+    updateCount(shown.length);
     const cols = state.view === 'stats' ? stats() : scouting();
     let sort = state.sort;
     if (sort !== undefined && !cols.some((c) => c.key === sort!.key)) {
@@ -168,7 +181,7 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
   const markRow = (r: ProspectRow): void => {
     const tr = [...out.querySelectorAll<HTMLElement>('tr[data-id]')].find((t) => t.dataset.id === r.id);
     if (tr === undefined) return;
-    if (state.show === 'saved' && !r.starred) { tr.remove(); return; }
+    if (state.show === 'saved' && !r.starred) { tr.remove(); updateCount(out.querySelectorAll('tr[data-id]').length); return; }
     tr.querySelector('td.c-name')?.replaceChildren(...mark(r).map((c) => (typeof c === 'string' ? document.createTextNode(c) : c)));
   };
   const close = (): void => { state.sel = null; asked++; side.replaceChildren(); side.classList.remove('open'); for (const tr of out.querySelectorAll('tr.sel')) { tr.classList.remove('sel'); tr.removeAttribute('aria-current'); } };
@@ -205,8 +218,12 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
     const row = rows.find((r) => r.id === id);
     const paint = (view: ProspectPanelView): void => {
       side.replaceChildren(prospectPanel(view, {
+        startInterview: opts.startInterview,
+        ...interviewActions(app, id, fresh => {
+          if (row) { Object.assign(row, fresh); markRow(row); }
+        }),
         onSaid: async (k, text) => { await app.client.saidAi(id, k, text); if (app.summary !== null) void autosave(app.summary); },
-      onAsk: askAbout(app, id),
+        onAsk: askAbout(app, id),
         onStar: async () => {
           try {
             const r = await app.client.star(id);
@@ -219,11 +236,20 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
         },
         ...trips(id, () => row, async () => { const fresh = await app.client.get({ kind: 'prospectPanel', id }); if (mine === asked) paint(fresh); }),
         ...(opts.onDraft !== undefined && row !== undefined ? { onDraft: () => opts.onDraft!(row) } : {}),
-        ...(wide() ? {} : { onClose: close }),
+        onClose: () => {
+          close();
+          if (opts.startInterview) {
+            const tr = [...out.querySelectorAll<HTMLElement>('tr[data-id]')].find(t => t.dataset.id === id);
+            (tr?.querySelector<HTMLElement>('a.plink') ?? search).focus();
+          }
+        },
       }));
       side.classList.add('open');
     };
     paint(v);
+    if (opts.startInterview && keep) {
+      side.querySelector<HTMLElement>('[data-tab="interview"]')?.focus({ preventScroll: true });
+    }
     if (keep && !wide()) { try { side.scrollIntoView({ block: 'nearest' }); } catch { /* no layout */ } }
   }
 
@@ -231,6 +257,7 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
   const switchTo = (view: BoardState['view']): void => { state.view = view; for (const b of views.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.getAttribute('data-view') === view)); draw(); };
   const vbtn = (view: BoardState['view'], label: string) => h('button', { type: 'button', class: 'tb', 'data-view': view, 'aria-pressed': String(state.view === view), onclick: () => switchTo(view) }, label);
   views.append(vbtn('scouting', 'Scouting'), vbtn('stats', 'Stats'));
+  search.addEventListener('input', draw);
   pos.addEventListener('change', () => { state.pos = pos.value as BoardState['pos']; draw(); });
   league.addEventListener('change', () => { state.league = league.value; draw(); });
   show.addEventListener('change', () => { state.show = show.value as Show; draw(); });
@@ -238,7 +265,7 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
   draw();
   if (state.sel !== null && asked === 0) void choose(state.sel);
   return h('div', { class: 'board pboard' },
-    h('div', { class: 'pb-controls' }, views, h('div', { class: 'filters' }, pos, league, show)),
+    h('div', { class: 'pb-controls' }, views, h('div', { class: 'pb-search' }, search, count), h('div', { class: 'filters' }, pos, league, show)),
     side,
     h('div', { class: 'pb-table' }, out));
 }
@@ -258,6 +285,6 @@ export async function prospectsPage(app: App, root: HTMLElement, args: string[])
   picker.addEventListener('change', () => app.go(`#/prospects/${encodeURIComponent(picker.value)}`));
   const leagues = [...new Set(v.rows.map((r) => r.league))].sort((a, b) => a.localeCompare(b));
   root.append(
-    h('div', { class: 'page-head' }, h('h1', null, 'Prospects'), h('div', { class: 'filters head-picker' }, h('label', null, h('span', null, 'Team'), picker))),
+    h('div', { class: 'page-head' }, h('h1', null, 'Prospects'), h('div', { class: 'filters head-picker' }, logoMark(v.club, 'm'), picker)),
     prospectBoard(app, v.rows, state, { mode: 'pick', leagues }));
 }

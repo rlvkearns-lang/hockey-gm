@@ -63,11 +63,49 @@ describe('careerRows', () => {
     expect(t.regular.length).toBeGreaterThan(0);
   });
 
-  it('a traded real season shows both teams in one row', () => {
-    const p = all.find((x) => REAL.players[x.id] !== undefined && book(x.id).r.some((l) => l[1].includes(',')))!;
+  it('a traded real season shows a row for each team in the order he played for them, then the season as TOT; the Career row counts it once', () => {
+    const p = all.find((x) => REAL.players[x.id] !== undefined && book(x.id).r.some((l) => l[1].includes(',')) && REAL.splits?.[x.id] !== undefined)!;
     const t = careerRows(st0(), REAL, p.id);
     const traded = book(p.id).r.find((l) => l[1].includes(','))!;
-    expect(t.regular.filter((r) => r.team === traded[1] && r.kind === 'real')).toHaveLength(book(p.id).r.filter((l) => l[1] === traded[1]).length);
+    const parts = REAL.splits![p.id]!.filter((l) => l[0] === traded[0]);
+    const label = `${traded[0]}-${String((traded[0] + 1) % 100).padStart(2, '0')}`;
+    const mine = t.regular.filter((r) => r.label === label);
+    expect(mine.map((r) => [r.team, r.kind])).toEqual([...parts.map((l) => [l[1], 'split']), ['TOT', 'real']]);
+    expect(mine.map((r) => Number(r.cells[0]))).toEqual([...parts.map((l) => l[2]), traded[2]]);
+    expect(parts.reduce((a, l) => a + l[2], 0)).toBe(traded[2]);
+    expect(Number(t.regular.at(-1)!.cells[0])).toBe(sum(book(p.id).r, 2));
+    expect(bad(t.regular)).toBe(false);
+  });
+
+  it('Hronek: 2022-23 reads DET 60 games, VAN 4, TOT 64', () => {
+    const t = careerRows(st0(), REAL, '8479425');
+    expect(t.regular.filter((r) => r.label === '2022-23').map((r) => [r.team, r.cells[0]])).toEqual([['DET', '60'], ['VAN', '4'], ['TOT', '64']]);
+  });
+
+  it("a season a trade split: a row for each team, then the season's row as TOT; the Career row counts the season once", () => {
+    const st = st0();
+    const id = 'traded-1';
+    const clubs = st.clubs.map((c, i) => (i === 0 ? { ...c, players: [{ ...c.players[0]!, id, position: 'C' as const, realSeasons: undefined, real: null }, ...c.players.slice(1)] } : c));
+    const past: LeagueState = {
+      ...st, clubs,
+      careers: { [id]: { r: [[2025, 'VAN', 80, 20, 30, 5, 10, 150, 80 * 1100], [2026, 'VAN,TOR', 82, 25, 35, 4, 12, 170, 82 * 1100]], p: [] } },
+      careerSplits: { [id]: [[2026, 'VAN', 40, 10, 15, 2, 6, 80, 40 * 1100], [2026, 'TOR', 42, 15, 20, 2, 6, 90, 42 * 1100]] },
+    };
+    const t = careerRows(past, REAL, id);
+    expect(t.regular.map((r) => [r.label, r.team, r.kind])).toEqual([
+      ['2025-26', 'VAN', 'sim'], ['2026-27', 'VAN', 'split'], ['2026-27', 'TOR', 'split'], ['2026-27', 'TOT', 'sim'], ['Career', '', 'total'],
+    ]);
+    expect(t.regular.map((r) => r.cells[0])).toEqual(['80', '40', '42', '82', '162']);
+    expect(t.regular[2]!.cells[3]).toBe('35');
+    expect(bad(t.regular)).toBe(false);
+    // This season split by a trade: his rows with each team come from the books' parts.
+    const sums = { club: 'TOR', teams: ['VAN'], gp: 30, g: 8, a: 9, pm: 1, pim: 4, ppg: 0, ppa: 0, shg: 0, sha: 0, gwg: 0, s: 60, hits: 0, blk: 0, fow: 0, fol: 0, gv: 0, tk: 0, toi: 30 * 1000, toiPp: 0, toiSh: 0,
+      parts: [{ club: 'VAN', gp: 20, g: 5, a: 6, pm: 1, pim: 2, ppg: 0, ppa: 0, shg: 0, sha: 0, gwg: 0, s: 40, hits: 0, blk: 0, fow: 0, fol: 0, gv: 0, tk: 0, toi: 20 * 1000, toiPp: 0, toiSh: 0 }] };
+    const now: LeagueState = { ...st, clubs, stats: { ...st.stats, regular: { ...st.stats.regular, skaters: { ...st.stats.regular.skaters, [id]: sums } } } };
+    const n = careerRows(now, REAL, id);
+    expect(n.regular.map((r) => [r.label, r.team, r.kind, r.cells[0]])).toEqual([
+      ['This season', 'VAN', 'split', '20'], ['This season', 'TOR', 'split', '10'], ['This season', 'TOT', 'now', '30'], ['Career', '', 'total', '30'],
+    ]);
   });
 
   it('an old save without careers: real rows and the part-season, this season from the books', () => {
@@ -149,4 +187,17 @@ describe('a released man\'s page and card', () => {
     const v = playerView({ ...st, offseason: o as unknown as LeagueState['offseason'] }, id, REAL);
     expect(v).toMatchObject({ released: true, age: 27, overall: 66 });
   });
+});
+
+it('keeps goalie columns and a lone partial season after a goalie enters free agency', () => {
+  const st = st0();
+  const player = st.clubs.flatMap(c => c.players).find(p =>
+    p.position === 'G' && p.realSeasons?.some(s => s.through !== undefined && s.gp > 0))!;
+  const clubs = st.clubs.map(c => ({ ...c, players: c.players.filter(p => p.id !== player.id) }));
+  const freeAgents = [{ player }] as LeagueState['freeAgents'];
+  const table = careerRows({ ...st, clubs, freeAgents, careers: {} }, undefined, player.id);
+  expect(table.columns).toContain('SV%');
+  expect(table.regular.map(row => row.kind)).toEqual(['part']);
+  expect(table.regular[0]!.cells).toHaveLength(table.columns.length - 2);
+  expect(table.playoffs).toEqual([]);
 });

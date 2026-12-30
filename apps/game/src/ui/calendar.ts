@@ -24,12 +24,13 @@ export function monthsFrom(games: GameLine[]): string[] {
   return out;
 }
 
-/** The dates of a month's grid: whole weeks, Sunday first, from the Sunday on or before the 1st. */
-export function monthCells(ym: string): string[] {
+/** The dates of a month's grid: whole weeks, starting on or before the 1st. */
+export function monthCells(ym: string, weekStart: 'Sun' | 'Mon' = 'Sun'): string[] {
   const first = `${ym}-01`;
   const lastDay = new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0)).getUTCDate();
   const last = `${ym}-${String(lastDay).padStart(2, '0')}`;
-  const start = addDays(first, -new Date(`${first}T00:00:00Z`).getUTCDay());
+  const weekday = new Date(`${first}T00:00:00Z`).getUTCDay();
+  const start = addDays(first, -(weekStart === 'Mon' ? (weekday + 6) % 7 : weekday));
   const out: string[] = [];
   for (let d = start; d <= last || out.length % 7 !== 0; d = addDays(d, 1)) out.push(d);
   return out;

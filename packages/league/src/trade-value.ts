@@ -6,6 +6,7 @@
  */
 import { draftYear } from './draft';
 import { streamOf } from './growth';
+import { injuryFor } from './injuries';
 import { firstYear, nextSeasonLabel } from './labels';
 import { nextUpper, upperFor } from './market';
 import { publicScore } from './prospects';
@@ -32,6 +33,14 @@ function pointsAt(slot: number): number {
 }
 
 const summerOf = (st: LeagueState): boolean => st.offseason !== null;
+
+/** A player can change teams while out. He cannot fill a hole tonight. */
+export const canCover = (st: LeagueState, id: string): boolean =>
+  !st.health || summerOf(st) || !injuryFor(st, id);
+
+/** A team waits through a few games before looking for outside help. */
+const needsCover = (st: LeagueState, id: string): boolean =>
+  !!st.health && !summerOf(st) && (injuryFor(st, id)?.missed.length ?? 0) >= 4;
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The season
@@ -109,6 +118,18 @@ function seasons(st: LeagueState, p: LeaguePlayer, keep: number, q0: number, now
       const hit = c.years.find((x) => x.season === label)?.capHit ?? c.capHit;
       const cost = (hit * (1 - keep)) / (base * Math.pow(1 + TUNING.capLimits.raise, y));
       year = worth + T.surplus * (q - cost);
+      if (y === 0 && !summer && st.health && left > 0) {
+        const out = injuryFor(st, p.id);
+        if (out) {
+          // Budget for a missed game initially, up to ten on a prolonged
+          // absence. A buyer sees games missed, never the clearance date.
+          // Deduct only this year's expected production, leaving salary,
+          // later seasons and restricted rights at their full weight.
+          const games = 2 * (regularGames.get(st.schedule) ?? 0) / st.clubs.length;
+          const loss = Math.min(left, Math.min(10, out.missed.length + 1) / Math.max(1, games));
+          sum -= now * (1 - playoffs) * loss * (worth + T.surplus * q);
+        }
+      }
     } else year = T.control * worth;
     sum += y === 0 ? now * (playoffs + (1 - playoffs) * left) * year : later * Math.pow(T.yearDiscount, y) * year;
   }
@@ -117,7 +138,7 @@ function seasons(st: LeagueState, p: LeaguePlayer, keep: number, q0: number, now
 
 /** The men of a team in a group (not `except`), best overall first. */
 const groupMen = (st: LeagueState, clubId: string, group: 'F' | 'D' | 'G', except?: string): number[] =>
-  (st.clubs.find((c) => c.id === clubId)?.players ?? []).filter((p) => groupOf(p.position) === group && p.id !== except).map((p) => p.overall).sort((a, b) => b - a);
+  (st.clubs.find((c) => c.id === clubId)?.players ?? []).filter((p) => groupOf(p.position) === group && p.id !== except && !needsCover(st, p.id)).map((p) => p.overall).sort((a, b) => b - a);
 
 /** Every team's direction and needs for one state object (states are replaced, never edited: a value asked of an edited object reads the old numbers). */
 type Read = { dirs: Record<string, Direction>; needs: Map<string, Need[]> };
@@ -226,6 +247,7 @@ export function needsOf(st: LeagueState, clubId: string): Need[] {
 
 /** Whether he would dress in a slot the team needs: his place among the team's men of his group (without him) is in that slot. */
 export function fills(st: LeagueState, clubId: string, p: LeaguePlayer): boolean {
+  if (!canCover(st, p.id)) return false;
   const g = groupOf(p.position);
   const rank = groupMen(st, clubId, g, p.id).filter((o) => o > p.overall).length + 1;
   const slot: Slot | null = g === 'F' ? (rank <= 6 ? 'F1' : rank <= 12 ? 'F2' : null) : g === 'D' ? (rank <= 4 ? 'D1' : rank <= 6 ? 'D2' : null) : rank === 1 ? 'G1' : rank === 2 ? 'G2' : null;

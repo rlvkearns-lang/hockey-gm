@@ -7,7 +7,41 @@ import { capM } from '../format';
 import type { MarketReply } from '../protocol';
 import { autosave } from '../store';
 import type { App } from './app';
-import { h } from './dom';
+import { h, isPlainClick, playerLink } from './dom';
+
+export function marketPlayer(r: { id: string; name: string; medical?: string }): HTMLElement {
+  const link = playerLink(r.id, r.name);
+  if (r.medical) {
+    link.title = r.medical;
+    link.prepend(h('span', { class: 'tag bad', 'aria-label': 'Out · ' + r.medical }, 'Out'), ' ');
+  }
+  return link;
+}
+
+/** An unsent offer belongs to one market visit. Never persist it or replay a command. */
+export function marketVisits<T>() {
+  const pending = new WeakMap<App, { summary: App['summary']; from: App['from']; state: T }>();
+  return {
+    remember(app: App, root: HTMLElement, snapshot: () => T | undefined) {
+      root.addEventListener('click', e => {
+        if (app.busy || !isPlainClick(e) || !(e.target instanceof Element) || !e.target.closest('a.plink')) return;
+        const state = snapshot();
+        if (state !== undefined) pending.set(app, { summary: app.summary, from: app.from, state });
+      });
+    },
+    // Claim before fetching fresh rows. Only the latest draw may consume a return.
+    claim(app: App) {
+      const saved = pending.get(app);
+      const visit = saved && { ...saved };
+      if (visit) pending.set(app, visit);
+      return (): T | undefined => {
+        if (!visit || visit !== pending.get(app)) return;
+        pending.delete(app);
+        if (visit.summary === app.summary && visit.from === app.from) return visit.state;
+      };
+    },
+  };
+}
 
 /** Sends one market command; `then` gets the reply (its views are the page's new state); a refusal comes back as `refused` in the reply, a failure on the status line. */
 export async function runMarket(app: App, ask: () => Promise<MarketReply>, then: (r: MarketReply) => void): Promise<MarketReply | null> {

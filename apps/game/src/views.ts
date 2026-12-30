@@ -2,7 +2,7 @@
  * View-model builders: plain functions from a LeagueState to what one page shows (see protocol.ts). Run in the worker,
  * so the main thread only ever receives these trimmed, named, structured-clone-safe objects.
  */
-import { deadlineDay, unreadCount, goalieTotals, lotteryShown, marketProblems, offersNow, skaterTotals, standings, tradeOpen, userGameAhead, type GameSlot, type GoalieTotal, type LeaguePlayer, type LeagueState, type NewsItem, type NamedStop, type OffseasonPlayer, type SkaterTotal } from '@hockey/league';
+import { injuryFor, deadlineDay, unreadCount, goalieTotals, lotteryShown, marketProblems, offersNow, skaterTotals, standings, tradeOpen, userGameAhead, type CareersFile, type GameSlot, type GoalieTotal, type Injury, type LeaguePlayer, type LeagueState, type NewsItem, type NamedStop, type OffseasonPlayer, type SkaterTotal } from '@hockey/league';
 import { todayOf } from './today';
 import type { SimResult } from '@hockey/sim';
 import { penaltyItem } from './penalty-words';
@@ -55,7 +55,7 @@ export function summary(st: LeagueState): Summary {
         : [];
   const buttons: StopButton[] = stops.filter((s) => s !== 'nextUserGame' || alive).map((stop) => ({ stop, label: LABEL[stop] }));
   return {
-    season: st.season, seed: st.seed, userClub: st.userClub,
+    season: st.season, seed: st.seed, userClub: st.userClub, ...(st.health ? { injuries: true } : {}),
     record: { gp: r.gp, w: r.w, l: r.l, otl: r.otl, pts: 2 * r.w + r.otl },
     date: addDays(st.start, todayOf(st)),
     phase: st.offseason !== null ? 'offseason' : st.phase,
@@ -97,10 +97,64 @@ export const retiredOf = (st: LeagueState, id: string): OffseasonPlayer | undefi
 export function players(st: LeagueState): Map<string, { p: LeaguePlayer; club: string }> {
   const m = new Map<string, { p: LeaguePlayer; club: string }>();
   for (const c of st.clubs) for (const p of c.players) m.set(p.id, { p, club: c.id });
+  for (const [club, reserves] of Object.entries(st.health?.reserves ?? {})) {
+    for (const p of reserves) m.set(p.id, { p, club });
+  }
   return m;
 }
 
+/** Combine opportunities across regular-season boxes, without averaging game percentages. */
+export function specialTeams(st: LeagueState): HomeView['specialTeams'] {
+  const totals = new Map(st.clubs.map(c => [c.id, { gp: 0, goals: 0, chances: 0, allowed: 0, penalties: 0 }]));
+  function count(id: string, goals: number, chances: number, allowed: number, penalties: number) {
+    const team = totals.get(id);
+    if (!team) return;
+    team.gp++;
+    team.goals += goals;
+    team.chances += chances;
+    team.allowed += allowed;
+    team.penalties += penalties;
+  }
+  for (const slot of st.schedule) {
+    if (slot.round !== undefined) continue;
+    const rec = st.results[slot.id];
+    if (!rec) continue;
+    const t = rec.trimmed ? null : rec.result.team;
+    const box = rec.trimmed ? rec.pp : t?.home && t.away
+      ? [t.home.ppGoals, t.home.ppOpportunities, t.away.ppGoals, t.away.ppOpportunities] as const : null;
+    if (!Array.isArray(box) || box.length !== 4 || !box.every(n => Number.isSafeInteger(n) && n >= 0)) continue;
+    const [hg, hc, ag, ac] = box;
+    count(slot.home, hg, hc, ag, ac);
+    count(slot.away, ag, ac, hg, hc);
+  }
+  const us = totals.get(st.userClub);
+  if (!us || us.gp !== st.records[st.userClub]?.gp) return null;
+  const { goals, chances, allowed, penalties } = us;
+  const stats: NonNullable<HomeView['specialTeams']> = { goals, chances, allowed, penalties };
+  // Rank the exact rates. Ties share a place. Older saves can still show
+  // our own totals even when a rival's old box lacks opportunities.
+  for (const [team, row] of totals) if (row.gp !== st.records[team]?.gp) return stats;
+  const league = [...totals.values()];
+  if (chances) stats.ppRank = 1 + league.filter(t => t.chances && t.goals * chances > goals * t.chances).length;
+  if (penalties) stats.pkRank = 1 + league.filter(t => t.penalties && t.allowed * penalties < allowed * t.penalties).length;
+  return stats;
+}
+
+/** Between contracts only the pool may identify a player. Keep his team and totals from the season's book. */
+export function statsIdentity(st: LeagueState) {
+  const free = new Map((st.freeAgents ?? []).map(({ player }) => [player.id, player]));
+  const resolve = <T extends SkaterTotal | GoalieTotal>(row: T): T => {
+    const player = row.name === row.id ? free.get(row.id) : undefined;
+    if (!player) return row;
+    return 'position' in row
+      ? { ...row, name: player.name, position: row.position || player.position }
+      : { ...row, name: player.name };
+  };
+  return { free, resolve };
+}
+
 export function home(st: LeagueState): HomeView {
+  const out = st.health && st.clubs.find(c => c.id === st.userClub)?.players.filter(p => injuryFor(st, p.id)).length;
   const sum = summary(st);
   const mine = st.schedule.filter((s) => isUser(st, s));
   const played = mine.filter((s) => st.results[s.id] !== undefined);
@@ -117,8 +171,13 @@ export function home(st: LeagueState): HomeView {
   // The headline panel already is the last game; every other result of the club stays in the news.
   const shown = new Set(played.length > 0 ? [played[played.length - 1]!.id] : []);
   const who = players(st);
+  const { free, resolve } = statsIdentity(st);
+  const line = (row: SkaterTotal | GoalieTotal) => {
+    const x = resolve(row);
+    return { id: x.id, name: x.name, club: x.club, position: 'position' in x ? x.position : 'G', gp: x.gp };
+  };
   const lead = (list: SkaterTotal[], value: (x: SkaterTotal) => number): Leader[] =>
-    list.slice(0, 5).map((x) => ({ id: x.id, name: x.name, club: x.club, position: x.position, gp: x.gp, value: String(value(x)) }));
+    list.slice(0, 5).map((x) => ({ ...line(x), value: String(value(x)) }));
   const rookie = rookieIds(st);
   const book = (playoffs: boolean) => {
     const skaters = skaterTotals(st, { playoffs });
@@ -138,11 +197,11 @@ export function home(st: LeagueState): HomeView {
   const teamByAssists = [...mineSk].sort((a, b) => b.a - a.a || b.p - a.p);
   // The team's goalies keep the league's minimum-games rule when one of them passes it, else every goalie who has played.
   const mineGk = t.goalies.filter((g) => g.club === st.userClub);
-  const mineQualified = mineGk.filter((g) => g.gp >= t.minGp);
-  const teamGk = (mineQualified.length > 0 ? mineQualified : mineGk.filter((g) => g.gp > 0)).sort(bySave).slice(0, 5);
-  const goalieRow = (g: GoalieTotal): Leader => ({ id: g.id, name: g.name, club: g.club, position: 'G', gp: g.gp, value: pct3(g.savePct) });
+  const teamMinGp = mineGk.some(g => g.gp >= t.minGp) ? t.minGp : 1;
+  const teamGk = mineGk.filter(g => g.gp >= teamMinGp).sort(bySave).slice(0, 5);
+  const goalieRow = (g: GoalieTotal): Leader => ({ ...line(g), value: pct3(g.savePct) });
   return {
-    summary: sum,
+    summary: sum, ...(out ? { out } : {}),
     last: played.length > 0 ? gameLine(st, played[played.length - 1]!) : null,
     week: week.map((s) => gameLine(st, s)),
     matchup: ahead === undefined ? null : { game: gameLine(st, ahead), homeRecord: rec(ahead.home), awayRecord: rec(ahead.away) },
@@ -153,6 +212,7 @@ export function home(st: LeagueState): HomeView {
       .map((n) => ({ ...n, text: n.text.replace(/\bclub(s?)\b/g, 'team$1') }))
       .map((n) => (n.player !== undefined && who.has(n.player) ? { ...n, playerName: who.get(n.player)!.p.name } : n)),
     lastNight: lastNight(st),
+    specialTeams: specialTeams(st),
     division: rows.filter((r) => r.division === division),
     divisionName: division,
     leaders: {
@@ -165,15 +225,15 @@ export function home(st: LeagueState): HomeView {
       points: lead(mineSk, (x) => x.p), goals: lead(teamByGoals, (x) => x.g), assists: lead(teamByAssists, (x) => x.a),
       savePct: teamGk.map(goalieRow),
     },
-    scoring, teamScoring,
+    scoring, teamScoring, goalieMinGp: { league: league.minGp, team: teamMinGp },
     topScorers: skaterTotals(st, { club: st.userClub, playoffs: teamScoring === 'playoffs' }).slice(0, 8)
-      .map((x) => ({ id: x.id, name: x.name, club: x.club, position: x.position, gp: x.gp, g: x.g, a: x.a, p: x.p, plusMinus: x.plusMinus })),
-    last5: lastFive(st, played, who),
+      .map((x) => ({ ...line(x), g: x.g, a: x.a, p: x.p, plusMinus: x.plusMinus })),
+    last5: lastFive(st, played, id => who.get(id)?.p ?? free.get(id)),
   };
 }
 
 /** The club's last five games played (oldest first) and its skaters' lines summed over them, most points first. */
-function lastFive(st: LeagueState, played: GameSlot[], who: Map<string, { p: LeaguePlayer; club: string }>): HomeView['last5'] {
+function lastFive(st: LeagueState, played: GameSlot[], playerOf: (id: string) => LeaguePlayer | undefined): HomeView['last5'] {
   const games = played.slice(-5);
   const sum = new Map<string, { gp: number; g: number; a: number; pm: number }>();
   for (const s of games) {
@@ -187,7 +247,7 @@ function lastFive(st: LeagueState, played: GameSlot[], who: Map<string, { p: Lea
     }
   }
   const scorers: ScorerRow[] = [...sum].map(([id, t]) => {
-    const p = who.get(id)?.p;
+    const p = playerOf(id);
     const gone = p === undefined ? retiredOf(st, id) : undefined;
     return { id, name: p?.name ?? gone?.name ?? id, club: st.userClub, position: p?.position ?? gone?.position ?? '', gp: t.gp, g: t.g, a: t.a, p: t.g + t.a, plusMinus: t.pm };
   }).sort((a, b) => b.p - a.p || b.g - a.g || a.gp - b.gp || (a.id < b.id ? -1 : 1)).slice(0, 8);
@@ -297,8 +357,34 @@ export function keyDatesOf(st: LeagueState): KeyDate[] {
   return out;
 }
 
+// Both the advance notification and the calendar use the official game
+// record. A player traded while hurt loses our private clearance report.
+export function clubInjuries(st: LeagueState, start = 0): NonNullable<ClubScheduleView['injuries']> {
+  if (!st.health || start >= st.health.cases.length) return [];
+  const team = st.userClub;
+  const games = new Map(st.schedule.filter(g => isUser(st, g)).map(g => [g.id, g]));
+  const ours = new Set([...(st.clubs.find(t => t.id === team)?.players ?? []),
+    ...(st.health.reserves[team] ?? [])].map(p => p.id));
+  const rows: NonNullable<ClubScheduleView['injuries']> = [];
+  for (const c of st.health.cases.slice(start)) {
+    if (c.team !== team || c.season !== st.season) continue;
+    const { id, name, game } = c;
+    const box = st.results[game];
+    const slot = games.get(game);
+    if (!slot || slot.day !== c.day || !box || box.trimmed || box.id !== game) continue;
+    const lines = c.kind === 'save' ? box.result.goalies : box.result.skaters;
+    if (!lines.some(p => p.id === id && slot[p.side] === team)) continue;
+    const missed = c.missed.filter(key => games.has(key) && st.results[key] && !c.missedElsewhere?.includes(key)).length;
+    const row = { id, name, game, missed };
+    rows.push(ours.has(id) ? { ...row, out: injuryFor(st, id) === c } : { ...row, out: false, departed: true });
+  }
+  return rows;
+}
+
 export function clubScheduleView(st: LeagueState): ClubScheduleView {
-  return { club: st.userClub, games: st.schedule.filter((s) => isUser(st, s)).map((s) => gameLine(st, s)), keyDates: keyDatesOf(st) };
+  const injuries = clubInjuries(st);
+  return { club: st.userClub, games: st.schedule.filter((s) => isUser(st, s)).map((s) => gameLine(st, s)),
+    keyDates: keyDatesOf(st), ...(injuries.length ? { injuries } : {}) };
 }
 
 function strengthOf(g: SimResult['goals'][number]): string {
@@ -345,7 +431,33 @@ export function boxView(st: LeagueState, id: string): BoxView {
     }
     scoring.push({ period: periodLabel(p, playoff), goals });
   }
+  // Keep the box as it was reported that night, even after a diagnosis or trade.
+  const exitOf = (c: Injury) => {
+    if (!c.exit) return;
+    const time = { period: periodLabel(c.exit.period, playoff), clock: clock(c.exit.elapsed) };
+    if (c.kind !== 'save') return time;
+    const backup = c.exit.replacement;
+    if (!backup || backup === c.id || backup === c.other) return;
+    const confirmed = rec.trimmed
+      ? Array.isArray(rec.relief) && rec.relief.some(pair =>
+        Array.isArray(pair) && pair.length === 2 && pair[0] === c.id && pair[1] === backup)
+      : rec.result.goalies.some(g => g.id === c.id && !g.relief && g.saves > 0 && clubOf(g.side) === c.team)
+        && rec.result.goalies.some(g => g.id === backup && g.relief === true && g.toi > 0 && clubOf(g.side) === c.team);
+    if (confirmed) return { ...time, replacement: { id: backup, name: name(backup) } };
+  };
+  const injuries = st.health?.cases.filter(c => c.game === id)
+    .sort((a, b) => a.period - b.period || a.elapsed - b.elapsed)
+    .map(c => {
+      const exit = exitOf(c);
+      return {
+        team: c.team, id: c.id, name: c.name, period: periodLabel(c.period, playoff), clock: clock(c.elapsed),
+        ...(exit ? { exit } : {}),
+        play: c.kind === 'block' ? 'Blocked a shot by' : c.kind === 'hit' ? 'Hit by' : 'Save on',
+        other: c.other, otherName: name(c.other), region: c.region,
+      };
+    });
   const base = {
+    ...(injuries?.length ? { injuries } : {}),
     id, date: slot.date, label: playoff ? `Round ${slot.round}, game ${id.split('-G')[1] ?? ''}` : null,
     home: slot.home, away: slot.away, score: { home: r.score.home, away: r.score.away }, decidedIn: r.decidedIn,
     periods, byPeriod, scoring,
@@ -378,6 +490,7 @@ export function boxView(st: LeagueState, id: string): BoxView {
   const goalies = { home: [] as BoxGoalie[], away: [] as BoxGoalie[] };
   for (const g of full.goalies) {
     goalies[g.side].push({
+      ...(g.relief === true ? { relief: true } : {}),
       id: g.id, name: name(g.id), number: who.get(g.id)?.p.number ?? 0, shotsAgainst: g.shotsAgainst, saves: g.saves,
       goalsAgainst: g.goalsAgainst, savePct: g.shotsAgainst === 0 ? 0 : g.saves / g.shotsAgainst, toi: g.toi, decision: g.decision, pim: g.pim ?? 0,
     });
@@ -416,9 +529,9 @@ export function boxView(st: LeagueState, id: string): BoxView {
 }
 
 /** The top bar's tickers: the user's team's next seven days (today first), and the social posts. */
-export function tickersView(st: LeagueState): TickersView {
+export function tickersView(st: LeagueState, careers?: CareersFile): TickersView {
   const sum = summary(st);
-  const posts = socialPosts(st, 20);
+  const posts = socialPosts(st, 20, careers);
   // The summer, the end of the season and a team that is out of the playoffs have no days to show.
   const none = sum.phase === 'offseason' || sum.phase === 'done' || (sum.phase === 'playoffs' && !sum.userAlive);
   if (none) return { days: [], posts };

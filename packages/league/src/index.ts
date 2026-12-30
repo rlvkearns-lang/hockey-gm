@@ -13,9 +13,9 @@ export { closeSeason, openSummer, finishSummer, startNextSeason, retireChance } 
 export { lotteryOrder, draftOrder, onClock, draftPick, draftSim, setDraftAuto, draftYear, lotteryShown, revealLottery } from './draft';
 export { nextSeasonLabel } from './labels';
 export { makeRookie } from './rookies';
-export { styleName } from './makeup';
+export { styleName, personalityOf } from './makeup';
 export { TUNING } from './tuning';
-export { seasonLines, careerBaseFrom, withCareers, ordinal } from './careers';
+export { seasonLines, seasonSplits, careerBaseFrom, withCareers, ordinal } from './careers';
 export { seasonAwards, isRookie } from './awards';
 export { extraStats, gameOf, lastGames, type GameLine } from './games';
 export { prospectAge, shownAge, isRealProspect, seedProspects, makeClass, prospectMonth, estimate, publicRank, leagueGrade, withProspects, prospectFacts } from './prospects';
@@ -26,6 +26,8 @@ export { type Feeling } from './scout-bits';
 export { type Standing, type Tone } from './scout-tags';
 export { SAID_MAX, clean, saidKey, keepSaid, saidFor } from './said';
 export { emptyTalk, withTalk, say, threadOf, threads, unreadCount, markRead, keepAi, remember, standingWith, earlier, todayOf as talkToday, type PersonId, type MsgKind, type Choice, type Message, type MemoKind, type Memo, type Call, type TalkState, type TradeCard } from './talk';
+export { interviewVoice, type InterviewVoice, interviewView, interviewTurn, interviewOptions, interviewFor, type InterviewTurn, type InterviewView } from './interviews';
+export { checkInterview, checkOption } from './interview-check';
 export { scoutLetters, askScoutAbout, answerLetter, isThinLine } from './scout-letters';
 export { draftVoices, afterPick, aroundPick, callsOf, TWO_WORD_NICKS } from './scout-draft';
 export { pickWait } from './draft-wait';
@@ -37,8 +39,14 @@ export { offerResign, setQualify, buyOut, buyOutCost, bid, withdrawBid, setAutoC
 export { startPicks, ownerOf, picksOf, rollPicks } from './picks';
 export { assetValue, plainValue, needsOf, directionIn, fills, seasonShareLeft, expectedSlot, playerValue, pickValue, prospectValue } from './trade-value';
 export { deadlineDay, tradeOpen, noGo, waives, cannotTrade, makeTrade, assetText, tradeStamp, tradeStep, breaches } from './trade';
-export { untouchable, wontSell, answer, whatItTakes, bestOffers, blockOf, heldFor } from './trade-ai';
+export { untouchable, wontSell, answer, cheaperPickOffer, whatItTakes, bestOffers, bestOffersFor, offerForAll, counterFor, blockOf, heldFor } from './trade-ai';
 export { attemptsToday, tradeDay } from './trade-day';
 export { proposeTrade, answerOffer, offersNow, setBlock, enableTrades } from './trade-gm';
 export { gmId, gmOf, gmFrom, offerSaid, proposeTalk, answerOfferTalk, askTalk, movingTalk, cardState, type Gm } from './trade-talk';
 export { GM_BITS, ME_BITS, gmLines, type GmKey, type GmTone } from './gm-bits';
+export { coachOffer, coachRoster, askCoach } from './coach-request';
+export { filmOptions, reviewFilm, filmOffer, filmReport, askFilm } from './role-film';
+export { roleOffer, roleStatus, promiseRole, type RolePromise } from './role-promise';
+
+export { injuryFor, medicalReport } from './injuries';
+export { recallsFor } from './medical-roster';

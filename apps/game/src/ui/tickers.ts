@@ -30,10 +30,11 @@ const reduced = (): boolean => {
 export type Tickers = {
   /** The calendar row, for the bar's main row. */
   cal: HTMLElement;
-  /** The chips of hidden tickers, for the bar's main row. */
+  /** Restore controls follow the social band so they never displace navigation. */
   chips: HTMLElement;
   /** The social band, under the main row. */
   band: HTMLElement;
+  moveBand(host: HTMLElement): void;
   setSummary(s: Summary | null): void;
   setView(v: TickersView | null): void;
   /** Clears the timer. */
@@ -221,6 +222,13 @@ export function tickers(): Tickers {
   render();
   return {
     cal, chips, band,
+    moveBand(host) {
+      if (band.parentElement === host) return;
+      endSlide();
+      // Detaching a page can skip mouseleave and focusout.
+      hover = focused = false;
+      host.append(band, chips);
+    },
     setSummary(s) {
       // Another game (new game, a load) or an earlier day: nothing of the old one stays on show.
       if (s === null || summary === null || s.seed !== summary.seed || s.userClub !== summary.userClub || s.season !== summary.season || s.date < summary.date) { view = null; idx = 0; firstId = ''; }

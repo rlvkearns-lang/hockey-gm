@@ -17,6 +17,9 @@ export type TraceStretch = {
   awayPulled: boolean;
   homeStrength: Strength;
   awayStrength: Strength;
+  /** Running totals including any penalty shot taken at the whistle. */
+  homeAttempts: number;
+  awayAttempts: number;
   goal: GoalSummary | null;
   /** The calls of the whistle that ended this stretch (none when a goal or the clock did). */
   penalties: PenaltySummary[];

@@ -41,8 +41,8 @@ export const REGULAR_GAMES = 40;
 
 /** A skater's season: games, goals, assists, shots, seconds on the ice (all, power play, short-handed). */
 export type SkaterRow = [gp: number, g: number, a: number, s: number, toi: number, toiPp: number, toiSh: number];
-/** A goalie's season: games, shots against, saves, shutouts. */
-export type GoalieRow = [gp: number, sa: number, sv: number, so: number];
+/** A goalie's season: games, shots against, saves, shutouts, starts. Older tallies had only starters. */
+export type GoalieRow = [gp: number, sa: number, sv: number, so: number, gs?: number];
 
 export type SeasonTally = {
   seed: number;
@@ -85,8 +85,9 @@ export function playSeason(file: LeagueFile, seed: number): SeasonTally {
     }
     for (const g of r.goalies) {
       t.saves += g.saves; t.shotsAgainst += g.shotsAgainst; if (g.shutout) t.shutouts++;
-      const row = (t.goalies[g.id] ??= [0, 0, 0, 0]);
+      const row = (t.goalies[g.id] ??= [0, 0, 0, 0, 0]);
       row[0]++; row[1] += g.shotsAgainst; row[2] += g.saves; row[3] += g.shutout ? 1 : 0;
+      if (!g.relief) row[4]!++;
     }
     for (const l of r.skaters) {
       t.foLost += l.faceoffsLost;
@@ -221,7 +222,7 @@ export const REVIEW_NAMES = ['Alex Ovechkin', 'Nazem Kadri', 'Zach Hyman', 'Trev
 /** Mean over clubs of the club's most-used goalie's share of its games (percent). */
 function starterShare(t: SeasonTally, file: LeagueFile): number {
   const v = file.clubs.map((c) => {
-    const gs = c.players.filter((p) => p.position === 'G').map((p) => t.goalies[p.id]?.[0] ?? 0);
+    const gs = c.players.filter((p) => p.position === 'G').map((p) => t.goalies[p.id]?.[4] ?? t.goalies[p.id]?.[0] ?? 0);
     const all = gs.reduce((a, b) => a + b, 0);
     return all > 0 ? (100 * Math.max(...gs)) / all : NaN;
   }).filter(Number.isFinite);

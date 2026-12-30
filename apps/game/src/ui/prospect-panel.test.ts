@@ -47,6 +47,9 @@ function open(json: string) {
   const app = {
     client: {
       get: async (view: unknown) => { asked.push(view); return r.call({ type: 'get', view } as never); },
+      interview: async (prospect: string, key: string, check?: boolean) =>
+        r.call<ProspectPanelView>({ type: 'interview', prospect, key, check }),
+      startDraft: async () => r.call({ type: 'startDraft' }),
       star: async (id: string) => r.call({ type: 'star', prospect: id } as never),
       sendScout: async (id: string, focus?: string) => r.call({ type: 'sendScout', prospect: id, ...(focus === undefined ? {} : { focus }) } as never),
       setSendFocus: async (id: string, focus: string | null) => r.call({ type: 'setSendFocus', prospect: id, focus } as never),
@@ -334,4 +337,218 @@ describe('words', () => {
       for (const el of r.querySelectorAll('[aria-label], [title]')) expect((el.getAttribute('aria-label') ?? '') + (el.getAttribute('title') ?? '')).not.toMatch(/club/i);
     }
   });
+});
+
+describe('draft interviews', () => {
+  it('keeps the exchange on the board and profile without changing a report or the source save', async () => {
+    const { call } = open(midSeason);
+    const board = call<DraftBoardView>({ type: 'get', view: { kind: 'draftBoard' } });
+    const player = board.rows.find(r => !r.real && !r.scouted)!;
+    const view = call<ProspectPanelView>({ type: 'get', view: { kind: 'prospectPanel', id: player.id } });
+    expect(view.interviewYear).toBe(board.year);
+    expect(view.report).toBeNull();
+    const save = () => call<string>({ type: 'get', view: { kind: 'save' } });
+    const before = save();
+    // Keep the source untouched. Only the copy that receives the answers may
+    // differ, and only in its private transcript. Reopen it before the profile.
+    const copy = open(before);
+    const panel = (card: boolean, v = view) => prospectPanel(v, {
+      card, onAsk: async () => null, onStar: async () => {}, onSend: async () => {},
+      onInterview: key => copy.app.client.interview(player.id, key),
+    });
+    const pickTab = (root: HTMLElement) => click(root.querySelector('[data-tab="interview"]')!);
+    const first = panel(false);
+    await pickTab(first);
+    expect(first.querySelector('.pp-ask')).toBeNull();
+    const question = first.querySelector('.draft-interview button')!;
+    await click(question);
+    const reply = first.querySelector('.interview-reply')!.textContent!;
+    expect(reply).toContain(player.name);
+    expect(reply).toContain(question.textContent);
+    const next = first.querySelector('.draft-interview button')!;
+    await click(next);
+    const saved = copy.call<string>({ type: 'get', view: { kind: 'save' } });
+    const written = JSON.parse(saved);
+    expect(written.talk.interviews).toHaveLength(1);
+    expect(written.talk.interviews[0].turns).toHaveLength(2);
+    delete written.talk.interviews;
+    expect(JSON.stringify(written)).toEqual(before);
+    const loaded = open(saved);
+    const again = loaded.call<ProspectPanelView>({ type: 'get', view: { kind: 'prospectPanel', id: player.id } });
+    expect(again.report).toBeNull();
+    expect(again.row.interviewed).toBe(true);
+    expect(again.interview?.turns).toEqual(view.interview?.turns);
+    const profile = panel(true, again);
+    await pickTab(profile);
+    expect(profile.querySelector('details')!.textContent).toContain(reply);
+    expect(profile.querySelector('.interview-reply')!.textContent).toContain(next.textContent);
+    expect(profile.querySelector('.draft-interview')!.textContent).not.toMatch(/null|undefined|OVR|potential/i);
+    expect(save()).toEqual(before);
+  });
+
+  it('keeps the interview private and only asks the assigned scout on a separate click', async () => {
+    const { app, call } = open(midSeason);
+    const board = call<DraftBoardView>({ type: 'get', view: { kind: 'draftBoard' } });
+    const id = board.rows.find(r => !r.real && r.scouted)!.id;
+    const view = call<ProspectPanelView>({ type: 'get', view: { kind: 'prospectPanel', id } });
+    const sent: string[] = [];
+    const routes: string[] = [];
+    app.go = hash => { routes.push(hash); };
+    app.client.talkAsk = async prospect => {
+      sent.push(prospect);
+      return call({ type: 'talkAsk', prospect });
+    };
+    const profile = async () => {
+      const root = await page(prospectPage, app, [id]);
+      await click(root.querySelector('[data-tab="interview"]')!);
+      return root;
+    };
+    const root = await profile();
+    await click(root.querySelector('.draft-interview button')!);
+    const reply = root.querySelector('.interview-reply')!.textContent;
+    expect(sent).toEqual([]);
+    const ask = root.querySelector('.pp-ask')!;
+    expect(ask.textContent).toBe('Ask ' + view.ask!.last);
+    await click(ask);
+    expect(sent).toEqual([id]);
+    expect(routes).toEqual(['#/talk/' + encodeURIComponent(view.ask!.who)]);
+    const back = await profile();
+    expect(back.querySelector('.interview-reply')!.textContent).toBe(reply);
+    expect(sent).toEqual([id]);
+    app.client.talkAsk = async () => ({ summary: app.summary!, refused: 'On a trip' });
+    await click(back.querySelector('.pp-ask')!);
+    expect(back.querySelector('.pp-ask-status')!.textContent).toBe('On a trip');
+    expect(back.querySelector('.interview-reply')!.textContent).toBe(reply);
+    expect(routes).toHaveLength(1);
+    const noCallback = prospectPanel(view, { onStar: async () => {}, onSend: async () => {} });
+    await click(noCallback.querySelector('[data-tab="interview"]')!);
+    expect(noCallback.querySelector('.pp-ask')).toBeNull();
+  });
+
+  it('checks the subject once with the named scout, rejects a stale request and updates the trip on both panels', async () => {
+    const { app, call, handler } = open(midSeason);
+    const routes: string[] = [];
+    app.go = hash => { routes.push(hash); };
+    const board = call<DraftBoardView>({ type: 'get', view: { kind: 'draftBoard' } });
+    const id = board.rows.find(r => !r.real && !r.scouted && !r.sent)!.id;
+    const a = await page(prospectPage, app, [id]);
+    await click(a.querySelector('[data-tab=interview]')!);
+    const first = a.querySelector<HTMLButtonElement>('[data-act=question]')!;
+    first.click();
+    first.click();
+    await flush();
+    const view = call<ProspectPanelView>({ type: 'get', view: { kind: 'prospectPanel', id } });
+    expect(view.interview!.turns).toHaveLength(1);
+    const turn = view.interview!.turns[0]!;
+    expect(a.querySelector('time')!.textContent).toBe(turn.date);
+    const check = view.interview!.check!;
+    const send = a.querySelector<HTMLButtonElement>('[data-act=check-interview]')!;
+    expect(send.textContent).toBe(check.label);
+    expect(routes).toEqual([]);
+    expect(handler.state()!.sent ?? []).not.toContain(id);
+
+    const b = await page(prospectPage, app, [id]);
+    await click(b.querySelector('[data-tab=interview]')!);
+    await click(send);
+    expect(routes).toEqual(['#/talk/' + encodeURIComponent(check.who)]);
+    expect(handler.state()!.sentFor?.[id]).toBe(turn.focus);
+    const messages = () => handler.state()!.talk!.messages.filter(m => m.interviewCheck && m.prospect?.id === id);
+    expect(messages()).toHaveLength(1);
+    expect(messages()[0]?.who).toBe(check.who);
+    expect(messages()[0]?.text).toContain(turn.subject);
+    expect(messages()[0]?.text).not.toContain(turn.reply);
+    await click(b.querySelector('[data-act=check-interview]')!);
+    expect(b.querySelector('.draft-interview [role=status]')!.textContent).toBe('Scout unavailable');
+    expect(routes).toHaveLength(1);
+    expect(messages()).toHaveLength(1);
+    for (const root of [a, b]) {
+      expect(root.querySelector('[data-act=check-interview]')).toBeNull();
+      expect(root.querySelector('.interview-reply')!.textContent).toContain(turn.reply);
+      await click(root.querySelector('[data-tab=report]')!);
+      expect(root.querySelector('[data-act=sent]')).not.toBeNull();
+    }
+  });
+
+  it('uses actual goalie shots and opponents, never giving a drafted or real prospect a scripted voice', async () => {
+    const { call } = open(midSeason);
+    const board = call<DraftBoardView>({ type: 'get', view: { kind: 'draftBoard' } });
+    const goalie = board.rows.find(r => r.position === 'G' && !r.real && r.gp > 0)!;
+    const view = call<ProspectPanelView>({ type: 'get', view: { kind: 'prospectPanel', id: goalie.id } });
+    const panel = (v: ProspectPanelView) => prospectPanel(v, { onStar: async () => {}, onSend: async () => {} });
+    const root = panel(view);
+    await click(root.querySelector('[data-tab="interview"]')!);
+    const questions = root.querySelector('.draft-interview')!.textContent!;
+    expect(view.games.some(g => g.sa && questions.includes(g.sa + ' shots against ' + g.opponent))).toBe(true);
+    expect(panel({ ...view, real: true }).querySelector('[data-tab="interview"]')).toBeNull();
+    expect(panel({ ...view, row: { ...view.row, club: 'VAN' } }).querySelector('[data-tab="interview"]')).toBeNull();
+  });
+});
+
+describe('pre-draft meetings', () => {
+  it('lets you interview before or after the lottery without starting pick one, then only read the notes', async () => {
+    const { forgetSelections } = await import('./prospects');
+    const { lotteryPage } = await import('./lottery');
+    const { clearClock } = await import('../draft-clock');
+    const { runningSeconds, rivalNow, syncDraftClock } = await import('./draft-clock');
+    clearClock();
+    forgetSelections();
+    syncDraftClock(null);
+    try {
+      const { app, call, handler } = open(closed);
+      const draft = () => handler.state()!.draft!;
+      const address = 'a[href="#/draft/interviews"]';
+      const board = await page(draftPage, app);
+      expect(board.querySelector(address)).not.toBeNull();
+      const lottery = await page(lotteryPage, app);
+      expect(lottery.querySelector(address)).not.toBeNull();
+      const early = await page(draftPage, app, ['interviews']);
+      expect(early.querySelector('a[href="#/lottery"]')).not.toBeNull();
+      expect(early.querySelector('.clock,.picks-strip,[data-act=draft]')).toBeNull();
+      const candidate = rows(early)[0]!;
+      await click(candidate.querySelector('a.plink')!);
+      const question = early.querySelector('.draft-interview button')!;
+      await click(question);
+      expect(candidate.querySelector('.met-prospect')).not.toBeNull();
+      await click(lottery.querySelector('[data-act=reveal-all]')!);
+      expect(lottery.querySelector(address)).not.toBeNull();
+      const ready = await page(draftPage, app, ['interviews']);
+      expect(ready.querySelector('.pre-draft-link')!.textContent).toBe('Start draft');
+      expect(ready.querySelector('.interview-reply')!.textContent).toContain(question.textContent);
+      const follow = ready.querySelector('.draft-interview button')!;
+      await click(follow);
+      expect(runningSeconds()).toBeNull();
+      expect(rivalNow()).toBeNull();
+      expect(draft().at).toBe(0);
+      const live = await page(draftPage, app);
+      expect(live.querySelector(address)).toBeNull();
+      const savedAtFirstPick = call<string>({ type: 'get', view: { kind: 'save' } });
+      const resumed = open(savedAtFirstPick);
+      forgetSelections();
+      clearClock();
+      syncDraftClock(null);
+      const back = await page(prospectPage, resumed.app, [candidate.dataset.id!]);
+      await click(back.querySelector('[data-tab=interview]')!);
+      expect(back.querySelector('.interview-reply')!.textContent).toContain(follow.textContent);
+      expect(back.querySelector('.draft-interview button')).toBeNull();
+      expect((await page(lotteryPage, resumed.app)).querySelector(address)).toBeNull();
+      expect((await page(lotteryPage, app)).querySelector(address)).toBeNull();
+      await click(live.querySelector('tr[data-id="' + candidate.dataset.id + '"] a.plink')!);
+      const notes = live.querySelector('[data-tab=interview]')!;
+      expect(notes.textContent).toBe('Notes');
+      await click(notes);
+      expect(live.querySelector('.interview-reply')!.textContent).toContain(follow.textContent);
+      expect(live.querySelector('.draft-interview button')).toBeNull();
+      expect((await page(draftPage, app, ['interviews'])).querySelector('.pre-draft-head')).toBeNull();
+      call({ type: 'draftSim', until: 'next' });
+      forgetSelections();
+      const active = call<DraftBoardView>({ type: 'get', view: { kind: 'draftBoard' } });
+      const another = active.rows.find(row => !row.real)!;
+      const profile = await page(prospectPage, app, [another.id]);
+      expect(profile.querySelector('[data-tab=interview]')).toBeNull();
+    } finally {
+      clearClock();
+      syncDraftClock(null);
+      forgetSelections();
+    }
+  }, 30000);
 });

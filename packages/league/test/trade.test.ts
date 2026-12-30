@@ -2,11 +2,12 @@
 import prospectsJson from '@hockey/data/prospects.json';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
-  clubUnits, coachSetup, draftSim, skaterTotals, goalieTotals, loadFromJson, newLeague, openSummer, saveToJson, setDraftAuto, simDay, simUntil, startNextSeason, marketSim,
+  closeSeason, clubUnits, coachSetup, draftSim, skaterTotals, goalieTotals, loadFromJson, newLeague, openSummer, saveToJson, setDraftAuto, simDay, simUntil, startNextSeason, marketSim,
   type ClubState, type Deal, type LeaguePlayer, type LeagueState, type ProspectsFile,
 } from '../src/index';
 import { lockKey } from '../src/coach';
-import { ordinal, seasonLines } from '../src/careers';
+import { ordinal, seasonLines, seasonSplits } from '../src/careers';
+import { teamParts } from '../src/stats';
 import { nextSeasonLabel } from '../src/labels';
 import { releaseWithDeadMoney, buyOutOf, capNext, gmHeld, upperFor, nextUpper } from '../src/market';
 import { ownerOf, picksOf } from '../src/picks';
@@ -576,6 +577,39 @@ describe('carrying a trade out', () => {
     const s3 = makeTrade(summer, deal('VAN', takerOf(summer, menOf(summer, 'VAN', 'F')[0]!), [asP(menOf(summer, 'VAN', 'F')[0]!)]));
     const mid = menOf(summer, 'VAN', 'F')[0]!.id;
     expect(s3.stats.regular.skaters[mid]).toEqual(summer.stats.regular.skaters[mid]);
+  });
+
+  it("a traded man's season splits by team: each team's part, the parts add up to his season, and the closed season keeps one line a team", () => {
+    const played = simUntil(mk(), fakeSim(), { date: addDays(st.start, 50) });
+    const m = club(played, 'VAN').players.find((p) => plain(p) && groupOf(p.position) === 'F' && (played.stats.regular.skaters[p.id]?.gp ?? 0) >= 15 && p.overall >= 78)!;
+    const before = played.stats.regular.skaters[m.id]!;
+    const to = takerOf(played, m);
+    const s1 = makeTrade(played, deal('VAN', to, [asP(m)]));
+    expect(s1.stats.regular.skaters[m.id]!.parts).toEqual([{ ...Object.fromEntries(Object.entries(before).filter(([k]) => k !== 'teams' && k !== 'parts')), club: 'VAN' }]);
+    let s = s1;
+    const start = s.records[to]!.gp;
+    let guard = 0;
+    while (s.records[to]!.gp < start + 6 && guard++ < 40) s = simDay(s, fakeSim());
+    const row = s.stats.regular.skaters[m.id]!;
+    const parts = teamParts(row);
+    expect(parts.map((x) => x.club)).toEqual(['VAN', to]);
+    expect(parts[0]!.gp).toBe(before.gp);
+    expect(parts[1]!.gp).toBe(row.gp - before.gp);
+    expect(parts[1]!.gp).toBeGreaterThan(0);
+    for (const k of ['gp', 'g', 'a', 'pm', 'pim', 's', 'toi', 'hits', 'blk'] as const) expect(parts[0]![k] + parts[1]![k]).toBe(row[k]);
+    const lines = seasonSplits(s)[m.id]!;
+    expect(lines.map((l) => l[1])).toEqual(['VAN', to]);
+    expect(lines[0]![2] + lines[1]![2]).toBe(seasonLines(s)[m.id]!.r[0]![2]);
+    // A man never traded has no parts and no split lines.
+    const stay = club(s, 'VAN').players.find((p) => (s.stats.regular.skaters[p.id]?.gp ?? 0) > 0)!;
+    expect(teamParts(s.stats.regular.skaters[stay.id]!)).toEqual([]);
+    expect(seasonSplits(s)[stay.id]).toBeUndefined();
+    // The closed season keeps the split lines beside the one combined line.
+    const closed = closeSeason(simUntil(s, fakeSim(), 'end'));
+    const kept = closed.careerSplits![m.id]!;
+    expect(kept.map((l) => l[1])).toEqual(['VAN', to]);
+    expect(kept[0]![2] + kept[1]![2]).toBe(closed.careers![m.id]!.r.at(-1)![2]);
+    expect(closed.careers![m.id]!.r.at(-1)![1]).toBe(`VAN,${to}`);
   });
 
   it('a man traded twice keeps one row under his third team, and a goalie follows too', () => {

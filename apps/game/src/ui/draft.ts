@@ -11,12 +11,14 @@ import { PACES, pace, setPace } from '../draft-clock';
 import { bandClock, bandRival, exclusiveDraft, paceChanged, setClockRepaint, syncDraftClock } from './draft-clock';
 import { autosave } from '../store';
 import { runDraft } from './lottery';
+import { canMeetClass, closeInterviews, interviewLink } from './draft-interview';
 import { askLines, writing } from './talk';
 import { waitMark } from './voice-wait';
 import { newBoardState, prospectBoard, prospectHref } from './prospects';
 import type { Column } from './table';
 import type { ProspectRow } from '../protocol';
 
+const interviewState = newBoardState({ key: 'rank', desc: false });
 const state = newBoardState({ key: 'rank', desc: false });
 const rd = (r: { round: number; overall: number }): string => `Round ${r.round} · Pick ${r.overall}`;
 
@@ -122,7 +124,27 @@ export function keepPicksScroll(old: HTMLElement | null, fresh: HTMLElement | nu
   fresh.scrollTop = old.scrollTop + Math.max(0, fresh.scrollHeight - old.scrollHeight);
 }
 
-export async function draftPage(app: App, root: HTMLElement): Promise<void> {
+export async function draftPage(app: App, root: HTMLElement, args: string[] = []): Promise<void> {
+  const board = await app.client.get({ kind: 'draftBoard' });
+  if (args[0] === 'interviews' && canMeetClass(board)) {
+    // This visit must neither start the first clock nor mark draft-table comments heard.
+    const candidates = board.rows.filter(r => !r.real && r.club === null);
+    const day = board.day;
+    const next: [string, string] = !day ? ['#/draft', 'Draft board'] : day.lottery.length < day.lotteryOf
+      ? ['#/lottery', 'Draft lottery'] : ['#/draft', 'Start draft'];
+    root.replaceChildren(
+      h('div', { class: 'page-head pre-draft-head' },
+        h('div', { class: 'head-title' }, h('h1', null, 'Draft interviews'), h('span', { class: 'draft-year num' }, String(board.year))),
+        h('a', { class: 'btn primary pre-draft-link', href: next[0] }, next[1])),
+      prospectBoard(app, candidates, interviewState, { mode: 'rank', startInterview: true,
+        leagues: [...new Set(candidates.map(r => r.league))].sort() }));
+    return;
+  }
+  if (args[0] === 'interviews') app.replaceAddress?.('#/draft', root);
+  if (board.day?.at === 0 && board.day.onClock && !board.day.interviewsClosed && app.client.startDraft) {
+    await app.client.startDraft();
+    if (app.summary !== null) void autosave(app.summary);
+  }
   let busy = false;
   let painted = false;
   let openPanel: (id: string) => void = () => {};
@@ -134,6 +156,7 @@ export async function draftPage(app: App, root: HTMLElement): Promise<void> {
     let y = 0;
     try { y = window.scrollY; } catch { /* no window */ }
     const day = v.day;
+    if (day && (day.onClock || day.at > 0 || day.done)) closeInterviews(v.year);
     syncDraftClock(day, Date.now(), true);
     const mineOnClock = day !== undefined && !day.done && day.onClock !== null && day.onClock.mine;
     const redraw = (b: DraftBoardView): void => paint(b);
@@ -154,7 +177,7 @@ export async function draftPage(app: App, root: HTMLElement): Promise<void> {
     const voices = voicesBand(said, (id) => openPanel(id));
     const oldBox = root.querySelector<HTMLElement>('.picks');
     root.replaceChildren(...[
-      h('div', { class: 'page-head' }, h('div', { class: 'head-title' }, h('h1', null, 'Draft'), h('span', { class: 'draft-year num' }, String(v.year))), picksStrip(v.picks)),
+      h('div', { class: 'page-head' }, h('div', { class: 'head-title' }, h('h1', null, 'Draft'), h('span', { class: 'draft-year num' }, String(v.year))), canMeetClass(v) ? interviewLink() : null, picksStrip(v.picks)),
       day === undefined ? null : clockBand(app, day, act, () => { void app.client.get({ kind: 'draftBoard' }).then((b) => paint(b)); }),
       voices,
       panel,
@@ -173,5 +196,5 @@ export async function draftPage(app: App, root: HTMLElement): Promise<void> {
     painted = true;
   };
   setClockRepaint(paint, root);
-  paint(await app.client.get({ kind: 'draftBoard' }));
+  paint(board);
 }

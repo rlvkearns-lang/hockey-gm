@@ -5,6 +5,9 @@
  * is retooling or rebuilding); a modified clause names ten teams he will not go to, drawn once for the contract from the stream `trade:list:<last season>`.
  * Nothing else draws from a stream. States are replaced, never edited.
  */
+import { seasonDay as tradeStamp } from './season-day';
+import { prepareReserves } from './medical-roster';
+import { settleRoles } from './role-promise';
 import { ordinal } from './careers';
 import { streamOf } from './growth';
 import { firstYear } from './labels';
@@ -40,17 +43,7 @@ export function deadlineDay(st: LeagueState): number {
   return march + ((5 - weekday + 7) % 7) - dayNumber(st.start);
 }
 
-/**
- * The day the trade rules count by: in the season `st.day`; in the summer `st.day` plus the summer days gone by (the market's re-signing days, then its free-agency days), so it never goes
- * backwards through a summer and a new summer day is a new day for the memory of refusals and the thirty days a man is held.
- */
-export function tradeStamp(st: LeagueState): number {
-  if (st.offseason === null) return st.day;
-  const m = st.market;
-  if (m === undefined) return st.day;
-  const days = m.step === 'resign' ? m.day : m.step === 'fa' ? TUNING.market.resign.days + m.day : m.step === 'done' ? TUNING.market.resign.days + TUNING.market.fa.days : 0;
-  return st.day + days;
-}
+export { tradeStamp };
 
 /** Where on the calendar the state is, for the record of a trade: the season, the summer's draft (from its opening until the re-signing window), the re-signing days, the free-agency days, the completion. */
 export function tradeStep(st: LeagueState): NonNullable<TradeRecord['step']> {
@@ -387,6 +380,12 @@ export function makeTrade(st: LeagueState, deal: Deal): LeagueState {
     let regular = st.stats.regular, playoffs = st.stats.playoffs;
     for (const m of men) { regular = followBook(regular, m.p.id, m.receiver); playoffs = followBook(playoffs, m.p.id, m.receiver); }
     out = { ...out, stats: { regular, playoffs } };
+    // A trade can leave a team short before its next game. Lines must
+    // show the same replacement the coach will have available then.
+    if (out.health) {
+      out = { ...out, health: { ...out.health, reserves: { ...out.health.reserves } } };
+      for (const team of out.clubs) if (team.id === deal.from || team.id === deal.to) prepareReserves(out, team);
+    }
   }
 
   // The news: one item for each team, and the GM's holes (in the summer with the summer's holes).
@@ -408,7 +407,7 @@ export function makeTrade(st: LeagueState, deal: Deal): LeagueState {
   }
   const gone = new Set(moves.flatMap((m) => (m.kind === 'player' ? [m.p.id] : m.kind === 'prospect' ? [m.pr.id] : [])));
   return {
-    ...out,
+    ...(out.talk?.roles?.some(r => !r.outcome && gone.has(r.id)) ? settleRoles(out) : out),
     news: news.news,
     trade: { ...trade, picks: ownedPicks, got, done: [...trade.done, record].slice(-D.record), block: trade.block.filter((id) => !gone.has(id)), next: trade.next + 1 },
   };

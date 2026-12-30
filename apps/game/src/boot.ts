@@ -1,3 +1,6 @@
+import { inkOn } from './format';
+import { initAppearance, settingsPage } from './ui/settings';
+import { notifications } from './ui/notifications';
 /**
  * The page: starts the league engine (a worker, or the in-thread fallback), restores the autosave, draws the top bar
  * and routes the hash to a page. `boot` builds everything inside one call, so the tests can boot a page per test.
@@ -9,7 +12,7 @@ import type { Summary } from './protocol';
 import { autosave, loadAutosave, resetStorageCheck, storageAvailable } from './store';
 import type { App, Page } from './ui/app';
 import { boxScorePage } from './ui/box-score';
-import { clear, clubName, h, setClubTags } from './ui/dom';
+import { clear, clubTag, clubName, h, isPlainClick, setClubTags } from './ui/dom';
 import { homePage } from './ui/home';
 import { menuPage } from './ui/menu';
 import { NAV, topBar } from './ui/nav';
@@ -31,7 +34,7 @@ import { freeAgentsPage } from './ui/free-agents';
 import { lotteryPage } from './ui/lottery';
 import { forgetSelections, prospectsPage } from './ui/prospects';
 import { forgetStaffForm, staffPage } from './ui/staff';
-import { talkPage } from './ui/talk';
+import { showScoutThreads, talkPage } from './ui/talk';
 import { tradesPage } from './ui/trades';
 import { clearClock } from './draft-clock';
 import { dropRivalWait, holdForGame, releaseGame, showClock, startDraftClock, syncFromWorker } from './ui/draft-clock';
@@ -67,19 +70,25 @@ const ROUTES: Record<string, Page> = {
   trades: tradesPage,
   prospect: prospectPage,
   playoffs: playoffsPage,
+  settings: settingsPage,
   saves: savesPage,
   offseason: offseasonPage,
   menu: menuPage,
 };
 /** The nav item a route sits under. */
 const NAV_OF: Record<string, string> = { game: 'schedule', offseason: 'home' };
-/** The rail entry a route sits under; a prospect card sits under the page he was opened from (a team's Prospects, else the Draft board). */
-const navFor = (r: string, from: { hash: string } | null | undefined): string => (r === 'prospect' ? (from?.hash.startsWith('#/prospects') === true ? 'prospects' : 'draft') : NAV_OF[r] ?? r);
+/** Player profiles keep the section they were opened from, including nested trade pickers. */
+function navFor(route: string, from: { hash: string } | null | undefined): string {
+  const origin = from?.hash.split('/')[1];
+  if (route === 'prospect') return origin === 'prospects' ? 'prospects' : 'draft';
+  const section = route === 'player' && origin ? origin : route;
+  return NAV_OF[section] ?? section;
+}
 const TITLES: Record<string, string> = {
   home: 'Home', standings: 'Standings', schedule: 'Calendar', game: 'Box score', roster: 'Team', club: 'Team', lines: 'Lines', tactics: 'Tactics', menu: 'Menu',
-  player: 'Player', stats: 'Stats', records: 'Records', playoffs: 'Playoffs', saves: 'Saves', new: 'New game', offseason: 'Off-season', draft: 'Draft', lottery: 'Draft lottery', prospects: 'Prospects', prospect: 'Prospect', staff: 'Staff', talk: 'Talk', trades: 'Trades', contracts: 'Contracts', 'free-agents': 'Free agents',
+  player: 'Player', stats: 'Stats', records: 'Records', playoffs: 'Playoffs', settings: 'Settings', saves: 'Saves', new: 'New game', offseason: 'Off-season', draft: 'Draft', lottery: 'Draft lottery', prospects: 'Prospects', prospect: 'Prospect', staff: 'Staff', talk: 'Talk', trades: 'Trades', contracts: 'Contracts', 'free-agents': 'Free agents',
 };
-const NEEDS_NO_GAME = new Set(['new', 'saves', 'menu']);
+const NEEDS_NO_GAME = new Set(['new', 'saves', 'menu', 'settings']);
 
 export type BootOptions = { file: LeagueFile; careers?: CareersFile; prospects?: ProspectsFile; records?: RecordsFile; comps?: CompsFile; picks?: PicksFile; makeWorker?: () => Worker; startTimeoutMs?: number; root?: HTMLElement };
 
@@ -92,8 +101,13 @@ export async function boot(opts: BootOptions): Promise<() => void> {
   const statusHome = h('div', { class: 'status-home' }, statusEl);
   /** The home takes room only while there is something to say. */
   const syncStatusHome = () => statusHome.classList.toggle('has-status', statusEl.parentElement === statusHome && statusEl.textContent !== '');
-  const setStatusText = (text: string) => { statusEl.textContent = text; syncStatusHome(); };
+  const setStatusText = (text: string) => {
+    statusEl.textContent = text;
+    statusEl.classList.toggle('sr-only', /^Played \d+ games? in /.test(text));
+    syncStatusHome();
+  };
   const noticeEl = h('div', { class: 'notice', hidden: true });
+  const notices = notifications();
   const engineEl = h('div', { class: 'notice engine', role: 'status', hidden: true });
   resetStorageCheck();
   let restoring = false;
@@ -105,6 +119,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     },
     // A new game or a loaded save forgets the draft clock; the autosave read when the page opens does not (a reload keeps the clock).
     // A load or new game that fails or is refused leaves the game as it was: the clock reads draft day from the worker again and goes on.
+    onVoice: () => { if (app.summary) void autosave(app.summary); },
     onGameSent: holdForGame, onGameEnd: () => { releaseGame(); void syncFromWorker(app); },
     onGame: () => { forgetSelections(); forgetStaffForm(); dropRivalWait(); if (!restoring) { clearClock(); trail = emptyTrail(); stepping = null; } },
     onDead: () => {
@@ -132,13 +147,36 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     storage: false,
     busy: false,
     from: null,
-    setSummary(s: Summary | null) { app.summary = s; cards.invalidate(); const r = parse().route; bar.update(s, navFor(r, app.from)); void syncTickers(); void syncFromWorker(app); },
+    onTalkRead: notices.readTalk,
+    setSummary(s: Summary | null) {
+      const prior = app.summary;
+      app.summary = s;
+      if (!s || !prior || s.userClub !== prior.userClub || s.seed !== prior.seed ||
+          s.season !== prior.season || s.date !== prior.date || ['saves', 'new'].includes(parse().route)) notices.clear();
+      else notices.sync(s.unread, s.trade?.offers ?? 0);
+      const primary = s && clubTag(s.userClub)?.colour;
+      const palette = document.documentElement.style;
+      if (s && primary) document.documentElement.dataset.teamTheme = s.userClub;
+      else delete document.documentElement.dataset.teamTheme;
+      if (primary) {
+        palette.setProperty('--team', primary);
+        palette.setProperty('--team-ink', inkOn(primary));
+      } else {
+        palette.removeProperty('--team');
+        palette.removeProperty('--team-ink');
+      }
+      cards.invalidate(); const r = parse().route; bar.update(s, navFor(r, app.from)); void syncTickers(); void syncFromWorker(app); },
     refresh: () => { void route(); },
     sim: (stop) => sim(stop),
     startSeason: () => startSeason(),
     go(hash: string) {
+      const previous = location.hash;
       if (!stuck) { try { location.hash = hash; } catch { /* the host refused */ } }
-      if (location.hash !== hash) { stuck = true; shown = hash; void route(); }
+      if (location.hash !== hash) { stuck = true; shown = hash; void route(); return true; }
+      if (previous !== hash) {
+        requestedHash = location.hash;
+        return true;
+      }
     },
     replaceAddress(hash: string, owner: HTMLElement) {
       // The address says which team the Trades page shows, so Back from a player's page lands on the deal as he left it.
@@ -171,6 +209,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
 
   async function sim(stop: SimStop): Promise<void> {
     if (app.busy || app.summary === null) return;
+    notices.clear();
     app.busy = true;
     cards.hide();
     bar.setBusy(true);
@@ -181,6 +220,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     try {
       const r = await app.client.sim(stop, (done, total) => bar.progress(done, total));
       app.setSummary(r.summary);
+      if (r.alerts && !stopped) notices.show(r.alerts, r.summary.trade?.offers ?? 0);
       app.status(r.played === 0 ? (r.summary.phase === 'done' ? 'Season over' : '') : `Played ${r.played} game${r.played === 1 ? '' : 's'} in ${r.ms < 1000 ? `${r.ms} ms` : `${(r.ms / 1000).toFixed(1)} s`}.`);
       void autosave(r.summary);
       // Play next game: he has just played it, so show its box score. The other buttons stay where they are.
@@ -286,7 +326,10 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     const page = ROUTES[r] ?? newGamePage;
     if (r !== 'player' && r !== 'prospect' && r !== 'new') {
       const label = r === 'club' ? 'Roster' : NAV.find((n) => n.route === r)?.label ?? TITLES[r] ?? r;
-      app.from = { hash: `#/${[r, ...args].join('/')}`, label };
+      // Keep open benches and unsent terms through a profile detour.
+      // A fresh visit gets its own identity.
+      const hash = `#/${[r, ...args].join('/')}`;
+      if ((r !== 'contracts' && r !== 'free-agents' && r !== 'lines') || app.from?.hash !== hash) app.from = { hash, label };
     }
     const where = [r, ...args].join('/');
     const man = r === 'player' || r === 'prospect';
@@ -326,11 +369,19 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     if (man) { const cur = trail.list[trail.at]; if (cur !== undefined) { const list = trail.list.slice(); list[trail.at] = { ...cur, from: app.from ?? null }; trail = { ...trail, list }; } }
     clear(main);
     main.append(root);
+    bar.placeSocial(root.querySelector('.home-jumps'));
     showClock(); // the call band follows the page: gone on the Draft page, back off it
     syncStatusHome(); // a page that took the status line into its own row leaves the home empty
     document.title = `${TITLES[r] ?? 'Hockey GM'} · Hockey GM`;
     if (stepped !== null) { try { window.scrollTo(0, stepped.scroll); } catch { /* not every host scrolls */ } }
-    else if (!keepScroll) { try { window.scrollTo(0, 0); } catch { /* not every host scrolls */ } }
+    else if (!keepScroll) {
+      try {
+        window.scrollTo(0, 0);
+        // A new conversation starts at its latest message, once both panes are mounted.
+        // Back/Forward restore the previous position instead, even when it was zero.
+        root.querySelector('[data-open-at-end]')?.lastElementChild?.scrollIntoView?.({ block: 'end' });
+      } catch { /* not every host scrolls */ }
+    }
     if (stepped !== null && !reducedMotion()) {
       // Back enters from the left, forward from the right (the CSS drops the motion under reduced motion).
       const cls = stepped.dir < 0 ? 'slide-back' : 'slide-fwd';
@@ -339,7 +390,14 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     }
     if (moved && drawn !== null) {
       const h1 = root.querySelector('h1');
-      if (h1 !== null) { h1.setAttribute('tabindex', '-1'); try { h1.focus({ preventScroll: true }); } catch { /* ignore */ } }
+      if (h1 !== null) {
+        h1.setAttribute('tabindex', '-1');
+        // The new header is usable while the worker loads the page. Keep
+        // focus in Advance or Tickers if the user got there in the meantime.
+        if (!bar.el.querySelector('.advance:is([open], :focus-within), .ticker-toggle:focus, #ticker-panel:focus-within')) {
+          try { h1.focus({ preventScroll: true }); } catch { /* ignore */ }
+        }
+      }
     }
     drawn = where;
     shownRoot = root;
@@ -349,14 +407,44 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     if (asked !== null && asked.owner === root) setAddress(asked.hash);
   }
   let drawn: string | null = null;
+  let requestedHash: string | null = null;
 
-  const onHash = () => { shown = null; void route(); };
+  const onHash = () => {
+    shown = null;
+    const linked = requestedHash === location.hash;
+    requestedHash = null;
+    // Reuse the original source step on native Back. Adding it again would
+    // make the next in-game Back reopen the profile instead of leaving the list.
+    const profileBack = (drawn?.startsWith('player/') || drawn?.startsWith('prospect/')) &&
+      (location.hash.startsWith('#/trades/add/') || (!linked && location.hash === app.from?.hash));
+    const log = drawn?.startsWith('game/') && location.hash.startsWith('#/player/') && location.hash.endsWith('/game-log');
+    // Back from a teammate or club restores the profile's original return
+    // link. Explicitly choosing that player on the roster starts a new visit.
+    const teamReturn = !linked && location.hash.startsWith('#/player/') &&
+      (drawn?.startsWith('club/') || drawn?.startsWith('player/'));
+    const prospectReturn = !linked && location.hash.startsWith('#/prospect/') &&
+      (drawn?.startsWith('club/') || drawn?.startsWith('talk/'));
+    // A pick's original team opens a roster, where the GM may also visit
+    // special teams. Native Back should unwind each of those visits once.
+    const rosterReturn = !linked && drawn?.startsWith('club/') &&
+      (location.hash.startsWith('#/club/') || /^#\/trades(?:\/|$)/.test(location.hash));
+    if (stepping === null && (profileBack || log || teamReturn || prospectReturn || rosterReturn) &&
+        trail.list[trail.at - 1]?.where === location.hash.slice(2)) {
+      stepTrail(-1);
+    }
+    void route();
+  };
   // In-page links go through app.go, so they work where the host will not change the address.
   const onClick = (e: MouseEvent) => {
     const a = (e.target as Element | null)?.closest?.('a[href^="#/"]');
-    if (a === null || a === undefined || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (a === null || a === undefined || !isPlainClick(e)) return;
     e.preventDefault();
     const href = a.getAttribute('href')!;
+    // A native tap can run the dismissal microtask before this event reaches document.
+    if (href === '#/talk' && e.composedPath().includes(notices.el)) {
+      showScoutThreads(app);
+      if (parse().route === 'talk' && !parse().args.length) { app.refresh(); return; }
+    }
     // A page's own back link that points at the step right behind this one steps back, as a swipe does: no new step is added.
     if (a.closest('p.back') !== null && !app.busy && trail.at > 0 && trail.list[trail.at - 1]?.where === href.replace(/^#\/?/, '')) { stepTrail(-1); return; }
     app.go(href);
@@ -365,7 +453,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
   async function start(): Promise<void> {
     (opts.root ?? document.body).append(
       h('a', { class: 'skip', href: '#main', onclick: (e: Event) => { e.preventDefault(); main.focus(); } }, 'Skip to content'),
-      bar.rail, bar.el, bar.bbar, engineEl, noticeEl, statusHome, main);
+      bar.rail, bar.el, bar.bbar, engineEl, noticeEl, statusHome, main, notices.el);
     bar.update(null, '');
     main.append(h('p', { class: 'muted loading' }, 'Loading the league…'));
     try {
@@ -384,9 +472,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     const auto = await loadAutosave();
     if (auto !== null) {
       restoring = true;
-      try { app.summary = await app.client.load(auto.json); } catch { app.summary = null; } finally { restoring = false; }
-      void syncTickers();
-      void syncFromWorker(app);
+      try { app.setSummary(await app.client.load(auto.json)); } catch { app.setSummary(null); } finally { restoring = false; }
     }
     window.addEventListener('hashchange', onHash);
     document.addEventListener('click', onClick);
@@ -394,7 +480,8 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     await route();
   }
 
+  const stopAppearance = initAppearance();
   const stopClock = startDraftClock(app);
   await start();
-  return () => { stopped = true; stopGesture(); stopClock(); cards.stop(); bar.stop(); window.removeEventListener('hashchange', onHash); document.removeEventListener('click', onClick); useClient(null); };
+  return () => { stopped = true; notices.clear(); stopAppearance(); stopGesture(); stopClock(); cards.stop(); bar.stop(); window.removeEventListener('hashchange', onHash); document.removeEventListener('click', onClick); useClient(null); };
 }

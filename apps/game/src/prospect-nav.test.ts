@@ -34,6 +34,9 @@ describe('the rail on a prospect card', () => {
     $<HTMLAnchorElement>('.pp-name a')!.click();
     await until(() => $('.prospect-grid'));
     expect(current()).toEqual(['Prospects']);
+    expect($('.pr-rights')!.getAttribute('href')).toBe('#/club/TOR');
+    expect($('.pr-rights')!.textContent).toContain('Rights');
+    expect($('.pr-header .pr-pick')!.textContent).toMatch(/R[0-9]+ · #[0-9]+/);
     location.hash = '#/draft';
     await until(() => $('table.prospects tbody a.plink') && $('.page-draft'));
     // A click on the name chooses the row; the panel's name opens the card.
@@ -43,5 +46,7 @@ describe('the rail on a prospect card', () => {
     await until(() => $('.prospect-grid') && $('.page-prospect'));
     await until(() => current()[0] === 'Draft');
     expect(current()).toEqual(['Draft']);
+    expect($('.pr-rights')).toBeNull();
+    expect($('.pr-pick')).toBeNull();
   });
 });

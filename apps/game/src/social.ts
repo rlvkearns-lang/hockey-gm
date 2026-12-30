@@ -2,9 +2,11 @@
  * The social ticker's posts: a pure function from the save (its news list, game records and, in the summer, the
  * off-season summary) to short posts by eight invented accounts. A post states what happened in the sim and reacts to
  * it; it never puts words in a real person's mouth. Which account speaks, and which of its wordings, comes from a seeded
- * stream on the item's id and the save's seed, so a save always shows the same posts.
+ * stream on the item's id and the save's seed. A few draft-night predictions stay on the record across seasons.
  */
-import type { LeagueState, NewsItem } from '@hockey/league';
+import { careerBaseFrom, draftYear, isRealProspect, publicRank, TUNING, type CareersFile, type GameSlot, type LeagueState, type NewsItem } from '@hockey/league';
+import { listOf } from '@hockey/league/src/trade';
+import { gamesOf } from '@hockey/league/src/potential';
 import { addDays, splitClub } from './format';
 import { fightCount } from './penalty-words';
 import type { SocialPost } from './protocol';
@@ -15,7 +17,7 @@ export type Kind =
   | 'star' | 'hatTrick' | 'bigNight' | 'shutout' | 'winStreak' | 'loseStreak'
   | 'fight' | 'brawl' | 'ejection' | 'penaltyShot' | 'pimMark'
   | 'milestone' | 'clinch' | 'eliminated' | 'seriesWon' | 'seriesLost' | 'champion' | 'retire' | 'rookie'
-  | 'lotteryFirst' | 'lotteryUp' | 'pick';
+  | 'lotteryFirst' | 'lotteryUp' | 'pick' | 'trade';
 
 /**
  * An account: a handle, a temperament and, for each kind it speaks about, at least four wordings ({tokens} are filled in;
@@ -66,6 +68,13 @@ export const VOICES: Voice[] = [
     rookie: ['New man on the roster: {p}, {a}. Ready to earn it.', '{p} joins the {t} at {a}. Show him the ropes.', 'Welcome {p}, {a}, to the {t}.', 'The {t} sign {p}, {a}. Every roster needs new legs.'],
   } },
   { handle: '@PuckOverGlass', temperament: 'pessimist', says: {
+    trade: [
+      '{kept} to the {b} for {back}. Why did the {a} have to keep salary too?',
+      'The {a} gave up {sent} for {back} from the {b}? I would have held out.',
+      'The {b} get {sent}. The {a} get {back}. I like the {b} side better.',
+      'The {a} sent {sent} to the {b}. Would you settle for {back}?',
+      '{sent} to the {b}, {back} to the {a}. I have my doubts.',
+    ],
     fight: ['{p} fights in the {t} game against the {o}. That cannot end well.', 'A fight in the {t}-{o} game, {p} in the middle of it. Of course.', '{p} drops the gloves. The game is already a mess.', 'Fighting major for {p}. The {t} game is getting ugly.'],
     ejection: ['{p} is ejected. The {c} will miss him, and so will the bench.', '{p} gets thrown out. That will not help the {c}.', 'Ejected: {p}. The {c} do themselves no favours.', 'The {c} lose {p} to an ejection. Of course.'],
     loss: ['The {t} lose {w}-{l} to the {o}. Of course they do.', '{o} {w}, {t} {l}. I saw that coming.', 'Lost to the {o}, {w}-{l}. The wheels are never far off.', '{w}-{l} loss. The {t} found a new way to disappoint.'],
@@ -79,6 +88,13 @@ export const VOICES: Voice[] = [
     seriesLost: ['The {t} lose the series {sc} to the {o}. Predictable.', 'Out in round {r}, {sc} to the {o}. That is that.', 'The {o} take the series {sc}. The {t} fall short again.', 'The season ends in round {r}. The {t} lose {sc}.'],
   } },
   { handle: '@RinkRatRadio', temperament: 'radio host', says: {
+    trade: [
+      'The {b} get {sent} for a {pick}. Would you take the pick if you ran the {a}?',
+      'The {a} trade {sent} to the {b} for {back}. Who wins that one?',
+      '{sent} to the {b}, {back} to the {a}. Which side are you taking?',
+      'The {b} get {sent} from the {a} for {back}. Would you pay that?',
+      'Would you trade {sent} for {back}? The {a} just did it with the {b}.',
+    ],
     lotteryFirst: ['The {t} win the draft lottery and the first pick.', 'Lottery result: the {t} pick first.', 'First pick of the draft goes to the {t}.', 'The {t} come out of the lottery with the first pick.'],
     lotteryUp: ['The {t} move up to {n} in the draft lottery.', 'Lottery result: the {t} now pick {n}.', 'Up to {n} for the {t} after the lottery.', 'The {t} jump to {n} in the order.'],
     pick: ['With the {n} pick, the {t} select {p}, {pos}.', 'The {t} take {p}, {pos}, {n} overall.', '{n} overall: the {t} select {p}.', 'Round {r}: the {t} select {p}, {pos}.'],
@@ -145,9 +161,202 @@ function hashString(s: string): number {
 }
 
 const MAX = 120;
+type Take = NonNullable<LeagueState['publicPicks']>[number];
+
+/** Keep only bets made while the pick was announced. Never fill gaps from a loaded draft. */
+export function rememberPublicPicks(st: LeagueState, before: LeagueState): LeagueState {
+  const d = st.draft, old = before.draft;
+  if (!d || !old || d.year !== old.year || d.at <= old.at) return st;
+  const picks = d.picks.slice(old.at, d.at).filter(k => k.prospect && (k.round === 1 || k.club === st.userClub));
+  if (!picks.length) return st;
+  const year = d.year, date = addDays(st.start, st.day);
+  const past = (st.publicPicks ?? []).filter(t => year >= t.year && year - t.year <= 3);
+  const ranks = publicRank(before, year);
+  const made = past.filter(t => t.year === year);
+  let changed = past.length !== (st.publicPicks?.length ?? 0);
+  for (const { prospect, overall, club: team } of picks) {
+    if (made.some(t => t.overall === overall)) continue;
+    const p = before.prospects?.find(m => m.id === prospect);
+    if (!p || p.club !== null || p.year !== year || isRealProspect(p)) continue;
+    const { id, name, position } = p;
+    const rank = ranks.indexOf(id) + 1;
+    if (!rank) continue;
+    const angle = overall === 1 ? '@LateChangeLou' : rank - overall >= 8 ? '@PuckOverGlass'
+      : overall - rank >= 8 ? '@NeutralZoneNed' : undefined;
+    const handle = angle && !made.some(t => t.handle === angle) ? angle
+      : team === st.userClub && !made.some(t => t.team === team) ? '@FourthLineGrind' : undefined;
+    if (!handle) continue;
+    const text = prediction(handle, name, team, position, overall, rank);
+    if (text.length > MAX) continue;
+    const take = { year, overall, team, id, name, position, date, handle, text, rank };
+    past.push(take);
+    made.push(take);
+    changed = true;
+  }
+  return changed ? { ...st, publicPicks: past } : st;
+}
+
+const scoring = (position: string) => position === 'G' ? { target: 15, stat: 'wins', unit: 'win' }
+  : position.endsWith('D') ? { target: 30, stat: 'points', unit: 'point' } : { target: 20, stat: 'goals', unit: 'goal' };
+const workload = (position: string) => position === 'G' ? 20 : 50;
+
+function prediction(handle: string, name: string, team: string, position: string, overall: number, rank: number): string {
+  const { target, stat, unit } = scoring(position);
+  switch (handle) {
+    case '@LateChangeLou': return rank === 1
+      ? `${team} takes ${name} first, right off the top of the board! Put me down for ${target} ${stat} next season.`
+      : `${team} takes ${name} first overall! Ranked ${rank}? I bet he puts up ${target} ${stat} next season.`;
+    case '@FourthLineGrind': return `${name} to ${team} at ${overall}, ranked ${rank}. Give him three years. I'll bet he plays ${workload(position)} NHL games in a season.`;
+    case '@PuckOverGlass': return `${team} took ${name} at ${overall}? Ranked ${rank}. I doubt he plays ${workload(position)} NHL games in the next three years.`;
+    default: return `Ranked ${rank}, down to ${team} at ${overall}. I'll take ${name} for a 10-${unit} season within three years.`;
+  }
+}
+
+/** On draft day one account may revisit a call. Compare only completed NHL regular seasons.
+ * One combined line per year includes every team he played for, even after a trade. */
+function lookBack(st: LeagueState): SocialPost | undefined {
+  const draft = st.draft;
+  if (!draft || !st.publicPicks) return;
+  let other: SocialPost | undefined;
+  for (const t of st.publicPicks) {
+    const { year, name, team, handle, position } = t;
+    if (draft.year - year !== (handle === '@LateChangeLou' ? 1 : 3)) continue;
+    const lines = st.careers?.[t.id]?.r.filter(l => l[0] >= year && l[0] < draft.year && l[2] > 0);
+    if (!lines?.length) continue;
+    // A changed template or a partial old record must never turn into a different prediction.
+    if (prediction(handle, name, team, position, t.overall, t.rank) !== t.text) continue;
+    const { target, stat, unit } = scoring(position);
+    const total = lines.reduce((n, l) => n + l[2], 0);
+    const played = total === 1 ? 'one game' : `${total} games`;
+    const best = Math.max(...lines.map(l => l[3] + (stat === 'points' ? l[4] : 0)));
+    const games = workload(position);
+    let text: string;
+    switch (handle) {
+      case '@LateChangeLou':
+        text = `I had ${name} down for ${target} ${stat} when ${team} took him first. ${best} in ${played}. ${best >= target ? 'How about that!' : 'Got ahead of myself.'}`;
+        break;
+      case '@FourthLineGrind': {
+        const peak = Math.max(...lines.map(l => l[2]));
+        text = peak >= games
+          ? `${name} played ${peak} games in a season. I wanted ${games} when ${team} took him at ${t.overall}. I'll take that.`
+          : `I thought ${name} would get a ${games}-game season by now. Three years since ${team} took him and his best is ${peak}.`;
+        break;
+      }
+      case '@PuckOverGlass':
+        text = total >= games
+          ? `I doubted ${name} would play ${games} games in three years. He's played ${total}. I owe ${team} an apology.`
+          : `${name} has played ${played} in three years. Short of ${games}. I still wouldn't take him at ${t.overall}.`;
+        break;
+      case '@NeutralZoneNed':
+        text = `I called a 10-${unit} season for ${name} at pick ${t.overall}. His best was ${best}. ${best >= 10 ? 'Worth the wait.' : 'I aimed too high.'}`;
+        break;
+      default: continue;
+    }
+    if (text.length > MAX) continue;
+    const post = { id: `again:${year}:${t.overall}`, handle, text, date: addDays(st.start, st.day), mine: team === st.userClub };
+    if (post.mine) return post;
+    other ??= post;
+  }
+  return other;
+}
+
 const fill = (t: string, ctx: Record<string, string | number>): string => t.replace(/\{(\w+)\}/g, (_, k: string) => String(ctx[k] ?? ''));
 
-function events(st: LeagueState): Ev[] {
+// News carries no trade ID. Match the whole public announcement, including
+// the summer clock. Two different picks can have the same public wording.
+const tradeKey = (n: Pick<NewsItem, 'day' | 'date' | 'stamp' | 'step' | 'club' | 'text'>) =>
+  JSON.stringify([n.day, n.date, n.stamp, n.step, n.club, n.text]);
+
+function publicTrades(st: LeagueState): Map<string, Ev | null> {
+  const index = new Map<string, Ev | null>();
+  const teams = new Map(st.clubs.map(c => [c.id, c.name]));
+  for (const r of st.trade?.done ?? []) {
+    if (r.season !== st.season || !Number.isSafeInteger(r.id) || r.id < 1 || !Number.isSafeInteger(r.stamp) || !r.step) continue;
+    if (!Number.isInteger(r.day) || r.day < 0 || r.day > st.day || r.date !== addDays(st.start, r.day)) continue;
+    const from = teams.get(r.from), to = teams.get(r.to);
+    if (!from || !to || r.from === r.to || !Array.isArray(r.gives) || !Array.isArray(r.gets)) continue;
+    if (!r.gives.length && !r.gets.length) continue;
+    if ([...r.gives, ...r.gets].some(m => typeof m?.text !== 'string' || !m.text.trim())) continue;
+    const sent = listOf(r.gives), back = listOf(r.gets);
+    const club = r.to === st.userClub ? r.to : r.from;
+    const key = tradeKey({ ...r, club, text: `${from} trade ${sent} to ${to} for ${back}` });
+    // Describe a one-sided deal from the team that actually moved an asset.
+    const reverse = r.gives.length === 0;
+    const outgoing = reverse ? r.gets : r.gives, incoming = reverse ? r.gives : r.gets;
+    const give = reverse ? back : sent, receive = reverse ? sent : back;
+    index.set(key, index.has(key) ? null : {
+      id: `trade:${r.id}`, kind: 'trade', date: r.date, mine: club === st.userClub,
+      ctx: {
+        a: splitClub(reverse ? to : from).nick, b: splitClub(reverse ? from : to).nick, sent: give, back: receive,
+        ...(outgoing.some(m => m.kind === 'player' && (m.keep ?? 0) > 0) ? { kept: give } : {}),
+        ...(incoming.length === 1 && incoming[0]!.kind === 'pick' ? { pick: receive } : {}),
+      },
+    });
+  }
+  return index;
+}
+
+// A career total can cross a mark without finishing exactly on it. Check
+// the saved crossing against the night's sheet and the archived lines.
+function milestone(st: LeagueState, n: NewsItem, slot: GameSlot | undefined, real?: CareersFile): string | undefined {
+  if (n.careerMark === undefined) {
+    // Older news shares the same wording for season and career wins.
+    // Never read the leading 1 of "1,000th" as a season count.
+    const win = /wins his (\d{1,2})th game$/.exec(n.text);
+    if (win) return win[1] + ' wins this season';
+    const scoring = /reaches ((\d+) (goals|points))$/.exec(n.text);
+    if (scoring && TUNING.milestones[scoring[3] === 'goals' ? 'goals' : 'points'].some(x => x === Number(scoring[2]))) return scoring[1];
+    return;
+  }
+  const id = n.player;
+  if (!id || !slot || slot.round !== undefined || slot.day !== n.day || slot.date !== n.date || !n.careerMark) return;
+  const box = st.results[slot.id], base = st.careerBase?.[id];
+  if (!box || box.trimmed || !base) return;
+  const { stat, target, prior, thisSeason } = n.careerMark;
+  if (![prior, thisSeason, target].every(x => Number.isSafeInteger(x) && x >= 0)) return;
+  const player = st.clubs.flatMap(c => c.players).find(p => p.id === id);
+  if (!player || (player.real && !real?.players[id]?.r.length)) return;
+  const archived = careerBaseFrom([{ players: [player] }], real, st.careers)[id]!;
+  if (archived.some((v, i) => v !== base[i])) return;
+  // A migrated save may have credited appearances but lost the scoring
+  // lines. gamesBefore includes playoff games, which never count here.
+  const sim = st.careers?.[id];
+  const recorded = [...(sim?.r ?? []), ...(sim?.p ?? [])].reduce((sum, l) => sum + l[2], 0);
+  // The archive closes on opening the summer, gamesBefore on closing it.
+  const between = st.offseason && (st.market ? st.market.step !== 'done' : st.draft && !st.draft.done);
+  const credited = between ? gamesOf(player, st.stats, st.gamesBefore[id]) : st.gamesBefore[id] ?? 0;
+  if (credited - (player.real?.gp ?? 0) > recorded) return;
+  const sheet = box.result, book = st.stats.regular;
+  let opening: number, now: number, delta: number;
+  if (player.position === 'G') {
+    const line = sheet.goalies.find(g => g.id === id && slot[g.side] === n.club), row = book.goalies[id];
+    if (!line || !row) return;
+    if (stat === 'wins') {
+      if (line.decision !== 'W' || sheet.winner !== line.side) return;
+      opening = base[1]!; now = row.w; delta = 1;
+    } else if (stat === 'shutouts' && line.shutout) {
+      opening = base[2]!; now = row.so; delta = 1;
+    } else if (stat === 'games') {
+      opening = base[0]!; now = row.gp; delta = 1;
+    } else return;
+  } else {
+    const line = sheet.skaters.find(s => s.id === id && slot[s.side] === n.club), row = book.skaters[id];
+    if (!line || !row) return;
+    if (stat === 'goals') {
+      opening = base[1]!; now = row.g; delta = line.goals;
+    } else if (stat === 'points') {
+      opening = base[1]! + base[2]!; now = row.g + row.a; delta = line.goals + line.assists;
+    } else if (stat === 'games') {
+      opening = base[0]!; now = row.gp; delta = 1;
+    } else return;
+  }
+  // openSummer already folded this year's regular book into careerBase.
+  if (opening !== prior + (st.offseason ? now : 0) || now < thisSeason || delta > thisSeason) return;
+  const total = prior + thisSeason;
+  if (total - delta < target && target <= total) return target.toLocaleString('en-US') + ' career ' + stat;
+}
+
+function events(st: LeagueState, real?: CareersFile): Ev[] {
   const me = st.userClub;
   const nick = new Map(st.clubs.map((c) => [c.id, splitClub(c.name).nick]));
   const nickOf = (id: string) => nick.get(id) ?? id;
@@ -156,6 +365,40 @@ function events(st: LeagueState): Ev[] {
   for (const c of st.clubs) for (const p of c.players) who.set(p.id, { name: p.name, club: c.id });
   const gone = new Map((st.offseason?.retired ?? []).map((r) => [r.id, { name: r.name, club: r.club }]));
   const find = (id: string | undefined) => (id === undefined ? undefined : who.get(id) ?? gone.get(id));
+  // A returned call-up is still in the season's pool. Only resolve that
+  // identity for a public game credit, never as a general roster lookup.
+  function gamePlayer(n: NewsItem, id: string | undefined, eventSide?: 'home' | 'away'): { name: string; club: string; goals?: number } | undefined {
+    const player = find(id);
+    if (player) return player;
+    if (!id || !st.health || !n.game) return;
+    const slot = slots.get(n.game), box = st.results[n.game];
+    if (!slot || !box || slot.day !== n.day || slot.date !== n.date) return;
+    for (const side of ['home', 'away'] as const) {
+      const club = slot[side];
+      if (n.kind !== 'result' && n.club !== club) continue;
+      const p = st.health.reserves[club]?.find(player => player.id === id);
+      if (!p) continue;
+      if (n.kind === 'result') {
+        if (n.club !== me || (slot.home !== me && slot.away !== me)) continue;
+        // Only the first star survives trimming. A goal or a penalty needs
+        // the participant on the same side of that night's full sheet.
+        if (eventSide ? box.trimmed || eventSide !== side : box.result.stars[0] !== id) continue;
+        if (!box.trimmed && !(p.position === 'G' ? box.result.goalies : box.result.skaters)
+          .some(line => line.side === side && line.id === id)) continue;
+      } else if (n.kind === 'hatTrick') {
+        const goals = box.result.goals.filter(g => g.side === side && g.scorer === id).length;
+        if (p.position !== 'G' && goals >= 3) return { name: p.name, club, goals };
+        continue;
+      } else if (n.kind === 'shutout') {
+        if (p.position !== 'G' || box.result.winner !== side || box.result.goals.some(g => g.side !== side)) continue;
+        if (box.trimmed) {
+          if (box.relief !== undefined && (!Array.isArray(box.relief) || box.relief.some(pair =>
+            !Array.isArray(pair) || pair.length !== 2 || pair.some(pid => typeof pid !== 'string') || pair.includes(id)))) continue;
+        } else if (!box.result.goalies.some(g => g.side === side && g.id === id && g.shutout)) continue;
+      } else continue;
+      return { name: p.name, club };
+    }
+  }
   const against = (game: string | undefined, club: string): string => {
     const s = game === undefined ? undefined : slots.get(game);
     return s === undefined ? 'league' : nickOf(s.home === club ? s.away : s.home);
@@ -197,11 +440,17 @@ function events(st: LeagueState): Ev[] {
     for (const r of st.offseason.rookies) if (r.club === me) out.push({ id: `rookie:${r.id}`, kind: 'rookie', date: today, mine: true, ctx: { p: r.name, a: r.age, t: nickOf(me) } });
   }
 
+  let trades: ReturnType<typeof publicTrades> | undefined;
   for (const n of st.news as NewsItem[]) {
     const mine = n.club === me;
     const t = nickOf(me);
     const base = { date: n.date, mine };
     switch (n.kind) {
+      case 'trade': {
+        const deal = (trades ??= publicTrades(st)).get(tradeKey(n));
+        if (deal) out.push(deal);
+        break;
+      }
       case 'result': {
         const slot = n.game === undefined ? undefined : slots.get(n.game);
         const rec = n.game === undefined ? undefined : st.results[n.game];
@@ -224,7 +473,7 @@ function events(st: LeagueState): Ev[] {
         const sv = won && 'goalies' in r ? r.goalies.find((x) => x.side === side && x.decision === 'W')?.saves : undefined;
         out.push({ id: `result:${n.game}`, kind, ...base, mine: true, ctx: { t, o: nickOf(slot[other]), us, them, w: Math.max(us, them), l: Math.min(us, them), m, how: r.decidedIn === 'shootout' ? 'a shootout' : 'overtime', ot: ot ? ` in ${r.decidedIn === 'shootout' ? 'a shootout' : 'overtime'}` : '', r: slot.round ?? '', gm: slot.id.split('-G')[1] ?? '', ...(sv === undefined ? {} : { sv }) } });
         if (rec.trimmed !== true) {
-          const nameOf = (id: string) => find(id)?.name;
+          const nameOf = (id: string, eventSide: 'home' | 'away') => gamePlayer(n, id, eventSide)?.name;
           const pens = rec.result.penalties;
           const fighters = pens.filter((x) => x.kind === 'fight' && x.player !== '');
           const fct = { t, o: nickOf(slot[other]) };
@@ -232,33 +481,33 @@ function events(st: LeagueState): Ev[] {
           if (fighters.length >= 2 && fights >= 2) out.push({ id: `brawl:${n.game}`, kind: 'brawl', ...base, mine: true, ctx: { ...fct, n: fights } });
           else if (fighters.length >= 1) {
             const f = fighters.find((x) => x.side === side) ?? fighters[0]!;
-            const nm = nameOf(f.player);
+            const nm = nameOf(f.player, f.side);
             if (nm !== undefined) out.push({ id: `fight:${n.game}`, kind: 'fight', ...base, mine: true, ctx: { ...fct, p: nm } });
           }
           const ej = pens.find((x) => x.ejected === true && x.player !== '');
-          const ejName = ej === undefined ? undefined : nameOf(ej.player);
+          const ejName = ej === undefined ? undefined : nameOf(ej.player, ej.side);
           if (ej !== undefined && ejName !== undefined) out.push({ id: `eject:${n.game}`, kind: 'ejection', ...base, mine: true, ctx: { ...fct, p: ejName, c: nickOf(slot[ej.side]) } });
           const ps = rec.result.goals.find((g) => g.penaltyShot === true && g.side === side);
-          const psName = ps === undefined ? undefined : nameOf(ps.scorer);
+          const psName = ps === undefined ? undefined : nameOf(ps.scorer, ps.side);
           if (ps !== undefined && psName !== undefined) out.push({ id: `ps:${n.game}`, kind: 'penaltyShot', ...base, mine: true, ctx: { ...fct, p: psName, c: nickOf(slot[ps.side]) } });
           for (const pid of hundred.get(n.game ?? '') ?? []) {
-            const nm = nameOf(pid);
+            const nm = nameOf(pid, side);
             if (nm !== undefined) out.push({ id: `pim:${n.game}:${pid}`, kind: 'pimMark', ...base, mine: true, ctx: { t, p: nm, c: nickOf(me) } });
           }
         }
-        const star = find(r.stars[0]);
+        const star = gamePlayer(n, r.stars[0]);
         if (star !== undefined && hashString(`star:${n.game}`) % 2 === 0) out.push({ id: `star:${n.game}`, kind: 'star', ...base, mine: true, ctx: { p: star.name, c: nickOf(star.club), o: against(n.game, star.club), t } });
         break;
       }
       case 'hatTrick': {
-        const p = find(n.player);
+        const p = gamePlayer(n, n.player);
         if (p === undefined || n.club === undefined) break;
-        const goals = /scores (\d+) goals/.exec(n.text)?.[1];
-        out.push({ id: `hatTrick:${n.game}:${n.player}`, kind: goals === undefined ? 'hatTrick' : 'bigNight', ...base, ctx: { p: p.name, c: nickOf(n.club), o: against(n.game, n.club), ...(goals === undefined ? {} : { g: `${goals} goals` }), t } });
+        const goals = p.goals ?? Number(/scores (\d+) goals/.exec(n.text)?.[1] ?? 3);
+        out.push({ id: `hatTrick:${n.game}:${n.player}`, kind: goals === 3 ? 'hatTrick' : 'bigNight', ...base, ctx: { p: p.name, c: nickOf(n.club), o: against(n.game, n.club), ...(goals === 3 ? {} : { g: `${goals} goals` }), t } });
         break;
       }
       case 'shutout': {
-        const p = find(n.player);
+        const p = gamePlayer(n, n.player);
         if (p === undefined || n.club === undefined || /shootout loss/.test(n.text)) break;
         out.push({ id: `shutout:${n.game}:${n.player}`, kind: 'shutout', ...base, ctx: { p: p.name, c: nickOf(n.club), o: against(n.game, n.club), t } });
         break;
@@ -273,7 +522,7 @@ function events(st: LeagueState): Ev[] {
       case 'milestone': {
         const p = find(n.player);
         if (!mine || p === undefined) break;
-        const f = /reaches (\d+ (?:goals|points))/.exec(n.text)?.[1] ?? (/wins his (\d+)/.exec(n.text) !== null ? `${/wins his (\d+)/.exec(n.text)![1]} wins this season` : undefined);
+        const f = milestone(st, n, slots.get(n.game ?? ''), real);
         if (f !== undefined) out.push({ id: `milestone:${n.game}:${n.player}:${f}`, kind: 'milestone', ...base, ctx: { p: p.name, f, t } });
         break;
       }
@@ -294,14 +543,23 @@ function events(st: LeagueState): Ev[] {
   return out;
 }
 
-/** Posts for the social ticker, newest first, at most `limit`; at most one in three is about another team. */
-export function socialPosts(st: LeagueState, limit: number): SocialPost[] {
+/** Posts for the social ticker, newest first, at most `limit`; at most one in three is about another team outside the draft. */
+export function socialPosts(st: LeagueState, limit: number, real?: CareersFile): SocialPost[] {
   const posts: SocialPost[] = [];
   const seen = new Set<string>();
+  const takes = new Map(st.publicPicks?.map(t => [`pick:${t.year}:${t.overall}`, t]));
+  const again = lookBack(st);
   let other = 0;
-  for (const e of events(st)) {
+  for (const e of events(st, real)) {
     if (seen.has(e.id)) continue;
     if (!e.mine && e.open !== true && (other + 1) * 3 > posts.length + 1) continue;
+    const original = takes.get(e.id);
+    if (original && original.team === e.ctx.c && original.name === e.ctx.p) {
+      const { date, handle, text } = original;
+      posts.push({ id: e.id, handle, text, date, mine: e.mine });
+      seen.add(e.id);
+      continue;
+    }
     const speakers = VOICES.filter((v) => v.says[e.kind] !== undefined);
     const h = (hashString(`social:${e.id}`) ^ st.seed) >>> 0;
     let voice = speakers[0]!;
@@ -322,6 +580,14 @@ export function socialPosts(st: LeagueState, limit: number): SocialPost[] {
     seen.add(e.id);
     if (!e.mine && e.open !== true) other++;
     posts.push({ id: e.id, handle: voice.handle, text, date: e.date, mine: e.mine });
+  }
+  if (again) posts.splice(st.draft?.at ? 1 : 0, 0, again);
+  // Last summer's picks are older than any news of the new season. Let them scroll off naturally.
+  if (!st.draft && takes.size && posts.length < limit) {
+    const last = draftYear(st) - 1;
+    for (const [id, t] of [...takes].reverse()) {
+      if (t.year === last) posts.push({ id, date: t.date, handle: t.handle, text: t.text, mine: t.team === st.userClub });
+    }
   }
   return posts.slice(0, limit);
 }

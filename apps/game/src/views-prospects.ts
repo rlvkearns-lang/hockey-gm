@@ -3,7 +3,7 @@
  * prospect's card and panel. Everything here is made from `prospectFacts`, `staffView` / `report` (what the user's staff knows) and `publicRank`: a prospect's hidden
  * `level`, `ceil` and make-up, the staff's `value` and a scout's `ability`, `leaning` and `sure` never reach a view.
  */
-import { isThinLine, draftYear, earlier, extraStats, personasOf, saidFor, saidKey, lastGames, leagueGrade, isRealProspect, monthSteps, prospectFacts, publicRank, report, scoutsWhoSaw, shownAge, staffView, type CompPlayer, type Focus, type LeagueState, type Message, type Prospect, type ProspectFacts, type Region } from '@hockey/league';
+import { checkOption, interviewFor, interviewView, isThinLine, draftYear, earlier, extraStats, personasOf, saidFor, saidKey, lastGames, leagueGrade, isRealProspect, monthSteps, prospectFacts, publicRank, report, scoutsWhoSaw, shownAge, staffView, type CompPlayer, type Focus, type LeagueState, type Message, type Prospect, type ProspectFacts, type Region } from '@hockey/league';
 import { promptFor } from './ai-voice';
 import { latelyOf, promptOf } from './views-talk';
 import { draftDayView } from './views-draft';
@@ -32,6 +32,7 @@ function rowOf(st: LeagueState, p: Prospect, rank: number | null, past?: readonl
   const now = f.lines.find((l) => l[0] === seasonYear(st));
   const line: Line = now === undefined ? { gp: 0, g: 0, a: 0, p: 0, savePct: null } : lineOf(now, f.position === 'G');
   return {
+    ...(st.talk?.interviews && interviewFor(st, p.id)?.turns.length ? { interviewed: true as const } : {}),
     id: f.id, name: f.name, position: f.position, age: shownAge(p, st.season), country: f.country,
     team: f.team, league: f.league, grade: leagueGrade(f.league),
     ...line, s: x === null ? null : x.s, plusMinus: x === null ? null : x.plusMinus, pim: x === null ? null : x.pim,
@@ -164,6 +165,8 @@ export function prospectPanelView(st: LeagueState, id: string, past?: readonly C
   const canDraft = day !== null && !day.done && !day.auto && clock !== null && clock.mine && p.club === null && p.year === day.year;
   const rep = real || !v.scouted ? null : report(st, p, past);
   const t = talkOf(st, p, rep);
+  const conversation = !real ? interviewView(st, p) : undefined;
+  const check = conversation?.turns.length ? checkOption(st, p) : undefined;
   let ai = aiOf(st, p, rep, v.scouted && !old ? v.ourRank : null, v.scouted && !old ? v.consensus : null);
   // His letter of today's key is the note: its AI words are the note's, and the AI is asked for it with what he said before.
   if (t.msg !== null) {
@@ -173,6 +176,13 @@ export function prospectPanelView(st: LeagueState, id: string, past?: readonly C
   }
   return {
     row, headline, ourRank: v.scouted && !old ? v.ourRank : null, consensus: v.scouted && !old ? v.consensus : null,
+    ...(conversation && (conversation.turns.length || conversation.choices.length)
+      ? { interview: { ...conversation, ...(check ? { check } : {}) } } : {}),
+    ...(!real && p.club === null && p.year === classYear(st) ? {
+      interviewYear: p.year,
+      ...(day?.interviewsClosed || day?.done || (day?.at ?? 0) > 0 ? { interviewStage: 'live' as const }
+        : day?.onClock ? { interviewStage: 'ready' as const } : {}),
+    } : {}),
     report: rep, real, ai, letter: t.letter, ask: t.ask,
     bio: { height: f.height, weight: f.weight, shoots: f.shoots },
     games: lastGames(st, p), season,

@@ -8,16 +8,20 @@
  * client.ts); the bottom of the file wires it to the worker's message port when this runs as a Web Worker.
  */
 import type { CompsFile } from '@hockey/data';
+import { rememberPublicPicks } from './social';
 import { holdDay } from './today';
-import { answerOfferTalk, askTalk, bestOffers, enableTrades, gmId, movingTalk, offersNow, proposeTalk, setBlock, threadOf, draftVoices, isThinLine, answerLetter, askScoutAbout, keepAi, markRead, withTalk, keepSaid, saidFor, advanceMarket, talkResign, bid, buyOut, cancelSend, closeSeason, enableMarket, marketProblems, marketSim, offerResign, setAutoContracts, setQualify, signFreeAgent, withdrawBid, draftPick, sendScout, setSendFocus, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setAutoScout, setDraftAuto, simUntil, nextGameDay, startNextSeason, type GameSlot, type CareersFile, type PicksFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
+import { privateLines } from './people-voice';
+import { isRepeatedInterviewReply } from '@hockey/league/src/interviews';
+import { isRepeatedRoleReply } from '@hockey/league/src/talk';
+import { interviewVoice, reviewFilm, askFilm, askCoach, promiseRole, checkInterview, interviewOptions, interviewTurn, lotteryShown, answerOfferTalk, askTalk, bestOffersFor, enableTrades, gmId, movingTalk, offersNow, proposeTalk, setBlock, threadOf, draftVoices, isThinLine, answerLetter, askScoutAbout, keepAi, markRead, withTalk, keepSaid, saidFor, advanceMarket, talkResign, bid, buyOut, cancelSend, closeSeason, enableMarket, marketProblems, marketSim, offerResign, setAutoContracts, setQualify, signFreeAgent, withdrawBid, draftPick, sendScout, setSendFocus, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setAutoScout, setDraftAuto, simUntil, nextGameDay, startNextSeason, type GameSlot, type CareersFile, type PicksFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
 import { simulateQuick, type GameSimulator } from '@hockey/sim';
 import type { TalkAiReply, TalkReply, SaidAiReply, AutoScoutReply, DraftReply, FromWorker, MarketReply, Request, ScratchReply, SendScoutReply, SimReply, StarReply, ToWorker, TradeReply, ViewRequest } from './protocol';
 import { draftOver, boxView, clubScheduleView, clubTags, dayView, home, standingsView, summary, summerStep, tickersView } from './views';
 import { recordsView } from './views-records';
 import { draftDayView } from './views-draft';
 import { draftBoardView, prospectPanelView, prospectView, prospectsView, toggleStar } from './views-prospects';
-import { talkListView, talkThreadView } from './views-talk';
-import { assetRow, cardOfDeal, dealCheck, saidLine, tradesView } from './views-trade';
+import { simAlerts, talkListView, talkThreadView } from './views-talk';
+import { assetRow, cardOfDeal, dealCheck, saidLine, tradeTargets, tradesView } from './views-trade';
 import { staffPageView, staffPickerView } from './views-staff';
 import { offseasonView } from './views-growth';
 import { buyOutCostView, contractsView, freeAgentsView } from './views-market';
@@ -101,13 +105,14 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       case 'prospectPanel': return prospectPanelView(need(), v.id, comps?.players);
       case 'staff': return staffPageView(need(), comps?.players);
       case 'staffPicker': return staffPickerView(need(), v.scout, comps?.players);
-      case 'tickers': return tickersView(need());
+      case 'tickers': return tickersView(need(), careers);
       case 'talkList': return talkListView(need());
       case 'talkThread': return talkThreadView(need(), v.who, comps?.players);
       case 'contracts': return contractsView(need());
       case 'freeAgents': return freeAgentsView(need());
       case 'buyOutCost': return buyOutCostView(need(), v.player);
       case 'trades': return tradesView(need(), v.with);
+      case 'tradeTargets': return tradeTargets(need(), v.team, v.assets);
       case 'dealCheck': return dealCheck(need(), v.deal);
     }
   }
@@ -120,7 +125,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
   }
 
   /** A week is the same days one at a time (the state is the one a single call gives), stopping after the day that leaves a new offer to the GM, so it is not gone before he sees it. */
-  function simWeek(before: LeagueState, progress: (done: number, total: number) => void): LeagueState {
+  function simWeek(before: LeagueState, progress: (done: number, total: number) => void, archiveSpecialTeams: boolean): LeagueState {
     const first = nextGameDay(before);
     if (first === null) return before;
     const phase = before.phase;
@@ -132,7 +137,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       const d = nextGameDay(cur);
       if (d === null || d >= first + 7 || cur.phase !== phase) break;
       const base = done;
-      const next = simUntil(cur, sim, 'day', (n) => { done = base + n; progress(done, Math.max(done, total)); });
+      const next = simUntil(cur, sim, 'day', (n) => { done = base + n; progress(done, Math.max(done, total)); }, { archiveSpecialTeams });
       if (next === cur) break;
       cur = next;
       if (offersNow(cur).some((o) => !known.has(o.id))) break;
@@ -145,7 +150,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       case 'init': file = msg.file; careers = msg.careers; prospects = msg.prospects; records = msg.records; comps = msg.comps ?? null; picks = msg.picks; return null;
       case 'new': {
         const old = msg.keep === true && state !== null ? state.clubs.find((c) => c.id === msg.club) : undefined;
-        let next = newLeague(league(), msg.club, msg.seed, { growth: true, careers, prospects, market: true, talk: true, trades: true, picks });
+        let next = newLeague(league(), msg.club, msg.seed, { injuries: msg.injuries === true, growth: true, careers, prospects, market: true, talk: true, trades: true, picks });
         if (old !== undefined) {
           // A later season's roster holds men the league file does not (rookies) and lacks men who retired: a slot naming a man the new league has is left to the coach, a scratch of him is dropped.
           const here = new Set(next.clubs.find((c) => c.id === msg.club)!.players.map((p) => p.id));
@@ -187,6 +192,49 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
         state = r.state;
         const reply: ScratchReply = { summary: summary(state), freed: r.freed, dressed: r.dressed };
         return reply;
+      }
+      case 'reviewFilm':
+      case 'askFilm': {
+        const st = need();
+        const next = msg.type === 'askFilm' ? askFilm(st, msg.player, msg.key) : reviewFilm(st, msg.player, msg.key);
+        if (next === st) throw new Error('Shift review unavailable');
+        state = next;
+        return summary(state);
+      }
+      case 'askCoach': {
+        const st = need();
+        const next = askCoach(st, msg.player, msg.key);
+        if (next === st) throw new Error('The lineup has changed');
+        state = next;
+        return summary(state);
+      }
+      case 'promiseRole': {
+        const st = need();
+        const next = promiseRole(st, msg.player, msg.key);
+        if (next === st) throw new Error('The lineup has changed');
+        state = next;
+        return;
+      }
+      case 'startDraft': {
+        const st = need(), d = st.draft;
+        if (d && !d.interviewsClosed && !d.done && d.at === 0 && lotteryShown(d) === d.lottery.length) {
+          state = { ...st, draft: { ...d, interviewsClosed: true } };
+        }
+        return;
+      }
+      case 'privateLines': return privateLines(need(), msg.who, msg.skip);
+      case 'interviewVoice': return interviewVoice(need(), msg.prospect, msg.key);
+      case 'interviewRepeat': return isRepeatedInterviewReply(need(), msg.prospect, msg.key, msg.k, msg.text);
+      case 'interviewOptions': return interviewOptions(need(), msg.prospect, msg.key);
+      case 'interview': {
+        const st = need();
+        if (st.draft?.interviewsClosed || st.draft?.done || (st.draft?.at ?? 0) > 0) throw new Error('Draft underway');
+        const next = msg.check ? checkInterview(st, msg.prospect, msg.key)
+          : interviewTurn(st, msg.prospect, msg.key, msg.choice, msg.generated);
+        if (next === st) throw new Error('Question no longer available');
+        const panel = prospectPanelView(next, msg.prospect, comps?.players);
+        state = next;
+        return panel;
       }
       case 'star': {
         state = toggleStar(need(), msg.prospect);
@@ -239,6 +287,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
         const held = need();
         state = keepAi(held, msg.msg, msg.k, msg.text);
         const reply: TalkAiReply = { kept: state !== held };
+        if (!reply.kept && isRepeatedRoleReply(held, msg.msg, msg.k, msg.text)) reply.repeated = true;
         return reply;
       }
       case 'talkAnswer': case 'talkAsk': {
@@ -286,7 +335,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
           }
         }
         // The GM on the clock: his scouts speak (after the staff's own pick has put auto back, and after he turns it off).
-        state = speak(st);
+        state = speak((st.draft?.at ?? 0) > before.draft.at ? rememberPublicPicks(st, before) : st);
         const reply: DraftReply = { summary: summary(state), board: draftBoardView(state, comps?.players), ...(refused === undefined ? {} : { refused }), ...(staffPick === undefined ? {} : { staffPick }) };
         return reply;
       }
@@ -343,7 +392,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
             }
             case 'whatItTakes': {
               withTeam = before.clubs.find((c) => c.players.some((p) => p.id === msg.player))?.id ?? null;
-              const r = askTalk(before, msg.player);
+              const r = askTalk(before, msg.player, msg.keep);
               state = r.state;
               extra.yes = Array.isArray(r.packages);
               const said = newSaid(before, state, withTeam === null ? '' : gmId(withTeam));
@@ -365,7 +414,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
             }
             case 'findTrade': {
               state = before;
-              extra.found = bestOffers(before, msg.player).map((o) => ({ team: o.club, teamName: before.clubs.find((c) => c.id === o.club)?.name ?? o.club, card: cardOfDeal(before, o.deal) }));
+              extra.found = bestOffersFor(before, msg.assets).map((o) => ({ team: o.club, teamName: before.clubs.find((c) => c.id === o.club)?.name ?? o.club, card: cardOfDeal(before, o.deal) }));
               break;
             }
             case 'answerOffer': {
@@ -395,8 +444,11 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
         if (before.offseason !== null) throw new Error('off-season: start the next season first');
         const t0 = now();
         const played0 = Object.keys(before.results).length;
-        state = settle(msg.stop === 'week' ? simWeek(before, progress) : simUntil(before, sim, msg.stop, progress));
+        const archiveSpecialTeams = msg.archiveSpecialTeams === true;
+        state = settle(msg.stop === 'week' ? simWeek(before, progress, archiveSpecialTeams) : simUntil(before, sim, msg.stop, progress, { archiveSpecialTeams }));
         const reply: SimReply = { summary: summary(state), played: Object.keys(state.results).length - played0, ms: Math.round(now() - t0) };
+        const alerts = simAlerts(before, state);
+        if (alerts.injuries?.length || alerts.offers.length || alerts.talks.length) reply.alerts = alerts;
         if (msg.stop === 'nextUserGame') {
           // The user's game this stop played: the latest of his that has a result now and had none before.
           let game: GameSlot | undefined;

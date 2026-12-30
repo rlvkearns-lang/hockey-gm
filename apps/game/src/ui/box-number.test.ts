@@ -60,3 +60,17 @@ describe('box score back link', () => {
     expect(a.textContent).toBe('‹ Home');
   });
 });
+
+it('compares away and home counts while preserving fractions and empty totals', async () => {
+  const view = {
+    id: 'g1', date: '2027-10-10', label: null, home: 'TOR', away: 'VAN', score: { home: 2, away: 1 }, decidedIn: 'regulation', trimmed: false,
+    periods: ['1st'], byPeriod: { home: [2], away: [1] }, scoring: [], penalties: [], shootout: [],
+    team: [{ label: 'Shots', away: '10', home: '30' }, { label: 'PP', away: '1/3', home: '0/2' }, { label: 'Hits', away: '0', home: '0' }],
+    skaters: { home: [], away: [] }, goalies: { home: [], away: [] }, decisions: [], shots: null, stars: [],
+  } as unknown as BoxView;
+  const root = document.createElement('div');
+  await boxScorePage({ client: { get: async () => view } } as unknown as App, root, ['g1']);
+  expect(root.querySelectorAll('.bh-share')).toHaveLength(1);
+  expect(root.querySelector<HTMLElement>('.bh-share span')!.style.width).toBe('25%');
+  expect(root.querySelector('.bh-totals')!.textContent).toContain('1/3');
+});

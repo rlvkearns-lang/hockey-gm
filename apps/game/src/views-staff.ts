@@ -4,6 +4,7 @@
  */
 import { TUNING, callsOf, isRealProspect, publicRank, publicScout, report, staffView, tripGames, tripScout, type CompPlayer, type Focus, type LeagueState, type Prospect, type Region } from '@hockey/league';
 import type { StaffCall, StaffPageView, StaffPickerView } from './protocol';
+import { retiredOf } from './views';
 import { classYear, ofOlderClass, sendMenu, stepLeft } from './views-prospects';
 
 /** The words a person reads for a scout's region. */
@@ -28,13 +29,21 @@ function pickable(st: LeagueState, scoutId: string, past?: readonly CompPlayer[]
  * One of a scout's calls as the page shows it: where he went as text ("2027 R1 #14 TOR"), what he is now as numbers. A man on a roster has his games and his team; a prospect a team still holds has
  * only `nowTeam` (`now` null); a man who is gone has neither.
  */
-function callView({ call, now, mark }: ReturnType<typeof callsOf>[number]): StaffCall {
+function callView(st: LeagueState, prospects: ReadonlyMap<string, Prospect>, { call, now, mark }: ReturnType<typeof callsOf>[number]): StaffCall {
   const on = now !== null && now.overall !== null ? now : null;
-  return {
+  const row: StaffCall = {
     name: call.name, feeling: call.feeling, pick: `${call.pick.year} R${call.pick.round} #${call.pick.overall} ${call.pick.team}`,
     now: on === null ? null : `${on.gp} GP, ${on.w === undefined ? `${on.pts} PTS` : `${on.w} W`}, ${Math.round(on.overall!)}`, nowTeam: now?.team ?? null, mark,
-    ...(call.said === undefined ? {} : { said: call.said }),
   };
+  if (!call.said) return row;
+  row.said = call.said;
+  const date = new Date(call.date + 'T00:00:00Z');
+  if (Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === call.date) row.letterDate = call.date;
+  // callsOf identifies roster players. The player page also opens free agents and alumni.
+  const id = call.prospect;
+  if (on || st.freeAgents?.some(f => f.player.id === id) || retiredOf(st, id)) row.profile = { kind: 'player', id };
+  else if (prospects.has(id)) row.profile = { kind: 'prospect', id };
+  return row;
 }
 
 /** The Staff page. */
@@ -62,7 +71,7 @@ export function staffPageView(st: LeagueState, past?: readonly CompPlayer[]): St
   return {
     scouts: scouts.map((s, i) => ({ ...publicScout(s), region: REGION_WORD[s.region], views: seenBy[i]!, players: playersBy[i]!, trips: trips[i]!,
       owed: trips[i]!.reduce((a, t) => a + tripGames(t.focus), 0), month: TUNING.scouting.perMonth, canPick: pickable(st, s.id, past, true).length > 0,
-      calls: callsOf(st, s.id).map(callView).reverse() })),
+      calls: callsOf(st, s.id).map(entry => callView(st, byId, entry)).reverse() })),
     auto: st.autoScout !== false, canSend: stepLeft(st),
     season: { views, players, gems },
   };

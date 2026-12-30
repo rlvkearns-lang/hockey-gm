@@ -12,6 +12,8 @@ A hockey GM game, like OOTP baseball but for the NHL, made by the owner for hims
 
 His decisions and wishes, area by area, are in `docs/superpowers/specs/notes-*.md`. Check them before you ask him anything. Designs are in `docs/superpowers/specs/`, plans in `docs/superpowers/plans/`.
 
+On `codex/team-redesign`, follow the [Living League director](docs/living-league-direction.md) for ownership, gameplay, saves, combined playthroughs and the current work queue. Check for an active director before editing.
+
 ## Branches
 
 - All current work is on `season`. Start from `season`, not `main`. `main` is far behind.

@@ -3,8 +3,8 @@
  * with who signed and left, and the news lines of signings. Everything is made from the league state on each request: the page stores nothing of it.
  */
 import {
-  askAfterTalks, askToday, mayClause, moodOf, preferredYears, wantsOf, buyOutCost, cannotSign, capNext, capRoomOf, gmHeld, gmStanding, firstSeasonOf, groupOf, lowerOf, marketHit, marketProblems, nextSeasonLabel, nextUpper, upperFor, TUNING,
-  type ClubState, type GmOffer, type LeaguePlayer, type LeagueState, type LostReason, type Mood, type OfferStand, type ResignTalk, type Said, type Want,
+  medicalReport, askAfterTalks, askToday, mayClause, moodOf, preferredYears, wantsOf, buyOutCost, cannotSign, capNext, capRoomOf, gmHeld, gmStanding, firstSeasonOf, groupOf, lowerOf, marketHit, marketProblems, nextSeasonLabel, nextUpper, upperFor, TUNING,
+  type ClubState, type FreeAgent, type GmOffer, type LeaguePlayer, type LeagueState, type LostReason, type Mood, type OfferStand, type ResignTalk, type Said, type Want,
 } from '@hockey/league';
 import { addDays } from './format';
 import type { CapView, ContractRow, Potential, ContractsView, ExpiringRow, MoodWord, FreeAgentRow, FreeAgentsView, NewsLine, OffseasonView } from './protocol';
@@ -65,7 +65,7 @@ export function contractsView(st: LeagueState): ContractsView {
   while (seasons.length < 5) seasons.push(nextSeasonLabel(seasons[seasons.length - 1]!));
   const signed = c.players.filter((p) => p.expiring !== true);
   const rows: ContractRow[] = signed.map((p) => ({
-    id: p.id, name: p.name, age: p.age, position: p.position, overall: wholeRating(p.overall),
+    id: p.id, name: p.name, medical: medicalReport(st, p.id), age: p.age, position: p.position, overall: wholeRating(p.overall),
     hits: seasons.map((s) => p.contract?.years.find((y) => y.season === s)?.capHit ?? null),
     expiry: p.contract?.expiry ?? 'UFA',
     expiring: p.contract !== null && p.contract.through === first,
@@ -94,7 +94,7 @@ export function contractsView(st: LeagueState): ContractsView {
       const said = t?.said ?? [];
       const asked = resign && said.includes('wants');
       expiring.push({
-        id: p.id, name: p.name, age: p.age, position: p.position, overall: wholeRating(p.overall), lastHit: p.contract?.capHit ?? 0,
+        id: p.id, name: p.name, medical: medicalReport(st, p.id), age: p.age, position: p.position, overall: wholeRating(p.overall), lastHit: p.contract?.capHit ?? 0,
         status: rfa ? 'RFA' : 'UFA', ask: askAfterTalks(st, p), qualified: rfa ? !unq.has(p.id) : null,
         refused: t?.refused ?? 0, counter: t?.counter ?? null, short: t?.short ?? null, talks: t !== undefined, signed: null, signedClause: null, room: roomOf(p),
         mood: MOOD_WORD[moodOf(st, p.id)],
@@ -117,7 +117,7 @@ export function contractsView(st: LeagueState): ContractsView {
       done.add(s.id);
       const terms = { years: s.years, capHit: s.capHit };
       expiring.push({
-        id: p.id, name: p.name, age: p.age, position: p.position, overall: wholeRating(p.overall), lastHit: null,
+        id: p.id, name: p.name, medical: medicalReport(st, p.id), age: p.age, position: p.position, overall: wholeRating(p.overall), lastHit: null,
         status: p.contract?.expiry ?? 'UFA', ask: terms, qualified: null, refused: 0, counter: null, short: null, talks: false, signed: terms, signedClause: (p.contract?.clause ?? null) as 'NTC' | 'NMC' | null, room: 0,
         mood: MOOD_WORD[moodOf(st, p.id)], wants: null, prefer: null, askMove: 0, thinking: null, canOffer: false, canTalk: false, closed: null, say: [], clauses: [],
       });
@@ -148,10 +148,14 @@ export function buyOutCostView(st: LeagueState, player: string): { hit: number; 
 /** The men of a league in the pool, by id. */
 const poolOf = (st: LeagueState) => st.freeAgents ?? [];
 
+// Sign gives a one-year deal. The list, profile and hover card must quote the same terms.
+const outright = (st: LeagueState) => st.market?.step === 'done' || (st.market?.step === 'season' && st.offseason === null);
+const poolAsk = (st: LeagueState, f: FreeAgent) => ({ years: outright(st) ? 1 : f.ask.years, capHit: askToday(st, f) });
+
 /** A man in the free-agent pool: his player, the team he left and his ask today; undefined when he is not in it. */
 export function poolMan(st: LeagueState, id: string): { player: LeaguePlayer; from: string | null; ask: { years: number; capHit: number } } | undefined {
   const f = poolOf(st).find((x) => x.player.id === id);
-  return f === undefined ? undefined : { player: f.player, from: f.from, ask: { years: f.ask.years, capHit: askToday(st, f) } };
+  return f === undefined ? undefined : { player: f.player, from: f.from, ask: poolAsk(st, f) };
 }
 
 const typeOf = (p: LeaguePlayer): string | null => (p.position === 'G' ? null : p.style?.primary ?? null);
@@ -163,15 +167,13 @@ export function freeAgentsView(st: LeagueState): FreeAgentsView {
   const bids = new Map<string, number>();
   for (const b of m?.bids ?? []) bids.set(b.player, (bids.get(b.player) ?? 0) + 1);
   const offers = new Map<string, GmOffer>((m?.offers ?? []).map((o) => [o.player, o] as const));
-  const canSign = m !== undefined && (step === 'done' || (step === 'season' && st.offseason === null));
   const rows: FreeAgentRow[] = poolOf(st).map((f) => {
     const p = f.player;
-    // Sign gives one year, so a man who can be signed outright asks for one.
-    const ask = { years: canSign ? 1 : f.ask.years, capHit: askToday(st, f) };
+    const ask = poolAsk(st, f);
     const o = offers.get(p.id);
     const standing = m === undefined ? 0 : gmStanding(st, groupOf(p.position), p.id, true);
     return {
-      id: p.id, name: p.name, age: p.age, position: p.position, type: typeOf(p), overall: wholeRating(p.overall), potential: potentialOf(st, p.id),
+      id: p.id, name: p.name, medical: medicalReport(st, p.id), age: p.age, position: p.position, type: typeOf(p), overall: wholeRating(p.overall), potential: potentialOf(st, p.id),
       from: f.from, ask, offers: bids.get(p.id) ?? 0,
       mine: o === undefined || o.lost !== undefined ? null : { terms: { ...o.terms }, stand: o.stand ?? null },
       lost: null,
@@ -189,14 +191,14 @@ export function freeAgentsView(st: LeagueState): FreeAgentsView {
     if (p === undefined) continue;
     here.add(o.player);
     rows.push({
-      id: p.id, name: p.name, age: p.age, position: p.position, type: typeOf(p), overall: wholeRating(p.overall), potential: potentialOf(st, p.id), from: null,
+      id: p.id, name: p.name, medical: medicalReport(st, p.id), age: p.age, position: p.position, type: typeOf(p), overall: wholeRating(p.overall), potential: potentialOf(st, p.id), from: null,
       ask: { ...o.lost.terms }, offers: 0, mine: null, lost: { to: o.lost.to, terms: { ...o.lost.terms }, reason: o.lost.reason }, fits: false, barred: false, room: 0,
     });
   }
   return {
     step, day: m?.step === 'fa' ? m.day : 0, days: TUNING.market.fa.days, rows, cap: capView(st), auto: m?.auto === true,
     canBid: step === 'fa',
-    canSign,
+    canSign: outright(st),
   };
 }
 

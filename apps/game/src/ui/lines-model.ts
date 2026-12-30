@@ -131,11 +131,11 @@ export function trayIds(l: Lineup, v: LinesView, group: LineGroupKey): string[] 
     // Dressed: the men in the lines and pairs as they play. In no unit of this group: a man already in one is moved by a slot swap.
     const dressed = new Set<string>();
     for (const g of LINE_GROUPS) l.own[g].units.forEach((u, unit) => u.forEach((_, slot) => dressed.add(shown(l, { group: g, unit, slot }))));
-    return v.skaters.filter((o) => !o.scratched && dressed.has(o.id) && unitsOf(l, group, o.id).length === 0).map((o) => o.id);
+    return v.skaters.filter((o) => !o.recall && !o.scratched && dressed.has(o.id) && unitsOf(l, group, o.id).length === 0).map((o) => o.id);
   }
   const used = new Set<string>();
   for (const g of LINE_GROUPS) l.own[g].units.forEach((u, ui) => u.forEach((_, slot) => { const id = shown(l, { group: g, unit: ui, slot }); if (id !== '') used.add(id); }));
   const natural = (p: string) => group === 'defence' ? isD(p) : !isD(p);
   const rank = (o: LinesView['skaters'][number]) => (o.scratched ? 2 : 0) + (natural(o.position) ? 0 : 1);
-  return v.skaters.filter((o) => !used.has(o.id)).sort((a, b) => rank(a) - rank(b)).map((o) => o.id);
+  return v.skaters.filter((o) => !o.recall && !used.has(o.id)).sort((a, b) => rank(a) - rank(b)).map((o) => o.id);
 }

@@ -3,8 +3,21 @@
  * these and `GameSimulator`, so another simulator (the detailed engine behind an adapter) can stand in for this one.
  */
 import type { Side, TeamDef } from '@hockey/engine';
+import type { KINDS } from './ratings';
+
+// Event evidence for medical assessment. No medical RNG in the scoring stream.
+export type ContactPlay = {
+  kind: 'save' | 'hit' | 'block'; side: Side; id: string; other: string;
+  period: number; elapsed: number; shot?: ShotKind;
+};
 
 export type Strength = 'even' | 'powerPlay' | 'shortHanded';
+
+/** The blocking side's lead at the attempt, with elapsed seconds measured from the start of this period. */
+export type BlockPlay = {
+  side: Side; blocker: string; shooter: string; kind: typeof KINDS[number];
+  period: number; elapsed: number; margin: number;
+};
 
 /**
  * A club as the stats sim takes it: the engine's TeamDef, plus special-teams units (read from Task 2 on) and the
@@ -19,7 +32,26 @@ export type SimTeam = TeamDef & {
  * `heat`: how much hotter than usual the game starts (rivals, a playoff series): 0 or absent for none; the game starts at
  * 1 + heat (TUNING.heat), and heat makes scrums and fights likelier.
  */
-export type SimSetup = { home: SimTeam; away: SimTeam; seed: number; kind: 'regular' | 'playoff'; heat?: number };
+export type SimSetup = {
+  home: SimTeam; away: SimTeam; seed: number; kind: 'regular' | 'playoff'; heat?: number;
+  /** Keep five-on-five results for this side's forward lines and defence pairs. */
+  trackUnits?: Side;
+  /** Observe credited hits, blocks and saves. */
+  onContact?: (play: ContactPlay) => void;
+  /** Contact observers may queue a skater. Confirm departure only when play continues. */
+  withdrawals?: { pending: Set<string>; onExit: (id: string, period: number, elapsed: number) => void };
+  /** A goalie injury only becomes a departure once a dressed backup enters. */
+  relief?: { pending: Set<string>; onChange: (id: string, replacement: string, period: number, elapsed: number) => void };
+  /** Observe credited blocks without keeping a play log in the box score. */
+  onBlock?: (play: BlockPlay) => void;
+};
+
+/** The skaters who actually played together, their ids sorted within a line or pair. */
+export type SimUnit = {
+  ids: string[]; seconds: number;
+  attemptsFor: number; attemptsAgainst: number;
+  goalsFor: number; goalsAgainst: number;
+};
 
 export type SimSkaterLine = {
   id: string; side: Side;
@@ -35,6 +67,8 @@ export type SimSkaterLine = {
 };
 
 export type SimGoalieLine = {
+  /** Absence means a start, including in older boxes. */
+  relief?: true;
   id: string; side: Side;
   shotsAgainst: number; saves: number; goalsAgainst: number;
   /** Seconds in net. */
@@ -90,6 +124,7 @@ export type SimResult = {
   /** Player ids, first star first. */
   stars: string[];
   seed: number;
+  units?: SimUnit[];
 };
 
 export type GameSimulator = (setup: SimSetup) => SimResult;

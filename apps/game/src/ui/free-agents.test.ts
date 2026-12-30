@@ -135,6 +135,32 @@ describe('the Free agents page', () => {
 });
 
 describe('the Free agents page by keyboard and after a command', () => {
+  it('keeps unsubmitted terms with their player across sorting and filtering, then resets them for a different player', async () => {
+    const r = stub();
+    const root = await page(freeAgentsPage, r.app);
+    const [first, hidden, other, lost] = r.v.rows;
+    await click(sel(rowOf(root, first!.id), '.fa-terms'));
+    const hit = () => sel<HTMLInputElement>(root, '.fa-offer input');
+    hit().value = '4.125';
+    hit().dispatchEvent(new Event('input'));
+    pick(sel(root, '.fa-offer select'), '2');
+    await click(sel(root, 'th[data-key="age"] button'));
+    await click(sel(root, '[data-act="fits"]'));
+    expect(rowOf(root, hidden!.id)).toBeNull();
+    expect(sel(root, 'th[aria-sort]').dataset.key).toBe('age');
+    expect(sel(root, '.offer-form').dataset.man).toBe(first!.id);
+    expect(sel<HTMLSelectElement>(root, '.fa-offer select').value).toBe('2');
+    expect(hit().value).toBe('4.125');
+    expect(sel(root, '.offer-left').textContent).toBe(`Space after ${capM(first!.room - 4_125_000, 1)}`);
+    await click(sel(rowOf(root, other!.id), '.fa-terms'));
+    expect(sel(root, '.offer-form').dataset.man).toBe(other!.id);
+    expect(Number(hit().value)).toBe(2);
+    await click(sel(root, '[data-act="fits"]'));
+    await click(rowOf(root, lost!.id));
+    expect(sel(root, '.offer-form').dataset.man).toBe(other!.id);
+    expect(r.sent).toEqual([]);
+  });
+
   it('a focused row opens its form with Enter or Space, and says it is selected', async () => {
     const r = market('fa');
     const man = r.pool().rows.find((x) => x.fits && !x.barred)!;

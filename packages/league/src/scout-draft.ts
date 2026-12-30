@@ -5,6 +5,7 @@
  * same things. Nothing here moves a ranking, a board or a pick; a league without `talk` is returned as it is, with no draw made.
  */
 import { streamOf } from './growth';
+import { finishCheck } from './interview-check';
 import { firstYear } from './labels';
 import { isRealProspect, publicRank } from './prospects';
 import { BITS, type Feeling } from './scout-bits';
@@ -33,6 +34,7 @@ type Wrote = { count: number; feeling: Feeling | null; last: Message | null; see
 function wroteOf(st: LeagueState): Map<PersonId, Map<string, Wrote>> {
   const out = new Map<PersonId, Map<string, Wrote>>();
   for (const m of st.talk?.messages ?? []) {
+    if (m.interviewCheck && !m.feeling) continue; // No prediction to stand behind.
     if (m.from !== 'them' || m.prospect === undefined || (m.kind !== 'trip' && m.kind !== 'again' && m.kind !== 'reply') || isThinLine(m.text)) continue;
     let mine = out.get(m.who);
     if (mine === undefined) { mine = new Map(); out.set(m.who, mine); }
@@ -297,7 +299,8 @@ export function afterPick(st: LeagueState, pick: DraftPick, gmPicks = false): Le
   const p = st.prospects.find((q) => q.id === id);
   if (p === undefined) return st;
   const wrote = wroteOf(st);
-  let out = st;
+  // A checked opinion enters the same ledger as a letter, including on an automatic pick.
+  let out = st.talk.interviews ? finishCheck(st, id) : st;
   const calls: Call[] = [];
   for (const scout of st.scouts) {
     const w = wrote.get(scout.id)?.get(id);

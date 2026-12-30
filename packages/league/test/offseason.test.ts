@@ -275,6 +275,28 @@ describe('rookies', () => {
     expect(c.offseason!.rookies.filter((r) => r.club === 'TOR' && r.position === 'G').length).toBeGreaterThanOrEqual(3);
   });
 
+  it('records automatic renewals once in leagues without a market', () => {
+    const closed = closeSeason(done);
+    const reloaded = loadFromJson(saveToJson(startNextSeason(closed)));
+    expect(closed.offseason!.resigned.length).toBeGreaterThan(0);
+    for (const r of closed.offseason!.resigned) {
+      expect(reloaded.contractHistory?.filter(entry => entry.id === r.id && entry.season === reloaded.season))
+        .toEqual([{ id: r.id, team: r.club, years: r.years, capHit: r.capHit, season: reloaded.season }]);
+    }
+  });
+
+  it('keeps each rookie’s actual agreement through rollover and reload', () => {
+    const closed = closeSeason(done);
+    const next = loadFromJson(saveToJson(startNextSeason(closed)));
+    expect(closed.offseason!.rookies.length).toBeGreaterThan(0);
+    for (const rookie of closed.offseason!.rookies) {
+      const p = players(closed).find(man => man.id === rookie.id)!;
+      expect(next.contractHistory?.filter(entry => entry.id === rookie.id)).toEqual([{
+        id: rookie.id, season: next.season, team: rookie.club, years: p.contract!.years.length, capHit: p.contract!.capHit,
+      }]);
+    }
+  });
+
   it('new players are free agents (19 to 23, an id r{year}-n, no draft slot) or arrivals from the prospects (18 to 23, their own id, a draft slot), with unique ids and names, a dev, a shown potential and a three-year contract', () => {
     const c = closeSeason(done);
     const rookies = c.offseason!.rookies;

@@ -5,6 +5,7 @@
  * A scout's `ability`, `leaning` and `sure` stay in this package: a view carries `publicScout` only.
  */
 import { gauss, streamOf } from './growth';
+import { finishCheck } from './interview-check';
 import { draftYear } from './draft';
 import { displayLeague } from './places';
 import { poolFor, drawNameFrom } from './names';
@@ -158,13 +159,24 @@ export function scoutMonth(st: LeagueState): Pick<LeagueState, 'viewings' | 'see
       if (letter !== undefined && !(learned[id] ?? '').includes(letter)) learned[id] = [...(learned[id] ?? '') + letter].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)).join('');
     }
     const draw = (pool: readonly Prospect[], pick: (p: Prospect) => number, limit = Infinity): void => {
-      for (let made = 0; left > 0 && made < limit; made++) {
-        const open = pool.filter((p) => total(p.id) < cap);
-        if (open.length === 0) return;
-        const w = open.map(pick), all = sum(w);
+      if (left <= 0 || limit <= 0) return;
+      // Rank and stars stay fixed for this draw. Only reaching the cap changes the pool.
+      const open = pool.filter((p) => total(p.id) < cap);
+      const w = open.map(pick);
+      let all = sum(w);
+      for (let made = 0; left > 0 && made < limit && open.length > 0; made++) {
         let x = r() * all, chosen = open[open.length - 1]!;
         for (let k = 0; k < open.length; k++) { x -= w[k]!; if (x < 0) { chosen = open[k]!; break; } }
         add(chosen.id, i, 1); left--;
+        if (total(chosen.id) >= cap) {
+          // The cap is per ID. Preserve order and re-sum in that order for seeded draws.
+          for (let k = open.length - 1; k >= 0; k--) {
+            if (open[k]!.id !== chosen.id) continue;
+            open.splice(k, 1);
+            w.splice(k, 1);
+          }
+          all = sum(w);
+        }
       }
     };
     if (auto) {
@@ -203,7 +215,8 @@ export function sendScout(st: LeagueState, prospectId: string, focus?: Focus): L
 /** Changes the focus of a pending trip, or clears it (a plain trip) with null. Throws `not sent`. */
 export function setSendFocus(st: LeagueState, prospectId: string, focus: Focus | null): LeagueState {
   if (!(st.sent ?? []).includes(prospectId)) throw new Error('not sent');
-  const { sentFor: _f, ...rest } = st;
+  // A different assignment cannot later be reported as having checked the original question.
+  const { sentFor: _f, ...rest } = focus === st.sentFor?.[prospectId] ? st : finishCheck(st, prospectId, true);
   const sentFor = { ...st.sentFor };
   if (focus === null) delete sentFor[prospectId]; else sentFor[prospectId] = focus;
   return Object.keys(sentFor).length > 0 ? { ...rest, sentFor } : rest;
@@ -212,7 +225,7 @@ export function setSendFocus(st: LeagueState, prospectId: string, focus: Focus |
 /** Takes a pending trip off the list (and its focus). Throws `not sent`. */
 export function cancelSend(st: LeagueState, prospectId: string): LeagueState {
   if (!(st.sent ?? []).includes(prospectId)) throw new Error('not sent');
-  const { sent: _s, sentFor: _f, ...rest } = st;
+  const { sent: _s, sentFor: _f, ...rest } = finishCheck(st, prospectId, true);
   const sent = (st.sent ?? []).filter((id) => id !== prospectId);
   const sentFor = Object.fromEntries(Object.entries(st.sentFor ?? {}).filter(([id]) => id !== prospectId));
   return { ...rest, ...(sent.length > 0 ? { sent } : {}), ...(Object.keys(sentFor).length > 0 ? { sentFor } : {}) };

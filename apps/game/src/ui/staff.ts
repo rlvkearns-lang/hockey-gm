@@ -6,9 +6,10 @@
  */
 import type { Focus } from '@hockey/league';
 import type { StaffCall, StaffPageView, StaffPickerView } from '../protocol';
+import { monthDay } from '../format';
 import { autosave } from '../store';
 import type { App } from './app';
-import { chip, h } from './dom';
+import { chip, h, playerHref, teamHeading } from './dom';
 import { FOCUS_WORD, gemMark } from './prospect-panel';
 import { prospectHref } from './prospects';
 
@@ -38,14 +39,20 @@ function gems(value: number): HTMLElement {
 
 export async function staffPage(app: App, root: HTMLElement): Promise<void> {
   let view = await app.client.get({ kind: 'staff' });
-  if (form.scout !== null && !view.scouts.some((s) => s.id === form.scout)) form.scout = null;
-
   /** The open form's list, read again (a trip sent or cancelled changes who is in it); a man no longer in it is no longer chosen. */
   const reread = async (): Promise<void> => {
-    if (form.scout === null) return;
-    form.list = (await app.client.get({ kind: 'staffPicker', scout: form.scout })).rows;
-    if (form.chosen !== null && !form.list.some((m) => m.id === form.chosen)) { form.chosen = null; form.learn = null; }
+    const scout = form.scout;
+    if (scout === null) return;
+    if (!view.canSend || !view.scouts.some(s => s.id === scout && s.canPick)) { form.scout = null; return; }
+    const { rows } = await app.client.get({ kind: 'staffPicker', scout });
+    if (form.scout !== scout) return;
+    form.list = rows;
+    const chosen = rows.find(m => m.id === form.chosen);
+    if (!chosen) form.chosen = null;
+    if (form.learn !== null && !chosen?.menu.includes(form.learn as Focus)) form.learn = null;
   };
+  // A trip may have changed on the prospect page while this form was open.
+  await reread();
 
   /** Runs one command, keeps the save in step, and draws the page again from a fresh view. */
   const act = async (go: () => Promise<unknown>, after?: () => void): Promise<void> => {
@@ -98,7 +105,10 @@ export async function staffPage(app: App, root: HTMLElement): Promise<void> {
         h('span', { class: 'sp-ours num', title: 'Our rank' }, m.ourRank === null ? '' : `OUR ${m.ourRank}`),
         h('span', { class: 'sp-known muted' }, m.known.length === 0 ? '?' : m.known.map((k) => FOCUS_WORD[k]).join(' · ')));
       line.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('a') === null) choose(m, true); });
-      line.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(m, true); } });
+      line.addEventListener('keydown', (e) => {
+        if (e.target !== line) return;
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(m, true); }
+      });
       lines.push(line);
     }
     learn.addEventListener('change', () => { form.learn = learn.value; });
@@ -150,7 +160,11 @@ export async function staffPage(app: App, root: HTMLElement): Promise<void> {
    */
   const callLine = (c: StaffCall): HTMLElement => h('div', { class: 'call' },
     h('span', { class: 'call-feel' }, c.feeling === 'must' || c.feeling === 'for' ? feel(gemMark('gem', 16, 'Liked'), 'Liked') : c.feeling === 'bust' ? feel(gemMark('bust', 16, 'Doubted'), 'Doubted') : null),
-    h('span', { class: 'call-man' }, c.name, h('span', { class: 'call-pick' }, c.pick)),
+    h('span', { class: 'call-man' },
+      c.profile ? h('a', { class: 'plink', href: c.profile.kind === 'player' ? playerHref(c.profile.id) : prospectHref(c.profile.id) }, c.name) : c.name,
+      h('span', { class: 'call-pick' }, c.pick),
+      c.letterDate
+        ? h('time', { class: 'call-date', datetime: c.letterDate }, `Letter · ${monthDay(c.letterDate)}, ${c.letterDate.slice(0, 4)}`) : null),
     h('span', { class: 'call-now num' }, c.nowTeam === null ? null : chip(c.nowTeam), c.now ?? (c.nowTeam === null ? 'Not in the league' : 'Prospect')),
     c.mark === null ? h('span', null) : tick(c.mark),
     c.said === undefined ? null : h('span', { class: 'call-said' }, c.said));
@@ -172,7 +186,8 @@ export async function staffPage(app: App, root: HTMLElement): Promise<void> {
           h('td', { class: 'staff-region' }, s.region),
           h('td', { class: 'num' }, String(s.views)), h('td', { class: 'num' }, String(s.players)),
           h('td', { class: 'num' }, String(s.trips.length)),
-          h('td', { class: s.owed > s.month ? 'num staff-over' : 'num', 'data-games': String(s.owed) }, `${s.owed} of ${s.month}`)),
+          h('td', { class: s.owed > s.month ? 'num staff-over' : 'num', 'data-games': String(s.owed),
+            style: `--assigned: ${s.month > 0 ? Math.min(100, 100 * s.owed / s.month) : s.owed > 0 ? 100 : 0}%` }, `${s.owed} of ${s.month}`)),
         h('tr', { class: 'staff-trips', 'data-trips': s.id },
           h('td', { colspan: 6 }, h('div', { class: 'staff-detail' },
             ...s.trips.map(tripLine),
@@ -186,8 +201,8 @@ export async function staffPage(app: App, root: HTMLElement): Promise<void> {
       onclick: (e: Event) => { (e.currentTarget as HTMLButtonElement).disabled = true; void act(() => app.client.autoScout(!view.auto)); },
     }, 'Auto scouting');
     root.replaceChildren(
-      h('div', { class: 'page-head' }, h('h1', null, 'Staff'), sw),
-      h('div', { class: 'pp-nums staff-nums' }, figure(view.season.views, 'VIEWINGS'), figure(view.season.players, 'PLAYERS SEEN'), gems(view.season.gems)),
+      teamHeading('Staff', app.summary),
+      h('div', { class: 'pp-nums staff-nums' }, figure(view.season.views, 'VIEWINGS'), figure(view.season.players, 'PLAYERS SEEN'), gems(view.season.gems), sw),
       h('div', { class: 'table-wrap' }, h('table', { class: 'data staff' },
         h('thead', null, h('tr', null, h('th', null, 'SCOUT'), h('th', { class: 'staff-region' }, 'REGION'), h('th', { class: 'num' }, 'VIEWINGS'), h('th', { class: 'num' }, 'PLAYERS'), h('th', { class: 'num' }, 'TRIPS'), h('th', { class: 'num' }, 'GAMES'))),
         h('tbody', null, ...rows))));

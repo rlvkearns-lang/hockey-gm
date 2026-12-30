@@ -172,6 +172,58 @@ describe('the Trades address', () => {
   const backLink = () => $<HTMLAnchorElement>('.page-player p.back a')!;
   const pause = (ms = 150) => new Promise((r) => setTimeout(r, ms));
 
+  it('native Back to Find keeps the package and the next in-game Back leaves Find', async () => {
+    await start();
+    await newGame();
+    location.hash = '#/standings';
+    await until(() => $('.page-standings'));
+    location.hash = '#/trades/find';
+    const player = '.tr-find .tr-add-name a[href^="#/player/"]';
+    const link = await until(() => $<HTMLAnchorElement>(player));
+    const check = link.closest('li')!.querySelector<HTMLInputElement>('input')!;
+    check.click();
+    const selected = await until(() => $<HTMLInputElement>('.tr-find li input:checked'));
+    const key = selected.dataset.id;
+    expect(key).toBeTruthy();
+    selected.closest('li')!.querySelector<HTMLAnchorElement>('a.plink')!.click();
+    await until(() => $('.page-player'));
+    expect(backLink().hash).toBe('#/trades/find');
+    history.back();
+    await until(() => $(player));
+    expect($<HTMLInputElement>('.tr-find li input:checked')?.dataset.id).toBe(key);
+    backKey();
+    await until(() => location.hash !== '#/trades/find');
+    expect(location.hash).toBe('#/standings');
+  });
+
+  it('native Back through the original team of a pick returns to Find once, with the pick still selected', async () => {
+    await start();
+    await newGame();
+    location.hash = '#/standings';
+    await until(() => $('.page-standings'));
+    location.hash = '#/trades/find';
+    const team = await until(() => $<HTMLButtonElement>('.tr-find .tr-pick-team'));
+    const row = team.closest('li')!;
+    const pick = row.querySelector<HTMLInputElement>('input')!;
+    pick.click();
+    const key = pick.dataset.id;
+    expect(key).toBeTruthy();
+    const roster = '#/club/' + team.textContent;
+    row.querySelector<HTMLButtonElement>('.tr-pick-team')!.click();
+    const powerPlay = await until(() => $<HTMLAnchorElement>('.cl-nav a[href$="/powerPlay"]'));
+    expect(location.hash).toBe(roster);
+    powerPlay.click();
+    await until(() => $('.cl-nav a[aria-current][href$="/powerPlay"]'));
+    history.back();
+    await until(() => $('.cl-nav a[aria-current][href="' + roster + '"]'));
+    history.back();
+    await until(() => $('.tr-find'));
+    expect($<HTMLInputElement>('.tr-find li input:checked')?.dataset.id).toBe(key);
+    backKey();
+    await until(() => location.hash !== '#/trades/find');
+    expect(location.hash).toBe('#/standings');
+  });
+
   it('Trade on a player page: Trades draws with him in the deal and his team in the address; Back lands on his page once, its back link as it was', async () => {
     await start();
     await newGame();
@@ -218,9 +270,11 @@ describe('the Trades address', () => {
     expect($('.page-trades')).toBe(rootEl);
     // One of theirs in the deal, then his name.
     $<HTMLButtonElement>('.page-trades [data-act="add-theirs"]')!.click();
-    const add = await until(() => $<HTMLButtonElement>('.page-trades [data-act="add-theirs"][data-id^="p:"]'));
+    // The Add page: tick one of theirs, then the one button (back to the deal, with no step of its own left behind).
+    const add = await until(() => $<HTMLInputElement>('.page-trades [data-act="add-theirs"][data-id^="p:"]:not([disabled])'));
     const key = add.dataset.id!;
     add.click();
+    $<HTMLButtonElement>('.page-trades [data-act="add-done"]')!.click();
     const name = await until(() => $<HTMLAnchorElement>(`.page-trades .tr-box.theirs .tr-asset[data-key="${key}"] a[href^="#/player/"]`));
     name.click();
     await until(() => shownPage() === 'player');
@@ -235,6 +289,31 @@ describe('the Trades address', () => {
     backKey();
     await until(() => shownPage() === 'standings');
     expect(location.hash).toBe('#/standings');
+  });
+
+  it.each(['link', 'browser'])('inspects a player in Add and uses %s Back, then adds him without reopening his profile', async (via) => {
+    await start();
+    await newGame();
+    location.hash = '#/standings';
+    await until(() => shownPage() === 'standings');
+    location.hash = '#/trades/CHI';
+    (await until(() => $<HTMLAnchorElement>('.page-trades [data-act="add-theirs"]'))).click();
+    const picker = '.page-trades input[data-act="add-theirs"][data-id^="p:"]:enabled';
+    const player = await until(() => $<HTMLInputElement>(picker));
+    const key = player.dataset.id!;
+    player.click();
+    $<HTMLInputElement>(picker)!.closest('li')!.querySelector<HTMLAnchorElement>('a.plink')!.click();
+    await until(() => shownPage() === 'player');
+    expect(backLink().hash).toBe('#/trades/add/theirs');
+    if (via === 'link') backLink().click(); else history.back();
+    await until(() => $(picker));
+    expect($<HTMLInputElement>(picker)!.checked).toBe(true);
+    $('[data-act="add-done"]')!.click();
+    await pause();
+    expect(location.hash).toBe('#/trades/CHI');
+    expect($(`.tr-box.theirs .tr-asset[data-key="${key}"]`)).not.toBeNull();
+    backKey();
+    await until(() => shownPage() === 'standings');
   });
 
   it('a worker reply that comes after he has left Trades changes nothing: the address, the trail and the back link are the page he is on', async () => {
@@ -280,6 +359,57 @@ describe('the Trades address', () => {
 });
 
 describe('the owner\'s pages', () => {
+  it.each(['Advance', 'Tickers'])('finishing a page load keeps focus in %s if it was opened during the wait', async control => {
+    await start();
+    await newGame();
+    const c = client();
+    const real = c.get.bind(c);
+    let waiting = false;
+    let resume!: () => void;
+    const gate = new Promise<void>(resolve => { resume = resolve; });
+    (c as { get: unknown }).get = async (view: { kind: string }) => {
+      if (view.kind === 'trades') {
+        waiting = true;
+        await gate;
+      }
+      return real(view as never);
+    };
+    try {
+      location.hash = '#/trades';
+      await until(() => waiting);
+      if (control === 'Tickers') {
+        const toggle = $<HTMLButtonElement>('.topbar .ticker-toggle')!;
+        toggle.focus();
+        toggle.click();
+        const panel = $('#ticker-panel')!;
+        expect(document.activeElement === panel).toBe(true);
+        resume();
+        await until(() => $('main .page-trades .tr-deal'));
+        expect(document.activeElement === panel).toBe(true);
+        panel.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        expect(toggle.getAttribute('aria-expanded')).toBe('false');
+        expect(document.activeElement).toBe(toggle);
+        return;
+      }
+      const advance = $<HTMLDetailsElement>('.topbar .advance')!;
+      const summary = advance.querySelector('summary')!;
+      summary.click();
+      const day = advance.querySelector<HTMLButtonElement>('[data-stop=day]')!;
+      day.focus();
+      expect(document.activeElement).toBe(day);
+      resume();
+      await until(() => $('main .page-trades .tr-deal'));
+      expect(document.activeElement === day).toBe(true);
+      expect(advance.open).toBe(true);
+      day.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      expect(advance.open).toBe(false);
+      expect(document.activeElement).toBe(summary);
+    } finally {
+      resume();
+      (c as { get: unknown }).get = real;
+    }
+  });
+
   it('roster, lines, tactics, a player, a club, stats and playoffs all draw; the heading takes the focus on a new page', async () => {
     await start();
     await newGame();
@@ -563,6 +693,25 @@ describe('the Lines page when the page cannot redraw', () => {
 });
 
 describe('the Stats page', () => {
+  it('keeps the sorted column and compact choice across Stats tabs', async () => {
+    await start();
+    await newGame();
+    $<HTMLButtonElement>('.sim button[data-stop="week"]')!.click();
+    await until(() => !$('.topbar')!.classList.contains('busy') && /Played/.test($('.status')!.textContent ?? ''));
+    location.hash = '#/stats/goalies';
+    await until(() => $('.stats-out th[data-key="shutouts"] button'));
+    $<HTMLButtonElement>('.stats-out th[data-key="shutouts"] button')!.click();
+    await until(() => $('.stats-out th[data-key="shutouts"][aria-sort]'));
+    $<HTMLButtonElement>('.st-compact')!.click();
+    expect($('.stats-out.st-short th[data-key="shutouts"]')!.classList.contains('st-extra')).toBe(false);
+    expect($('.stats-out.st-short th[data-key="gs"].st-extra')).not.toBeNull();
+    location.hash = '#/stats/skaters';
+    await until(() => $('.stats-out th[data-key="g"]'));
+    expect($('.st-compact')!.getAttribute('aria-pressed')).toBe('true');
+    $<HTMLButtonElement>('.st-compact')!.click();
+    expect($('.stats-out.st-short')).toBeNull();
+  });
+
   it('keeps the club filter between skaters and goalies', async () => {
     await start();
     await newGame();
@@ -876,6 +1025,54 @@ describe('potential on the pages', () => {
 describe('the player page back link', () => {
   const back = () => $<HTMLAnchorElement>('.page-player p.back a')!;
   const open = async (hash: string, sel: string) => { location.hash = hash; await until(() => $(sel)); };
+  it('Back from Team preserves the profile origin, while choosing the same player on the roster starts there', async () => {
+    await start();
+    await newGame();
+    location.hash = '#/lines';
+    const player = await until(() => $<HTMLElement>('.slots-forwards .chip-name[data-go]'));
+    player.click();
+    const club = await until(() => $<HTMLAnchorElement>('.pl-facts .clink'));
+    const href = location.hash;
+    const team = club.getAttribute('href')!;
+    expect(back().getAttribute('href')).toBe('#/lines');
+    club.click();
+    await until(() => $('.page-club'));
+    history.back();
+    await until(() => $('.page-player'));
+    expect(location.hash).toBe(href);
+    expect(back().getAttribute('href')).toBe('#/lines');
+    $('.pl-facts .clink')!.click();
+    const row = await until(() => $<HTMLAnchorElement>(`.page-club a[href="${href}"]`));
+    row.click();
+    await until(() => $('.page-player'));
+    expect(back().getAttribute('href')).toBe(team);
+  });
+
+  it('native Back from the rights team keeps the original team’s Prospects return link', async () => {
+    await start();
+    await newGame();
+    const source = '#/prospects/TOR';
+    await open(source, '.page-prospects .c-name a.plink');
+    $('.page-prospects .c-name a.plink')!.click();
+    const name = await until(() => $<HTMLAnchorElement>('.page-prospects .pp-name a.plink'));
+    const profile = name.hash;
+    name.click();
+    const rights = await until(() => $<HTMLAnchorElement>('.page-prospect a.pr-rights'));
+    expect(rights.hash).toBe('#/club/TOR');
+    expect($('.page-prospect p.back a')!.getAttribute('href')).toBe(source);
+    rights.click();
+    await until(() => $('.page-club'));
+    history.back();
+    const link = await until(() => $<HTMLAnchorElement>('.page-prospect p.back a'));
+    expect(location.hash).toBe(profile);
+    expect(link.hash).toBe(source);
+    expect(link.textContent).toBe('‹ Prospects');
+    link.click();
+    await until(() => $('.page-prospects'));
+    expect(location.hash).toBe(source);
+    expect($<HTMLSelectElement>('#pr-team')!.value).toBe('TOR');
+  });
+
   it('goes to the page he was opened from, labelled with its nav word, and keeps it from player to player', async () => {
     await start();
     await newGame();
@@ -891,6 +1088,10 @@ describe('the player page back link', () => {
       await open(pl, '.page-player .ratings');
       expect(back().textContent).toBe(`‹ ${label}`);
       expect(back().getAttribute('href')).toBe(hash);
+      const section = hash === '#/home' ? hash : hash === '#/lines' || hash === '#/roster' ? '#/lines' : '#/menu';
+      for (const nav of ['.mast', '.bbar']) {
+        expect($(nav + ' a[aria-current="page"]')?.getAttribute('href')).toBe(section);
+      }
     }
     // Player to player: the origin stays.
     await open('#/stats', '.stats-out table');

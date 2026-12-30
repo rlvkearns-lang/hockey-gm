@@ -3,17 +3,23 @@
  * a line's words are the AI's when they were kept (`ai ?? text`). A line carries `ai` only while the AI may still be asked for it: a scout's letter whose facts key is today's key, or a
  * line at the draft while that draft is open. A scout's `ability`, `leaning` and `sure` and a person's standing never reach a view.
  */
-import { aroundPick, cardState, earlier, offersNow, gmFrom, isThinLine, letterReport, personasOf, report, saidKey, staffView, talkToday, threadOf, threads, tradeOpen, type CompPlayer, type LeagueState, type Message, type Prospect, type Region } from '@hockey/league';
+import { filmOptions, filmOffer, coachOffer, aroundPick, cardState, earlier, offersNow, gmFrom, isRealProspect, isThinLine, letterReport, personasOf, report, saidKey, staffView, talkToday, threadOf, threads, tradeOpen, type CompPlayer, type LeagueState, type Message, type Prospect, type Region } from '@hockey/league';
 import { monthDay } from './format';
 import { isGmKind, isScoutKind, promptForMessage, type Before, type Facts } from './ai-voice';
-import type { TalkLine, TalkListView, TalkThreadView } from './protocol';
+import type { SimAlerts, TalkLine, TalkListView, TalkThreadView } from './protocol';
+import { clubInjuries, retiredOf } from './views';
 import { classYear, ofOlderClass, stepLeft } from './views-prospects';
 import { cardView, gmPromptOf, leftOf } from './views-trade';
 
 /** The job a scout is given on the page: his place by region. */
 const JOB: Record<Region, string> = { west: 'Scout, Western Canada', ontario: 'Scout, Ontario', quebec: 'Scout, Quebec', usa: 'Scout, U.S.', nordic: 'Scout, Sweden and Finland', east: 'Scout, Eastern Europe', any: 'Head scout' };
 
-const who = (st: LeagueState, id: string): { name: string; job: string } => {
+const privateThread = (id: string) => id.startsWith('player:') || id.startsWith('coach:');
+
+const who = (st: LeagueState, id: string, last?: Message): { name: string; job: string } => {
+  // His words and name stay on file even after he leaves the team.
+  if (id.startsWith('coach:')) return { name: 'Head coach', job: id.slice(6) };
+  if (id.startsWith('player:')) return { name: last?.prospect?.name ?? 'Player', job: 'Player' };
   // Another team's GM: his name and "GM, <his team's name>".
   const gm = gmFrom(st, id);
   if (gm !== null) return { name: gm.name, job: `GM, ${st.clubs.find((c) => c.id === gm.team)?.name ?? gm.team}` };
@@ -22,7 +28,7 @@ const who = (st: LeagueState, id: string): { name: string; job: string } => {
 };
 
 /** What the page shows of a line's words: the AI's when kept. */
-const shown = (m: Message): string => m.ai ?? m.text;
+const shown = (m: Message): string => privateThread(m.who) && !m.voice ? m.text : m.ai ?? m.text;
 
 /** A line's date: "Dec 14" (with the year when it is not this year's), "Off-season" for a summer line, "Draft 2027" at the draft. */
 function dateOf(st: LeagueState, m: Message): string {
@@ -38,10 +44,78 @@ function dateOf(st: LeagueState, m: Message): string {
 /** What the GM did with a letter he marked "Noted": his own short line (drawn from the answer, so an old save's answered letters show it too). */
 const NOTED = 'Noted.';
 
+function letterChoices(st: LeagueState, all: readonly Message[]) {
+  // Buttons only under a scout's newest letter about a man (T.18), judged among the lines that can be answered: a draft line or a plain answer about him takes no buttons away.
+  const latest = new Map<string, Map<string, number>>();
+  for (const m of all) {
+    if (!answerable(m)) continue;
+    let letters = latest.get(m.who);
+    if (!letters) latest.set(m.who, letters = new Map());
+    letters.set(m.prospect!.id, m.id);
+  }
+  const byId = new Map((st.prospects ?? []).map((p) => [p.id, p] as const));
+  const year = classYear(st), canSend = stepLeft(st);
+  /** A letter's buttons: none once he is picked or out of the class; "See him again" only while a month step is still to come this season. */
+  const choicesOf = (m: Message): TalkLine['choices'] => {
+    const p = m.prospect === undefined ? undefined : byId.get(m.prospect.id);
+    if (!p || p.club !== null || p.year !== year || latest.get(m.who)?.get(p.id) !== m.id) return [];
+    return (m.choices ?? []).filter((c) => c.key !== 'again' || (canSend && !isRealProspect(p))).map((c) => ({ ...c }));
+  };
+  return choicesOf;
+}
+
+// Compare identities, not inbox counts. An older offer can expire on the
+// same day another arrives. A GM's offer also has a message, so count it once.
+export function simAlerts(before: LeagueState, st: LeagueState): SimAlerts {
+  const offers: SimAlerts['offers'] = [];
+  if (tradeOpen(st)) {
+    const known = new Set(offersNow(before).map(o => o.id));
+    for (const o of offersNow(st)) {
+      if (known.has(o.id)) continue;
+      known.add(o.id);
+      offers.push({ id: o.id, team: o.from });
+    }
+  }
+
+  const talks: SimAlerts['talks'] = [];
+  const alerts: SimAlerts = { offers, talks };
+  // Missed games replace old case rows. Only appended cases from games
+  // played on this advance can start a notice, even in a long sim.
+  if (before.health && st.health && before.season === st.season && before.userClub === st.userClub) {
+    const injuries = clubInjuries(st, before.health.cases.length)
+      .filter(c => !before.results[c.game]).map(({ missed, ...notice }) => notice);
+    if (injuries.length) alerts.injuries = injuries;
+  }
+  // Message IDs increase even when old mail falls out of the history. Only a
+  // newer letter can supersede a new one, so the old threads need no scan.
+  const messages = st.talk?.messages ?? [];
+  const first = before.talk?.next ?? 1;
+  let start = messages.length;
+  while (start > 0 && messages[start - 1]!.id >= first) start--;
+  const letters = messages.slice(start).filter(answerable);
+  if (!letters.length) return alerts;
+  const choices = letterChoices(st, letters);
+  const seen = new Set<string>();
+  for (const m of letters.reverse()) {
+    if (m.read || m.picked !== undefined || seen.has(m.who)) continue;
+    if (st.sent?.includes(m.prospect!.id) || !choices(m).some(c => c.key !== 'noted')) continue;
+    seen.add(m.who);
+    talks.push({ who: m.who, name: who(st, m.who).name, about: m.prospect!.name });
+  }
+  return alerts;
+}
+
 export function talkListView(st: LeagueState): TalkListView {
+  const messages = st.talk?.messages ?? [];
+  const choices = letterChoices(st, messages);
+  const waiting = new Set<string>();
+  for (const m of messages) {
+    if (privateThread(m.who) || m.picked !== undefined || waiting.has(m.who)) continue;
+    if (m.kind === 'offer' ? cardState(st, m) === 'open' : choices(m).length > 0) waiting.add(m.who);
+  }
   return {
     threads: threads(st).map((t) => ({
-      who: t.who, ...who(st, t.who), last: t.last.from === 'me' ? `You: ${shown(t.last)}` : t.last.picked === 'noted' ? `You: ${NOTED}` : shown(t.last), date: dateOf(st, t.last), unread: t.unread,
+      waiting: waiting.has(t.who), who: t.who, ...who(st, t.who, t.last), last: t.last.from === 'me' ? `You: ${shown(t.last)}` : t.last.picked === 'noted' ? `You: ${NOTED}` : shown(t.last), date: dateOf(st, t.last), unread: t.unread,
     })),
   };
 }
@@ -69,7 +143,8 @@ function unpicked(st: LeagueState, p: Prospect): { st: LeagueState; man: Prospec
  * were kept, at most the newest four, oldest first. A "not much to tell you" is no line; the GM's own lines are not his.
  */
 export function latelyOf(messages: readonly Message[], who: string, prospectId: string, before?: number): string[] {
-  return messages.filter((x) => x.who === who && x.from === 'them' && x.prospect !== undefined && x.prospect.id !== prospectId && (before === undefined || x.id < before) && !isThinLine(x.text))
+  if (privateThread(who)) return [];
+  return messages.filter((x) => !x.interviewCheck && x.who === who && x.from === 'them' && x.prospect !== undefined && x.prospect.id !== prospectId && (before === undefined || x.id < before) && !isThinLine(x.text))
     .slice(-4).map(shown);
 }
 
@@ -102,7 +177,7 @@ function factsOf(st: LeagueState, m: Message, past?: readonly CompPlayer[]): { f
   if (rep === null || rep.said === null || rep.facts === null || rep.said.by !== scout.name) return null;
   const persona = personasOf(st.seed, st.scouts ?? []).get(scout.id);
   if (persona === undefined) return null;
-  const before: Before[] = earlier(st, m.who, p.id).filter((x) => x.from === 'them' && x.id < m.id && x.kind !== 'me' && !isThinLine(x.text))
+  const before: Before[] = earlier(st, m.who, p.id).filter((x) => !x.interviewCheck && x.from === 'them' && x.id < m.id && x.kind !== 'me' && !isThinLine(x.text))
     .map((x) => ({ date: x.date, ...(x.off === true ? { off: true } : {}), ...(x.kind === 'draft' || x.kind === 'after' || x.kind === 'near' || x.kind === 'gone' ? { draft: true } : {}), text: shown(x) }));
   return {
     facts: {
@@ -119,8 +194,10 @@ function factsOf(st: LeagueState, m: Message, past?: readonly CompPlayer[]): { f
  * (a line of the GM's own, a line kept already, a scout's line whose facts no longer stand).
  */
 export function promptOf(st: LeagueState, m: Message, past?: readonly CompPlayer[]): { k: string; prompt: string } | null {
+  if (privateThread(m.who)) return null;
   if (isGmKind(m.kind)) return gmPromptOf(st, m);
   if (!isScoutKind(m.kind)) return null;
+  if (m.interviewCheck) return null;
   const f = factsOf(st, m, past);
   return f === null || m.k === undefined ? null : { k: m.k, prompt: promptForMessage(f.facts, { kind: m.kind, before: f.before, ...(f.meant === undefined ? {} : { meant: f.meant }) }) };
 }
@@ -128,24 +205,38 @@ export function promptOf(st: LeagueState, m: Message, past?: readonly CompPlayer
 /** One person's lines, oldest first. The AI is offered for the newest `ASKABLE` lines that can still be asked for (the page asks for them once, newest first). */
 export function talkThreadView(st: LeagueState, id: string, past?: readonly CompPlayer[]): TalkThreadView {
   const all = threadOf(st, id);
+  // His ID follows him to the NHL. Resolve it against today's profiles while
+  // keeping the name and words from the day the scout wrote to us.
   const ids = new Set((st.prospects ?? []).map((p) => p.id));
+  const players = new Set(st.clubs.flatMap(c => c.players.map(p => p.id)));
+  for (const f of st.freeAgents ?? []) players.add(f.player.id);
+  const profile = (p: Message['prospect']): TalkLine['prospect'] => {
+    if (!p) return null;
+    if (players.has(p.id) || retiredOf(st, p.id)) return { id: p.id, name: p.name, player: true };
+    return { id: ids.has(p.id) ? p.id : null, name: p.name };
+  };
+  // Only the isolated personal voice path can write these lines. Never pass
+  // the exchange to a scout, GM or public writer.
+  const offer = id.startsWith('player:') ? coachOffer(st, id.slice(7)) : undefined;
+  const film = id.startsWith('player:') ? filmOffer(st, id.slice(7)) : undefined;
+  const reviews = id.startsWith('player:') ? filmOptions(st, id.slice(7)) : [];
+  if (privateThread(id)) return {
+    ...(reviews.length ? { filmOptions: reviews } : {}),
+    ...(film ? { filmOffer: film } : {}),
+    ...(offer ? { coachOffer: offer } : {}),
+    who: id, ...who(st, id, all.at(-1)),
+    lines: all.map(m => ({
+      id: m.id, kind: m.kind, date: dateOf(st, m), mine: m.from === 'me', text: shown(m),
+      prospect: profile(m.prospect), choices: [], picked: null, ai: null,
+    })),
+  };
   const ask = new Map<number, { k: string; prompt: string }>();
   for (let i = all.length - 1; i >= 0 && ask.size < ASKABLE; i--) { const a = promptOf(st, all[i]!, past); if (a !== null) ask.set(all[i]!.id, a); }
-  // Buttons only under a scout's newest letter about a man (T.18), judged among the lines that can be answered: a draft line or a plain answer about him takes no buttons away.
-  const later = new Set<number>();
-  all.forEach((m, i) => { if (answerable(m) && all.slice(i + 1).some((x) => answerable(x) && x.prospect?.id === m.prospect!.id)) later.add(m.id); });
-  const byId = new Map((st.prospects ?? []).map((p) => [p.id, p] as const));
-  const year = classYear(st), canSend = stepLeft(st);
-  /** A letter's buttons: none once he is picked or out of the class; "See him again" only while a month step is still to come this season. */
-  const choicesOf = (m: Message): TalkLine['choices'] => {
-    const p = m.prospect === undefined ? undefined : byId.get(m.prospect.id);
-    if (later.has(m.id) || p === undefined || p.club !== null || p.year !== year || ofOlderClass(st, p)) return [];
-    return (m.choices ?? []).filter((c) => c.key !== 'again' || canSend).map((c) => ({ ...c }));
-  };
+  const choicesOf = letterChoices(st, all);
   const lines: TalkLine[] = all.flatMap((m) => {
     const line: TalkLine = {
       id: m.id, date: dateOf(st, m), mine: m.from === 'me', text: shown(m),
-      prospect: m.prospect === undefined ? null : { id: ids.has(m.prospect.id) ? m.prospect.id : null, name: m.prospect.name },
+      prospect: profile(m.prospect),
       choices: m.picked === undefined ? choicesOf(m) : [], picked: m.picked ?? null, ai: ask.get(m.id) ?? null,
     };
     if (gmFrom(st, m.who) !== null) {
