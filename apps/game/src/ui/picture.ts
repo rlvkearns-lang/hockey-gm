@@ -1,6 +1,6 @@
 /**
  * A story's picture: the player's own action photo when there is one, else the back of his sweater, drawn in his team's colours with his name and number. The photos
- * are files beside the page (`photos/<NHL id>.webp`); a story without a man gets the team's crest.
+ * are in bundles beside the page (`photos/<n>.json`, n = NHL id mod 64); a story without a man gets the team's crest.
  */
 import type { StoryFace } from '../protocol';
 import { clubTag, h } from './dom';
@@ -59,14 +59,29 @@ function crest(team: string): HTMLElement {
   return el;
 }
 
-export function picture(who: StoryFace | undefined, team: string, lead = false): HTMLElement {
+/** The bundles asked for so far, each the photos of the men whose NHL id ends up in it. One that did not come is asked for again the next time. */
+const bundles = new Map<number, Promise<Record<string, string>>>();
+async function photoOf(nhlId: number): Promise<string | null> {
+  const n = nhlId % 64;
+  let b = bundles.get(n);
+  if (b === undefined) {
+    b = fetch(`photos/${n}.json`).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json() as Promise<Record<string, string>>; });
+    bundles.set(n, b);
+  }
+  try { const p = (await b)[nhlId]; return typeof p === 'string' ? `data:image/webp;base64,${p}` : null; } catch { bundles.delete(n); return null; }
+}
+
+export function picture(who: StoryFace | undefined, team: string): HTMLElement {
   const frame = h('span', { class: 'pic' });
   if (who === undefined) { frame.append(crest(team)); return frame; }
   const drawn = (): void => { const s = h('span', { class: 'pic-sweater' }); s.innerHTML = sweaterSvg(who).replace(/(id="|url\(#|href="#)([gfbn])\b/g, `$1$2${who.id.replace(/\W/g, '')}`); frame.replaceChildren(s); };
   if (who.nhlId === undefined || !showPhotos()) { drawn(); return frame; }
-  const img = h('img', { alt: who.name, decoding: 'async', draggable: 'false', ...(lead ? {} : { loading: 'lazy' }) });
-  img.onerror = drawn;
-  img.src = `photos/${who.nhlId}.webp`;
-  frame.append(img);
+  void photoOf(who.nhlId).then((src) => {
+    if (src === null) { drawn(); return; }
+    const img = h('img', { alt: who.name, decoding: 'async', draggable: 'false' });
+    img.onerror = drawn;
+    img.src = src;
+    frame.replaceChildren(img);
+  });
   return frame;
 }

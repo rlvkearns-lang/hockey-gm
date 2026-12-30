@@ -110,7 +110,7 @@ const mayWrite = (s: Story): boolean => s.ask !== undefined && !askedFor.has(s.k
 function storyCard(s: Story, lead: boolean): { el: HTMLElement; say(head: string, deck: string): void } {
   const head = h(lead ? 'h1' : 'h3', { class: 'story-head' }), deck = h('p', { class: 'story-deck' });
   const say = (a: string, b: string): void => { head.textContent = a; deck.textContent = b; deck.hidden = b === ''; };
-  const el = h('a', { class: lead ? 'story lead' : 'story', href: s.href, 'data-story': s.key }, ...(lead ? [head, picture(s.who, s.team, true), deck] : [picture(s.who, s.team), head, deck]));
+  const el = h('a', { class: lead ? 'story lead' : 'story', href: s.href, 'data-story': s.key }, ...(lead ? [head, picture(s.who, s.team), deck] : [picture(s.who, s.team), head, deck]));
   if (mayWrite(s)) { head.append(waitMark()); deck.textContent = s.deck; deck.hidden = s.deck === ''; } else say(s.head, s.deck);
   return { el, say };
 }
