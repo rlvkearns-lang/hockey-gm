@@ -117,13 +117,13 @@ describe('the voices on the clock', () => {
     const thread = r.call<TalkThreadView>({ type: 'get', view: { kind: 'talkThread', who: day.voices[0]!.who } });
     expect(thread.lines.map((l) => l.id)).toContain(day.voices[0]!.id);
     // A voice made while he is on another page is unread in Talk until the band has painted it. The draft to his pick also made unread lines of
-    // other kinds (a scout while another team picked: `near`, `gone`); they are counted from the state, and the band's voices are the draft lines.
+    // other kinds (a scout while another team picked: `near`, `gone`; a GM calling about a pick: `offer`); they are counted from the state, and the band's voices are the draft lines.
     const msgs = r.handler.state()!.talk!.messages;
     const voiceIds = new Set(day.voices.map((v) => v.id));
     for (const m of msgs.filter((x) => voiceIds.has(x.id))) expect(m).toMatchObject({ kind: 'draft', from: 'them' });
     expect(msgs.filter((m) => voiceIds.has(m.id) && m.read !== true)).toHaveLength(day.voices.length);
     const others = msgs.filter((m) => m.kind !== 'draft' && m.from === 'them' && m.read !== true).length;
-    expect(others).toBe(letters + msgs.filter((m) => (m.kind === 'near' || m.kind === 'gone') && m.read !== true).length);
+    expect(others).toBe(letters + msgs.filter((m) => (m.kind === 'near' || m.kind === 'gone' || m.kind === 'offer') && m.read !== true).length);
     expect(unread(r)).toBe(others + day.voices.length);
     expect(d.summary.unread).toBe(others + day.voices.length);
     const heard = r.call<{ summary: Summary }>({ type: 'talkHeard', ids: day.voices.map((x) => x.id) });

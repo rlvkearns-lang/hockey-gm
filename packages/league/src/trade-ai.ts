@@ -250,6 +250,8 @@ function weigh(st: LeagueState, t: string, gives: Asset[], gets: Asset[], floor 
 /** What it must get: what it gives and the margin of its size (either sign). */
 const wanted = (give: number): number => give + A.margin * Math.abs(give);
 const enough = (w: Weighed): boolean => w.get >= wanted(w.give) && w.plainGet >= w.plainGive - A.sanity * Math.abs(w.plainGive);
+/** Whether `t` finds what it gets worth what it gives (values only: `answer` also asks the rules). */
+export const worthIt = (st: LeagueState, t: string, gives: Asset[], gets: Asset[]): boolean => enough(weigh(st, t, gives, gets));
 
 const WORDS: Record<string, Refusal> = { 'Over the cap': 'No cap room' };
 const mapRefusal = (why: string): string => WORDS[why] ?? why;
@@ -357,6 +359,29 @@ const HIS = new Set(['He will not waive', 'His contract is ending', 'Cannot go s
 /** The rules that stop a package because of the GM's own team (or the day), not the other team: said in the rule's own words when they are all that stands in the way. */
 const OWN = new Set(['No roster room', 'Too few to dress', 'Over the cap', 'He played tonight']);
 
+/** The cheapest package of the GM's `cands` (by his values, at most `size` pieces) his rules allow and the team `T` takes for `target`. `why` is told of each rule that stopped one, or null when one got to the team's own answer. */
+function cheapest(st: LeagueState, T: string, target: Asset, cands: Asset[], size: number, why: (rule: string | null) => void): Deal | null {
+  const user = st.userClub;
+  const ranked = cands.map((a) => ({ a, t: val(st, T, a), g: val(st, user, a) })).filter((x) => x.t > 0)
+    .sort((x, y) => y.t - x.t || (assetKey(x.a) < assetKey(y.a) ? -1 : 1)).slice(0, 18);
+  const found: { set: Asset[]; cost: number }[] = [];
+  for (const idx of subsets(ranked.length, size)) {
+    const set = idx.map((i) => ranked[i]!.a);
+    if (enough(weigh(st, T, [target], set))) found.push({ set, cost: idx.reduce((s, i) => s + ranked[i]!.g, 0) });
+  }
+  found.sort((x, y) => x.cost - y.cost || x.set.length - y.set.length);
+  let tried = 0;
+  for (const f of found.slice(0, 300)) {
+    const d: Deal = { from: user, to: T, gives: f.set, gets: [target] };
+    const rule = cannotTrade(st, d);
+    why(rule);
+    if (rule !== null) continue;
+    if (answer(st, T, d).yes) return d;
+    if (++tried >= 8) break;
+  }
+  return null;
+}
+
 /**
  * What the GM could give for one of another team's men at the requested salary split. If taking his contract is enough, no assets are needed.
  * Otherwise, up to three packages from his own assets, each the cheapest by his values that the team says yes to and the rules allow: one led by
@@ -388,26 +413,11 @@ export function whatItTakes(st: LeagueState, playerId: string, keep: 0 | 0.25 | 
   const T = team.id;
   // Why the packages the team would take were stopped by a rule, and whether any got as far as the team's own answer.
   let stopped: string | null = null, reached = false;
-  const search = (cands: Asset[], size: number): Deal | null => {
-    const ranked = cands.map((a) => ({ a, t: val(st, T, a), g: val(st, user, a) })).filter((x) => x.t > 0)
-      .sort((x, y) => y.t - x.t || (assetKey(x.a) < assetKey(y.a) ? -1 : 1)).slice(0, 18);
-    const found: { set: Asset[]; cost: number }[] = [];
-    for (const idx of subsets(ranked.length, size)) {
-      const set = idx.map((i) => ranked[i]!.a);
-      if (enough(weigh(st, T, [target], set))) found.push({ set, cost: idx.reduce((s, i) => s + ranked[i]!.g, 0) });
-    }
-    found.sort((x, y) => x.cost - y.cost || x.set.length - y.set.length);
-    let tried = 0;
-    for (const f of found.slice(0, 300)) {
-      const d: Deal = { from: user, to: T, gives: f.set, gets: [target] };
-      const why = cannotTrade(st, d);
-      if (why !== null) { if (stopped === null && OWN.has(why)) stopped = why; else if (!OWN.has(why)) reached = true; continue; }
-      reached = true;
-      if (answer(st, T, d).yes) return d;
-      if (++tried >= 8) break;
-    }
-    return null;
-  };
+  const search = (cands: Asset[], size: number): Deal | null => cheapest(st, T, target, cands, size, (rule) => {
+    if (rule === null) reached = true;
+    else if (stopped === null && OWN.has(rule)) stopped = rule;
+    else if (!OWN.has(rule)) reached = true;
+  });
   const byKey = (list: Asset[]): Asset[] => list.slice().sort((a, b) => (assetKey(a) < assetKey(b) ? -1 : 1));
   const manOf = (a: Asset): LeaguePlayer | undefined => (a.kind === 'player' ? clubIn(st, user).players.find((p) => p.id === a.id) : undefined);
   const leads: Asset[][] = [
@@ -428,6 +438,25 @@ export function whatItTakes(st: LeagueState, playerId: string, keep: 0 | 0.25 | 
     if (d !== null) out.push(d);
   }
   return out.length > 0 ? out : !reached && stopped !== null ? stopped : 'No fit';
+}
+
+/** What the GM could give for another team's pick: up to three packages from his own picks and prospects, each the cheapest by his values that the team takes (picks alone, prospects alone, the two together); the words of what stands in the way, else `No fit`. */
+export function whatPickTakes(st: LeagueState, pick: Extract<Asset, { kind: 'pick' }>): Deal[] | string {
+  const user = st.userClub;
+  const held = st.trade?.picks.find((k) => k.year === pick.year && k.round === pick.round && k.original === pick.original);
+  if (held === undefined || held.owner === user) return 'Not for sale';
+  const why = cannotTrade(st, { from: user, to: held.owner, gives: [], gets: [pick] });
+  if (why !== null) return why === 'Not his' ? 'The pick is gone' : why;
+  const mine = untouchable(st, user);
+  const pool = ownAssets(st, user).filter((a) => a.kind === 'pick' || (a.kind === 'prospect' && !mine.has(a.id)));
+  const out: Deal[] = [], seen = new Set<string>();
+  for (const [cands, size] of [[pool.filter((a) => a.kind === 'pick'), 3], [pool.filter((a) => a.kind === 'prospect'), 2], [pool, 2]] as const) {
+    const d = cheapest(st, held.owner, pick, cands, size, () => {});
+    if (d === null || seen.has(dealKey(d))) continue;
+    seen.add(dealKey(d));
+    out.push(d);
+  }
+  return out.length > 0 ? out : 'No fit';
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

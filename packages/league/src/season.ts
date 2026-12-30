@@ -34,6 +34,7 @@ import { scoutLetters } from './scout-letters';
 import { startPicks } from './picks';
 import { makeClass, prospectMonth, seedProspects, takenNames, withDraftSlots } from './prospects';
 import type { CareersFile, ClubState, GameRecord, GameSlot, LeagueFile, LeagueState, NewsItem, PicksFile, ProspectsFile, StatBook } from './types';
+import { calendarDate } from './season-day';
 import { addDays, dateOf, dayNumber, gameSeed } from './util';
 
 export function newLeague(file: LeagueFile, userClub: string, seed: number, opts?: { injuries?: boolean; growth?: boolean; careers?: CareersFile; prospects?: ProspectsFile; market?: boolean; trades?: boolean; picks?: PicksFile; talk?: boolean }): LeagueState {
@@ -228,7 +229,7 @@ function copy(state: LeagueState): LeagueState {
 // One day, on a working copy (mutates it).
 
 export function pushNews(st: LeagueState, day: number, item: Omit<NewsItem, 'day' | 'date'>): void {
-  st.news.unshift({ day, date: addDays(st.start, day), ...item });
+  st.news.unshift({ day, date: st.offseason !== null && day === st.day ? calendarDate(st) : addDays(st.start, day), ...item });
   if (st.news.length > TUNING.newsCap) st.news.length = TUNING.newsCap;
 }
 

@@ -27,6 +27,7 @@ const dayOf = (o: ReturnType<typeof open>) => o.call<DraftDayView>({ type: 'get'
 function begun() {
   const o = open(closed);
   o.call({ type: 'lotteryReveal', all: true });
+  o.call({ type: 'startDraft' });
   const d = o.handler.state()!.draft!;
   const mine = d.picks.findIndex((p) => p.club === 'VAN');
   expect(d.picks[d.at]!.club, 'another team picks first with this save').not.toBe('VAN');

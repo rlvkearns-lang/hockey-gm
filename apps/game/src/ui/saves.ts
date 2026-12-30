@@ -4,7 +4,9 @@
  */
 import { dateShort } from '../format';
 import { autosave, copyText, downloadsLikelyBlocked, exportSave, importSave, loadAutosave, loadSaveText, saveText } from '../store';
+import type { Summary } from '../protocol';
 import type { App } from './app';
+import { opensOn } from './nav';
 import { h, section, teamHeading } from './dom';
 
 /** "14:05 today" or "Dec 3, 14:05" from an ISO time (the page's own clock; never in league logic). */
@@ -60,7 +62,7 @@ export async function savesPage(app: App, root: HTMLElement): Promise<void> {
   }, 'Download .json');
 
   const file = h('input', { type: 'file', accept: '.json,.txt,application/json,text/plain', id: 'import-file' });
-  const loaded = (s: { userClub: string; date: string }) => { app.status(`Loaded: ${s.userClub}, ${dateShort(s.date)}`); app.go('#/home'); };
+  const loaded = (s: Summary) => { app.status(`Loaded: ${s.userClub}, ${dateShort(s.date)}`); app.go(opensOn(s)); };
   file.addEventListener('change', async () => {
     const f = file.files?.[0];
     if (f === undefined) return;

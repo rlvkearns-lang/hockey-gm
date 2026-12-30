@@ -2447,6 +2447,150 @@ main:has(.page-prospects,.page-draft) {padding-inline:var(--pad)}
   .page-draft .clock-timer.rival {flex-wrap:wrap}
 }
 
+/* The step he is on needs no button to itself: its page has the one that goes on. */
+.quick-play a[data-step][aria-current=page] {display:none}
+
+/* Draft day: the team on the clock across the top, then the board with the picks, the order and the man beside it. */
+.page-draft .stage {display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px 24px;align-items:center;padding:18px 22px;margin:8px 0 18px}
+.stage.mine {box-shadow:inset 0 0 0 2px var(--accent)}
+.stage-logo .logo {display:block;width:104px;height:78px;object-fit:contain}
+.stage .clock {display:flex;flex-wrap:wrap;gap:10px 40px;align-items:center}
+.stage .clock-main .chip {display:none}
+.stage .clock-main {font:600 26px/1.15 var(--serif)}
+.stage-team {font:500 15px/1.3 var(--sans);color:var(--muted)}
+.stage-swap {margin-left:10px;padding:2px 7px;border-radius:3px;background:var(--accent);color:var(--bg);font-weight:600;font-size:13px;white-space:nowrap}
+.stage :is(.clock-count,.rival-count) {font-size:52px}
+.page-draft .stage .draft-actions :is(button,summary) {min-height:46px;font-size:15px;border-radius:6px;padding-inline:18px}
+.page-draft .stage .draft-actions [hidden] {display:none}
+.draft-options {position:relative}
+.draft-options > summary {display:flex;align-items:center;cursor:pointer;list-style:none;border:1px solid var(--line-strong);font-weight:500}
+.draft-options > summary::-webkit-details-marker {display:none}
+.draft-options-body {position:absolute;right:0;top:calc(100% + 6px);z-index:8;display:grid;gap:14px;padding:16px;min-width:260px;background:var(--raised);border:1px solid var(--line-strong);border-radius:8px;box-shadow:0 10px 30px #0008}
+.page-draft .stage .draft-options-body .pace button {min-height:40px;padding-inline:12px;font-size:14px}
+.stage-next {grid-column:1/-1;list-style:none;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));margin:2px 0 0;padding:12px 0 0;border-top:1px solid var(--line)}
+.stage-next li {display:flex;align-items:center;gap:8px;min-width:0;font-size:14px;color:var(--muted)}
+.stage-next li.mine {color:var(--accent);font-weight:600}
+.stage-next .logo {width:30px;height:24px}
+.page-draft table.prospects .draft-col {position:sticky;right:0;background:var(--bg);z-index:1}
+.page-draft table.prospects .draft-col button {min-height:32px;padding-inline:14px;font-size:14px;border-radius:5px}
+.has-tabs .pb-col {min-width:0}
+.pb-tabs {display:flex;gap:26px;border-bottom:1px solid var(--line);margin-bottom:14px}
+.page-draft .pb-tabs .tb {background:none;border:0;border-bottom:2px solid transparent;margin:0 0 -1px;padding:8px 0 12px;color:var(--muted);font:600 16px var(--sans)}
+.pb-col > [data-part] {display:none;margin:0}
+.pb-col > [data-part].on {display:block}
+.page-draft .pb-col :is(.picks-panel,.order-panel) {background:none;border:0;padding:0}
+.page-draft .pb-col .picks-panel h2 {display:none}
+.page-draft :is(.picks,.order) {border-top:0;height:auto;max-height:none}
+.page-draft .picks li {grid-template-columns:2.4em auto minmax(0,1fr) auto;align-items:center;padding:9px 4px}
+.page-draft .picks .pk-from {grid-column:3;grid-row:2;font-size:12px}
+.page-draft :is(.picks,.order) .chip .logo {width:28px;height:22px}
+.page-draft .picks li.mine {background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.page-draft .picks li.pk-trade {display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;align-items:start;background:var(--raised);padding:10px 12px;border-radius:6px;margin:6px 0;border:0}
+.pk-swap {color:var(--accent);font:600 13px/1.6 var(--sans)}
+.pk-trade p {margin:0;font-size:14px;line-height:1.6;overflow-wrap:anywhere}
+.page-draft .order ol {list-style:none;margin:0;padding:0}
+.page-draft .order li {display:block;padding:0;border-bottom:1px solid var(--line)}
+.page-draft .order li.mine {background:color-mix(in srgb,var(--accent) 10%,transparent);color:var(--accent)}
+.order li > :is(button,.pk-row) {all:unset;box-sizing:border-box;width:100%;display:grid;grid-template-columns:2.4em auto minmax(0,1fr) auto;gap:8px;align-items:center;min-height:42px;padding:4px;cursor:pointer}
+.order li > .pk-row {cursor:default}
+.order li > button:is(:hover,:focus-visible) {background:var(--hover)}
+.order li > button:focus-visible {outline:2px solid var(--accent);outline-offset:-2px}
+.order .pk-go {color:var(--accent);font-size:18px;padding-right:6px}
+.order .pk-man {font-size:12px}
+.order .pk-n {font:13px var(--mono);color:var(--muted);text-align:right}
+.order .mine .pk-n {color:inherit}
+.pick-calls {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:14px;margin:0 0 18px}
+.pick-call.panel {margin:0;padding:16px 18px;border-radius:10px;background:var(--raised);border:0;box-shadow:inset 3px 0 var(--accent)}
+.pick-call-who {display:flex;align-items:center;gap:10px;font-size:15px}
+.pick-call-said {margin:10px 0 12px;font-size:17px;line-height:1.45;overflow-wrap:anywhere}
+.pick-call .tc {border:0;padding:0;background:none}
+.pick-call .tc-top {display:none}
+.pick-call .tc-foot button {min-height:42px;flex:1;font-size:15px;border-radius:6px}
+.pick-deals ul {list-style:none;margin:0;padding:0;display:grid;gap:22px}
+.pick-deals {overflow-y:auto;overscroll-behavior:contain;min-height:0}
+.pick-deals .tc-lines {display:block}
+.pick-deals .tc-foot {display:flex;gap:10px;margin-top:10px}
+@media(min-width:1280px){
+  .page-draft .pboard.has-tabs {grid-template-columns:minmax(0,1fr) 340px;grid-template-areas:"controls col" "table col";grid-template-rows:auto 1fr}
+  .has-tabs .pb-col {grid-area:col;position:sticky;top:76px;max-height:calc(100dvh - 88px);display:flex;flex-direction:column}
+  .has-tabs .pb-col > [data-part] {overflow-y:auto;min-height:0;overscroll-behavior:contain}
+  .page-draft .has-tabs .pb-side {position:static;max-height:none}
+  .has-tabs .picks {overflow:visible}
+  .pb-tabs [data-tab=board] {display:none}
+  .page-draft .pb-tabs .tb.here {color:var(--accent);border-color:currentColor}
+  .page-draft .has-tabs table.prospects {min-width:0}
+  .page-draft .has-tabs table.prospects .c-comp {padding-left:10px}
+}
+@media(max-width:1279px){
+  .has-tabs .pb-col {order:-1}
+  .page-draft .has-tabs {display:flex;flex-direction:column}
+  .page-draft .pb-tabs .tb[aria-pressed=true] {color:var(--accent);border-color:currentColor}
+  .has-tabs[data-tab=board] .pb-col > [data-part] {display:none}
+  .has-tabs:not([data-tab=board]) > :is(.pb-controls,.pb-table) {display:none}
+}
+@media(max-width:900px){
+  .page-draft .stage {grid-template-columns:auto minmax(0,1fr);gap:12px 14px;padding:14px}
+  .stage-logo .logo {width:68px;height:54px}
+  .stage .clock {gap:6px 20px}
+  .stage .clock-main {font-size:20px;white-space:normal}
+  .stage :is(.clock-count,.rival-count) {font-size:36px}
+  .stage .draft-actions {grid-column:1/-1}
+  .page-draft .stage .draft-actions :is(button,summary) {padding-inline:12px}
+  .stage-next {grid-template-columns:repeat(6,auto);justify-content:space-between;padding-top:10px}
+  .stage-next li {flex-direction:column;gap:3px;font-size:12px}
+  .stage-next .logo {width:28px;height:22px}
+  .draft-options {flex:0 0 auto}
+  .pb-tabs {gap:22px}
+  .page-draft .pb-controls .filters {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+}
+
+/* Every column shows beside the panel: the name takes what it needs. */
+@media(min-width:1280px) and (max-width:1599px){
+  .page-draft .pb-table table.prospects .stick.c-name {width:158px!important}
+  .page-draft .pb-table table.prospects .rbar {width:66px}
+  .page-draft .pb-table table.prospects :is(th,td).c-range {width:116px}
+  .page-draft .pb-table table.prospects :is(th,td).c-comp {padding-left:10px;min-width:94px}
+  .page-draft .pb-table table.prospects {min-width:0}
+}
+.page-draft table.prospects :is(th,td).draft-col {width:82px;min-width:82px;padding-inline:8px 0;box-sizing:border-box}
+
+/* The lottery: the places on the left as they are drawn, the odds beside them. */
+.lot-board {display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:0 34px;align-items:start}
+.page-lottery {max-width:1240px}
+.page-lottery .draft-bar button {min-height:46px;padding-inline:22px;font-size:16px;border-radius:6px}
+.page-lottery .draft-bar button[hidden] {display:none}
+.lot-odds.panel {background:none;border:0;padding:0;margin:0}
+.lot-odds h2 {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.lot-odds ol {list-style:none;margin:0;padding:0}
+.lot-odds li {display:grid;grid-template-columns:minmax(0,1fr) 120px 4em;gap:14px;align-items:center;height:41px;box-sizing:border-box;padding:3px 12px;border-bottom:1px solid var(--line)}
+.page-lottery .lot-odds .lot-name .logo {width:36px;height:28px}
+.page-lottery .lot-odds .lot-name {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lot-odds li.mine {color:var(--accent);font-weight:600}
+.lot-board:not(.after) .lot-odds li.placed {opacity:.35}
+.lot-bar {height:8px;border-radius:4px;background:var(--raised);overflow:hidden}
+.lot-bar i {display:block;height:100%;background:var(--accent)}
+.lot-pct {text-align:right;font-size:15px}
+.page-lottery .lottery li {min-height:41px;padding-block:3px;box-sizing:border-box}
+.page-lottery .lot-name .logo {width:36px;height:28px}
+.page-lottery .draft-bar {margin:0 0 12px;padding:10px 16px}
+.page-lottery .page-head {margin:0}
+.page-lottery .lottery li:nth-last-child(1) {min-height:62px;font:600 22px var(--serif)}
+.page-lottery .lottery li:nth-last-child(1) .logo {width:58px;height:46px}
+.lot-new {animation:lot-in .5s ease-out}
+@keyframes lot-in {from{background:var(--accent);transform:translateY(-6px);opacity:.2} to{transform:none;opacity:1}}
+@media(prefers-reduced-motion:reduce){.lot-new{animation:none}}
+@media(max-width:900px){
+  .lot-board {grid-template-columns:minmax(0,1fr)}
+  /* One at a time: the odds before the draw, the places once it runs. */
+  .lot-board.before .lottery,.lot-board:not(.before) .lot-odds {display:none}
+  .lot-odds li {grid-template-columns:minmax(0,1fr) 46px 3.4em;padding-inline:4px;gap:10px}
+  .page-lottery .lot-odds .lot-held {display:inline}
+}
+
+/* The last game's score keeps to its box. */
+.cal-side .result-line {flex-wrap:wrap}
+.cal-side .result-line .headline.s {font-size:20px;line-height:1.35}
+
 /* Conference race, bracket and summer review */
 .season-tabs.tabs {gap:4px clamp(14px,3vw,46px); border-bottom:1px solid var(--line); margin-bottom:20px}
 .season-tabs.tabs a {padding:10px 0 14px; font:600 clamp(14px,1.2vw,16px) var(--sans)}

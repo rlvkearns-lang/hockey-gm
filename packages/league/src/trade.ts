@@ -5,7 +5,7 @@
  * is retooling or rebuilding); a modified clause names ten teams he will not go to, drawn once for the contract from the stream `trade:list:<last season>`.
  * Nothing else draws from a stream. States are replaced, never edited.
  */
-import { seasonDay as tradeStamp } from './season-day';
+import { calendarDate, seasonDay as tradeStamp } from './season-day';
 import { prepareReserves } from './medical-roster';
 import { settleRoles } from './role-promise';
 import { ordinal } from './careers';
@@ -14,7 +14,7 @@ import { firstYear } from './labels';
 import { capNext, firstSeasonOf, gmHeld, upperFor } from './market';
 import { recap } from './market-gm';
 import { without } from './offseason';
-import { addDays, dayNumber } from './util';
+import { dayNumber } from './util';
 import { followBook } from './stats';
 import { pushNews } from './season';
 import { TUNING } from './tuning';
@@ -307,6 +307,14 @@ export function assetText(st: LeagueState, a: Asset): string {
   throw new Error('Gone');
 }
 
+/** The pick on the clock while the draft is on (`pick`, its overall number); nothing before it starts or once it is over. */
+function onFloor(st: LeagueState): { pick?: number } {
+  const d = st.draft;
+  if (st.offseason === null || d === undefined || d === null || d.done || (d.at === 0 && d.interviewsClosed !== true)) return {};
+  const pk = d.picks[d.at];
+  return pk === undefined ? {} : { pick: pk.overall };
+}
+
 /** How big a deal was: the larger side, each the sum of what the team receiving it makes of each piece (never below 0 a piece), in whole points. Worked out on the state before the trade. */
 function sizeOf(st: LeagueState, deal: Deal): number {
   const side = (to: string, assets: Asset[]): number => assets.reduce((n, a) => n + Math.max(0, assetValue(st, to, a)), 0);
@@ -338,8 +346,8 @@ export function makeTrade(st: LeagueState, deal: Deal): LeagueState {
   const a = clubOf(st, deal.from), b = clubOf(st, deal.to);
   const moves = gather(st, deal, a, b)!;
   const record: TradeRecord = {
-    id: trade.next, day: st.day, date: addDays(st.start, st.day), season: st.season, from: deal.from, to: deal.to,
-    gives: moved(st, deal.gives), gets: moved(st, deal.gets), stamp: tradeStamp(st), step: tradeStep(st), size: sizeOf(st, deal),
+    id: trade.next, day: st.day, date: calendarDate(st), season: st.season, from: deal.from, to: deal.to,
+    gives: moved(st, deal.gives), gets: moved(st, deal.gets), stamp: tradeStamp(st), step: tradeStep(st), size: sizeOf(st, deal), ...onFloor(st),
   };
 
   const swapped = swapClubs(st, moves, a, b);

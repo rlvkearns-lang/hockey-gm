@@ -81,8 +81,8 @@ function weekStrip(app: App, v: HomeView, me: string): HTMLElement {
 
 /** The summer in place of the week: its steps in order, the one he is on marked. */
 function summerStrip(v: HomeView): HTMLElement {
-  const steps: [string, string, string][] = [['lottery', 'Lottery', '#/lottery'], ['draft', 'Draft', '#/draft'], ...(v.summary.market ? [['resign', 'Re-signing', '#/contracts'], ['fa', 'Free agency', '#/free-agents']] as [string, string, string][] : []), ['ready', v.summary.nextSeason ?? 'Season', '#/home']];
-  const at = steps.findIndex(([k]) => k === v.summary.summer);
+  const steps: [string, string, string][] = [['lottery', 'Lottery', '#/lottery'], ['combine', 'Combine', '#/draft/interviews'], ['draft', 'Draft', '#/draft'], ...(v.summary.market ? [['resign', 'Re-signing', '#/contracts'], ['fa', 'Free agency', '#/free-agents']] as [string, string, string][] : []), ['ready', v.summary.nextSeason ?? 'Season', '#/home']];
+  const at = steps.findIndex(([k]) => k === (v.summary.combine ? 'combine' : v.summary.summer));
   // The year just played, with its awards and who came and went, is where the summer starts.
   return h('ol', { class: 'summer-strip' }, h('li', { class: 'review' }, h('a', { href: '#/offseason' }, v.summary.season)), ...steps.map(([k, label, href], i) => h('li', { class: i < at ? 'done' : i === at ? 'now' : null },
     i === at && k !== 'ready' ? h('a', { href, 'aria-current': 'step' }, label) : h('span', null, label))));

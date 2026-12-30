@@ -63,7 +63,7 @@ const btn = (root: HTMLElement, act: string) => root.querySelector<HTMLButtonEle
 const rows = (root: HTMLElement) => [...root.querySelectorAll('.board tbody tr')];
 
 describe('the lottery on its own page', () => {
-  it('starts hidden: sixteen bare numbers; "Reveal" turns over one, "Reveal all" the rest, then "Draft" goes to the Draft page; the list stays after the first pick', async () => {
+  it('starts hidden: sixteen bare numbers; "Reveal" turns over one, "Reveal all" the rest, then "Combine" goes on to it; the list stays after the first pick', async () => {
     const { app, handler } = open();
     const go: string[] = [];
     (app as unknown as { go: (h: string) => void }).go = (h) => { go.push(h); };
@@ -76,25 +76,25 @@ describe('the lottery on its own page', () => {
     expect(list().every((l) => l.classList.contains('lot-hidden'))).toBe(true);
     expect(list().every((l) => l.textContent === `${l.querySelector('.lot-place')!.textContent}—`)).toBe(true);
     expect(root.querySelector('[data-count]')!.textContent).toBe('0 of 16');
-    // The Draft button is not there until every place is turned over.
-    expect(btn(root, 'to-draft')).toBeNull();
+    // The way on is not there until every place is turned over.
+    expect(btn(root, 'to-combine')).toBeNull();
     btn(root, 'reveal')!.click();
     await flush();
     expect(root.querySelector('[data-count]')!.textContent).toBe('1 of 16');
     expect(list().filter((l) => !l.classList.contains('lot-hidden'))).toHaveLength(1);
     expect(list()[0]!.classList.contains('lot-hidden')).toBe(false);
-    expect(btn(root, 'to-draft')).toBeNull();
+    expect(btn(root, 'to-combine')).toBeNull();
     btn(root, 'reveal-all')!.click();
     await flush();
     expect(list()).toHaveLength(16);
     expect(list().some((l) => l.classList.contains('lot-hidden'))).toBe(false);
     expect(btn(root, 'reveal')).toBeNull();
     expect(btn(root, 'reveal-all')).toBeNull();
-    const draft = btn(root, 'to-draft')!;
-    expect(draft.textContent).toBe('Draft');
+    const draft = btn(root, 'to-combine')!;
+    expect(draft.textContent).toBe('Combine');
     expect(draft.classList.contains('primary')).toBe(true);
     draft.click();
-    expect(go).toEqual(['#/draft']);
+    expect(go).toEqual(['#/draft/interviews']);
     // A team that moved shows before and after with a mark; the GM's team is marked.
     const moved = root.querySelectorAll('.lot-move');
     expect(moved.length).toBeGreaterThan(0);
@@ -123,7 +123,7 @@ describe('the lottery on its own page', () => {
     await flush();
     root = await page(lotteryPage, app);
     expect(btn(root, 'reveal-all')).toBeNull();
-    expect(btn(root, 'to-draft')).not.toBeNull();
+    expect(btn(root, 'to-combine')).not.toBeNull();
   });
 });
 
@@ -173,7 +173,8 @@ describe('the Draft page on draft day', () => {
     btn(root, 'sim-mine')!.click();
     await flush();
     expect(root.querySelector('.clock-cell.mine')!.textContent).toContain('On the clock');
-    expect(root.textContent).toContain('Your next pick');
+    // The pick on the clock is his: the stage names it, and there is nothing to run on to.
+    expect(root.querySelector('.stage.mine .clock-main')!.textContent).toMatch(/Round \d · Pick \d+/);
     expect(root.querySelectorAll('.board tbody tr button[data-act="draft"]')).toHaveLength(rows(root).length);
     expect(btn(root, 'sim-mine')!.disabled).toBe(true);
     expect(btn(root, 'next')!.disabled).toBe(true);

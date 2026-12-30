@@ -4,7 +4,7 @@
  * it; it never puts words in a real person's mouth. Which account speaks, and which of its wordings, comes from a seeded
  * stream on the item's id and the save's seed. A few draft-night predictions stay on the record across seasons.
  */
-import { careerBaseFrom, draftYear, isRealProspect, publicRank, TUNING, type CareersFile, type GameSlot, type LeagueState, type NewsItem } from '@hockey/league';
+import { calendarDate, careerBaseFrom, draftYear, isRealProspect, publicRank, TUNING, type CareersFile, type GameSlot, type LeagueState, type NewsItem } from '@hockey/league';
 import { listOf } from '@hockey/league/src/trade';
 import { gamesOf } from '@hockey/league/src/potential';
 import { addDays, splitClub } from './format';
@@ -169,7 +169,7 @@ export function rememberPublicPicks(st: LeagueState, before: LeagueState): Leagu
   if (!d || !old || d.year !== old.year || d.at <= old.at) return st;
   const picks = d.picks.slice(old.at, d.at).filter(k => k.prospect && (k.round === 1 || k.club === st.userClub));
   if (!picks.length) return st;
-  const year = d.year, date = addDays(st.start, st.day);
+  const year = d.year, date = calendarDate(before);
   const past = (st.publicPicks ?? []).filter(t => year >= t.year && year - t.year <= 3);
   const ranks = publicRank(before, year);
   const made = past.filter(t => t.year === year);
@@ -253,7 +253,7 @@ function lookBack(st: LeagueState): SocialPost | undefined {
       default: continue;
     }
     if (text.length > MAX) continue;
-    const post = { id: `again:${year}:${t.overall}`, handle, text, date: addDays(st.start, st.day), mine: team === st.userClub };
+    const post = { id: `again:${year}:${t.overall}`, handle, text, date: calendarDate(st), mine: team === st.userClub };
     if (post.mine) return post;
     other ??= post;
   }
@@ -272,7 +272,9 @@ function publicTrades(st: LeagueState): Map<string, Ev | null> {
   const teams = new Map(st.clubs.map(c => [c.id, c.name]));
   for (const r of st.trade?.done ?? []) {
     if (r.season !== st.season || !Number.isSafeInteger(r.id) || r.id < 1 || !Number.isSafeInteger(r.stamp) || !r.step) continue;
-    if (!Number.isInteger(r.day) || r.day < 0 || r.day > st.day || r.date !== addDays(st.start, r.day)) continue;
+    if (!Number.isInteger(r.day) || r.day < 0 || r.day > st.day || typeof r.date !== 'string') continue;
+    // A summer's trade carries the date of its step, after the season's last day.
+    if (r.step === 'season' ? r.date !== addDays(st.start, r.day) : r.date < addDays(st.start, r.day)) continue;
     const from = teams.get(r.from), to = teams.get(r.to);
     if (!from || !to || r.from === r.to || !Array.isArray(r.gives) || !Array.isArray(r.gets)) continue;
     if (!r.gives.length && !r.gets.length) continue;
@@ -428,11 +430,21 @@ function events(st: LeagueState, real?: CareersFile): Ev[] {
 
   // The draft: the lottery places turned over and the picks made, newest first (nothing not yet turned over).
   const posOf = (p: string): string => ({ C: 'centre', LW: 'left wing', RW: 'right wing', LD: 'defenceman', RD: 'defenceman', G: 'goalie' })[p] ?? p;
+  // The first round's trades, and his own, stand where they were made: before the pick they were made for.
+  const all = publicTrades(st);
+  const floor = (st.draft ? st.trade?.done ?? [] : []).filter(r => r.season === st.season && r.kind === 'draft' && r.pick !== undefined
+    && ((st.draft!.picks[r.pick - 1]?.round ?? 9) === 1 || r.from === me || r.to === me)).reverse();
+  const deals = new Map([...all.values()].filter((e): e is Ev => e !== null).map(e => [e.id, e]));
+  const tradesDownTo = (pick: number): void => {
+    while (floor.length > 0 && floor[0]!.pick! > pick) { const e = deals.get(`trade:${floor.shift()!.id}`); if (e) out.push({ ...e, open: true }); }
+  };
   for (const l of draftLines(st)) {
+    tradesDownTo(l.kind === 'pick' ? Number(l.id.split(':')[2]) : 0);
     const ctx: Record<string, string | number> = { ...l.ctx, t: nickOf(l.club) };
     if (typeof ctx.pos === 'string') ctx.pos = posOf(ctx.pos);
     out.push({ id: l.id, kind: l.kind, date: l.date, mine: l.club === me, ctx, open: true });
   }
+  tradesDownTo(0);
 
   // The summer: the user's team's retirements and new players.
   if (st.offseason !== null) {
@@ -440,14 +452,13 @@ function events(st: LeagueState, real?: CareersFile): Ev[] {
     for (const r of st.offseason.rookies) if (r.club === me) out.push({ id: `rookie:${r.id}`, kind: 'rookie', date: today, mine: true, ctx: { p: r.name, a: r.age, t: nickOf(me) } });
   }
 
-  let trades: ReturnType<typeof publicTrades> | undefined;
   for (const n of st.news as NewsItem[]) {
     const mine = n.club === me;
     const t = nickOf(me);
     const base = { date: n.date, mine };
     switch (n.kind) {
       case 'trade': {
-        const deal = (trades ??= publicTrades(st)).get(tradeKey(n));
+        const deal = all.get(tradeKey(n));
         if (deal) out.push(deal);
         break;
       }

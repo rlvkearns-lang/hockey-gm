@@ -148,7 +148,7 @@ export class Client {
   askFilm(player: string, key: string): Promise<Summary> { return this.send({ type: 'askFilm', player, key }); }
   askCoach(player: string, key: string): Promise<Summary> { return this.send({ type: 'askCoach', player, key }); }
   promiseRole(player: string, key: string): Promise<void> { return this.send({ type: 'promiseRole', player, key }); }
-  startDraft(): Promise<void> { return this.send({ type: 'startDraft' }); }
+  startDraft(): Promise<Summary> { return this.send({ type: 'startDraft' }); }
   async interview(prospect: string, key: string, check = false): Promise<Views['prospectPanel']> {
     const career = this.career;
     if (!check && canSpeak()) {
@@ -197,6 +197,7 @@ export class Client {
   marketNext(): Promise<MarketReply> { return this.send({ type: 'marketNext' }); }
   marketSim(): Promise<MarketReply> { return this.send({ type: 'marketSim' }); }
   signFreeAgent(player: string): Promise<MarketReply> { return this.send({ type: 'signFreeAgent', player }); }
+  pickDeals(pick: { year: number; round: number; original: string }): Promise<TradeReply> { return this.send({ type: 'pickDeals', pick }); }
   proposeTrade(deal: Deal): Promise<TradeReply> { return this.send({ type: 'proposeTrade', deal }); }
   whatItTakes(player: string, keep?: 0 | 0.25 | 0.5): Promise<TradeReply> { return this.send({ type: 'whatItTakes', player, keep }); }
   whoMoving(team: string): Promise<TradeReply> { return this.send({ type: 'whoMoving', team }); }

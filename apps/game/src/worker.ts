@@ -15,7 +15,7 @@ import { holdDay } from './today';
 import { privateLines } from './people-voice';
 import { isRepeatedInterviewReply } from '@hockey/league/src/interviews';
 import { isRepeatedRoleReply } from '@hockey/league/src/talk';
-import { clean, interviewVoice, reviewFilm, askFilm, askCoach, promiseRole, checkInterview, interviewOptions, interviewTurn, lotteryShown, answerOfferTalk, askTalk, bestOffersFor, enableTrades, gmId, movingTalk, offersNow, proposeTalk, setBlock, threadOf, draftVoices, isThinLine, answerLetter, askScoutAbout, keepAi, markRead, withTalk, keepSaid, saidFor, advanceMarket, talkResign, bid, buyOut, cancelSend, closeSeason, enableMarket, marketProblems, marketSim, offerResign, setAutoContracts, setQualify, signFreeAgent, withdrawBid, draftPick, sendScout, setSendFocus, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setAutoScout, setDraftAuto, simUntil, nextGameDay, startNextSeason, type GameSlot, type CareersFile, type PicksFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
+import { offersForPick, whatPickTakes, clean, interviewVoice, reviewFilm, askFilm, askCoach, promiseRole, checkInterview, interviewOptions, interviewTurn, lotteryShown, answerOfferTalk, askTalk, bestOffersFor, enableTrades, gmId, movingTalk, offersNow, proposeTalk, setBlock, threadOf, draftVoices, isThinLine, answerLetter, askScoutAbout, keepAi, markRead, withTalk, keepSaid, saidFor, advanceMarket, talkResign, bid, buyOut, cancelSend, closeSeason, enableMarket, marketProblems, marketSim, offerResign, setAutoContracts, setQualify, signFreeAgent, withdrawBid, draftPick, sendScout, setSendFocus, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setAutoScout, setDraftAuto, simUntil, nextGameDay, startNextSeason, type GameSlot, type CareersFile, type PicksFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
 import { simulateQuick, type GameSimulator } from '@hockey/sim';
 import type { FrontReply, TalkAiReply, TalkReply, SaidAiReply, AutoScoutReply, DraftReply, FromWorker, MarketReply, Request, ScratchReply, SendScoutReply, SimReply, StarReply, ToWorker, TradeReply, ViewRequest } from './protocol';
 import { draftOver, boxView, clubScheduleView, clubTags, dayView, home, standingsView, summary, summerStep, tickersView } from './views';
@@ -223,7 +223,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
         if (d && !d.interviewsClosed && !d.done && d.at === 0 && lotteryShown(d) === d.lottery.length) {
           state = { ...st, draft: { ...d, interviewsClosed: true } };
         }
-        return;
+        return summary(state!);
       }
       case 'privateLines': return privateLines(need(), msg.who, msg.skip);
       case 'interviewVoice': return interviewVoice(need(), msg.prospect, msg.key);
@@ -386,7 +386,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
         const reply: MarketReply = { summary: summary(state!), contracts: contractsView(state!), freeAgents: freeAgentsView(state!), ...(refused === undefined ? {} : { refused }) };
         return reply;
       }
-      case 'proposeTrade': case 'whatItTakes': case 'whoMoving': case 'findTrade': case 'answerOffer': case 'tradeBlock': {
+      case 'pickDeals': case 'proposeTrade': case 'whatItTakes': case 'whoMoving': case 'findTrade': case 'answerOffer': case 'tradeBlock': {
         const before = need();
         let withTeam: string | null = null;
         const extra: Partial<TradeReply> = {};
@@ -415,6 +415,14 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
               if (said !== undefined) extra.said = said;
               if (Array.isArray(r.packages)) extra.packages = r.packages.map((d) => cardOfDeal(before, d));
               else if (said === undefined) extra.refused = r.packages;
+              break;
+            }
+            case 'pickDeals': {
+              state = before;
+              const pick = { kind: 'pick' as const, ...msg.pick };
+              const his = before.trade?.picks.some((k) => k.owner === before.userClub && k.year === pick.year && k.round === pick.round && k.original === pick.original) === true;
+              const r = his ? offersForPick(before, pick) : whatPickTakes(before, pick);
+              if (Array.isArray(r)) extra.packages = r.map((d) => cardOfDeal(before, d)); else extra.refused = r;
               break;
             }
             case 'whoMoving': {
@@ -449,6 +457,8 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
           extra.refused = e.message;
           state = before;
         }
+        // A trade at the draft may put his team on the clock: his scouts speak.
+        if (state !== before && state!.draft?.interviewsClosed) state = speak(state!);
         const now = state!;
         const open = withTeam !== null && withTeam !== now.userClub && now.clubs.some((c) => c.id === withTeam) ? withTeam : null;
         const reply: TradeReply = { summary: summary(now), trades: tradesView(now, open), ...extra };

@@ -2,7 +2,7 @@
  * View-model builders: plain functions from a LeagueState to what one page shows (see protocol.ts). Run in the worker,
  * so the main thread only ever receives these trimmed, named, structured-clone-safe objects.
  */
-import { injuryFor, deadlineDay, unreadCount, goalieTotals, lotteryShown, marketProblems, offersNow, skaterTotals, standings, tradeOpen, userGameAhead, type CareersFile, type GameSlot, type GoalieTotal, type Injury, type LeaguePlayer, type LeagueState, type NewsItem, type NamedStop, type OffseasonPlayer, type SkaterTotal } from '@hockey/league';
+import { calendarDate, isRealProspect, summerDays, injuryFor, deadlineDay, unreadCount, goalieTotals, lotteryShown, marketProblems, offersNow, skaterTotals, standings, tradeOpen, userGameAhead, type CareersFile, type GameSlot, type GoalieTotal, type Injury, type LeaguePlayer, type LeagueState, type NewsItem, type NamedStop, type OffseasonPlayer, type SkaterTotal } from '@hockey/league';
 import { todayOf } from './today';
 import type { SimResult } from '@hockey/sim';
 import { penaltyItem } from './penalty-words';
@@ -46,6 +46,16 @@ export function summerStep(st: LeagueState): Summary['summer'] {
 /** At 'ready' in a market league: the first reason the team cannot start the season, when there is one. */
 const firstProblem = (st: LeagueState): { problem?: string } => { const p = marketProblems(st)[0]; return p === undefined ? {} : { problem: p }; };
 
+/** The date the top bar shows: the season's day (the deadline's evening is still that day), in the summer the date of the step he is on. */
+const dateNow = (st: LeagueState): string => (st.offseason === null ? addDays(st.start, todayOf(st)) : calendarDate(st));
+
+/** The lottery is over and the draft has not opened: the combine, where the class can be interviewed. */
+export const atCombine = (st: LeagueState): boolean => {
+  const d = st.draft;
+  return summerStep(st) === 'draft' && d !== undefined && d !== null && !d.interviewsClosed && d.at === 0
+    && (st.prospects ?? []).some((p) => p.year === d.year && p.club === null && !isRealProspect(p));
+};
+
 export function summary(st: LeagueState): Summary {
   const step = summerStep(st);
   const r = st.records[st.userClub]!;
@@ -59,10 +69,11 @@ export function summary(st: LeagueState): Summary {
   return {
     season: st.season, seed: st.seed, userClub: st.userClub, ...(st.health ? { injuries: true } : {}),
     record: { gp: r.gp, w: r.w, l: r.l, otl: r.otl, pts: 2 * r.w + r.otl },
-    date: addDays(st.start, todayOf(st)),
+    date: dateNow(st),
     phase: st.offseason !== null ? 'offseason' : st.phase,
     nextSeason: st.offseason?.next ?? null,
     summer: step,
+    ...(step === 'draft' && atCombine(st) ? { combine: true as const } : {}),
     market: st.market !== undefined,
     ...(step === 'fa' && st.market !== undefined ? { faDay: st.market.day } : {}),
     ...(step === 'ready' && st.market !== undefined ? firstProblem(st) : {}),
@@ -339,9 +350,9 @@ export function dayView(st: LeagueState, date?: string): DayView {
   return { date: d, prev, next, games: st.schedule.filter((s) => s.date === d).map((s) => gameLine(st, s)) };
 }
 
-/** The season's key dates in the order the Calendar lists them; the summer's steps have no day in this game, so their date is null. */
+/** The season's key dates in the order the Calendar lists them, the summer's steps after the playoffs. */
 export function keyDatesOf(st: LeagueState): KeyDate[] {
-  const today = addDays(st.start, todayOf(st));
+  const today = dateNow(st);
   const dates = (playoff: boolean) => st.schedule.filter((s) => (s.round !== undefined) === playoff).map((s) => s.date).sort();
   const regular = dates(false), playoffs = dates(true);
   const summer = st.offseason !== null;
@@ -354,9 +365,12 @@ export function keyDatesOf(st: LeagueState): KeyDate[] {
   out.push({ kind: 'playoffs', label: 'Playoffs begin', date: bracket, done: past(bracket) || st.phase === 'done' });
   // The summer's steps, named and ordered as the Off-season page names them (a league with no market has no re-signing or free agency).
   const kinds = { lottery: 'lottery', draft: 'draft', resign: 'resign', fa: 'freeAgency' } as const;
+  // A league with no draft plays no summer day by day: its steps stay without dates.
+  const on = st.prospects === undefined ? null : summerDays(st, summer ? st.day : undefined);
   for (const s of summerSteps(st, summerStep(st))) {
     const kind = kinds[s.key as keyof typeof kinds];
-    if (kind !== undefined) out.push({ kind, label: s.label, date: null, done: s.done });
+    if (kind === 'draft' && on !== null) out.push({ kind: 'combine', label: 'Combine', date: on.combine, done: s.done || (s.on && !atCombine(st)) });
+    if (kind !== undefined) out.push({ kind, label: s.label, date: on?.[kind] ?? null, done: s.done });
   }
   return out;
 }

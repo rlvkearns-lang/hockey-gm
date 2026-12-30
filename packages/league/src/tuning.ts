@@ -363,6 +363,19 @@ export const TUNING = {
       ages: [[18, 0.818], [19, 0.1106], [20, 0.0642], [21, 0.0071]],
     },
   },
+  /** The summer's dates (season-day.ts): the draft is the last Friday on or before June `draftBy`; the lottery and the combine so many days before it; `rest`: days between the final and the lottery, at least. */
+  summerDates: { draftBy: 24, lotteryBefore: 16, combineBefore: 11, rest: 2 },
+  /**
+   * Trades on the draft floor (draft-floor.ts), by round (the last figure for every round after it). `up`: the chance a pick brings a look for a team that wants to move up to it, from at most `reach`
+   * picks back, when the man it would take is `want` points better in its eyes than what will be left at its own pick; it pays at most `over` above the pick's worth, and puts a pick two drafts away forward only when it is `far` cheaper. The first `top[0]` picks are looked at `top[1]` times as often. `man`: the chance the team on
+   * the clock looks to buy a player with the pick; one that costs a first is rated `firstFor` or more. `call`: the chance a team calls the GM about his pick on the clock, `second` that another does
+   * too. `back`: the chance the team on the clock calls the GM to move back to his pick.
+   */
+  draftFloor: {
+    up: [0.12, 0.12, 0.1, 0.065], top: [3, 0.2], reach: [14, 24, 32, 40], want: [1.2, 0.8, 0.6, 0.4], over: 0.3,
+    man: [0.16, 0.12, 0.09, 0.04], firstFor: 82, men: 12,
+    call: [0.8, 0.55, 0.4, 0.3], second: 0.35, back: [0.08, 0.04, 0.02, 0.01], far: 0.3, short: 0.15,
+  },
   /**
    * The draft (draft.ts). `odds`: the lottery's weights for the 16 teams that missed the playoffs, worst first; two draws (picks 1 and 2); a team
    * moves up at most `maxJump` places; a team that has won `winsIn.count` times in the last `winsIn.years` drafts (this one included) is out

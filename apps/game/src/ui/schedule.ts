@@ -102,7 +102,8 @@ async function monthPage(app: App, root: HTMLElement, wanted: string | undefined
     root.append(h('div', { class: 'cal' }, h('div', { class: 'cal-main' }, h('p', { class: 'empty' }, 'No games')), h('aside', { class: 'cal-side' }, keyDatesBlock(v.keyDates, today))));
     return;
   }
-  const first = months[0]!, last = months[months.length - 1]!;
+  // The calendar runs on to the summer's last date.
+  const first = months[0]!, last = v.keyDates.reduce((m, k) => (k.date !== null && monthOf(k.date) > m ? monthOf(k.date) : m), months[months.length - 1]!);
   const want = wanted ?? monthOf(today);
   const ym = want < first ? first : want > last ? last : want;
   const byDate = new Map(v.games.map((g) => [g.date, g] as const));
@@ -246,7 +247,7 @@ async function monthPage(app: App, root: HTMLElement, wanted: string | undefined
   const side = h('aside', { class: 'cal-side' },
     panel,
     dates,
-    h('section', { class: 'panel' }, h('h2', null, name),
+    !v.games.some((g) => monthOf(g.date) === ym) ? null : h('section', { class: 'panel' }, h('h2', null, name),
       h('div', { class: 'bigs' },
         big(stats.playoffs ? `${stats.w}-${stats.l}` : `${stats.w}-${stats.l}-${stats.otl}`, 'So far'),
         big(String(stats.left), 'Left'),

@@ -22,11 +22,11 @@ const DASH = '—';
 
 export type Show = 'all' | 'saved' | 'gems' | 'busts' | 'scouted' | 'word';
 /** What a page remembers between visits. */
-export type BoardState = { pos: 'All' | 'F' | 'D' | 'G'; league: string; show: Show; view: 'scouting' | 'stats'; sel: string | null; sort: { key: string; desc: boolean } | undefined; first: { key: string; desc: boolean } | undefined };
+export type BoardState = { /** The part of the page beside the table that shows. */ tab?: string; pos: 'All' | 'F' | 'D' | 'G'; league: string; show: Show; view: 'scouting' | 'stats'; sel: string | null; sort: { key: string; desc: boolean } | undefined; first: { key: string; desc: boolean } | undefined };
 const boards: BoardState[] = [];
 export const newBoardState = (sort?: { key: string; desc: boolean }): BoardState => { const s: BoardState = { pos: 'All', league: 'All', show: 'all', view: 'scouting', sel: null, sort, first: sort }; boards.push(s); return s; };
 /** A new game or a loaded save: no man is chosen any more (a real prospect's id is the same in every game) and the sort is the page's own again. */
-export const forgetSelections = (): void => { clearInterviews(); for (const b of boards) { b.sel = null; b.sort = b.first; } };
+export const forgetSelections = (): void => { clearInterviews(); for (const b of boards) { b.sel = null; delete b.tab; b.sort = b.first; } };
 
 const GROUP = (position: string): 'F' | 'D' | 'G' => (position === 'G' ? 'G' : position === 'LD' || position === 'RD' ? 'D' : 'F');
 const POSITIONS: [BoardState['pos'], string][] = [['All', 'All positions'], ['F', 'Forwards'], ['D', 'Defence'], ['G', 'Goalies']];
@@ -66,6 +66,8 @@ export type BoardOptions = {
   mode: 'rank' | 'pick'; leagues: string[]; extra?: Column<ProspectRow>[];
   /** The Draft button of the panel (draft day, the team on the clock). */
   onDraft?: (row: ProspectRow) => void;
+  /** A column of the page's own beside the table (draft day's picks and order), shown in turn with the man's panel: one tab each. */
+  beside?: { key: string; label: string; el: HTMLElement }[];
   /** Hands the page the way to open a man's panel from outside the table (the draft page's band). */
   expose?: (open: (id: string) => void) => void;
 };
@@ -76,6 +78,7 @@ const wide = (): boolean => { try { return window.matchMedia('(min-width: 1280px
 export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, opts: BoardOptions): HTMLElement {
   let asked = 0;
   const out = h('div', { class: 'board-out' });
+  let turn: (tab: string) => void = () => {};
   const side = h('aside', { class: 'pb-side', 'aria-label': 'Prospect' });
   const league = h('select', { id: 'pr-league', 'aria-label': 'League' }, h('option', { value: 'All' }, 'All leagues'), ...opts.leagues.map((l) => h('option', { value: l }, l)));
   if (state.league !== 'All' && !opts.leagues.includes(state.league)) state.league = 'All';
@@ -184,7 +187,7 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
     if (state.show === 'saved' && !r.starred) { tr.remove(); updateCount(out.querySelectorAll('tr[data-id]').length); return; }
     tr.querySelector('td.c-name')?.replaceChildren(...mark(r).map((c) => (typeof c === 'string' ? document.createTextNode(c) : c)));
   };
-  const close = (): void => { state.sel = null; asked++; side.replaceChildren(); side.classList.remove('open'); for (const tr of out.querySelectorAll('tr.sel')) { tr.classList.remove('sel'); tr.removeAttribute('aria-current'); } };
+  const close = (): void => { turn('board'); state.sel = null; asked++; side.replaceChildren(); side.classList.remove('open'); for (const tr of out.querySelectorAll('tr.sel')) { tr.classList.remove('sel'); tr.removeAttribute('aria-current'); } };
   /** The three trip commands of the panel (send for a focus, change the focus, cancel); each keeps the row and the save in step and then redraws the panel. */
   const trips = (id: string, rowOf: () => ProspectRow | undefined, redraw: () => Promise<void>) => {
     const run = (ask: () => Promise<{ sent: boolean }>) => async (): Promise<void> => {
@@ -207,6 +210,7 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
   async function choose(id: string, keep = true): Promise<void> {
     const mine = ++asked;
     if (keep || state.sel === null) state.sel = id;
+    if (keep) turn('player');
     for (const tr of out.querySelectorAll<HTMLElement>('tr[data-id]')) {
       const on = tr.dataset.id === id;
       tr.classList.toggle('sel', on);
@@ -263,7 +267,29 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
   show.addEventListener('change', () => { state.show = show.value as Show; draw(); });
   if (state.sel !== null && !rows.some((r) => r.id === state.sel)) state.sel = null;
   draw();
-  if (state.sel !== null && asked === 0) void choose(state.sel);
+  if (state.sel !== null && asked === 0) void choose(state.sel, state.tab === undefined);
+  const extra = opts.beside ?? [];
+  if (extra.length > 0) {
+    // One column, one thing in it at a time. Narrow: the table is a tab of its own.
+    const tabs = h('div', { class: 'pb-tabs', role: 'group', 'aria-label': 'Beside the table' });
+    const board = h('div', { class: 'board pboard has-tabs' });
+    const col = h('div', { class: 'pb-col' }, tabs, ...extra.map((x) => { x.el.dataset.part = x.key; return x.el; }), side);
+    side.dataset.part = 'player';
+    const names: [string, string][] = [['board', 'Prospects'], ...extra.map((x) => [x.key, x.label] as [string, string]), ['player', 'Player']];
+    turn = (wanted) => {
+      const tab = names.some(([key]) => key === wanted) ? wanted : 'board';
+      state.tab = tab;
+      board.dataset.tab = tab;
+      // Wide, the table always shows: with no part chosen the column holds the first one.
+      board.dataset.beside = tab === 'board' ? extra[0]!.key : tab;
+      for (const b of tabs.querySelectorAll('button')) { b.setAttribute('aria-pressed', String(b.dataset.tab === tab)); b.classList.toggle('here', b.dataset.tab === board.dataset.beside); }
+      for (const part of col.querySelectorAll<HTMLElement>(':scope > [data-part]')) (part as HTMLElement).classList.toggle('on', (part as HTMLElement).dataset.part === board.dataset.beside);
+    };
+    tabs.append(...names.map(([key, label]) => h('button', { type: 'button', class: 'tb', 'data-tab': key, onclick: () => turn(key) }, label)));
+    board.append(h('div', { class: 'pb-controls' }, views, h('div', { class: 'pb-search' }, search, count), h('div', { class: 'filters' }, pos, league, show)), col, h('div', { class: 'pb-table' }, out));
+    turn(state.tab ?? 'board');
+    return board;
+  }
   return h('div', { class: 'board pboard' },
     h('div', { class: 'pb-controls' }, views, h('div', { class: 'pb-search' }, search, count), h('div', { class: 'filters' }, pos, league, show)),
     side,

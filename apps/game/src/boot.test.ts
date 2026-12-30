@@ -743,7 +743,7 @@ async function playToTheFinal(): Promise<void> {
 }
 
 describe('the off-season', () => {
-  it('opens on the lottery page when the final ends; the bar steps Draft lottery, Draft, Start 2027-28; the page holds the summer in order', async () => {
+  it('opens on the lottery page when the final ends; the bar steps Draft lottery, Combine, Draft, Start 2027-28; the page holds the summer in order', async () => {
     await start();
     await newGame();
     await playToTheFinal();
@@ -754,10 +754,15 @@ describe('the off-season', () => {
     expect($('.sim [data-step]')!.classList.contains('primary')).toBe(true);
     expect($('.sim [data-start]')).toBeNull();
     (await until(() => $<HTMLButtonElement>('button[data-act="reveal-all"]'))).click();
-    await until(() => $$('.sim a').map((b) => b.textContent).join() === 'Draft');
+    await until(() => $$('.sim a').map((b) => b.textContent).join() === 'Combine');
     expect($('.sim [data-start]')).toBeNull();
-    // Every place turned over: the page's "Draft" goes to the Draft page.
-    (await until(() => $<HTMLButtonElement>('button[data-act="to-draft"]'))).click();
+    // Every place turned over: on to the combine; the Draft page is not open yet, and "Start draft" opens it.
+    (await until(() => $<HTMLButtonElement>('button[data-act="to-combine"]'))).click();
+    await until(() => $('.pre-draft-link') && location.hash === '#/draft/interviews');
+    location.hash = '#/home';
+    await until(() => $('.front'));
+    location.hash = '#/draft';
+    (await until(() => location.hash === '#/draft/interviews' && $<HTMLElement>('.pre-draft-link'))).click();
     await until(() => $('.page-draft') && location.hash === '#/draft');
     expect($('.sim [data-step]')!.getAttribute('aria-current')).toBe('page');
     // The staff run the draft from its page; the bar then offers the season, and so does the page's band.
@@ -835,7 +840,8 @@ describe('the off-season', () => {
     await playToTheFinal();
     // The Draft page's band starts the season once the draft is done.
     (await until(() => $<HTMLButtonElement>('button[data-act="reveal-all"]'))).click();
-    (await until(() => $<HTMLButtonElement>('button[data-act="to-draft"]'))).click();
+    (await until(() => $<HTMLButtonElement>('button[data-act="to-combine"]'))).click();
+    (await until(() => $<HTMLElement>('.pre-draft-link'))).click();
     (await until(() => $<HTMLButtonElement>('button[data-act="auto"]'))).click();
     const simEnd = await until(() => $<HTMLButtonElement>('button[data-act="sim-end"]'));
     await client().draftSim('end');

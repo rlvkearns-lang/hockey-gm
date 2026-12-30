@@ -4,6 +4,7 @@ import { dateShort, inkOn } from '../format';
 import type { ClubTag } from '../protocol';
 import { importSave, loadAutosave, autosave, clearAutosave, saveVersion, type SaveMeta } from '../store';
 import type { App } from './app';
+import { opensOn } from './nav';
 import { chip, h, section } from './dom';
 import { logoMark } from './logos';
 
@@ -77,8 +78,9 @@ export async function newGamePage(app: App, root: HTMLElement): Promise<void> {
     const f = loadInput.files?.[0];
     if (f === undefined) return;
     try {
-      app.setSummary(await importSave(f));
-      app.go('#/home');
+      const s = await importSave(f);
+      app.setSummary(s);
+      app.go(opensOn(s));
     } catch (err) {
       app.status(`Could not load ${f.name}: ${(err as Error).message}`);
     }
@@ -104,7 +106,7 @@ export function savedGameRow(app: App, auto: { meta: SaveMeta; json: string }): 
   if (version === 2 || version === 3) {
     return h('p', { class: 'saved-game' }, h('button', {
       type: 'button', onclick: async () => {
-        try { app.setSummary(await app.client.load(auto.json)); app.go('#/home'); } catch (err) { app.status(`Could not load the autosave: ${(err as Error).message}`); }
+        try { const s = await app.client.load(auto.json); app.setSummary(s); app.go(opensOn(s)); } catch (err) { app.status(`Could not load the autosave: ${(err as Error).message}`); }
       },
     }, `Continue: ${label}`));
   }

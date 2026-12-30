@@ -117,7 +117,8 @@ describe('the clock on the GM\'s pick', () => {
     await click(timeout(root)!);
     await tick(480_000);
     expect(o.handler.state()!.draft!.picks.filter((p) => p.prospect !== null && p.club === 'VAN')).toHaveLength(1);
-    o.call({ type: 'draftSim', until: 'mine' });
+    // A team's call about a pick stops the run too: on to his own pick.
+    for (let i = 0; i < 20 && o.handler.state()!.draft!.picks[o.handler.state()!.draft!.at]!.club !== 'VAN'; i++) o.call({ type: 'draftSim', until: 'mine' });
     const again = await page(draftPage, o.app);
     expect(count(again)).toBe('3:00');
     expect(timeout(again)!.textContent).toBe('Time out · 2');

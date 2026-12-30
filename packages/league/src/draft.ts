@@ -12,6 +12,7 @@ import { staffBlend, staffRead } from './scouting';
 import { finishSummer } from './offseason';
 import { pushNews } from './season';
 import { afterPick, draftVoices } from './scout-draft';
+import { floorStep, type Table } from './draft-floor';
 import type { TalkState } from './talk';
 import { ownerOf } from './picks';
 import { leagueOrder } from './standings';
@@ -125,7 +126,7 @@ export function onClock(st: LeagueState): DraftPick | null {
 }
 
 /** A draft in progress, as a working copy that takes picks (mutates only its own copies). */
-class Run {
+class Run implements Table {
   readonly prospects: Prospect[];
   readonly picks: DraftPick[];
   at: number;
@@ -197,6 +198,11 @@ class Run {
 
   /** The prospect a team takes: the best blend of its own estimate of his ceiling and his level (a goalie's squeezed at the top), plus need; no more goalies once it has `goalieMax` in this draft (unless only goalies are left); ties by public rank, then id. */
   choose(club: string, round: number, capped = true): string | null {
+    return this.best(club, undefined, capped)?.id ?? null;
+  }
+
+  /** The best man left for a team and what it makes of him, `without` some men (`choose`'s order). */
+  best(club: string, without?: ReadonlySet<string>, capped = true): { id: string; score: number } | null {
     if (this.rank === null) this.rank = new Map(publicRank(this.st, this.d.year).map((id, i) => [id, i] as const));
     const thin = this.thinnest(club);
     const full = capped && (this.goalies.get(club) ?? 0) >= D.goalieMax;
@@ -204,13 +210,19 @@ class Run {
     for (const id of this.avail) {
       const p = this.prospects[this.index.get(id)!]!;
       const ability = this.ability(p, club), g = p.position === 'G';
-      if (g && full) continue;
+      if ((g && full) || without?.has(id) === true) continue;
       const score = (g ? goalieSqueeze(ability) : ability) + (groupOf(p.position) === thin ? D.need : 0);
       if (best === null || score > best.score + 1e-9
         || (Math.abs(score - best.score) <= 1e-9 && ((this.rank.get(id) ?? 1e9) < (this.rank.get(best.id) ?? 1e9) || ((this.rank.get(id) ?? 1e9) === (this.rank.get(best.id) ?? 1e9) && id < best.id)))) best = { id, score };
     }
-    if (best === null && full) return this.choose(club, round, false);
-    return best === null ? null : best.id;
+    return best === null && full ? this.best(club, without, false) : best;
+  }
+
+  /** The first `n` men left by the public's list: who will be gone in `n` picks, as anybody at a table would guess it. */
+  firstNames(n: number): Set<string> {
+    const out = new Set<string>();
+    for (const id of publicRank(this.st, this.d.year)) { if (out.size >= n) break; if (this.avail.has(id)) out.add(id); }
+    return out;
   }
 
   /** Makes the pick on the clock with `id` (null: nobody left, the pick stays empty); `staff`: the team's staff chose him (for the GM's team, his staff picking for him). */
@@ -224,6 +236,7 @@ class Run {
       this.bump(pk.club, p.position);
       if (p.position === 'G') this.goalies.set(pk.club, (this.goalies.get(pk.club) ?? 0) + 1);
       this.picks[this.at] = { ...pk, prospect: id };
+      this.news.draft = { ...this.d, interviewsClosed: true, picks: this.picks, at: this.at };
       const team = nameOf(this.st, pk.club);
       if (pk.overall === 1) pushNews(this.news, this.st.day, { kind: 'milestone', text: `${team} select ${p.name} first overall`, club: pk.club });
       else if (pk.club === this.st.userClub) pushNews(this.news, this.st.day, { kind: 'milestone', text: `${team} select ${p.name} (${p.position}), round ${pk.round}, pick ${pk.overall}`, club: pk.club });
@@ -235,11 +248,15 @@ class Run {
     this.at++;
   }
 
+  /** The state after the picks so far, the draft still open. */
+  state(): LeagueState {
+    const news: NewsItem[] = this.news.news;
+    return { ...this.st, news, prospects: this.prospects, draft: { ...this.d, picks: this.picks, at: this.at }, ...(this.talk === undefined ? {} : { talk: this.talk }) };
+  }
+
   /** The state after the picks so far; the summer's rest follows when the last pick is made. */
   result(): LeagueState {
-    const news: NewsItem[] = this.news.news;
-    const out: LeagueState = { ...this.st, news, prospects: this.prospects, draft: { ...this.d, picks: this.picks, at: this.at }, ...(this.talk === undefined ? {} : { talk: this.talk }) };
-    return this.over ? finishSummer(out) : out;
+    return this.over ? finishSummer(this.state()) : this.state();
   }
 }
 
@@ -250,6 +267,17 @@ function open(st: LeagueState): { run: Run; d: DraftState } {
   return { run: new Run(st, d), d };
 }
 
+/** The floor before the pick on the clock (draft-floor.ts, once a pick): the run goes on from what a trade left. `rang`: a team called the GM. */
+function onTheFloor(run: Run): { run: Run; rang: boolean } {
+  if (run.over || run.st.trade === undefined || run.d.floor === run.at) return { run, rang: false };
+  const st = run.state(), staff = run.staffAll || run.d.auto;
+  const at = { ...st, draft: { ...st.draft!, interviewsClosed: true as const, floor: run.at } };
+  const next = floorStep(at, run, staff);
+  const fresh = new Run(next, next.draft!);
+  fresh.staffAll = run.staffAll;
+  return { run: fresh, rang: next.trade!.offers.some((o) => !st.trade!.offers.includes(o)) };
+}
+
 /** The user's pick, when his team is on the clock. Throws when it is not his turn or the player is not in the class or has been taken. */
 export function draftPick(st: LeagueState, prospectId: string): LeagueState {
   const { run } = open(st);
@@ -257,27 +285,31 @@ export function draftPick(st: LeagueState, prospectId: string): LeagueState {
   if (pk.club !== st.userClub) throw new Error(`${nameOf(st, pk.club)} are on the clock, not ${nameOf(st, st.userClub)}`);
   if (!run.has(prospectId)) throw new Error(`${prospectId} is not available`);
   run.take(prospectId);
-  const out = run.result();
+  const out = onTheFloor(run).run.result();
   return out.talk === undefined ? out : draftVoices(out);
 }
 
 /**
  * Rivals pick until the user's team is on the clock ('mine': it stops there, unless the staff are making his picks), until the last pick ('end': the
  * staff make his picks too) or one pick ('next': the staff of the team on the clock make exactly one; with the user on the clock and auto off it does
- * nothing). The summer's rest runs when the last pick is made. A draft that is over (or none) is returned as it is.
+ * nothing). The summer's rest runs when the last pick is made. A draft that is over (or none) is returned as it is. A team that calls the GM between picks stops
+ * the run there (never with the staff making his picks).
  */
 export function draftSim(st: LeagueState, until: 'mine' | 'end' | 'next'): LeagueState {
   const d = st.draft;
   if (d === undefined || d === null || d.done || d.at >= d.picks.length) return st;
-  const { run } = open(st);
+  let { run } = open(st);
   run.staffAll = until === 'end';
-  while (!run.over) {
+  let rang: boolean;
+  ({ run, rang } = onTheFloor(run));
+  while (!run.over && !rang) {
     const pk = run.picks[run.at]!;
     if (until !== 'end' && pk.club === st.userClub && !run.d.auto) break;
     run.take(run.choose(pk.club, pk.round), true);
+    ({ run, rang } = onTheFloor(run));
     if (until === 'next') break;
   }
-  const out = run.at === d.at ? st : run.result();
+  const out = run.at === d.at && run.d.floor === d.floor ? st : run.result();
   // The GM's team on the clock: the scouts speak up (a league without talk is left as it is).
   return out.talk === undefined ? out : draftVoices(out);
 }

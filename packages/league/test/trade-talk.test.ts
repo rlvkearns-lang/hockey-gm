@@ -533,7 +533,7 @@ describe('what follows a no, and a few of many', () => {
 
 describe('the words', () => {
   it('no bank line says club, always or never; every key and tone has four lines; no line leaves a slot unfilled', () => {
-    const slots = { last: 'Kane', pick: 'a second', one: '', young: '' };
+    const slots = { last: 'Kane', pick: 'a second', one: '', young: '', num: 'twelve' };
     const fill = (t: string): string => t.replace(/\{(\w+)\}/g, (_, k: string) => (slots as Record<string, string>)[k] ?? `{${k}}`);
     const all: string[] = [...ME_BITS.ask, ...ME_BITS.moving];
     for (const key of Object.keys(GM_BITS) as GmKey[]) {

@@ -5,8 +5,8 @@
  */
 import { positionLabel } from './positions';
 import {
-  answer, assetText, assetValue, blockOf, cheaperPickOffer, counterFor, offerForAll, whatItTakes, directionIn, cardState, talkToday, cannotTrade, capNext, deadlineDay, firstSeasonOf, gmFrom, gmHeld, gmOf, heldFor, needsOf, noGo, offersNow, picksOf, shownAge, threadOf, tradeOpen, tradeStamp, wontSell, teamPays, upperFor, waives, TUNING,
-  medicalReport, type Asset, type ClubState, type Deal, type LeaguePlayer, type LeagueState, type Message, type MovedAsset, type OwnedPick, type TradeCard, type TradeRecord,
+  lotteryShown, answer, assetText, assetValue, blockOf, cheaperPickOffer, counterFor, offerForAll, whatItTakes, directionIn, cardState, talkToday, cannotTrade, capNext, deadlineDay, firstSeasonOf, gmFrom, gmHeld, gmOf, heldFor, needsOf, noGo, offersNow, picksOf, shownAge, threadOf, tradeOpen, tradeStamp, wontSell, teamPays, upperFor, waives, TUNING,
+  medicalReport, type Asset, type ClubState, type Deal, type LeaguePlayer, type LeagueState, type TradeOffer, type Message, type MovedAsset, type OwnedPick, type TradeCard, type TradeRecord,
 } from '@hockey/league';
 import { GM_KINDS, isGmKind, promptForGm, type GmFacts } from './ai-voice';
 import { addDays, monthDay, money } from './format';
@@ -230,9 +230,17 @@ export function cardView(st: LeagueState, card: TradeCard, state: CardView['stat
   return { ...(state === null && stale(st, card.deal) ? { stale: true as const } : {}), gives: card.gives.slice(), gets: card.gets.slice(), deal: { from: card.deal.from, to: card.deal.to, gives: card.deal.gives.map((a) => ({ ...a })), gets: card.deal.gets.map((a) => ({ ...a })) }, ...(card.offer === undefined ? {} : { offer: card.offer }), state };
 }
 
+/** A piece's words; a pick of the draft in hand says its number once the lottery is known ("Pick 22 · 2027 1st (DAL)"). */
+function pieceText(st: LeagueState, a: Asset): string {
+  const d = st.draft, text = assetText(st, a);
+  if (a.kind !== 'pick' || d === undefined || d === null || d.done || d.year !== a.year || lotteryShown(d) < d.lottery.length) return text;
+  const at = d.picks.find((k) => k.round === a.round && (k.from ?? k.club) === a.original);
+  return at === undefined ? text : `Pick ${at.overall} \u00B7 ${text}`;
+}
+
 /** A card made of a deal as it reads today (for what no message carries, in a league without talk). */
 export function cardOfDeal(st: LeagueState, deal: Deal, state: CardView['state'] = null): CardView {
-  const card = cardView(st, { deal, gives: deal.gives.map((a) => assetText(st, a)), gets: deal.gets.map((a) => assetText(st, a)) }, state);
+  const card = cardView(st, { deal, gives: deal.gives.map((a) => pieceText(st, a)), gets: deal.gets.map((a) => pieceText(st, a)) }, state);
   if (state === 'open' && stale(st, deal)) card.stale = true;
   if (!card.stale && (state === null || state === 'open')) {
     card.values = { gives: deal.gives.map(a => valueOf(st, a)), gets: deal.gets.map(a => valueOf(st, a)) };
@@ -351,7 +359,7 @@ export function leftOf(st: LeagueState, until: number): number {
 }
 
 const STEP_WORD: Record<NonNullable<TradeRecord['step']>, string> = { season: '', draft: 'Draft', resign: 'Re-signing', fa: 'Free agency', close: 'Summer' };
-const listOf = (assets: MovedAsset[]): string =>
+export const listOf = (assets: MovedAsset[]): string =>
   assets.length === 0 ? 'future considerations' : assets.map((m) => (m.kind === 'pick' ? m.text.replace(/ \([^)]*\)$/, '') : m.keep !== undefined ? `${m.text} (${Math.round(m.keep * 100)}% kept)` : m.text)).join(', ');
 
 /** The league's last ten trades, newest first. A summer's trades all share one calendar date, so a summer trade reads as the step of the summer it was made in. */
@@ -372,20 +380,23 @@ function keptUsed(st: LeagueState): number {
   return (clubOf(st, st.userClub).deadMoney ?? []).filter((d) => d.kept === true && d.through >= first).length;
 }
 
+/** One offer made to the GM, with the words it came with. */
+export function offerRow(st: LeagueState, o: TradeOffer): OfferRow {
+  const gm = gmOf(st, o.from);
+  const said = threadOf(st, gm.id).find((m) => m.kind === 'offer' && m.cards?.[0]?.offer === o.id);
+  return {
+    id: o.id, from: o.from, fromName: nameOfTeam(st, o.from), gm: gm.name,
+    card: { ...cardOfDeal(st, o.deal, 'open'), offer: o.id, left: leftOf(st, o.until) }, until: untilOf(st, o.until), said: said === undefined ? null : saidLine(st, said),
+  };
+}
+
 export function tradesView(st: LeagueState, withTeam: string | null): TradesView {
   const trade = tradesOrThrow(st);
   if (withTeam === st.userClub) throw new Error('Your team');
   if (withTeam !== null) clubOf(st, withTeam);
   const open = tradeOpen(st);
   const win = windowOf(st);
-  const offers: OfferRow[] = offersNow(st).map((o) => {
-    const gm = gmOf(st, o.from);
-    const said = threadOf(st, gm.id).find((m) => m.kind === 'offer' && m.cards?.[0]?.offer === o.id);
-    return {
-      id: o.id, from: o.from, fromName: nameOfTeam(st, o.from), gm: gm.name,
-      card: { ...cardOfDeal(st, o.deal, 'open'), offer: o.id, left: leftOf(st, o.until) }, until: untilOf(st, o.until), said: said === undefined ? null : saidLine(st, said),
-    };
-  });
+  const offers = offersNow(st).map((o) => offerRow(st, o));
   const blocks: TradesView['blocks'] = [];
   const totals = new Map(skaterTotals(st).map(s => [s.id, s]));
   for (const c of st.clubs) {

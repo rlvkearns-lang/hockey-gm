@@ -244,3 +244,15 @@ Asked: "make a few talk page drafts". Three boards went on the canvas (A Message
 Comment on the side menu's "Draft" link: "while the draft is live, add a timer and whose picking now, and add an alert when its my pick".
 
 **[my call]** The side menu's Draft link shows the team on the clock (its logo) and the running clock while the draft is live, in the accent colour when it is his team. When his team comes on the clock and he is on another page, a slim accent band comes down on every page: ON THE CLOCK, the pick (R1 · 12), the clock, and a link to the Draft. No sound. It goes when the pick is made or he opens the Draft.
+
+## Summer and draft day (owner, 2026-12-30)
+
+"Start summer and draft", after "i can interview draft prospects at the draft, how does that make sense? there are no picks or players being traded at the draft" and "if i have to go to the draft screen so often why do i need to continuesly click someplace to get there". The design is `2026-12-30-summer-and-draft-design.md`. **[my calls]**
+
+- The summer runs lottery, combine, draft, re-signing, free agency, each on its own day of the Calendar. Interviews belong to the combine; the Draft page opens with "Start draft".
+- The lottery shows the odds first, then draws itself on one press.
+- The Draft page has one stage across the top (team, pick, clock, the next six) and one column beside the board: Picks, Order, Player. Auto draft and the pace are under Options. A press on a pick in Order opens its trades.
+- A deal shown for a pick is one the other team says yes to, so "Make the trade" makes it.
+- "Sim to my pick" also stops when a team calls about a pick.
+- The first round's trades, and his own, go into the feed between the picks.
+- A save made at the lottery or the draft opens there, not on Home.

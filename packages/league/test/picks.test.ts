@@ -77,8 +77,8 @@ describe('the draft', () => {
     const after = draftSim(setDraftAuto(summer, true), 'end');
     const idx = d.picks.indexOf(traded!);
     const taken = after.prospects!.find((p) => p.id === after.draft!.picks[idx]!.prospect);
-    expect(taken!.club).toBe(traded!.club);
-    expect(taken!.club).not.toBe(traded!.from);
+    // Teams trade picks at the draft: the man goes to the team that holds the pick when it is made.
+    expect(taken!.club).toBe(after.draft!.picks[idx]!.club);
   });
   it('the lottery keeps the original teams', () => {
     const d = summer.draft!;
@@ -95,7 +95,13 @@ describe('the draft', () => {
     for (const p of picks.filter((x) => x.year === 2030)) expect(p.owner).toBe(p.original);
     expect(picks.filter((x) => x.year === 2030).length).toBe(224);
     const before = summer.trade!.picks.filter((p) => p.year > 2027);
-    expect(picks.filter((p) => p.year < 2030)).toEqual(before);
+    // The same picks in the same order; one has another owner only where a trade at the draft moved it.
+    const later = picks.filter((p) => p.year < 2030);
+    const bare = (l: typeof later) => l.map((p) => [p.year, p.round, p.original]);
+    expect(bare(later)).toEqual(bare(before));
+    const moved = later.filter((p, i) => p.owner !== before[i]!.owner);
+    const inTrades = after.trade!.done.slice(summer.trade!.done.length).flatMap((r) => [...r.gives, ...r.gets]).filter((a) => a.kind === 'pick' && !a.text.startsWith('2027')).length;
+    expect(moved.length).toBeLessThanOrEqual(inTrades);
   });
   it('a save in the middle of the draft with a traded pick to come finishes the same', () => {
     const auto = setDraftAuto(summer, true);

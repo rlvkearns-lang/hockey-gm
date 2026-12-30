@@ -118,12 +118,12 @@ describe('key dates on the Calendar: the Key dates block', () => {
     expect(lis[nextAt]!.querySelector('.kd-left')!.textContent).toMatch(/^\d+ d$/);
   });
 
-  it('the summer steps show, none with a date, done as the summer passes them', async () => {
+  it('the summer steps show with their dates, done as the summer passes them', async () => {
     const { app } = setup(json.closed);
     const root = await show(app);
     const lis = [...root.querySelectorAll<HTMLElement>('.kd-list li')];
     const by = (k: string) => lis.find((li) => li.dataset.kind === k)!;
-    for (const k of ['lottery', 'draft', 'resign', 'freeAgency']) { expect(by(k).querySelector('.kd-date')!.textContent, k).toBe(''); expect(by(k).querySelector('a'), k).toBeNull(); }
+    for (const k of ['lottery', 'draft', 'resign', 'freeAgency']) { expect(by(k).querySelector('.kd-date')!.textContent, k).toMatch(/^(Jun|Jul) \d+$/); expect(by(k).querySelector('a')!.getAttribute('href'), k).toMatch(/^#\/schedule\/2027-0[67]$/); }
     expect(by('opener').classList.contains('key-done')).toBe(true);
     expect(by('lottery').classList.contains('key-done')).toBe(false);
   });

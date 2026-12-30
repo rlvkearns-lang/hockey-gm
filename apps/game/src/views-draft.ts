@@ -3,11 +3,12 @@
  * news lines for them. Nothing here reads a prospect's `level` or `ceil`; what is not yet turned over (a lottery place, the order before it is shown,
  * a pick not yet made) is not in the view at all.
  */
-import { lotteryShown, pickWait, threadOf, type LeagueState, type Message, type NewsItem, type CompPlayer } from '@hockey/league';
-import { addDays, ord } from './format';
+import { lotteryShown, offersNow, pickWait, summerDays, threadOf, TUNING, type LeagueState, type Message, type MovedAsset, type NewsItem, type CompPlayer } from '@hockey/league';
+import { ord } from './format';
 import type { DraftDayView } from './protocol';
 import { draftOver } from './views';
 import { promptOf } from './views-talk';
+import { listOf, offerRow } from './views-trade';
 
 /** A man picked: a prospect still held, else a player now on a roster (he arrived this summer, with the id he had). */
 function pickedMan(st: LeagueState): Map<string, { id: string; name: string; position: string; player: boolean }> {
@@ -18,6 +19,13 @@ function pickedMan(st: LeagueState): Map<string, { id: string; name: string; pos
 }
 
 const nameOfClub = (st: LeagueState, id: string): string => st.clubs.find((c) => c.id === id)?.name ?? id;
+
+/** What a side of a trade at the draft got: this draft's picks by their number ("Pick 22"), the rest as the league says it. */
+const pieces = (d: NonNullable<LeagueState['draft']>, list: MovedAsset[]): string => (list.length === 0 ? listOf(list) : list.map((a) => {
+  const m = a.kind === 'pick' ? /^(\d{4}) (\d)\w\w \((\w+)\)$/.exec(a.text) : null;
+  const at = m === null || Number(m[1]) !== d.year ? undefined : d.picks.find((k) => k.round === Number(m[2]) && (k.from ?? k.club) === m[3]);
+  return at === undefined ? listOf([a]) : `Pick ${at.overall}`;
+}).join(', '));
 
 /** The lottery places turned over, the 16th first. */
 function revealed(st: LeagueState): NonNullable<LeagueState['draft']>['lottery'] {
@@ -96,6 +104,10 @@ export function draftDayView(st: LeagueState, past?: readonly CompPlayer[], band
       return { club: l.club, name: nameOfClub(st, l.club), before: l.before, after: l.after, mine: l.club === me, ...(owner !== undefined && owner !== l.club ? { heldBy: owner } : {}) };
     }),
     lotteryOf: d.lottery.length,
+    odds: d.lottery.slice().sort((a, b) => a.before - b.before).map((l) => {
+      const owner = st.trade?.picks.find((x) => x.year === d.year && x.round === 1 && x.original === l.club)?.owner;
+      return { club: l.club, name: nameOfClub(st, l.club), odds: TUNING.draft.odds[l.before - 1] ?? 0, mine: l.club === me, ...(owner !== undefined && owner !== l.club ? { heldBy: owner } : {}) };
+    }),
     picks, at: d.at,
     onClock: clock === undefined ? null : { round: clock.round, overall: clock.overall, club: clock.club, mine: clock.club === me },
     mineNext: next === undefined ? null : { round: next.round, overall: next.overall },
@@ -103,6 +115,12 @@ export function draftDayView(st: LeagueState, past?: readonly CompPlayer[], band
     wait: clock === undefined || clock.club === me ? null : pickWait(st.seed, d.year, clock.overall, clock.round),
     voices: over || !bands ? [] : voicesOf(st, clock, past),
     waiting: over || !bands ? [] : waitingOf(st, clock, past),
+    trades: !all ? [] : (st.trade?.done ?? []).filter((r) => r.season === st.season && r.pick !== undefined).map((r) => ({
+      id: r.id, pick: r.pick!,
+      sides: [{ team: r.from, name: nameOfClub(st, r.from), receives: pieces(d, r.gets) }, { team: r.to, name: nameOfClub(st, r.to), receives: pieces(d, r.gives) }],
+    })),
+    calls: over || !all || st.trade === undefined ? [] : offersNow(st).filter((o) => o.pick !== undefined).map((o) => offerRow(st, o)),
+    canTrade: st.trade !== undefined && !over,
   };
 }
 
@@ -112,7 +130,7 @@ export type DraftLine = { id: string; kind: 'lotteryFirst' | 'lotteryUp' | 'pick
 export function draftLines(st: LeagueState): DraftLine[] {
   const d = st.draft;
   if (d === undefined || d === null) return [];
-  const date = addDays(st.start, st.day);
+  const on = summerDays(st, st.day);
   const out: DraftLine[] = [];
   const men = pickedMan(st);
   // Newest first: the picks (latest first), then the lottery (the best place, turned over last, first).
@@ -120,13 +138,13 @@ export function draftLines(st: LeagueState): DraftLine[] {
     const k = d.picks[i]!;
     const p = k.prospect === null ? undefined : men.get(k.prospect);
     if (p === undefined || (k.round > 1 && k.club !== st.userClub)) continue;
-    out.push({ id: `pick:${d.year}:${k.overall}`, kind: 'pick', text: `${nameOfClub(st, k.club)} select ${p.name}, ${ord(k.overall)} overall`, club: k.club, date, day: st.day, ctx: { c: k.club, p: p.name, n: ord(k.overall), r: k.round, pos: p.position } });
+    out.push({ id: `pick:${d.year}:${k.overall}`, kind: 'pick', text: `${nameOfClub(st, k.club)} select ${p.name}, ${ord(k.overall)} overall`, club: k.club, date: k.round === 1 ? on.draft : on.draftLast, day: st.day, ctx: { c: k.club, p: p.name, n: ord(k.overall), r: k.round, pos: p.position } });
   }
   for (const l of revealed(st).reverse()) {
     if (l.after >= l.before) continue;
     out.push(l.after === 1
-      ? { id: `lottery:${d.year}:${l.club}`, kind: 'lotteryFirst', text: `${nameOfClub(st, l.club)} win the lottery`, club: l.club, date, day: st.day, ctx: { c: l.club } }
-      : { id: `lottery:${d.year}:${l.club}`, kind: 'lotteryUp', text: `${nameOfClub(st, l.club)} move up to ${ord(l.after)}`, club: l.club, date, day: st.day, ctx: { c: l.club, n: ord(l.after) } });
+      ? { id: `lottery:${d.year}:${l.club}`, kind: 'lotteryFirst', text: `${nameOfClub(st, l.club)} win the lottery`, club: l.club, date: on.lottery, day: st.day, ctx: { c: l.club } }
+      : { id: `lottery:${d.year}:${l.club}`, kind: 'lotteryUp', text: `${nameOfClub(st, l.club)} move up to ${ord(l.after)}`, club: l.club, date: on.lottery, day: st.day, ctx: { c: l.club, n: ord(l.after) } });
   }
   return out;
 }

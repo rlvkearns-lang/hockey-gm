@@ -66,6 +66,9 @@ function whereText(s: Summary): string {
   return s.record.gp > 0 ? `${ord(s.divisionRank)} ${clubTag(s.userClub)?.division ?? ''}` : '';
 }
 
+/** Where a game opens: on the lottery or the draft when one is in hand, else Home. */
+export const opensOn = (s: Pick<Summary, 'summer'>): string => (s.summer === 'lottery' ? '#/lottery' : s.summer === 'draft' ? '#/draft' : '#/home');
+
 export type TopBar = { el: HTMLElement; rail: HTMLElement; bbar: HTMLElement; placeSocial(host: HTMLElement | null): void; page(title: string): void; update(s: Summary | null, route: string): void; setTickers(v: TickersView | null): void; stop(): void; progress(done: number, total: number | null): void; setBusy(b: boolean): void };
 
 /** The stop the big button makes: his next game, else the nearest end of what is being played. */
@@ -114,6 +117,7 @@ export function topBar(onSim: (stop: SimStop) => void, onStart: () => void): Top
     const link = (href: string, step: string, here: string, ...text: (string | HTMLElement)[]): HTMLElement =>
       h('a', { class: 'btn primary', href, 'data-step': step, 'aria-current': route === here ? 'page' : null }, ...text);
     if (s.summer === 'lottery') return link('#/lottery', 'lottery', 'lottery', 'Draft lottery');
+    if (s.summer === 'draft' && s.combine) return link('#/draft/interviews', 'combine', route === 'lottery' ? 'lottery' : 'draft', 'Combine');
     if (s.summer === 'draft') return link('#/draft', 'draft', 'draft', 'Draft', barClock());
     if (s.summer === 'resign') return link('#/contracts', 'resign', 'contracts', 'Re-signing');
     if (s.summer === 'fa') return link('#/free-agents', 'fa', 'free-agents', `Free agency \u00B7 Day ${s.faDay ?? 1}`);

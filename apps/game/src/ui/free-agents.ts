@@ -210,7 +210,7 @@ export async function freeAgentsPage(app: App, root: HTMLElement): Promise<void>
     const fits = h('input', { type: 'checkbox', 'data-act': 'fits', checked: pick.fits });
     fits.addEventListener('change', () => { pick.fits = fits.checked; paint(); });
     root.replaceChildren(
-      h('div', { class: 'page-head' }, h('div', { class: 'head-title' }, h('h1', null, 'Free agents'), h('span', { class: 'draft-year num' }, String(v.rows.filter((r) => r.lost === null).length)))),
+      h('div', { class: 'page-head' }, h('div', { class: 'head-title' }, h('h1', { class: 'sr-only' }, 'Free agents'), h('span', { class: 'draft-year num' }, String(v.rows.filter((r) => r.lost === null).length)))),
       bandEl, capMeter(v.cap.upper, v.cap.space),
       h('div', { class: 'board pboard fa-board' },
         h('div', { class: 'pb-controls' }, h('div', { class: 'filters' }, posSel, h('label', { class: 'check' }, fits, 'Fits my cap'))),

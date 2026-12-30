@@ -46,6 +46,22 @@ export const GM_BITS = {
     warm: ["Got something I think you'll like.", 'Had an idea, have a look.', 'Something for you to think about.'],
   },
 
+  // ---- on the draft floor: he wants the GM's pick on the clock, or he would give up his own and move back (`{num}` the pick, a first-round one: "fourteen")
+  moveUp: {
+    any: ['Would you move back?', "We'd like your pick.", 'Any interest in sliding back?', 'We want to come up.', 'Are you open to moving {num}?'],
+    dry: ['Want to move back?', 'You moving {num}?', 'Looking to come up.'],
+    even: ["We're trying to get up to {num}.", 'Would you listen on this pick?'],
+    warm: ["There's a kid here we like. Would you slide back?", "Any chance you'd move {num}?", 'Could we talk you into sliding back?'],
+  },
+  moveDown: {
+    any: ['Do you want to come up?', "We'd move back if you want this pick.", "We're open to sliding back.", 'Thought you might want {num}.'],
+    dry: ['Want to come up?', "This one's available.", "We'd slide back."],
+    even: ["We're fine moving back. Interested?", "Somebody's going to want this pick. Is it you?"],
+    warm: ["If there's a kid you want here, come and get him.", 'Had a feeling you might like somebody here.', "We don't mind sliding back, if you want in."],
+  },
+  /** The end of a call from the floor. */
+  floorClose: { any: ["Clock's running.", 'Let me know quick.', 'Not much time on this one.'], dry: ['Need to know now.', 'Quick.'], even: ["We're both short on time here."], warm: ['Sorry for the rush.', "I know there's not much time."] },
+
   // ---- what his team needs (its first need), said with a call or with the men he would move
   needF: { any: ['We need a forward.', 'Looking for help up front.'], dry: ['Need a forward.', 'Short up front.'], even: ["We're after a forward.", "Up front's where we need help."], warm: ['We could really use a forward.', 'Up front is where we need help, honestly.'] },
   needD: { any: ['We need a defenceman.', 'Looking for help on the back end.'], dry: ['Need a D.', 'Short on the back end.'], even: ["We're after a defenceman.", "Back end's where we need help."], warm: ['We could really use another defenceman.', 'The back end is where we need help.'] },

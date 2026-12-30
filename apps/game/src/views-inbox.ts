@@ -2,7 +2,7 @@
  * The Inbox: everything that reached the GM, newest first. A person's conversation is one row; an injury and a return are rows of their own; so is what his own
  * team did that is worth a line. Built from the league as it stands; only which rows he has opened is kept (`st.inboxRead`).
  */
-import { injuryFor, medicalReport, unreadCount, type LeagueState } from '@hockey/league';
+import { calendarDate, injuryFor, medicalReport, unreadCount, type LeagueState } from '@hockey/league';
 import { addDays, isDraftNews, monthDay } from './format';
 import type { InboxItem, InboxView } from './protocol';
 import { clubInjuries, players } from './views';
@@ -18,7 +18,7 @@ const TEAM_NEWS: Record<string, string> = { hatTrick: 'Hat trick', shutout: 'Shu
 /** The medical rows of our own men this season: one when he is hurt, one when he is back. */
 export function medicalItems(st: LeagueState): InboxItem[] {
   if (st.health === undefined) return [];
-  const read = new Set(st.inboxRead ?? []), now = dayNumber(addDays(st.start, st.day)), who = players(st);
+  const read = new Set(st.inboxRead ?? []), now = dayNumber(st.offseason === null ? addDays(st.start, st.day) : calendarDate(st)), who = players(st);
   const missed = new Map(clubInjuries(st).map((c) => [`${c.id}|${c.game}`, c]));
   const out: InboxItem[] = [];
   for (const c of st.health.cases) {

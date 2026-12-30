@@ -154,7 +154,7 @@ export type SeasonRec = {
 /** One league year of trades (the season, then the summer after it). */
 export type TradeRec = {
   season: number; summer: number; last14: number; onDeadlineDay: number;
-  kinds: { rental: number; hockey: number; cap: number };
+  kinds: { rental: number; hockey: number; cap: number; draft: number };
   firstRound: number; kept: number;
   /** At the deadline (last 14 days): picks and prospects that moved to a team then in the bottom half [those, all]. */
   dlMoves: [number, number];
@@ -433,7 +433,7 @@ export function playSeed(file: LeagueFile, seed: number, seasons: number, onDayZ
       const champ = st.playoffs!.champion!;
       const champRoster = new Set(st.clubs.find((c) => c.id === champ)!.players.map((p) => p.id));
       const champTraded = seasonTrades.some((r) => (r.to === champ && r.gives.some((a) => a.kind === 'player' && champRoster.has(a.id!))) || (r.from === champ && r.gets.some((a) => a.kind === 'player' && champRoster.has(a.id!))));
-      const kinds = { rental: 0, hockey: 0, cap: 0 };
+      const kinds = { rental: 0, hockey: 0, cap: 0, draft: 0 };
       for (const r of all) if (r.kind !== undefined) kinds[r.kind]++;
       tr = {
         season: seasonTrades.length, summer: summerTrades.length, last14: seasonTrades.filter((r) => r.day >= dl - 13 && r.day <= dl).length, onDeadlineDay: seasonTrades.filter((r) => r.day === dl).length, kinds,
@@ -764,7 +764,7 @@ const plainOf = (s: LeagueState, list: MovedAsset[]): number => list.reduce((t, 
 /** One trade read on the state after it (the summer's on the closed state): task 4's readings; `v`, the state its values are read on (the season's: the morning of its day, the men still with their teams and contracts). */
 function readTrade(s: LeagueState, r: TradeRecord, v: LeagueState): { lowFirst: boolean; pieces: [number, number]; young: string[]; ending: { g: number; ret: number; first: boolean }[]; words: string; termForDepth: string[]; cheapStar: string[]; worst: { loss: number; give: number; side: string; words: string } } {
   const rated = (id: string | undefined): number => Math.round(manIn(s, id)?.overall ?? 0);
-  const lowSide = (given: MovedAsset[], got: MovedAsset[]): boolean => given.some((a) => a.kind === 'pick' && FIRST.test(a.text)) && !got.some((a) => a.kind === 'prospect' || (a.kind === 'player' && rated(a.id) >= 82));
+  const lowSide = (given: MovedAsset[], got: MovedAsset[]): boolean => got.some((a) => a.kind === 'player') && given.some((a) => a.kind === 'pick' && FIRST.test(a.text)) && !got.some((a) => a.kind === 'prospect' || (a.kind === 'player' && rated(a.id) >= 82));
   const young: string[] = [];
   for (const a of [...r.gives, ...r.gets]) {
     const p = manIn(s, a.kind === 'player' ? a.id : undefined);

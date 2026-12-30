@@ -324,6 +324,8 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     };
     const to = redirectFor(r);
     if (to !== null) redirect(to);
+    // At the combine the draft has not opened: its address leads there (the button on that page opens the draft).
+    if (r === 'draft' && args.length === 0 && app.summary?.combine) { redirect('draft/interviews'); r = 'draft'; args = ['interviews']; }
     const page = ROUTES[r] ?? newGamePage;
     if (r !== 'player' && r !== 'prospect' && r !== 'new') {
       const label = r === 'club' ? 'Roster' : NAV.find((n) => n.route === r)?.label ?? TITLES[r] ?? r;
@@ -372,13 +374,14 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     main.append(root);
     bar.placeSocial(root.querySelector('.home-jumps'));
     // The bar says which page this is: a page's own heading that says only that is kept for screen readers.
-    const name = TITLES[r] ?? '';
-    bar.page(name);
     const own = root.querySelector('h1');
+    // A page that is one of two under an address names itself (the combine).
+    const name = own?.dataset.title !== undefined ? own.textContent! : TITLES[r] ?? '';
+    bar.page(name);
     if (own !== null && own.textContent === name) own.classList.add('sr-only');
     showClock(); // the call band follows the page: gone on the Draft page, back off it
     syncStatusHome(); // a page that took the status line into its own row leaves the home empty
-    document.title = `${TITLES[r] ?? 'Hockey GM'} · Hockey GM`;
+    document.title = `${name || 'Hockey GM'} · Hockey GM`;
     if (stepped !== null) { try { window.scrollTo(0, stepped.scroll); } catch { /* not every host scrolls */ } }
     else if (!keepScroll) {
       try {

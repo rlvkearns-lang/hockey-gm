@@ -421,9 +421,9 @@ export type Asset =
 export type Need = 'F1' | 'F2' | 'D1' | 'D2' | 'G1' | 'G2' | 'picks';
 export type Deal = { from: string; to: string; gives: Asset[]; gets: Asset[] };   // `from` gives `gives` to `to` and gets `gets` from it
 export type MovedAsset = { kind: Asset['kind']; id?: string; text: string; keep?: number };
-export type TradeRecord = { id: number; day: number; date: string; season: string; from: string; to: string; gives: MovedAsset[]; gets: MovedAsset[]; /** What kind of attempt a computer team's own trade was (trade-day.ts); absent on the GM's own trades. */ kind?: 'rental' | 'hockey' | 'cap'; /** The `tradeStamp` when it was made, and the step of the calendar (the summer's days all share one `day`); absent in a save made before they were kept. */ stamp?: number; step?: 'season' | 'draft' | 'resign' | 'fa' | 'close'; /** How big it was: the larger of the two sides, each the sum of what the team receiving it makes of each piece (the positive part), whole points, worked out before the trade. Absent in an older save (counts 0). */ size?: number };
+export type TradeRecord = { id: number; day: number; date: string; season: string; from: string; to: string; gives: MovedAsset[]; gets: MovedAsset[]; /** What kind of attempt a computer team's own trade was (trade-day.ts); absent on the GM's own trades. */ kind?: 'rental' | 'hockey' | 'cap' | 'draft'; /** Made while the draft was on: the overall number of the pick on the clock. */ pick?: number; /** The `tradeStamp` when it was made, and the step of the calendar (the summer's days all share one `day`); absent in a save made before they were kept. */ stamp?: number; step?: 'season' | 'draft' | 'resign' | 'fa' | 'close'; /** How big it was: the larger of the two sides, each the sum of what the team receiving it makes of each piece (the positive part), whole points, worked out before the trade. Absent in an older save (counts 0). */ size?: number };
 /** An offer to the GM: `deal.from` is the computer team, `deal.to` the GM's; it waits to the end of day `until`. */
-export type TradeOffer = { id: number; from: string; deal: Deal; day: number; until: number };
+export type TradeOffer = { id: number; from: string; deal: Deal; day: number; until: number; /** Made on the draft floor: gone once this pick (its overall number) is made. */ pick?: number };
 /** Why a computer team says no (a rule's own text, such as `Same team`, passes through as it is). */
 export type Refusal = 'Not enough' | 'Not for sale' | 'No cap room' | 'No roster room' | 'He will not waive' | 'Window closed' | 'Not today' | 'Nothing in it for us';
 /** A computer team's answer to a deal as proposed to it; `counter` is one more asset of the asker's that would make it yes. */
@@ -514,6 +514,8 @@ export type Scout = { id: string; name: string; region: Region; ability: number;
 /** `club` is the team that uses the pick (the owner when trades are on); `from` the team whose finish placed it, set only when that is another team. */
 export type DraftPick = { round: number; overall: number; club: string; prospect: string | null; from?: string };
 export type DraftState = {
+  /** The index of the last pick the floor was asked about (draft-floor.ts): once a pick. */
+  floor?: number;
   /** The GM entered the live draft, including manual pace before the very first pick. */
   interviewsClosed?: true;
   year: number;

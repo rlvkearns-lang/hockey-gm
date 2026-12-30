@@ -38,6 +38,8 @@ let failed: { year: number; overall: number } | null = null;
 /** Picks by the clock since the last one that was saved: every `SAVE_EVERY`th is saved, and the one that brings his team on the clock or ends the draft. */
 let unsaved = 0;
 const SAVE_EVERY = 8;
+/** A team that has called him about the pick waits at least this long for his answer. */
+const CALL_SECONDS = 60;
 
 /** A new game or a load is sent: the wait is dropped and the clock's requests are held until it settles. */
 export function holdForGame(): void { loading++; epoch++; dropRivalWait(); failed = null; unsaved = 0; showClock(); }
@@ -65,7 +67,7 @@ export function syncDraftClock(day: DraftDayView | null | undefined, now = Date.
   const stopped = failed !== null && day !== null && day !== undefined && c !== null && failed.year === day.year && failed.overall === c.overall;
   if (w === null || stopped || waitSeconds(w, pace()) === null || (day!.at === 0 && !onDraftPage && !have)) { rival = null; carry = null; }
   else if (!have) {
-    rival = { year: day!.year, overall: c!.overall, club: c!.club, start: Math.min(now, carry ?? now), seconds: waitSeconds(w, pace())!, timeout: w.timeout, shown: now };
+    rival = { year: day!.year, overall: c!.overall, club: c!.club, start: Math.min(now, carry ?? now), seconds: Math.max(waitSeconds(w, pace())!, day!.calls?.length ? CALL_SECONDS : 0), timeout: w.timeout, shown: now };
     carry = null;
   }
   showClock(now);
@@ -240,6 +242,8 @@ async function rivalPick(app: App): Promise<void> {
     if (reply.refused !== undefined) { failed = { year: r.year, overall: r.overall }; rival = null; carry = null; app.status(`Not done: ${reply.refused}`); }
     else {
       carry = due;
+      // A team called him before the pick was made: the wait starts again, with time to answer.
+      if (reply.board.day?.onClock?.overall === r.overall) { rival = null; carry = null; }
       // Saved when it brings his team on the clock or ends the draft, else every few picks: a reload replays the same draft from the seed either way.
       const day = reply.board.day;
       if (day === undefined || day.done || day.onClock?.mine === true || ++unsaved >= SAVE_EVERY) { unsaved = 0; void autosave(reply.summary); }

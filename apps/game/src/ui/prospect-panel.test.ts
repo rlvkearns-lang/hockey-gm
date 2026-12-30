@@ -485,7 +485,7 @@ describe('draft interviews', () => {
 });
 
 describe('pre-draft meetings', () => {
-  it('lets you interview before or after the lottery without starting pick one, then only read the notes', async () => {
+  it('lets you interview until the draft opens without starting pick one, then only read the notes', async () => {
     const { forgetSelections } = await import('./prospects');
     const { lotteryPage } = await import('./lottery');
     const { clearClock } = await import('../draft-clock');
@@ -498,9 +498,9 @@ describe('pre-draft meetings', () => {
       const draft = () => handler.state()!.draft!;
       const address = 'a[href="#/draft/interviews"]';
       const board = await page(draftPage, app);
-      expect(board.querySelector(address)).not.toBeNull();
+      // The meetings are the combine's, a step of its own between the lottery and the draft.
+      expect(board.querySelector(address)).toBeNull();
       const lottery = await page(lotteryPage, app);
-      expect(lottery.querySelector(address)).not.toBeNull();
       const early = await page(draftPage, app, ['interviews']);
       expect(early.querySelector('a[href="#/lottery"]')).not.toBeNull();
       expect(early.querySelector('.clock,.picks-strip,[data-act=draft]')).toBeNull();
@@ -510,7 +510,7 @@ describe('pre-draft meetings', () => {
       await click(question);
       expect(candidate.querySelector('.met-prospect')).not.toBeNull();
       await click(lottery.querySelector('[data-act=reveal-all]')!);
-      expect(lottery.querySelector(address)).not.toBeNull();
+      expect(lottery.querySelector('[data-act=to-combine]')).not.toBeNull();
       const ready = await page(draftPage, app, ['interviews']);
       expect(ready.querySelector('.pre-draft-link')!.textContent).toBe('Start draft');
       expect(ready.querySelector('.interview-reply')!.textContent).toContain(question.textContent);

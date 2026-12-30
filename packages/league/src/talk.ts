@@ -9,7 +9,8 @@ import { clean, repeatsReply } from './said';
 import { TUNING } from './tuning';
 import type { Feeling } from './scout-bits';
 import type { Deal, LeagueState } from './types';
-import { addDays, dateOf, dayNumber, hashString } from './util';
+import { calendarDate } from './season-day';
+import { dateOf, dayNumber, hashString } from './util';
 
 export type PersonId = string;
 /**
@@ -68,7 +69,7 @@ export function withTalk(st: LeagueState): LeagueState {
 
 /** The calendar date of `st.day` (the date the league shows, in the summer too). */
 export function todayOf(st: LeagueState): string {
-  return addDays(st.start, st.day);
+  return calendarDate(st);
 }
 
 /** The summer: from the season's close (`openSummer`) until the next season starts. */

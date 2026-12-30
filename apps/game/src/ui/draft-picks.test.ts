@@ -22,7 +22,8 @@ describe('the Picks list', () => {
     const made = o.handler.state()!.draft!.at;
     const root = await page(draftPage, o.app);
     const box = root.querySelector('.picks-panel .picks')!;
-    const lines = [...box.querySelectorAll('li')];
+    // A trade made on the floor stands between the picks as a line of its own; the picks are the rest.
+    const lines = [...box.querySelectorAll('li:not(.pk-trade)')];
     expect(made).toBe(40);
     expect(lines).toHaveLength(40);
     const nums = lines.map((l) => Number(l.querySelector('.pk-n')!.textContent));

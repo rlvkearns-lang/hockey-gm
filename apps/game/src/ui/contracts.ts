@@ -323,7 +323,7 @@ export async function contractsPage(app: App, root: HTMLElement): Promise<void> 
       },
     }, 'Details');
     root.replaceChildren(...[
-      h('div', { class: 'page-head' }, h('div', { class: 'head-title' }, h('h1', null, 'Contracts'), h('span', { class: 'draft-year num' }, v.seasons[0] ?? ''))),
+      h('div', { class: 'page-head' }, h('div', { class: 'head-title' }, h('h1', { class: 'sr-only' }, 'Contracts'), h('span', { class: 'draft-year num' }, v.seasons[0] ?? ''))),
       ...band(v, act, app, note),
       expiring,
       v.signedLeague.length === 0 ? null : h('section', { class: 'panel' }, h('h2', null, `Signed around the league · ${v.signedLeague.length}`), leagueTable(v.signedLeague)),

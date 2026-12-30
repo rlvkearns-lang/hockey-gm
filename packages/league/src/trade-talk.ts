@@ -193,6 +193,9 @@ function lastIn(st: LeagueState, side: Asset[]): string | undefined {
   const n = a === undefined ? undefined : nameOf(st, a);
   return n === undefined ? undefined : lastOf(n);
 }
+const ONES = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+/** A first-round pick as they say it: "fourteen", "twenty-two". */
+const numberWord = (n: number): string => (n < 20 ? ONES[n - 1]! : `${n < 30 ? 'twenty' : 'thirty'}${n % 10 === 0 ? '' : `-${ONES[(n % 10) - 1]}`}`);
 const ROUNDS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh'];
 /** A pick as `speaker` says it: "our third" (his team's own), "your second" (the GM's team's own), "a fourth"; "in 2028" after it when it is not the next draft. */
 function pickSaid(st: LeagueState, a: Extract<Asset, { kind: 'pick' }>, speaker: string): string {
@@ -225,7 +228,13 @@ function cardOf(st: LeagueState, deal: Deal, offer?: number): TradeCard {
  * What his call is: his team moving salary (it gets nothing back and sends a man), buying (a man comes to it, none goes), selling (a man goes, none comes), a swap (men both ways), or
  * a deal with no man in it.
  */
-function callOf(st: LeagueState, deal: Deal): Part[] {
+function callOf(st: LeagueState, deal: Deal, floor?: number): Part[] {
+  if (floor !== undefined) {
+    const num: Record<string, string> = floor <= 32 ? { num: numberWord(floor) } : {};
+    const pk = st.draft?.picks.find((x) => x.overall === floor);
+    const up = !deal.gives.some((a) => a.kind === 'pick' && a.year === st.draft?.year && a.round === pk?.round && a.original === (pk.from ?? pk.club));
+    return [{ key: up ? 'moveUp' : 'moveDown', must: true, slots: num }, { key: 'floorClose' }];
+  }
   const sends = deal.gives.some((a) => a.kind === 'player'), takes = deal.gets.some((a) => a.kind === 'player');
   const his = lastIn(st, deal.gives), yours = lastIn(st, deal.gets);
   const pick = firstPick(deal.gives);
@@ -250,7 +259,7 @@ export function offerSaid(st: LeagueState, offer: TradeOffer): LeagueState {
   const gm = gmOf(st, offer.from);
   const k = keyOf(st, `offer|${offer.id}`);
   return say(st, {
-    who: gm.id, from: 'them', kind: 'offer', k, text: compose(st, gm, k, callOf(st, offer.deal), dealKey(offer.deal)), cards: [cardOf(st, offer.deal, offer.id)],
+    who: gm.id, from: 'them', kind: 'offer', k, text: compose(st, gm, k, callOf(st, offer.deal, offer.pick), dealKey(offer.deal)), cards: [cardOf(st, offer.deal, offer.id)],
     choices: [{ key: 'accept', label: 'Accept' }, { key: 'decline', label: 'Decline' }, { key: 'work', label: 'Work on it' }],
   });
 }

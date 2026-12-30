@@ -4,6 +4,7 @@
  */
 import { answer, dealKey } from './trade-ai';
 import { makeTrade, tradeStamp } from './trade';
+import { pickGone } from './draft-floor';
 import { recap } from './market-gm';
 import { startPicks } from './picks';
 import { draftYear } from './draft';
@@ -41,14 +42,14 @@ export function proposeTrade(st: LeagueState, deal: Deal): { state: LeagueState;
 export function offersNow(st: LeagueState): TradeOffer[] {
   if (st.trade === undefined) return [];
   const stamp = tradeStamp(st);
-  return st.trade.offers.filter((o) => o.until >= stamp);
+  return st.trade.offers.filter((o) => o.until >= stamp && !pickGone(st, o));
 }
 
 /** Accepts (the trade is made; throws the `cannotTrade` text when it is no longer legal) or declines an offer to the GM; the offer leaves the list (nothing is dropped when the trade is refused: what is illegal today can be fine tomorrow). Throws `No such offer` for one that is not there or is past its `until`. */
 export function answerOffer(st: LeagueState, offerId: number, accept: boolean): LeagueState {
   const trade = st.trade;
   const offer = trade?.offers.find((o) => o.id === offerId);
-  if (trade === undefined || offer === undefined || offer.until < tradeStamp(st)) throw new Error('No such offer');
+  if (trade === undefined || offer === undefined || offer.until < tradeStamp(st) || pickGone(st, offer)) throw new Error('No such offer');
   const done = accept ? makeTrade(st, offer.deal) : st;
   const t = done.trade!;
   return { ...done, trade: { ...t, offers: t.offers.filter((o) => o.id !== offerId) } };

@@ -3,7 +3,7 @@
  * with who signed and left, and the news lines of signings. Everything is made from the league state on each request: the page stores nothing of it.
  */
 import {
-  medicalReport, askAfterTalks, askToday, mayClause, moodOf, preferredYears, wantsOf, buyOutCost, cannotSign, capNext, capRoomOf, gmHeld, gmStanding, firstSeasonOf, groupOf, lowerOf, marketHit, marketProblems, nextSeasonLabel, nextUpper, upperFor, TUNING,
+  summerDays,  medicalReport, askAfterTalks, askToday, mayClause, moodOf, preferredYears, wantsOf, buyOutCost, cannotSign, capNext, capRoomOf, gmHeld, gmStanding, firstSeasonOf, groupOf, lowerOf, marketHit, marketProblems, nextSeasonLabel, nextUpper, upperFor, TUNING,
   type ClubState, type FreeAgent, type GmOffer, type LeaguePlayer, type LeagueState, type LostReason, type Mood, type OfferStand, type ResignTalk, type Said, type Want,
 } from '@hockey/league';
 import { addDays } from './format';
@@ -240,7 +240,9 @@ export function signingNews(st: LeagueState): NewsLine[] {
   const m = st.market;
   if (m === undefined || m.signed.length === 0) return [];
   const me = st.userClub;
-  const date = addDays(st.start, st.day);
+  const on = st.prospects === undefined ? null : summerDays(st, st.day);
+  // The day of the window he signed on.
+  const dateOf = (s: { kind: string; day: number }): string => (on === null ? addDays(st.start, st.day) : addDays(s.kind === 'fa' || s.kind === 'fill' ? on.freeAgency : on.resign, Math.max(0, s.day - 1)));
   let notable: Set<string> | null = null;
   const top = (): Set<string> => {
     if (notable !== null) return notable;
@@ -258,7 +260,7 @@ export function signingNews(st: LeagueState): NewsLine[] {
     const own = s.to === me;
     if (!own && (s.kind !== 'fa' || !top().has(s.id))) continue;
     const years = s.years === 1 ? '1 year' : `${s.years} years`;
-    (own ? mine : others).push({ day: st.day, date, kind: 'signing', text: `${s.name} signs with ${s.to} · ${years} · ${money(s.capHit)}`, club: s.to, player: s.id });
+    (own ? mine : others).push({ day: st.day, date: dateOf(s), kind: 'signing', text: `${s.name} signs with ${s.to} · ${years} · ${money(s.capHit)}`, club: s.to, player: s.id });
   }
   return [...mine, ...others];
 }

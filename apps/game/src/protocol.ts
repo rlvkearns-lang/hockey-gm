@@ -123,6 +123,8 @@ export type Request =
   | { type: 'draftAuto'; on: boolean }
   /** His clock ran out: the staff make this one pick for his team (exactly the pick auto draft would make); auto draft stays as it was. */
   | { type: 'draftStaffPick' }
+  /** A pick of the open draft: for the GM's own, what the teams would give for it; for another team's, what that team would take. `packages`, each one the other side says yes to. */
+  | { type: 'pickDeals'; pick: { year: number; round: number; original: string } }
   /** Turn over the next place of the lottery (all of them with `all`). */
   | { type: 'lotteryReveal'; all?: boolean }
   /** Re-sign one of the GM's expiring men on these terms: he signs, or the reply's views carry his counter. */
@@ -201,6 +203,8 @@ export type Summary = {
   nextSeason: string | null;
   /** The summer's next step: the lottery to turn over, the draft to make, the re-signing window, free agency, or ready for the next season; null outside the off-season. */
   summer: 'lottery' | 'draft' | 'resign' | 'fa' | 'ready' | null;
+  /** The lottery is over and the draft has not opened: the combine. */
+  combine?: true;
   /** The league has the contracts market (a new game, or a save that was given it). */
   market: boolean;
   /** Free agency only: the day it is (1 to 10). */
@@ -329,8 +333,8 @@ export type StandingsView = {
 
 export type DayView = { date: string; prev: string | null; next: string | null; games: GameLine[] };
 /** The season's marked dates on the Calendar: the opener, the trade deadline (a league with trades), the last regular-season day, the first playoff game, and the summer's steps. */
-export type KeyKind = 'opener' | 'deadline' | 'seasonEnd' | 'playoffs' | 'lottery' | 'draft' | 'resign' | 'freeAgency';
-/** `date` is null for a date the game does not have (a summer step; the playoffs before the bracket exists). `done`: already past. */
+export type KeyKind = 'opener' | 'deadline' | 'seasonEnd' | 'playoffs' | 'lottery' | 'combine' | 'draft' | 'resign' | 'freeAgency';
+/** `date` is null for a date the game does not have (the playoffs before the bracket exists; the summer of a league with no draft). `done`: already past. */
 export type KeyDate = { kind: KeyKind; label: string; date: string | null; done: boolean };
 export type ClubScheduleView = {
   club: string; games: GameLine[]; keyDates: KeyDate[];
@@ -800,6 +804,8 @@ export type DraftDayView = {
   /** `heldBy`: the team that holds this team's first-round pick, when it is another one. */
   lottery: { club: string; name: string; before: number; after: number; mine: boolean; heldBy?: string }[];
   lotteryOf: number;
+  /** The lottery's teams before it is drawn, worst first: the chance of the first pick in percent, and who holds the pick when another team does. */
+  odds: { club: string; name: string; odds: number; mine: boolean; heldBy?: string }[];
   /** `from`: the team whose finish placed the pick, when it was traded ("TOR": read "from TOR"). */
   picks: { round: number; overall: number; club: string; mine: boolean; from?: string; prospect: { id: string; name: string; position: string; /** He now stands on a roster (else he is still a prospect). */ player: boolean } | null }[];
   at: number;
@@ -813,6 +819,12 @@ export type DraftDayView = {
   voices: { id: number; who: string; name: string; text: string; prospect: { id: string; name: string }; ai: { k: string; prompt: string } | null }[];
   /** What the scouts said while another team is on the clock (`near`, `gone`): those made since the GM's last pick, newest first, at most three; none while his team is on the clock. */
   waiting: DraftDayView['voices'];
+  /** The trades made during this draft, oldest first: `pick` is the one that was on the clock; each side with what it got. */
+  trades: { id: number; pick: number; sides: { team: string; name: string; receives: string }[] }[];
+  /** The teams that have called the GM about a pick and still wait for an answer. */
+  calls: OfferRow[];
+  /** The league trades, so a pick can be. */
+  canTrade: boolean;
 };
 /** One team's prospects, best estimate first. */
 export type ProspectsView = { club: string; name: string; rows: ProspectRow[] };
