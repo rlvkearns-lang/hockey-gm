@@ -59,22 +59,29 @@ export function coachOffer(st: LeagueState, id: string) {
   return o && { key: o.key, label: 'Ask coach · ' + o.opponent };
 }
 
+function iceTime(toi: number) {
+  const seconds = Math.round(toi);
+  return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+}
+
 // Only count the actual group on the ice. Missing archives aren't bad shifts.
 function recent(st: LeagueState, unit: string[]) {
-  let seconds = 0, shots = 0, against = 0;
+  let seconds = 0, shots = 0, against = 0, together = 0;
   const games = st.schedule.filter(g => g.round === undefined && (g.home === st.userClub || g.away === st.userClub)
     && st.results[g.id]).sort((a, b) => b.day - a.day).slice(0, 5);
   for (const g of games) {
     const box = st.results[g.id]!;
     if (box.trimmed) continue;
+    const before = seconds;
     for (const row of box.result.units ?? []) {
       if (row.ids.length !== unit.length || !unit.every(id => row.ids.includes(id))) continue;
       seconds += row.seconds;
       shots += row.attemptsFor;
       against += row.attemptsAgainst;
     }
+    if (seconds > before) together++;
   }
-  if (seconds >= 600 && shots + against > 0) return { shots, against };
+  if (seconds >= 600 && shots + against > 0) return { shots, against, together, seconds };
 }
 
 function opponentName(st: LeagueState, id: string): string {
@@ -140,9 +147,15 @@ export function askCoach(st: LeagueState, id: string, key: string): LeagueState 
         player: kid.name, incumbent: out.name, opponent, unit: pair, accepted,
         requestedPosition: kid.position, incumbentPosition: out.position,
         ...(priorBenchExperience ? { priorBenchExperience } : {}),
-        ...(citeUnit && evidence ? { recentFiveOnFiveAttemptsFor: evidence.shots, recentFiveOnFiveAttemptsAgainst: evidence.against } : {}),
+        // The GM can hear a counterargument too. These are the incumbent
+        // unit's shifts, never the reserve's individual results.
+        ...(evidence ? {
+          recentFiveOnFiveGames: evidence.together, recentFiveOnFiveTOI: iceTime(evidence.seconds),
+          recentFiveOnFiveAttemptsFor: evidence.shots, recentFiveOnFiveAttemptsAgainst: evidence.against,
+        } : {}),
       },
       intent: (accepted ? 'Approve a one-game look in the named spot.' : 'Decline the change and protect the existing unit.')
+        + (evidence ? citeUnit ? ' The current unit’s attempts support that call.' : ' Treat the current unit’s attempts as context, not justification.' : '')
         + (trust < -0.25 ? ' Wary of interference in lineup decisions.' : trust > 0.25 ? ' Respect the GM’s judgment.' : '')
         + (priorBenchExperience ? ' Let that earlier experience with the GM inform the tone only. Do not attribute it to either player.' : ''),
     },
@@ -216,7 +229,7 @@ export function reviewTrial(st: LeagueState, role: RolePromise, watch?: TrialWat
   const shooter = stop && st.clubs.find(c => c.id === rival)?.players.find(p => p.id === stop.shooter);
   const points = line.goals + line.assists;
   const costly = line.giveaways >= 2 && line.takeaways === 0;
-  const subject = { player: role.name, opponent };
+  const subject = { player: role.name, opponent, iceTime: iceTime(line.toi), shots: line.shots };
   let text: string, intent: string, facts: NonNullable<Message['voice']>['facts'];
   if (points > 0) {
     facts = { ...subject, play: line.goals ? 'goal' : 'assist', goals: line.goals, assists: line.assists };

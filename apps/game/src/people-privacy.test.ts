@@ -106,3 +106,91 @@ it('closes a stuck local writer immediately on career change and never starts a 
   expect(await withVoiceTime(run, career.signal)).toBeUndefined();
   expect(run).not.toHaveBeenCalled();
 });
+
+it('keeps the opening answer with a follow-up through reload, without leaking the scout check or unrelated topics', () => {
+  const earlier = { date: initial.start, focus: 'type' as const, key: 'type.0.5', question: 'What role?', reply: 'Unrelated answer.', subject: 'role' };
+  const first = { ...earlier, focus: 'game' as const, key: 'game.0.6', question: 'Where is the outlet?', reply: 'Up the boards.', subject: 'first pass' };
+  const next = { ...first, key: first.key + '.next', question: 'If that closes?', reply: 'Inside.', scout: 'Unsent report' };
+  const st = line(line({ ...initial, day: 10 }), { who: coach, voice: request });
+  st.talk!.interviews = [{ id: prospect.id, team: 'NYI', year: 2027, turns: [earlier, first, next] }];
+  const loaded = loadFromJson(saveToJson(st));
+  const context = privateLines(loaded, who)[0]!.context;
+  expect(context.draftConversation).toEqual({
+    opening: { question: first.question, reply: first.reply }, question: next.question, reply: next.reply,
+  });
+  expect(JSON.stringify(context)).not.toMatch(/Unsent report|Unrelated answer/);
+  expect(privateLines(loaded, coach)[0]!.context.draftConversation).toBeUndefined();
+}, 30000);
+
+it('checks runs separately from totals and preserves both sides of a named substitution', async () => {
+  const facts = { games: 10, promised: 6, dressed: 3, openingRunDressed: 0, longestRunDressed: 2, healthyGamesOutSince: 3, gamesBeforeFirstAppearance: 2 };
+  const st = line(line(initial, { voice: { ...voice, event: 'promise-broken', facts } }), { who: coach, voice: request });
+  const player = privateLines(st, who)[0]!.context, bench = privateLines(st, coach)[0]!.context;
+  expect(player.facts).toEqual(facts);
+  const check = async (c: typeof player, text: string, valid: boolean) => {
+    const sample = vi.fn().mockResolvedValueOnce({ text }).mockResolvedValueOnce({ text: 'YES' });
+    vi.stubGlobal('claude', { use: async () => sample });
+    expect(await withVoiceTime(s => speak(c, s)), text).toBe(valid ? text : undefined);
+    expect(sample).toHaveBeenCalledTimes(valid ? 2 : 1);
+  };
+  await check(player, 'I played two games in a row. What changed?', true);
+  await check(player, 'I never got two games in a row.', false);
+  await check(player, 'I played three straight.', false);
+  await check(player, 'I sat the first three.', false);
+  await check(player, 'I played the first three.', false);
+  await check(player, 'I sat the last three.', true);
+  await check(bench, 'I’ll sit Veteran tonight.', false);
+  await check(bench, 'I’ll dress Test Rookie.', false);
+  await check(bench, 'I’ll dress Veteran tonight.', true);
+});
+
+it('distinguishes a GM override from a coach-approved trial even with a mistaken reviewer', async () => {
+  for (const [event, wrong, right] of [
+    ['coachOverride', 'I approved that move. Dressing Rookie was my call.', 'I wanted Veteran there. Who sets the line next time?'],
+    ['coachReview', 'You overruled me. I declined your request.', 'I gave Rookie the game. The giveaways bother me.'],
+  ] as const) {
+    const st = line(initial, { who: coach, voice: { event, intent: event === 'coachOverride' ? 'Object' : 'Review the giveaways',
+      facts: event === 'coachOverride' ? { player: prospect.name, incumbent: 'Test Veteran' } : { player: prospect.name, giveaways: 2 } } });
+    const c = privateLines(st, coach)[0]!.context;
+    const sample = vi.fn().mockResolvedValueOnce({ text: wrong }).mockResolvedValueOnce({ text: right }).mockResolvedValueOnce({ text: 'YES' });
+    vi.stubGlobal('claude', { use: async () => sample });
+    expect(await withVoiceTime(s => speak(c, s))).toBeUndefined();
+    expect(sample).toHaveBeenCalledTimes(1);
+    expect(await withVoiceTime(s => speak(c, s))).toBe(right);
+  }
+});
+
+it('separates work with a namesake and dates the comparison from the meeting, not the filmed game', () => {
+  const facts = { rookie: prospect.name, veteran: 'Same Name', speaker: 'rookie', filmDate: initial.start };
+  const meeting = (st: LeagueState, filmSession: string, text: string) => line(st, { text,
+    voice: { event: 'filmReview', facts: { ...facts, filmSession }, intent: 'Discuss' } });
+  const earlier = meeting(initial, 'other-identity', 'Private words from another meeting');
+  const now = meeting({ ...earlier, day: 1 }, 'this-identity', 'My breakout idea');
+  const date = now.talk!.messages.at(-1)!.date;
+  const followup = line(markRead({ ...now, day: 4 }, who), { voice: {
+    event: 'filmFollowup', intent: 'Compare shifts', facts: { ...facts, filmSession: 'this-identity', reviewedOn: date,
+      gamesTogetherBefore: 8, attemptsBefore: 30, gamesTogetherSince: 3, attemptsSince: 12 },
+  } });
+  const c = privateLines(followup, who)[0]!.context;
+  expect(c.history.map(m => m.text)).toEqual(['My breakout idea']);
+  expect(c.facts).toMatchObject({ reviewedOn: date, attemptsBefore: 30, attemptsSince: 12 });
+  expect(JSON.stringify(c)).not.toMatch(/identity|filmSession|another meeting/);
+});
+
+it('does not swap the line’s attempts or turn the reserve’s giveaways into shots', async () => {
+  for (const [event, stats, wrong, right] of [
+    ['coachRequest', { recentFiveOnFiveAttemptsFor: 28, recentFiveOnFiveAttemptsAgainst: 45 },
+      'That line has 45 for and 28 against.', 'That line has 28 for and 45 against. I’ll give Rookie a look.'],
+    ['coachReview', { iceTime: '7:55', giveaways: 2, shots: 0 },
+      'He had two shots in 7:55.', 'He had two giveaways in 7:55.'],
+  ] as const) {
+    const st = line(initial, { who: coach, voice: { event, intent: 'Discuss the trial',
+      facts: { player: prospect.name, ...stats } } });
+    const c = privateLines(st, coach)[0]!.context;
+    const sample = vi.fn().mockResolvedValueOnce({ text: wrong }).mockResolvedValueOnce({ text: right }).mockResolvedValueOnce({ text: 'YES' });
+    vi.stubGlobal('claude', { use: async () => sample });
+    expect(await withVoiceTime(s => speak(c, s))).toBeUndefined();
+    expect(sample).toHaveBeenCalledTimes(1);
+    expect(await withVoiceTime(s => speak(c, s))).toBe(right);
+  }
+});

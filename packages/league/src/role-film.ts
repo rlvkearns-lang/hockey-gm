@@ -5,6 +5,11 @@ import { rolePartner } from './role-partner';
 import { say, todayOf, type Message } from './talk';
 import type { LeagueState } from './types';
 
+// Local identity for matching conversation history. Never sent to the model.
+function filmSession(role: RolePromise, veteran: string) {
+  return JSON.stringify([role.team, role.season, role.date, role.id, veteran]);
+}
+
 // Only the rookie's actual request opens the door. A past line combination
 // on its own, or a veteran who has since left and returned, doesn't.
 function option(st: LeagueState, id: string) {
@@ -53,7 +58,7 @@ export function askFilm(st: LeagueState, id: string, key: string): LeagueState {
   return say(request, { who, prospect, kind: 'role', from: 'them', text,
     voice: {
       event: 'filmInvite',
-      facts: { rookie: rookie.name, veteran: veteran.name, position: veteran.position, gamesTogetherAtFiveOnFive: partner.games, accepted: yes },
+      facts: { filmSession: filmSession(role, veteran.id), rookie: rookie.name, veteran: veteran.name, position: veteran.position, gamesTogetherAtFiveOnFive: partner.games, accepted: yes },
       intent: yes
         ? 'Agree to review shifts together. Suggest one thing to compare in the future, without claiming a meeting or a particular play happened.'
         : me.quiet > me.team ? 'Decline in favour of solo review.' : 'Decline out of concern about giving conflicting advice.',
@@ -215,14 +220,16 @@ export function reviewFilm(st: LeagueState, player: string, key: string): League
   }
   const attack = focus === 'for';
   // Both were in the film room. Neither hears the other's private answer.
-  const shared = { rookie: kid.name, veteran: vet.name, opponent, filmDate: night.played, focus, strength: 'five-on-five' };
+  const shared = { filmSession: filmSession(role, vet.id), rookie: kid.name, veteran: vet.name, opponent, filmDate: night.played, focus, strength: 'five-on-five' };
   if (later) {
     const rate = (s: Sample) => Math.round(600 * s[focus] / s.seconds * 10) / 10;
     const before = rate(report.run), now = rate(later);
     const better = attack ? now > before : now < before;
     const target = attack ? 'our attempts' : 'attempts against us';
     line(kid, 'Since you watched the game against ' + opponent + ', what do you make of ' + target + '?');
-    const comparison = { ...shared, gamesTogetherSince: later.games, attemptsSince: later[focus],
+    const comparison = { ...shared, reviewedOn: partner.review!.date,
+      gamesTogetherBefore: report.run.games, attemptsBefore: report.run[focus],
+      gamesTogetherSince: later.games, attemptsSince: later[focus],
       attemptsPerTenMinutesBefore: before, attemptsPerTenMinutesSince: now };
     const trend = before === now ? 'Still ' + now : 'From ' + before + ' to ' + now;
     line(kid, trend + ' per ten minutes together at five-on-five. ' + (better

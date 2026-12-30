@@ -9,6 +9,7 @@ import { personalityOf } from './makeup';
 import { TWO_WORD_NICKS } from './scout-draft';
 import { remember, say, todayOf } from './talk';
 import type { GameSlot, LeagueState } from './types';
+import { addDays } from './util';
 
 export type RolePromise = {
   /** How this player knew this GM at the time. No transcript or other team. */
@@ -256,6 +257,29 @@ function lastAppearance(st: LeagueState, r: RolePromise): Record<string, string 
   return { healthyGamesOutSince: r.played };
 }
 
+// Six appearances do not necessarily amount to a regular run. Never join
+// two appearances across a missing sheet or a medically deferred fixture.
+function continuity(st: LeagueState, r: RolePromise) {
+  if (!r.dressed || r.games.length !== 10 || new Set(r.games).size !== 10) return;
+  const slots = st.schedule.filter(g => regular(r.team, g) && g.date >= r.date && g.day <= st.day)
+    .sort((a, b) => a.day - b.day);
+  if (slots.length !== r.played) return;
+  let count = 0, run = 0, openingRunDressed = 0, longestRunDressed = 0, gamesBeforeFirstAppearance = 0;
+  for (const [i, slot] of slots.entries()) {
+    if (slot.id !== r.games[i] || slot.date !== addDays(st.start, slot.day)
+      || st.results[slot.id]?.id !== slot.id || missed(st, r.id, slot.id)) return;
+    const on = appearance(st, slot, r.id);
+    if (on === undefined) return;
+    if (on) {
+      if (i === openingRunDressed) openingRunDressed++;
+      if (!count) gamesBeforeFirstAppearance = i;
+      count++;
+      longestRunDressed = Math.max(longestRunDressed, ++run);
+    } else run = 0;
+  }
+  if (count === r.dressed) return { openingRunDressed, longestRunDressed, gamesBeforeFirstAppearance };
+}
+
 function respond(st: LeagueState, r: RolePromise): LeagueState {
   const who = 'player:' + r.id;
   const prospect = { id: r.id, name: r.name };
@@ -284,7 +308,7 @@ function respond(st: LeagueState, r: RolePromise): LeagueState {
         : `I sat against the ${opponent}. That left me at ${r.dressed} out of ten. What changed?`;
   const prior = previousPromise(st, r);
   const facts = { opponent, promised: 6, ...(prior && { previousPromise: prior }), games: r.played, dressed: r.dressed, playedLast: !!played,
-    ...lastAppearance(st, r), ...(partner ? { partner: partner.name, shared: partner.games } : {}) };
+    ...lastAppearance(st, r), ...continuity(st, r), ...(partner ? { partner: partner.name, shared: partner.games } : {}) };
   const request = !partner ? '' : me.team > me.ego ? '. Wants to stay with that partner' : '. Wants to review their shifts together';
   const reply = say(out, { who, from: 'them', prospect, kind: 'role', text, voice: {
     event: kept ? 'promise-kept' : 'promise-broken', facts,
