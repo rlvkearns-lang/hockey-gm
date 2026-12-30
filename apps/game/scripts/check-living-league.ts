@@ -1,7 +1,9 @@
 // node --import tsx apps/game/scripts/check-living-league.ts
+// Add --returning-coach for the Islanders spring trial and skip through October.
+// Use --moved-coach to trade either skater before the requested game, with and without asking.
 // Play a disposable GM career through the real command boundary. No UI caches,
 // persisted browser state or hand-built player stats can carry the story.
-import { moodOf } from '@hockey/league';
+import { interviewFor, lastGames, loadFromJson, makeTrade, moodOf, saveToJson, say, type InterviewVoice } from '@hockey/league';
 import assert from 'node:assert/strict';
 import { createHandler } from '../src/worker';
 import { leagueFile } from '../src/league-file';
@@ -29,10 +31,13 @@ function get<V extends ViewRequest>(view: V) { return call<Views[V['kind']]>({ t
 const save = () => get({ kind: 'save' });
 function reload(json = save()) { h = fresh(); call({ type: 'load', json }); }
 const advance = (date: string) => call({ type: 'sim', stop: { date }, archiveSpecialTeams: true });
+const movedCoach = process.argv.includes('--moved-coach');
+const returningCoach = movedCoach || process.argv.includes('--returning-coach');
+if (!returningCoach) {
 call({ type: 'new', seed: 7, club: 'VAN' });
 advance('2026-12-14');
 const from = save();
-const rank = Number(process.argv.slice(2).find(arg => arg !== '--prompt') ?? 1);
+const [rank = 1, question = 0] = process.argv.slice(2).filter(arg => arg !== '--prompt').map(Number);
 const { id, name } = get({ kind: 'draftBoard' }).rows.filter(p => !p.real)[rank - 1]!;
 const panel = () => get({ kind: 'prospectPanel', id });
 const ask = (key: string, check = false) => call<ProspectPanelView>({ type: 'interview', prospect: id, key, check });
@@ -43,17 +48,92 @@ assert.equal(messages().length, 0);
 assert.ok(!panel().interview?.turns.length);
 const skipped = panel().row.seen;
 const skipScores = state().records;
+const skipFeed = socialPosts(state(), 100);
 reload(from);
 const social = socialPosts(state(), 30);
-const first = ask(panel().interview!.choices[Number(process.argv[3] ?? 0)]!.key);
+const first = ask(panel().interview!.choices[question]!.key);
 assert.deepEqual(socialPosts(state(), 30), social);
 assert.equal(messages().length, 0);
-reload();
-const after = ask(panel().interview!.choices[0]!.key);
+const afterFirst = save();
+reload(afterFirst);
+const followUp = panel().interview!.choices[0]!;
+const voice = (key: string) => call<InterviewVoice>({ type: 'interviewVoice', prospect: id, key });
+const withoutScout = voice(followUp.key);
+const after = ask(followUp.key);
 const turns = after.interview!.turns;
 assert.deepEqual(turns[0], first.interview!.turns[0]);
 assert.equal(turns.length, 2);
 console.log(turns);
+
+// Same two answers, but the scout leaves before the follow-up or stays home.
+// Compare both private prompts and the public feed before resuming the usual trip.
+if (rank === 1 && question === 0) {
+  const [opening, second] = turns;
+  assert.ok(opening && second && withoutScout.facts.followUp);
+  assert.equal(withoutScout.facts.games[0]?.date, '2026-11-29');
+  assert.equal(withoutScout.facts.question, second.question);
+  assert.deepEqual(withoutScout.facts.history, [{ date: opening.date, question: opening.question, reply: opening.reply }]);
+  const afterBoth = save();
+  const january = () => {
+    advance('2027-01-15');
+    reload();
+    assert.deepEqual(state().records, skipScores);
+    assert.deepEqual(socialPosts(state(), 100), skipFeed);
+    assert.deepEqual(panel().interview?.turns, turns);
+    return voice(panel().interview!.choices[0]!.key);
+  };
+  const nextWithoutScout = january();
+  assert.ok(nextWithoutScout);
+  assert.equal(messages().length, 0);
+  assert.equal(panel().row.seen, skipped);
+  assert.equal(interviewFor(state(), id)?.check, undefined);
+
+  reload(afterFirst);
+  const trip = panel().interview!.check!;
+  ask(trip.key, true);
+  reload();
+  assert.ok(state().sent?.includes(id));
+  assert.equal(state().sentFor?.[id], opening.focus);
+  assert.equal(messages().length, 1);
+  assert.equal(messages()[0]!.who, trip.who);
+  assert.ok(messages()[0]!.text.includes(opening.subject));
+  assert.deepEqual(panel().interview!.choices[0], followUp);
+  assert.deepEqual(voice(followUp.key), withoutScout);
+  assert.deepEqual(ask(followUp.key).interview?.turns, turns);
+  assert.deepEqual(socialPosts(state(), 30), social);
+  reload();
+  const pending = interviewFor(state(), id)!.check!;
+  assert.equal(pending.key, opening.key);
+  assert.equal(pending.date, '2026-12-14');
+  assert.equal(pending.answered, undefined);
+  assert.equal(panel().interview?.check, undefined);
+  assert.deepEqual(january(), nextWithoutScout);
+  assert.ok(!state().sent?.includes(id));
+  assert.ok(interviewFor(state(), id)?.check?.returned);
+  assert.equal(messages().length, 2);
+  const answer = messages()[1]!;
+  const scout = state().scouts!.findIndex(s => s.id === trip.who);
+  assert.ok(state().viewings![id]![scout]! > pending.seen);
+  assert.ok(panel().row.seen > skipped);
+  assert.equal(answer.who, trip.who);
+  assert.equal(answer.from, 'them');
+  assert.equal(answer.date, '2027-01-01');
+  // The log records staff attendance, not who watched a particular game.
+  const prospect = state().prospects!.find(p => p.id === id)!;
+  const cited = lastGames(state(), prospect, 40).filter(g => answer.text.includes(g.toi));
+  assert.deepEqual(cited.map(g => g.date), ['2026-12-30', '2026-12-27']);
+  for (const g of cited) {
+    assert.ok(g.seen && pending.date < g.date && g.date < answer.date);
+    assert.ok(answer.text.includes(`${g.toi} against ${g.opponent}`));
+  }
+  for (const m of messages()) {
+    for (const t of turns) assert.ok(!m.text.includes(t.question) && !m.text.includes(t.reply));
+    assert.ok(!JSON.stringify(nextWithoutScout.facts).includes(m.text));
+    assert.ok(skipFeed.every(post => !post.text.includes(m.text)));
+  }
+  console.log('Trip during interview', trip.label, answer.date, answer.text, 'Views', skipped, 'vs', panel().row.seen);
+  reload(afterBoth);
+}
 const check = after.interview!.check!;
 console.log(check.label);
 ask(check.key, true);
@@ -116,7 +196,7 @@ if (picked.overall === 1 && state().careers?.[id]?.r.some(l => l[0] === 2027 && 
   console.log('One year later', publicRecap.handle, publicRecap.text);
 }
 for (const t of turns) assert.ok(!JSON.stringify(socialPosts(state(), 100)).includes(t.reply));
-
+}
 
 // A second GM meets the same defenceman and another player from his class.
 call({ type: 'new', seed: 7, club: 'NYI' });
@@ -147,6 +227,267 @@ const offer = profile().roleOffer!;
 assert.ok(offer);
 assert.equal(get({ kind: 'player', id: 'p2027-19' }).roleOffer, undefined);
 const autumn = save();
+if (returningCoach) {
+  const coach = 'coach:NYI';
+  const messages = () => state().talk!.messages.filter(m => m.who === coach && m.prospect?.id === rookie);
+  const ask = () => call({ type: 'askCoach', player: rookie, key: get({ kind: 'talkThread', who: person }).coachOffer!.key });
+  const promise = () => call({ type: 'promiseRole', player: rookie, key: profile().roleOffer!.key });
+  advance('2028-02-28');
+  // Finish Washington first. Utah is the next fixture after the horn.
+  call({ type: 'sim', stop: 'nextUserGame', archiveSpecialTeams: true });
+  promise();
+  const beforeAsk = save();
+  const rollover = () => {
+    call({ type: 'sim', stop: 'end', archiveSpecialTeams: true });
+    call({ type: 'lotteryReveal', all: true });
+    call({ type: 'startDraft' });
+    call({ type: 'draftAuto', on: true });
+    call({ type: 'draftSim', until: 'end' });
+    call({ type: 'autoContracts', on: true });
+    call({ type: 'marketSim' });
+    call({ type: 'nextSeason' });
+    reload();
+  };
+  const autumnRequest = (waitGames = 0) => {
+    assert.equal(profile().club, 'NYI');
+    // Lindgren normally makes the team in October. In both forks give
+    // Prokhorov a fixed spot and ask the coach about the open fourth line.
+    call({ type: 'setClub', club: 'NYI', patch: { scratches: [rookie] } });
+    promise();
+    for (let i = 0; i < waitGames; i++) {
+      call({ type: 'sim', stop: 'nextUserGame', archiveSpecialTeams: true });
+      reload();
+    }
+    call({ type: 'setClub', club: 'NYI', patch: { scratches: [], locks: { 'forwards:2:0': '8485448' } } });
+    ask();
+    reload();
+    return privateLines(state(), coach)[0]!.context;
+  };
+  if (movedCoach) {
+    const incumbent = '8481732'; // Andre Lee
+    const career = (moved: 'player' | 'incumbent', requested: boolean) => {
+      reload(beforeAsk);
+      if (requested) {
+        ask();
+        call({ type: 'talkRead', who: coach });
+      }
+      const role = state().talk!.roles!.at(-1)!;
+      const game = role.games[0]!;
+      assert.deepEqual(role.coach, requested ? { game, out: incumbent, accepted: true } : undefined);
+      const spring = messages();
+      assert.equal(spring.length, requested ? 2 : 0);
+      const sent = moved === 'player' ? rookie : incumbent;
+      const stayed = sent === rookie ? incumbent : rookie;
+      // Controlled legal trades, not AI appraisals. Finish the day first so
+      // a player who dressed against Washington cannot play twice that night.
+      call({ type: 'sim', stop: 'day' });
+      reload(saveToJson(makeTrade(state(), { from: 'NYI', to: 'VAN', gives: [{ kind: 'player', id: sent }],
+        gets: [{ kind: 'pick', year: 2028, round: 2, original: 'VAN' }] })));
+      const trade = state().trade!.done.at(-1)!;
+      assert.equal(trade.date, '2028-02-29');
+      call({ type: 'sim', stop: 'nextUserGame', archiveSpecialTeams: true });
+      reload();
+      const box = state().results[game]!;
+      assert.ok(!box.trimmed);
+      const line = box.result.skaters.find(p => p.id === stayed);
+      assert.ok(line && line.toi > 0);
+      assert.ok(!box.result.skaters.some(p => p.id === sent));
+      const run = state().talk!.roles!.at(-1)!;
+      assert.equal(run.dressed, sent === rookie ? 0 : 1);
+      assert.equal(run.outcome, sent === rookie ? 'traded' : undefined);
+      assert.deepEqual(messages(), spring);
+      assert.deepEqual(state().talk!.memory[coach]?.filter(m => m.about === rookie).map(m => m.what) ?? [],
+        requested ? ['asked'] : []);
+      const posts = socialPosts(state(), 100);
+      rollover();
+      assert.deepEqual(messages(), spring);
+      if (sent === rookie) {
+        assert.equal(profile().club, 'VAN');
+        // A straight pick for Lindgren leaves NYI over the cap. Send Taylor Makar instead.
+        reload(saveToJson(makeTrade(state(), { from: 'NYI', to: 'VAN',
+          gives: [{ kind: 'player', id: '8482953' }], gets: [{ kind: 'player', id: rookie }] })));
+      }
+      // A second path for each trade. Wait four or six team games
+      // before asking. No change to the game seed or the box.
+      const delayedTrial = () => {
+        const october = save();
+        const returned = sent === rookie;
+        const decision = autumnRequest(returned ? 4 : 6);
+        assert.equal(decision.facts.gameDate, returned ? '2028-10-15' : '2028-10-20');
+        assert.equal(decision.facts.accepted, true);
+        const fixture = state().talk!.roles!.at(-1)!.coach!.game;
+        call({ type: 'talkRead', who: coach });
+        call({ type: 'sim', stop: 'nextUserGame', archiveSpecialTeams: true });
+        reload();
+        const trialBox = state().results[fixture]!;
+        assert.ok(trialBox && !trialBox.trimmed);
+        const skater = trialBox.result.skaters.find(p => p.id === rookie)!;
+        if (returned) {
+          assert.equal(skater.giveaways, 2);
+          assert.equal(skater.takeaways, 0);
+        } else assert.equal(skater.assists, 1);
+        const review = privateLines(state(), coach)[0]!.context;
+        assert.equal(review.event, 'coachReview');
+        assert.equal(review.history.length, 2);
+        assert.equal(review.facts.opponent, returned ? 'the Edmonton Oilers' : 'the Vegas Golden Knights');
+        assert.equal(review.facts.play, returned ? 'giveaways' : 'assist');
+        if (returned) assert.equal(review.facts.giveaways, skater.giveaways);
+        else assert.equal(review.facts.assists, skater.assists);
+        assert.equal(review.facts.priorPlanMoved, requested ? moved : undefined);
+        for (const t of profile().interview!) assert.ok(!JSON.stringify(review).includes(t.reply));
+        const result = { trialBox, records: state().records, feed: socialPosts(state(), 100) };
+        reload(october);
+        return result;
+      };
+      const delayed = delayedTrial();
+      const next = autumnRequest();
+      assert.equal(next.event, 'coachRequest');
+      assert.equal(next.date, '2028-10-07');
+      assert.equal(next.facts.gameDate, '2028-10-08');
+      assert.equal(next.facts.opponent, 'the Colorado Avalanche');
+      const plan = (facts: typeof next.facts) => Object.fromEntries(Object.entries(facts).filter(([k]) => k.startsWith('priorPlan')));
+      const expected = requested ? { priorPlanDate: '2028-02-28', priorPlanGameDate: '2028-03-02',
+        priorPlanOpponent: 'the Utah Mammoth', priorPlanMoved: moved } : {};
+      assert.deepEqual(plan(next.facts), expected);
+      assert.equal(next.facts.priorTrialDate, undefined);
+      assert.equal(next.facts.priorOverrideDate, undefined);
+      assert.deepEqual(next.history, [...spring, messages().at(-2)!].map(m => ({
+        date: m.date, from: m.from === 'me' ? 'GM' : 'you', text: m.ai ?? m.text,
+      })));
+      const withoutTrade = (source = state()) => {
+        // An older file may no longer have either copy of the transaction.
+        // Keep the inbox intact, but withhold the unsupported spring reference.
+        const partial = loadFromJson(saveToJson(source));
+        partial.trade!.done = partial.trade!.done.filter(d => d.id !== trade.id);
+        for (const year of partial.history) {
+          if (year.moves) year.moves.trades = year.moves.trades.filter(d => d.date !== trade.date ||
+            d.from !== trade.from || d.to !== trade.to || !d.gives.some(a => a.id === sent));
+        }
+        const restored = loadFromJson(saveToJson(partial));
+        assert.deepEqual(restored.talk!.messages, source.talk!.messages);
+        return privateLines(restored, coach)[0]!.context;
+      };
+      if (requested) {
+        const mixed = loadFromJson(save());
+        const latest = mixed.talk!.roles!.at(-1)!;
+        mixed.talk!.roles!.push({ ...latest, coach: { ...latest.coach!, accepted: false } });
+        const conflicting = privateLines(loadFromJson(saveToJson(mixed)), coach)[0]!.context;
+        assert.equal(conflicting.facts.priorPlanDate, undefined);
+        assert.deepEqual(conflicting.history, next.history.slice(-1));
+        const uncertain = withoutTrade();
+        assert.deepEqual(uncertain.history, next.history.slice(-1));
+        assert.ok(!Object.keys(uncertain.facts).some(k => k.startsWith('priorPlan')));
+        assert.equal(uncertain.facts.accepted, next.facts.accepted);
+      }
+      for (const m of spring) assert.ok(!JSON.stringify(posts).includes(m.text));
+      for (const t of profile().interview!) assert.ok(!JSON.stringify(next).includes(t.reply));
+
+      const beforeColorado = { records: state().records, autumnPosts: socialPosts(state(), 100), accepted: next.facts.accepted };
+      const fixture = state().talk!.roles!.at(-1)!.coach!.game;
+      const exchange = messages().slice(-2);
+      call({ type: 'talkRead', who: coach });
+      call({ type: 'sim', stop: 'nextUserGame', archiveSpecialTeams: true });
+      reload();
+      const colorado = state().results[fixture]!;
+      assert.ok(colorado && !colorado.trimmed);
+      const dressed = colorado.result.skaters.find(p => p.id === rookie);
+      const after = messages().filter(m => m.id > exchange[1]!.id);
+      const pending = privateLines(state(), coach);
+      assert.deepEqual(pending.map(p => p.msg), after.map(m => m.id));
+      assert.ok(after.length <= 1);
+      const checkReview = (source: ReturnType<typeof state>, review: typeof next, gameFacts: typeof next.facts) => {
+        assert.equal(review.event, next.facts.accepted ? 'coachReview' : 'coachOverride');
+        assert.equal(review.date, next.facts.gameDate);
+        assert.equal(review.facts.opponent, next.facts.opponent);
+        assert.deepEqual(plan(review.facts), expected);
+        assert.deepEqual(review.history, exchange.map(m => ({
+          date: m.date, from: m.from === 'me' ? 'GM' : 'you', text: m.ai ?? m.text,
+        })));
+        for (const t of profile().interview!) assert.ok(!JSON.stringify(review).includes(t.reply));
+        if (requested) {
+          const uncertain = withoutTrade(source);
+          assert.deepEqual(uncertain.history, []);
+          assert.deepEqual(plan(uncertain.facts), {});
+          assert.deepEqual(uncertain.facts, gameFacts);
+        }
+      };
+      if (after.length) {
+        assert.ok(dressed && dressed.toi > 0);
+        checkReview(state(), pending[0]!.context, after[0]!.voice!.facts);
+      }
+
+      // Synthetic context check only. The actual Colorado game draws no review.
+      // Discard this copy without loading it in the worker or changing a box.
+      {
+        const copy = loadFromJson(save());
+        const facts = { player: 'Joel Lindgren', opponent: 'the Colorado Avalanche', play: 'assist', assists: 1 };
+        const hypothetical = say(copy, { who: coach, from: 'them', kind: 'role', prospect: { id: rookie, name: facts.player },
+          text: 'Hypothetical assist.', voice: { event: 'coachReview', facts, intent: 'Review the assist.' } });
+        const restored = loadFromJson(saveToJson(hypothetical));
+        const synthetic = privateLines(restored, coach).find(p => p.msg === copy.talk!.next);
+        assert.ok(synthetic);
+        assert.deepEqual(synthetic.context.facts, { ...facts, ...expected });
+        checkReview(restored, synthetic.context, facts);
+        assert.deepEqual(state().talk, copy.talk);
+      }
+      const feed = socialPosts(state(), 100);
+      for (const m of messages()) assert.ok(!JSON.stringify(feed).includes(m.text));
+      console.log(trade.gives[0]!.text, 'moved', trade.date, 'remaining skater seconds', line.toi,
+        'October recall', next.facts.priorPlanMoved, 'new decision', next.facts.accepted,
+        'Colorado seconds', dressed?.toi ?? 0, after[0]?.voice?.event ?? 'no review', after[0]?.voice?.facts.play ?? '');
+      return { trade, box, posts, delayed, beforeColorado, colorado, records: state().records, feed };
+    };
+    for (const moved of ['player', 'incumbent'] as const) {
+      assert.deepEqual(career(moved, true), career(moved, false));
+    }
+    process.exit(0);
+  }
+  for (const trial of [true, false]) {
+    reload(beforeAsk);
+    if (trial) ask();
+    const role = state().talk!.roles!.at(-1)!;
+    assert.equal(role.coach?.accepted, trial ? true : undefined);
+    call({ type: 'sim', stop: 'nextUserGame', archiveSpecialTeams: true });
+    reload();
+    const box = state().results[role.games[0]!]!;
+    assert.ok(!box.trimmed);
+    const line = box.result.skaters.find(p => p.id === rookie);
+    const spring = messages();
+    if (trial) {
+      assert.ok(line);
+      assert.equal(line.giveaways, 3);
+      assert.equal(spring.length, 3);
+      assert.equal(spring[1]!.date, '2028-02-28');
+      assert.equal(spring[2]!.date, '2028-03-02');
+      assert.equal(spring[2]!.voice?.facts.giveaways, line.giveaways);
+      assert.equal(spring[2]!.voice?.facts.opponent, 'the Utah Mammoth');
+      call({ type: 'talkRead', who: coach });
+    } else {
+      assert.equal(line, undefined);
+      assert.equal(spring.length, 0);
+    }
+    rollover();
+    const next = autumnRequest();
+    console.log('Returning coach', trial, next.facts, next.history);
+    assert.equal(next.event, 'coachRequest');
+    assert.equal(next.date, '2028-10-07');
+    assert.equal(next.facts.gameDate, '2028-10-08');
+    assert.equal(next.facts.opponent, 'the Colorado Avalanche');
+    assert.equal(next.facts.accepted, true);
+    assert.equal(next.facts.priorTrialDate, trial ? '2028-03-02' : undefined);
+    assert.equal(next.facts.priorTrialOpponent, trial ? 'the Utah Mammoth' : undefined);
+    assert.equal(next.facts.priorTrialPlay, trial ? 'giveaways' : undefined);
+    assert.equal(next.facts.priorTrialGiveaways, line?.giveaways);
+    assert.equal(next.facts.priorOverrideDate, undefined);
+    const current = messages().at(-2)!;
+    assert.deepEqual(next.history, [...spring, current].map(m => ({
+      date: m.date, from: m.from === 'me' ? 'GM' : 'you', text: m.ai ?? m.text,
+    })));
+    for (const m of spring) assert.ok(!JSON.stringify(socialPosts(state(), 100)).includes(m.text));
+    for (const t of profile().interview!) assert.ok(!JSON.stringify(next).includes(t.reply));
+  }
+  process.exit(0);
+}
 const base = moodOf(state(), rookie);
 const promise = () => call({ type: 'promiseRole', player: rookie, key: offer.key });
 console.log(profile().name, profile().interview, offer.label);

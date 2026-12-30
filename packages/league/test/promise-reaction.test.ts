@@ -113,6 +113,15 @@ it('weighs earlier conduct by this GM and the size of the miss, without applying
   expect(promiseReaction(settled, { ...r, dressed: 0 }).seasons).toBeGreaterThan(base.seasons);
 });
 
+it('keeps individual concerns when the same GM misses a second commitment', () => {
+  const roles = settled.talk!.roles!;
+  const first = roles.map(r => promiseReaction(settled, r));
+  const again = roles.map(r => promiseReaction(settled, { ...r, previousPromise: 'broken' }));
+  expect(again.map(p => p.concern)).toEqual(first.map(p => p.concern));
+  expect(new Set(again.map(p => p.concern)).size).toBeGreaterThan(1);
+  expect(again.some((p, i) => p.weight < first[i]!.weight)).toBe(true);
+});
+
 it('does not reset a repeat disappointment when the first record ages out of an older save', () => {
   const first = settled.talk!.roles![0]!;
   const second = { ...first, season: '2028-29', date: '2028-10-01', settled: '2028-11-01' };

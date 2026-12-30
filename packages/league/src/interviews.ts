@@ -7,7 +7,7 @@ import { isRealProspect } from './prospects';
 import { clean, repeatsReply, SAID_MAX } from './said';
 import { INTERVIEW_CAP, todayOf } from './talk';
 import type { LeagueState, Prospect } from './types';
-import { hashString } from './util';
+import { addDays, hashString } from './util';
 
 export type InterviewTurn = {
   key: string; question: string; reply: string; date: string;
@@ -26,16 +26,24 @@ export function interviewFor(st: LeagueState, id: string): InterviewRecord | und
 /** Only the part of this GM's exchange known on the date of the reply.
  * Old notes can stay readable without being suitable input for a model. */
 export function privateInterviewTurns(st: LeagueState, id: string, through: string): InterviewTurn[] {
-  const record = interviewFor(st, id);
-  if (!record || !Array.isArray(record.turns) || !/^p\d{4}-\d+$/.test(id)
+  const records = st.talk?.interviews?.filter(r => r.id === id);
+  const record = records?.length === 1 ? records[0] : undefined;
+  if (!record || record.team !== st.userClub || !Array.isArray(record.turns) || !/^p\d{4}-\d+$/.test(id)
       || record.year !== Number(id.slice(1, 5))) return [];
   const text = (v: unknown) => typeof v === 'string' && v.length <= SAID_MAX && v.trim() && !/[<>{}\x00-\x1f]/.test(v);
   const known: InterviewTurn[] = [];
   for (const t of record.turns) {
-    if (!t || typeof t.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(t.date)
-      || t.date > through || t.date < (known.at(-1)?.date ?? '') || !text(t.question) || !text(t.reply)
+    if (!t || typeof t.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(t.date)) return [];
+    if (t.date > through) break;
+    // A malformed reply must not leave a misleading half of the exchange
+    // for a later writer. The original notes stay available in the save.
+    const prior = known.at(-1);
+    if (addDays(t.date, 0) !== t.date || t.date < (prior?.date ?? '') || !text(t.question) || !text(t.reply)
       || typeof t.key !== 'string' || !/^(game|type|character)\.\d+\.\d+(\.next)?$/.test(t.key)
-      || t.focus !== t.key.split('.')[0] || (t.key.endsWith('.next') && t.key !== known.at(-1)?.key + '.next')) break;
+      || t.focus !== t.key.split('.')[0]) return [];
+    if (t.key.endsWith('.next')) {
+      if (!prior || t.key !== prior.key + '.next' || t.subject !== prior.subject) return [];
+    } else if (known.some(turn => turn.focus === t.focus)) return [];
     known.push(t);
   }
   return known;
@@ -736,14 +744,25 @@ function topics(st: LeagueState, p: Prospect, played: number): Record<Focus, Top
   return { game: gameRead(), character: character(), type: role() };
 }
 
+/** Only a game-defined topic can leave the interview. Old wording stays
+ * readable, but arbitrary text in an imported subject is not a scout brief. */
+export function matchesInterviewTopic(st: LeagueState, p: Prospect, turn: InterviewTurn): boolean {
+  const played = Number(turn.key.split('.')[1]);
+  return Number.isSafeInteger(played) && played >= 0 && played <= (p.lines.find(l => l[0] === p.year - 1)?.[2] ?? 0)
+    && turn.subject === topics(st, p, played)[turn.focus]?.subject;
+}
+
 function options(st: LeagueState, p: Prospect, turns: InterviewTurn[]): Option[] {
   const draft = st.draft;
   if (!st.talk || isRealProspect(p) || p.club !== null || p.picked !== null || p.year !== (draft?.year ?? draftYear(st))
       || draft?.done || draft?.interviewsClosed || (draft?.at ?? 0) !== 0) return [];
+  // Appending even an offline answer before an imported turn would make
+  // the next save unreadable. Leave those notes alone until their date.
+  const prior = turns.at(-1);
+  if (prior && prior.date > todayOf(st)) return [];
   const index = p.lines.find(l => l[0] === p.year - 1)?.[2] ?? 0;
   const reads = topics(st, p, index);
   const result: Option[] = [];
-  const prior = turns.at(-1);
   if (prior && !prior.key.endsWith('.next')) {
     // The same clip even after the next month of games or a reload. Game numbers
     // start at one here. Zero means we met before his first game.
@@ -775,7 +794,7 @@ function optionFor(st: LeagueState, id: string, key: string): Option | undefined
 /** Give the writer the prospect's perspective, not the fallback dialogue,
  * private reports, ability scores or the GM's other interviews. The question
  * fixes the hockey decision, including the outlet the follow-up challenges. */
-function voiceFacts(st: LeagueState, p: Prospect, option: Option, turns: InterviewTurn[]) {
+function voiceFacts(st: LeagueState, p: Prospect, option: Option, turns: InterviewTurn[], currentGames: number) {
   const { name, team, league, position, shoots } = p;
   const { subject, question, key } = option;
   const goalie = position === 'G';
@@ -815,10 +834,22 @@ function voiceFacts(st: LeagueState, p: Prospect, option: Option, turns: Intervi
       : { ...fixture, iceTime: g.toi, goals: g.g, assists: g.a, shots: g.s };
   });
   const history = turns.map(({ question, reply, date }) => ({ question, reply, date }));
+  // The date of this reply can be weeks after the question. Compare game
+  // numbers, since even the opponent and rink can be the same on a later night.
+  const timing: { speakingDate?: string; latestGameStillCurrent?: boolean } = {};
+  const today = todayOf(st);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(today)) {
+    timing.speakingDate = today;
+    const askedOn = key.endsWith('.next') ? turns.at(-1)?.date : today;
+    if (games[0] && askedOn && games[0].date <= askedOn && Number.isSafeInteger(currentGames)
+      && p.lines.filter(l => l[0] === p.year - 1).length === 1) {
+      timing.latestGameStillCurrent = played === currentGames;
+    }
+  }
   return {
     speaker: { name, team, league, position, ...(goalie ? { catches: side } : { shoots: side }) },
     ...(option.focus === 'game' && !played ? { assignmentHeWantsToEarn: assignment(p, self, tools) } : {}),
-    disposition, approach: approach(), subject, question, followUp: key.endsWith('.next'), history, games,
+    disposition, approach: approach(), subject, question, followUp: key.endsWith('.next'), history, games, ...timing,
   };
 }
 
@@ -839,7 +870,7 @@ export function interviewVoice(st: LeagueState, id: string, key: string): Interv
     if (count < previous || count > played) return;
     previous = count;
   }
-  const facts = voiceFacts(st, p, option, turns);
+  const facts = voiceFacts(st, p, option, turns, played);
   const stamp = JSON.stringify([st.seed, st.userClub, id, todayOf(st), key, facts]);
   return { k: 'interview:' + hashString(stamp), facts };
 }

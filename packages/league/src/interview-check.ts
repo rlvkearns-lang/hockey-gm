@@ -1,7 +1,7 @@
 /** The GM can ask one scout for an independent read. He gets the subject, never the transcript. */
 import { draftYear } from './draft';
 import { lastGames, type GameLine } from './games';
-import { interviewFor, type InterviewRecord, type InterviewTurn } from './interviews';
+import { interviewFor, matchesInterviewTopic, type InterviewRecord, type InterviewTurn } from './interviews';
 import { spokenTeam } from './places';
 import { isRealProspect } from './prospects';
 import { colleagueOf, didOf, findingsOf, knownOf, leadOf, typeRead, writtenOf } from './report';
@@ -11,16 +11,19 @@ import { sendScout, staffRead, staffView, tripScout, type ScoutRead } from './sc
 import { remember, say, todayOf } from './talk';
 import { TUNING } from './tuning';
 import type { LeagueState, Prospect } from './types';
+import { addDays } from './util';
 
 type Check = NonNullable<InterviewRecord['check']>;
 type Option = { who: string; label: string; key: string };
 const surname = (name: string) => name.split(' ').slice(1).join(' ') || name;
 
-export function checkOption(st: LeagueState, p: Prospect): Option | undefined {
-  const d = st.draft;
-  if (p.club !== null || p.picked !== null || isRealProspect(p) || p.year !== draftYear(st) || d?.done || d?.interviewsClosed || (d?.at ?? 0) > 0) return;
+export function checkOption(st: LeagueState, prospect: Prospect): Option | undefined {
+  // A caller may still hold the prospect from before this month's games.
+  const d = st.draft, p = st.prospects?.find(q => q.id === prospect.id);
+  if (!p || p.club !== null || p.picked !== null || isRealProspect(p) || p.year !== draftYear(st) || d?.done || d?.interviewsClosed || (d?.at ?? 0) > 0) return;
   const record = interviewFor(st, p.id), turn = record?.turns.at(-1);
   if (!record || record.year !== p.year || !turn || record.check || st.sent?.includes(p.id)) return;
+  if (turn.date > todayOf(st) || !matchesInterviewTopic(st, p, turn)) return;
   const trip = canGoBack(st, p);
   const assigned = trip && tripScout(st, p.id);
   const scout = trip ? st.scouts?.find(s => s.id === assigned)
@@ -197,11 +200,18 @@ export function answerCheck(st: LeagueState, p: Prospect, who: string, trip: boo
   const record = interviewFor(st, p.id), c = record?.check;
   if (!record || !c || c.who !== who || c.resolved || c.answered || record.year !== p.year) return st;
   const turn = record.turns.find(t => t.key === c.key);
+  const today = todayOf(st);
+  if (!turn || turn.date > c.date || c.date > today || !matchesInterviewTopic(st, p, turn)) return st;
   const read = staffRead(st, p), by = read?.reads.find(r => r.scout.id === who);
-  if (!turn || !read || !by || (trip && (by.views <= c.seen || st.sent?.includes(p.id)))) return st;
+  if (!read || !by || (trip && (by.views <= c.seen || st.sent?.includes(p.id)))) return st;
   const take = opinion(st, p, by, turn);
-  // The log only knows that someone from the staff was there. Don't claim a particular seat or play.
-  const games = lastGames(st, p, 40).filter(game => game.seen);
+  // Staff attendance is assigned for a whole month. A late request can
+  // therefore earn viewings without a single dated game after the GM asked.
+  // A trip can cite only fresh tape from its return cycle. A desk question
+  // can use earlier tape. Neither identifies who was in a particular seat.
+  const month = addDays(today, -1).slice(0, 7);
+  const games = lastGames(st, p, 40).filter(game => game.seen && game.date < today
+    && (!trip || (game.date > c.date && game.date.startsWith(month))));
   const lead = leadOf(st, p);
   const feeling = take && lead?.scout.id === who ? lead.feeling : undefined;
   const colleague = colleagueOf(read.reads, by);

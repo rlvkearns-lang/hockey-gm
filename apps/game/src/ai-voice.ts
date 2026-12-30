@@ -17,6 +17,14 @@ export const SLANT = { nights: 0.45, nightsAtTable: 0.2, day: 0.3, sure: 0.35, c
 export type Sample = (input: string, opts?: { modelTier?: 'quick' | 'default' | 'complex' }) => Promise<{ text: string; truncated: boolean }>;
 type Host = { use?: (name: string) => Promise<unknown> };
 
+// Hosts and browser models signal denial differently. Neither permits
+// trying another provider. AbortError only cancels the current turn.
+export function voiceDenied(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  return ('code' in error && error.code === 'not_granted')
+    || ('name' in error && error.name === 'NotAllowedError');
+}
+
 /** The host's `sample` function; null when the page has no host, no such capability, or asking for it throws. */
 export async function sampleOf(): Promise<Sample | null> {
   if (isRefused()) return null;
@@ -31,7 +39,7 @@ export async function sampleOf(): Promise<Sample | null> {
   } catch (error) {
     // Permission can be declined before the host even returns a sampler.
     // Treat that like a refusal during generation, including local fallbacks.
-    if ((error as { code?: unknown } | null)?.code === 'not_granted') setRefused();
+    if (voiceDenied(error)) setRefused();
     else asking.dry = true;
     return null;
   }
@@ -389,12 +397,14 @@ export const isWriting = (key: string): boolean => mayAsk(key) && !timedOut.has(
 
 /** One request: an answer (cleaned), a refusal by the viewer, or null (nothing usable). Never throws. */
 export async function askScout(sample: Sample, prompt: string): Promise<{ text: string } | { refused: true } | null> {
+  if (isRefused()) return { refused: true };
   try {
     const r = await sample(prompt, { modelTier: 'default' });
+    if (isRefused()) return { refused: true };
     const text = typeof r?.text === 'string' ? clean(r.text) : '';
     return text === '' ? null : { text };
   } catch (e) {
-    return typeof e === 'object' && e !== null && (e as { code?: unknown }).code === 'not_granted' ? { refused: true } : null;
+    return voiceDenied(e) ? { refused: true } : null;
   }
 }
 

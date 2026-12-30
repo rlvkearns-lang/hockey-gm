@@ -1,7 +1,9 @@
 import { injuryFor } from './injuries';
 import { personalityOf } from './makeup';
+import { currentRole } from './role-history';
 import type { RolePromise } from './role-promise';
 import { rolePartner } from './role-partner';
+import { arrivalDay } from './role-transfers';
 import { say, todayOf, type Message } from './talk';
 import type { LeagueState } from './types';
 
@@ -13,7 +15,7 @@ function filmSession(role: RolePromise, veteran: string) {
 // Only the rookie's actual request opens the door. A past line combination
 // on its own, or a veteran who has since left and returned, doesn't.
 function option(st: LeagueState, id: string) {
-  const role = st.talk?.roles?.find(r => r.id === id && r.team === st.userClub && r.season === st.season);
+  const role = currentRole(st, id);
   if (!role?.partner || role.partner.asked || role.played !== 10 || role.dressed < 6 || role.partner.games > role.dressed
       || !role.settled || role.settled > todayOf(st) || injuryFor(st, id)) return;
   const partner = rolePartner(st, role);
@@ -89,7 +91,7 @@ function total(nights: Night[]): Sample {
 // The unit book counts attempts, not puck locations, passes or individual
 // mistakes. Only a complete original run can anchor a review.
 function evidence(st: LeagueState, id: string) {
-  const role = st.talk?.roles?.find(r => r.id === id && r.team === st.userClub && r.season === st.season);
+  const role = currentRole(st, id);
   const partner = role?.partner;
   if (st.phase !== 'regular' || st.offseason || role?.outcome !== 'kept' || !partner?.asked?.yes) return;
   const requested = partner.asked.date;
@@ -99,11 +101,7 @@ function evidence(st: LeagueState, id: string) {
   const vet = team?.players.find(p => p.id === partner.id);
   if (!kid || !vet || vet.name !== partner.name || vet.id === id || kid.position === 'G' || vet.position === 'G' || kid.position.endsWith('D') !== vet.position.endsWith('D')) return;
   const size = kid.position.endsWith('D') ? 2 : 3;
-  const arrived = (player: string) => {
-    const move = st.trade?.got[player];
-    return move?.season === st.season ? move.day : -1;
-  };
-  const togetherFrom = Math.max(arrived(id), arrived(vet.id));
+  const togetherFrom = Math.max(arrivalDay(st, kid), arrivalDay(st, vet));
   const games = new Set(role.games);
   const trial: Night[] = [], later: Night[] = [];
   for (const slot of st.schedule) {

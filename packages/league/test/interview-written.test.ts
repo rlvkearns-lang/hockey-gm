@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import prospects from '@hockey/data/prospects.json';
 import { lastGames, loadFromJson, newLeague, saveToJson, simUntil, type ProspectsFile } from '../src/index';
+import { checkInterview, checkOption } from '../src/interview-check';
 import { interviewFor, interviewOptions, interviewTurn, interviewView, interviewVoice } from '../src/interviews';
 import { fakeSim, leagueFile } from './helpers';
 
@@ -32,12 +33,38 @@ it('keeps his own answer and his original tape through a month and a reload, wit
   expect(interviewTurn(later, p.id, key + '.next', 0, { k: stale.k, text })).toBe(later);
 }, 60_000);
 
+it('keeps the original night distinct from a rematch in the same rink after reload', () => {
+  const st = simUntil(start(), fakeSim(), { date: '2026-11-02' });
+  const p = st.prospects!.find(x => x.id === 'p2027-76')!;
+  const { key } = interviewView(st, p).choices[0]!;
+  const first = interviewVoice(st, p.id, key)!.facts;
+  expect(first).toMatchObject({ speakingDate: '2026-11-02', latestGameStillCurrent: true });
+  expect(first.games[0]).toMatchObject({
+    date: '2026-10-29', opponent: 'Sodertalje', away: true, shotsAgainst: 25, goalsAgainst: 6,
+  });
+  const met = interviewTurn(st, p.id, key);
+  const follow = key + '.next';
+  expect(interviewVoice(met, p.id, follow)!.facts.latestGameStillCurrent).toBe(true);
+  const later = simUntil(loadFromJson(saveToJson(met), leagueFile(), undefined, file), fakeSim(), { date: '2026-12-02' });
+  const goalie = later.prospects!.find(x => x.id === p.id)!;
+  expect(lastGames(later, goalie)[0]).toMatchObject({
+    date: '2026-11-27', opponent: 'Sodertalje', away: true, sa: 30, ga: 3,
+  });
+  const next = interviewVoice(later, p.id, follow)!.facts;
+  expect(next).toMatchObject({ speakingDate: '2026-12-02', latestGameStillCurrent: false });
+  expect(next.games).toEqual(first.games);
+  expect(next.history).toEqual([{ date: first.speakingDate, question: first.question, reply: interviewFor(met, p.id)!.turns[0]!.reply }]);
+  const duplicate = { ...goalie, lines: [...goalie.lines, goalie.lines.at(-1)!] };
+  expect(interviewVoice({ ...later, prospects: [duplicate] }, p.id, follow)!.facts).not.toHaveProperty('latestGameStillCurrent');
+}, 60_000);
+
 it('keeps other prospects, the scout and the live draft out of the room and rejects recycled or malformed words', () => {
   const st = start();
   const [a, b] = st.prospects!.filter(x => x.position === 'LD' && x.id.startsWith('p2027-')).slice(0, 2);
   const key = interviewView(st, a!).choices[0]!.key;
   const voice = interviewVoice(st, a!.id, key)!;
   expect(voice.facts.games).toEqual([]);
+  expect(voice.facts).not.toHaveProperty('latestGameStillCurrent');
   const text = 'I’d like to be a step closer to their winger when he gets it.';
   const met = interviewTurn(st, a!.id, key, 0, { k: voice.k, text });
   const other = interviewView(met, b!).choices[0]!.key;
@@ -89,3 +116,48 @@ it('does not send an impossible earlier conversation from a mixed save to the wr
     expect(interviewFor(mixed, p.id)!.turns[0]!.reply).toBe(turn.reply);
   }
 }, 60_000);
+
+// Keep the commands from the intact meeting, as if its panel were still open.
+function mixedMeeting(change: 'future' | 'subject') {
+  const st = start();
+  const p = st.prospects!.find(q => q.id === 'p2027-4')!;
+  const first = interviewView(st, p).choices[0]!;
+  const met = interviewTurn(st, p.id, first.key);
+  const trip = checkOption(met, p)!.key;
+  const follow = first.key + '.next';
+  expect(interviewOptions(met, p.id, follow).length).toBeGreaterThan(0);
+  const turn = interviewFor(met, p.id)!.turns[0]!;
+  if (change === 'future') turn.date = '2026-11-12';
+  else turn.subject = turn.reply;
+  const saved = saveToJson(met);
+  const loaded = loadFromJson(saved);
+  return { saved, loaded, player: loaded.prospects!.find(q => q.id === p.id)!, trip, follow, turn };
+}
+
+it('keeps a future-dated note readable without appending an earlier offline answer or sending a scout', () => {
+  const { saved, loaded, player, trip, follow, turn } = mixedMeeting('future');
+  expect(interviewView(loaded, player)).toEqual({ turns: [turn], choices: [] });
+  expect(interviewVoice(loaded, player.id, follow)).toBeUndefined();
+  expect(interviewOptions(loaded, player.id, follow)).toEqual([]);
+  const after = interviewTurn(loaded, player.id, follow);
+  expect(after).toBe(loaded);
+  expect(checkOption(after, player)).toBeUndefined();
+  expect(() => checkInterview(after, player.id, trip)).toThrow('Scout unavailable');
+  const reopened = loadFromJson(saveToJson(after));
+  expect(interviewFor(reopened, player.id)!.turns).toEqual([turn]);
+  expect(reopened.sent).toBeUndefined();
+  const advance = (state: typeof loaded) => simUntil(state, fakeSim(), { date: '2026-11-01' });
+  const attempted = advance(reopened), skipped = advance(loadFromJson(saved));
+  expect(attempted.talk).toEqual(skipped.talk);
+  expect(attempted.viewings).toEqual(skipped.viewings);
+  expect(attempted.records).toEqual(skipped.records);
+}, 60_000);
+
+it('does not send a private reply imported as the scout’s subject, even with the original trip key', () => {
+  const { loaded, player, trip, turn } = mixedMeeting('subject');
+  expect(interviewFor(loaded, player.id)!.turns[0]!.reply).toBe(turn.reply);
+  expect(checkOption(loaded, player)).toBeUndefined();
+  expect(() => checkInterview(loaded, player.id, trip)).toThrow('Scout unavailable');
+  expect(loaded.sent).toBeUndefined();
+  expect(loaded.talk!.messages).toEqual([]);
+}, 30_000);

@@ -1,10 +1,10 @@
 import { beforeAll, expect, it } from 'vitest';
-import { interviewTurn, interviewView, loadFromJson, newLeague, saveToJson, simUntil } from '../src/index';
+import { injuryFor, interviewTurn, interviewView, loadFromJson, newLeague, saveToJson, simUntil } from '../src/index';
 import { coachSetup, lockKey } from '../src/coach';
 import { askCoach, coachOffer, coachRoster } from '../src/coach-request';
 import { promiseRole, roleOffer, settleRoles } from '../src/role-promise';
 import { arrive } from '../src/rookies';
-import { talkFromSaved } from '../src/talk';
+import { privateVoiceKey, talkFromSaved } from '../src/talk';
 import type { LeagueState } from '../src/types';
 import { fakeSim, leagueFile } from './helpers';
 
@@ -12,7 +12,7 @@ const teamOf = (s: LeagueState) => s.clubs.find(c => c.id === s.userClub)!;
 const role = (s: LeagueState) => s.talk!.roles![0]!;
 const next = (s: LeagueState) => simUntil(s, fakeSim(), 'nextUserGame');
 const reload = (s: LeagueState) => loadFromJson(saveToJson(s));
-let agreed: LeagueState, id: string, out: string;
+let start: LeagueState, agreed: LeagueState, id: string, out: string;
 const ask = (s: LeagueState) => askCoach(s, id, coachOffer(s, id)!.key);
 
 beforeAll(() => {
@@ -27,7 +27,7 @@ beforeAll(() => {
   // watching without a manual scratch before we offer him a run.
   const players = team.players.map(q => q.position === 'G' || q.position.endsWith('D') ? q : { ...q, overall: 78 });
   players.push({ ...kid, overall: 77 });
-  const start = { ...s, talk: met.talk, clubs: s.clubs.map(c => c === team ? { ...team, players } : c) };
+  start = { ...s, talk: met.talk, clubs: s.clubs.map(c => c === team ? { ...team, players } : c) };
   const bench = next(next(next(start)));
   const lines = coachSetup(teamOf(bench), { gameSeed: 0, backToBack: false }).lines;
   out = lines.forwards[3]![1];
@@ -335,11 +335,9 @@ it('does not claim credit when the GM sets the same substitution on a changed li
   expect(replies(played)).toEqual(replies(accepted));
 });
 
-it('keeps the assist and appearance when the rookie leaves injured during the trial', () => {
-  // Seed 242 has a first-period goal for Vancouver and an injury on the first hit.
-  const accepted = ask({ ...agreed, seed: 242, health: { latest: {}, cases: [], reserves: {} } });
+function trialContact(accepted: LeagueState) {
   const sim = fakeSim();
-  const played = reload(simUntil(accepted, setup => {
+  return reload(simUntil(accepted, setup => {
     const result = sim(setup);
     const kid = result.skaters.find(p => p.id === id);
     if (!kid) return result;
@@ -351,8 +349,70 @@ it('keeps the assist and appearance when the rookie leaves injured during the tr
     setup.withdrawals!.onExit(id, 3, 610);
     return result;
   }, 'nextUserGame'));
+}
+
+it('keeps the assist and appearance when the rookie leaves injured during the trial', () => {
+  // Seed 242 has a first-period goal for Vancouver and an injury on the first hit.
+  const accepted = ask({ ...agreed, seed: 242, health: { latest: {}, cases: [], reserves: {} } });
+  const played = trialContact(accepted);
   expect(played.health!.cases).toMatchObject([{ id, game: role(accepted).coach!.game, exit: { period: 3, elapsed: 610 }, missed: [] }]);
   expect(role(played)).toMatchObject({ played: 1, dressed: 1 });
   expect(trialMemos(played)).toMatchObject([{ about: id }]);
   expect(replies(played).at(-1)!.text).toContain('helped set one up');
 });
+
+it('counts ten available games after a trial injury and keeps the same opener when the GM skips the request', () => {
+  // Vancouver has already played on the 11th. Other games keep that date open.
+  const bench = next(next(next({ ...start, seed: 242, health: { latest: {}, cases: [], reserves: {} } })));
+  const offer = promiseRole(bench, id, roleOffer(bench, id)!.key);
+  expect(role(offer).date).toBe('2027-10-11');
+  const first = trialContact(ask(offer));
+  expect(first.stats.regular.skaters[id]).toMatchObject({ gp: 1, a: 1 });
+  expect(trialMemos(first)).toMatchObject([{ about: id, date: '2027-10-14' }]);
+  expect(replies(first).at(-1)!.voice).toMatchObject({ event: 'coachReview', facts: { play: 'assist', assists: 1 } });
+
+  const through = (s: LeagueState, date: string) => reload(simUntil(s, fakeSim(), { date }));
+  const resting = through(first, '2027-10-30');
+  const injury = injuryFor(resting, id)!;
+  expect(injury.missed).toEqual(role(offer).games.slice(1, 9));
+  expect(role(resting)).toMatchObject({ played: 1, dressed: 1 });
+  expect(role(resting).games.filter(g => injury.missed.includes(g))).toEqual([]);
+  expect(resting.stats.regular.skaters[id]!.gp).toBe(1);
+  const cleared = through(resting, '2027-10-31');
+  expect(injuryFor(cleared, id)).toBeUndefined();
+  const back = next(cleared);
+  expect(role(back)).toMatchObject({ played: 2, dressed: 1 });
+  expect(role(back).games[1]).toBe(role(offer).games[9]);
+  expect(role(back).outcome).toBeUndefined();
+
+  const done = through(back, '2027-11-17');
+  expect(role(done)).toMatchObject({ played: 10, dressed: 1, outcome: 'broken', settled: '2027-11-16' });
+  expect(done.stats.regular.skaters[id]!.gp).toBe(1);
+  expect(trialMemos(done)).toEqual(trialMemos(first));
+  expect(replies(done)).toEqual(replies(first));
+  const skip = through(trialContact(offer), '2027-11-17');
+  expect(role(skip)).toMatchObject({ played: 10, dressed: 0, outcome: 'broken', settled: '2027-11-01' });
+  expect(skip.stats.regular.skaters[id]?.gp ?? 0).toBe(0);
+  expect(skip.health!.cases).toEqual([]);
+  expect(replies(skip)).toEqual([]);
+  expect(skip.talk!.memory['coach:VAN']).toBeUndefined();
+
+  for (const state of [done, skip]) {
+    const result = state.talk!.messages.at(-1)!;
+    expect(result.voice).toMatchObject({ event: 'promise-broken', facts: {
+      openingDate: '2027-10-14', openingOpponent: 'Avalanche', playedOpener: state === done, games: 10,
+    } });
+    for (const message of state.talk!.messages.filter(m => m.voice)) {
+      expect(message.k).toBe(privateVoiceKey(state, message));
+      const payload = JSON.stringify(message.voice);
+      expect(payload).not.toContain(injury.diagnosis);
+      expect(payload).not.toContain(injury.region);
+      expect(payload).not.toMatch(/diagnosis|cleared|medical|injur|missedGames/i);
+    }
+  }
+  expect(skip.talk!.messages.at(-1)!.voice!.facts.healthyGamesOutSince).toBe(10);
+  const facts = done.talk!.messages.at(-1)!.voice!.facts;
+  for (const field of ['healthyGamesOutSince', 'openingRunDressed', 'longestRunDressed', 'lastAppearanceDate']) {
+    expect(facts).not.toHaveProperty(field);
+  }
+}, 60_000);

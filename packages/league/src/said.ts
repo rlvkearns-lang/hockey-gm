@@ -7,14 +7,39 @@ import type { LeagueState } from './types';
 
 export const SAID_MAX = 400;
 
-/** Compare locally, without giving one speaker another person's words.
- * Keep brief expressions reusable within a longer, different answer. */
+// Keep contractions together and stop at sentence boundaries. A change
+// of punctuation or a new ending can still leave a long phrase intact.
+function sentences(text: string): string[][] {
+  return text.toLowerCase().replace(/['’]/g, '').split(/[.?!]["”)]*\s+/)
+    .map(s => s.match(/[\p{L}\p{N}]+/gu) ?? []);
+}
+
+function* phrases(words: string[]) {
+  const size = 9;
+  for (let i = 0; i + size <= words.length; i++) yield words.slice(i, i + size).join(' ');
+}
+
+/** Index only the proposed reply. Compare locally, without giving one
+ * speaker another person's words. Short expressions can recur. */
 export function repeatsReply(reply: string): (previous: string) => boolean {
-  const normalize = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-  const sentences = (s: string) => s.split(/(?<=[.?!])\s+/).map(normalize);
-  const whole = normalize(reply);
-  const parts = new Set(sentences(reply).filter(part => part.length >= 25));
-  return previous => whole === normalize(previous) || sentences(previous).some(s => parts.has(s));
+  const parts = new Set<string>(), runs = new Set<string>();
+  let whole = '';
+  for (const words of sentences(reply)) {
+    const part = words.join('');
+    whole += part;
+    if (part.length >= 25) parts.add(part);
+    for (const phrase of phrases(words)) runs.add(phrase);
+  }
+  return previous => {
+    let answer = '';
+    for (const words of sentences(previous)) {
+      const part = words.join('');
+      if (parts.has(part)) return true;
+      answer += part;
+      if (runs.size) for (const phrase of phrases(words)) if (runs.has(phrase)) return true;
+    }
+    return whole === answer;
+  };
 }
 
 /** One line, trimmed, at most `SAID_MAX` characters; a longer text is cut at its last sentence end when it has one. */

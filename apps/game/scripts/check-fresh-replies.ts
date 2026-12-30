@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { loadFromJson, moodOf, saveToJson, standingWith, type LeagueState } from '@hockey/league';
 import { roleMood } from '@hockey/league/src/role-promise';
-import type { Sample } from '../src/ai-voice';
+import { WRITING_MS, type Sample } from '../src/ai-voice';
 import { Client } from '../src/client';
 import { leagueFile } from '../src/league-file';
 import type { PrivateLine } from '../src/people-voice';
@@ -108,3 +108,59 @@ for (const { id, name, who } of players) {
 assert.deepEqual(loaded.talk, { ...offline.talk, messages: offline.talk!.messages.map(m =>
   m.voice?.event === 'promise-broken' ? { ...m, ai: answers.get(m.prospect!.id) } : m) });
 console.log('5 drafts, 4 retries, 9 reviews. Replies preserved after reload. Offline consequences matched.');
+
+// Start over. These two answers share ten opening words but no sentence.
+// Both describe the same run of three games followed by seven scratches.
+const porter = players[0]!, mironov = players[1]!;
+const opening = 'I played the first three and then I sat for';
+const original = opening + ' seven straight. What should I be working on?';
+const echo = opening + ' the rest of the run. Did you see something you didn’t like?';
+const replacement = answers.get(mironov.id)!;
+let deadlines = 0;
+const attempts: (typeof prompts[number] & { deadlines: number })[] = [];
+const phraseSample: Sample = async input => {
+  const data = JSON.parse(input.split('\n').at(-1)!);
+  attempts.push({ input, context: data.record ?? data, line: data.line, deadlines });
+  const text = data.record ? 'YES' : data.speaker === porter.name ? original
+    : input.startsWith('Take a fresh approach') ? replacement : echo;
+  return { text, truncated: false };
+};
+
+await client.load(start);
+host.claude = { use: async () => phraseSample };
+await client.get({ kind: 'talkThread', who: porter.who });
+// Observe the real deadline without changing it. A fresh attempt must not
+// start another clock after the first draft has reached the host.
+const schedule = globalThis.setTimeout;
+globalThis.setTimeout = new Proxy(schedule, {
+  apply(target, receiver, args) {
+    if (args[1] === WRITING_MS) deadlines++;
+    return Reflect.apply(target, receiver, args);
+  },
+});
+try {
+  await client.get({ kind: 'talkThread', who: mironov.who });
+} finally {
+  globalThis.setTimeout = schedule;
+  delete host.claude;
+}
+assert.deepEqual(attempts.map(a => a.line), [undefined, original, undefined, echo, undefined, replacement]);
+const second = attempts.slice(2);
+assert.ok(deadlines > 0);
+assert.ok(second.every(a => a.deadlines === deadlines), 'The rewrite must use the original deadline');
+const baseline = prompts.find(p => p.context.speaker === mironov.name)!;
+assert.equal(second[0]!.input, baseline.input);
+assert.ok(second[2]!.input.startsWith('Take a fresh approach'));
+assert.ok(second[2]!.input.endsWith(baseline.input));
+for (const { context, input, line } of second) {
+  assert.deepEqual(context, baseline.context);
+  assert.ok(!input.includes(original) && !input.includes(porter.name));
+  if (!line) assert.ok(!input.includes(opening));
+}
+await client.load(await client.get<'save'>({ kind: 'save' }));
+const reloaded = loadFromJson(await client.get<'save'>({ kind: 'save' }));
+const kept = new Map([[porter.who, original], [mironov.who, replacement]]);
+const messages = offline.talk!.messages.map(m => m.voice?.event === 'promise-broken' && kept.has(m.who)
+  ? { ...m, ai: kept.get(m.who) } : m);
+assert.deepEqual(reloaded, { ...offline, talk: { ...offline.talk, messages } });
+console.log('Shared opening detected. Mironov kept his own reply after one retry. Only the two private answers changed.');
