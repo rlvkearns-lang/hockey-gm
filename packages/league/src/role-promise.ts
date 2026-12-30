@@ -8,8 +8,8 @@ import { firstYear } from './labels';
 import { personalityOf } from './makeup';
 import { TWO_WORD_NICKS } from './scout-draft';
 import { privateVoiceKey, remember, say, todayOf } from './talk';
-import type { GameSlot, LeagueState } from './types';
-import { addDays } from './util';
+import type { GameSlot, LeagueState, MovedAsset } from './types';
+import { addDays, gameSeed } from './util';
 
 export type RolePromise = {
   /** How this player knew this GM at the time. No transcript or other team. */
@@ -141,7 +141,32 @@ function previousFacts(st: LeagueState, r: RolePromise): Record<string, string |
     || !old.settled || addDays(old.date, 0) !== old.date || addDays(old.settled, 0) !== old.settled
     || old.date < `${start}-07-01` || old.settled >= `${start + 1}-07-01`
     || old.settled < addDays(old.date, 9) || old.settled >= r.date) return facts;
-  return { ...facts, previousSeason: old.season, previousDressed: old.dressed };
+  return { ...facts, previousSeason: old.season, previousDressed: old.dressed,
+    ...(start < year - 1 ? interveningGames(st, r, year - 1) : {}) };
+}
+
+// Only the last full regular season. gamesBefore includes playoffs, and
+// seasonLines writes no row at all for a skater with zero appearances.
+function interveningGames(st: LeagueState, r: RolePromise, year: number) {
+  const rows = st.careers?.[r.id]?.r, splits = st.careerSplits?.[r.id];
+  if (!Array.isArray(rows) || rows.some(row => !Array.isArray(row) || !Number.isInteger(row[0]))) return;
+  const matching = rows.filter(row => row[0] === year);
+  const line = matching[0];
+  if (matching.length !== 1 || !line || line.length !== 9 || line[1] !== r.team
+    || !Number.isInteger(line[2]) || line[2] < 1 || line[2] > 84
+    || ![line[3], line[4], line[6], line[7]].every(n => Number.isSafeInteger(n) && n >= 0)
+    || !Number.isSafeInteger(line[5]) || !Number.isFinite(line[8]) || line[8] < 0) return;
+  if (splits !== undefined && (!Array.isArray(splits)
+    || splits.some(row => !Array.isArray(row) || !Number.isInteger(row[0]) || row[0] === year))) return;
+
+  // A deal before his first game might leave only one team on the season line.
+  const season = `${year}-${String(year + 1).slice(-2)}`;
+  const moved = (deal: { gives: MovedAsset[]; gets: MovedAsset[] }) =>
+    [...deal.gives, ...deal.gets].some(a => a.kind === 'player' && a.id === r.id);
+  if (st.trade?.got[r.id]?.season === season || st.trade?.done.some(d => d.season === season && moved(d))
+    || st.history.some(h => h.season === season && h.moves?.trades.some(moved))
+    || st.talk?.roles?.some(o => o.id === r.id && o.season === season && o.outcome === 'traded')) return;
+  return { interveningSeason: season, interveningGP: line[2] };
 }
 
 /** Older saves computed the reaction from two full records. Capture just the
@@ -197,8 +222,9 @@ export function promiseReaction(st: LeagueState, r: RolePromise) {
     [p.quiet, p.temper > 0.8 ? 'Hesitation about pressing the GM despite his frustration' : 'What he needs to change before he dresses again'],
     [p.temper, 'Why the plan changed without the promised appearances'],
   ];
-  const concern = prior === 'broken' ? 'A second missed commitment from the same GM'
-    : concerns.sort(([a], [b]) => b - a)[0]![1];
+  // History already shapes the reaction and is supplied separately to the
+  // writer. A second miss doesn't give every player the same priority.
+  const concern = concerns.sort(([a], [b]) => b - a)[0]![1];
   return { feeling, concern, impact, seasons, weight };
 }
 
@@ -263,67 +289,73 @@ export function settleRoles(st: LeagueState, watch?: TrialWatch): LeagueState {
   return out;
 }
 
-// Look only inside the agreed window. Medical absences have already been
-// removed from it. Missing boxes cannot be counted as healthy scratches.
-function lastAppearance(st: LeagueState, r: RolePromise): Record<string, string | number> {
-  for (let i = r.played - 1; i >= 0; i--) {
-    const game = r.games[i]!;
-    const slot = st.schedule.find(g => g.id === game);
-    const box = st.results[game];
-    if (!slot || !box || box.trimmed) return {};
-    const line = box.result.skaters.find(s => s.id === r.id && slot[s.side] === r.team);
-    if (!line) continue;
-    const seconds = Math.round(line.toi);
-    const toi = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
-    return { lastAppearanceOpponent: opponentOf(st, slot), lastAppearanceTOI: toi, lastAppearanceShots: line.shots,
-      lastAppearanceGoals: line.goals, lastAppearanceAssists: line.assists, healthyGamesOutSince: r.played - 1 - i };
-  }
-  return { healthyGamesOutSince: r.played };
-}
-
-// Six appearances do not necessarily amount to a regular run. Never join
-// two appearances across a missing sheet or a medically deferred fixture.
-function continuity(st: LeagueState, r: RolePromise) {
-  if (!r.dressed || r.games.length !== 10 || new Set(r.games).size !== 10) return;
-  const slots = st.schedule.filter(g => regular(r.team, g) && g.date >= r.date && g.day <= st.day)
-    .sort((a, b) => a.day - b.day);
-  if (slots.length !== r.played) return;
-  let count = 0, run = 0, openingRunDressed = 0, longestRunDressed = 0, gamesBeforeFirstAppearance = 0;
-  for (const [i, slot] of slots.entries()) {
-    if (slot.id !== r.games[i] || slot.date !== addDays(st.start, slot.day)
-      || st.results[slot.id]?.id !== slot.id || missed(st, r.id, slot.id)) return;
-    const on = appearance(st, slot, r.id);
-    if (on === undefined) return;
-    if (on) {
-      if (i === openingRunDressed) openingRunDressed++;
-      if (!count) gamesBeforeFirstAppearance = i;
-      count++;
-      longestRunDressed = Math.max(longestRunDressed, ++run);
-    } else run = 0;
-  }
-  if (count === r.dressed) return { openingRunDressed, longestRunDressed, gamesBeforeFirstAppearance };
+// A scratch needs an actual team sheet. A line for the other side or two
+// lines for the same skater cannot establish whether he played for us.
+function verifiedSheet(st: LeagueState, r: RolePromise, slot: GameSlot) {
+  const box = st.results[slot.id];
+  if (!Number.isInteger(slot.day) || slot.day < 0 || slot.date !== addDays(st.start, slot.day)
+    || slot.date >= `${firstYear(r.season) + 1}-07-01`
+    || slot.home === slot.away || !st.clubs.some(c => c.id === (slot.home === r.team ? slot.away : slot.home))
+    || !box || box.id !== slot.id || box.trimmed || box.result.seed !== gameSeed(st.seed, slot.id)
+    || missed(st, r.id, slot.id)) return;
+  const skaters = box.result.skaters;
+  if (!Array.isArray(skaters) || !skaters.some(s => slot[s.side] === r.team)) return;
+  const lines = skaters.filter(s => s.id === r.id);
+  const line = lines[0];
+  if (lines.length > 1 || (line && (slot[line.side] !== r.team || !Number.isFinite(line.toi) || line.toi < 0
+    || ![line.shots, line.goals, line.assists].every(n => Number.isSafeInteger(n) && n >= 0)))) return;
+  return { line };
 }
 
 // A medical deferral moves the window, but it cannot change which game the
 // player meant when he answered the offer. Check his own dated reply and box.
-function opener(st: LeagueState, r: RolePromise) {
+function opener(st: LeagueState, r: RolePromise, slot: GameSlot, playedOpener: boolean) {
   const offers = st.talk!.messages.filter(m => m.kind === 'role' && m.who === 'player:' + r.id
     && m.from === 'them' && m.date === r.date && m.voice?.event === 'promise-made');
   const offer = offers[0];
-  if (offers.length !== 1 || !offer || offer.prospect?.id !== r.id || offer.prospect.name !== r.name
-    || offer.k !== privateVoiceKey(st, offer) || offer.voice?.facts?.promised !== 6 || offer.voice.facts.games !== 10) return;
-  const game = r.games[0]!;
-  const slot = st.schedule.find(g => g.id === game);
-  if (!slot || !regular(r.team, slot) || slot.day > st.day || slot.date < r.date || slot.date !== addDays(st.start, slot.day)
-    || st.schedule.filter(g => g.id === game || (regular(r.team, g) && g.date >= r.date && g.day <= slot.day)).length !== 1
-    || r.games.length !== 10 || new Set(r.games).size !== 10 || missed(st, r.id, game)) return;
   const openingOpponent = opponentOf(st, slot);
-  const box = st.results[game];
-  if (openingOpponent !== offer.voice.facts.opponent || !box || box.id !== game || box.trimmed) return;
-  const lines = box.result.skaters.filter(s => s.id === r.id);
-  if (lines.length > 1 || (lines[0] && slot[lines[0].side] !== r.team)
-    || !box.result.skaters.some(s => slot[s.side] === r.team)) return;
-  return { openingOpponent, playedOpener: lines.length === 1 };
+  if (offers.length !== 1 || !offer || offer.prospect?.id !== r.id || offer.prospect.name !== r.name
+    || offer.k !== privateVoiceKey(st, offer) || offer.voice?.facts?.promised !== 6 || offer.voice.facts.games !== 10
+    || openingOpponent !== offer.voice.facts.opponent || (playedOpener ? !r.dressed : r.dressed === 10)) return;
+  return { openingOpponent, openingDate: slot.date, playedOpener };
+}
+
+// Derive his last game and his run from the same ten sheets. If a later
+// fixture was deferred or cannot be verified, the opener can still stand.
+function fixtureFacts(st: LeagueState, r: RolePromise): Record<string, string | number | boolean> {
+  const players = teamOf(st)?.players.filter(p => p.id === r.id);
+  const games = new Set(r.games);
+  if (players?.length !== 1 || players[0]!.name !== r.name || players[0]!.position === 'G'
+    || r.played !== 10 || r.games.length !== 10 || games.size !== 10
+    || !Number.isInteger(r.dressed) || r.dressed < 0 || r.dressed > 10
+    || typeof r.date !== 'string' || r.date < st.start || r.date < `${firstYear(r.season)}-07-01` || addDays(r.date, 0) !== r.date
+    || st.schedule.filter(g => games.has(g.id)).length !== 10) return {};
+  const slots = st.schedule.filter(g => regular(r.team, g) && g.date >= r.date && g.day <= st.day)
+    .sort((a, b) => a.day - b.day);
+  let opening: ReturnType<typeof opener>;
+  let count = 0, run = 0, openingRunDressed = 0, longestRunDressed = 0, gamesBeforeFirstAppearance = 0;
+  let last: Record<string, string | number> | undefined;
+  for (const [i, slot] of slots.entries()) {
+    if (slot.id !== r.games[i] || slots[i + 1]?.day === slot.day) return opening ?? {};
+    const sheet = verifiedSheet(st, r, slot);
+    if (!sheet) return opening ?? {};
+    const { line } = sheet;
+    if (i === 0 && slot.day <= st.day - 9) opening = opener(st, r, slot, !!line);
+    if (i === 9 && line && slot.day !== st.day) return opening ?? {};
+    if (!line) { run = 0; continue; }
+    if (i === openingRunDressed) openingRunDressed++;
+    if (!count) gamesBeforeFirstAppearance = i;
+    count++;
+    longestRunDressed = Math.max(longestRunDressed, ++run);
+    const seconds = Math.round(line.toi);
+    const toi = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+    last = { lastAppearanceOpponent: opponentOf(st, slot), lastAppearanceDate: slot.date, lastAppearanceGame: i + 1,
+      lastAppearanceTOI: toi, lastAppearanceShots: line.shots, lastAppearanceGoals: line.goals,
+      lastAppearanceAssists: line.assists, healthyGamesOutSince: r.played - 1 - i };
+  }
+  if (slots.length !== r.played || count !== r.dressed) return opening ?? {};
+  if (!last) return { ...opening, healthyGamesOutSince: r.played };
+  return { ...opening, ...last, openingRunDressed, longestRunDressed, gamesBeforeFirstAppearance };
 }
 
 function respond(st: LeagueState, r: RolePromise): LeagueState {
@@ -352,8 +384,8 @@ function respond(st: LeagueState, r: RolePromise): LeagueState {
     : r.dressed === 0 ? `I was still out against the ${opponent}. I sat all ten since we talked. You said I’d get at least six. What changed?`
       : played ? `Even counting the ${opponent} game, I only got ${r.dressed}. I thought we’d agreed on six.`
         : `I sat against the ${opponent}. That left me at ${r.dressed} out of ten. What changed?`;
-  const facts = { opponent, promised: 6, ...previousFacts(st, r), ...opener(st, r), games: r.played, dressed: r.dressed, playedLast: !!played,
-    ...lastAppearance(st, r), ...continuity(st, r), ...(partner ? { partner: partner.name, shared: partner.games } : {}) };
+  const facts = { opponent, promised: 6, ...previousFacts(st, r), games: r.played, dressed: r.dressed, playedLast: !!played,
+    ...fixtureFacts(st, r), ...(partner ? { partner: partner.name, shared: partner.games } : {}) };
   const request = !partner ? '' : me.team > me.ego ? '. Wants to stay with that partner' : '. Wants to review their shifts together';
   const reply = say(out, { who, from: 'them', prospect, kind: 'role', text, voice: {
     event: kept ? 'promise-kept' : 'promise-broken', facts,

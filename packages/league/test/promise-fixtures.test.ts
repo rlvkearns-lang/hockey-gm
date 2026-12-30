@@ -1,0 +1,129 @@
+import { beforeAll, expect, it } from 'vitest';
+import { interviewTurn, interviewView, loadFromJson, newLeague, saveToJson, simUntil, type LeagueState } from '../src/index';
+import { promiseRole, roleOffer, settleRoles } from '../src/role-promise';
+import { arrive } from '../src/rookies';
+import { privateVoiceKey } from '../src/talk';
+import { fakeSim, leagueFile } from './helpers';
+
+let id: string, start: LeagueState, offered: LeagueState, ninth: LeagueState, finished: LeagueState;
+const reload = (st: LeagueState) => loadFromJson(saveToJson(st));
+const reply = (st: LeagueState) => st.talk!.messages.at(-1)!;
+const facts = (st: LeagueState) => reply(st).voice!.facts;
+function play(st: LeagueState, dress: boolean, games = 1) {
+  const clubs = st.clubs.map(c => c.id === st.userClub ? { ...c, scratches: dress ? [] : [id] } : c);
+  st = { ...st, clubs };
+  for (let i = 0; i < games; i++) st = simUntil(st, fakeSim(), 'nextUserGame');
+  return st;
+}
+
+beforeAll(() => {
+  const draft = newLeague(leagueFile(), 'VAN', 7, { growth: true, talk: true });
+  const p = draft.prospects!.find(q => q.club === null && q.position === 'C')!;
+  id = p.id;
+  const { talk } = interviewTurn(draft, id, interviewView(draft, p).choices[0]!.key);
+  const st = newLeague({ ...leagueFile(), season: '2027-28', schedule: null }, 'VAN', 7);
+  const team = st.clubs.find(c => c.id === st.userClub)!;
+  const kid = arrive({ ...p, picked: [1, 5], club: team.id }, team, st.season, st.seed);
+  const players = [kid, ...team.players.filter(q => q.position === 'G' || q.position.endsWith('D')),
+    ...team.players.filter(q => q.position !== 'G' && !q.position.endsWith('D')).slice(0, 11)];
+  const clubs = st.clubs.map(c => c === team ? { ...c, players, scratches: [id] } : c);
+  // Open against Anaheim, then play a home-and-home with them to close the ten.
+  const schedule = st.schedule.filter(g => g.home === team.id || g.away === team.id).slice(0, 12);
+  schedule[8] = { ...schedule[8]!, home: 'ANA', away: team.id };
+  schedule[9] = { ...schedule[9]!, home: team.id, away: 'ANA' };
+  start = { ...st, schedule, clubs, talk };
+  offered = promiseRole(start, id, roleOffer(start, id)!.key);
+  ninth = reload(play(play(offered, false, 4), true, 5));
+  finished = play(ninth, false);
+}, 60_000);
+
+it('keeps the opener, his last appearance and the final scratch distinct across reload', () => {
+  expect(facts(offered)).not.toHaveProperty('openingDate');
+  expect(facts(ninth)).not.toHaveProperty('lastAppearanceGame');
+  const loaded = reload(finished);
+  expect(reply(loaded)).toMatchObject({ date: '2027-10-26', who: 'player:' + id, voice: { event: 'promise-broken' } });
+  expect(reply(loaded).k).toBe(privateVoiceKey(loaded, reply(loaded)));
+  expect(facts(loaded)).toMatchObject({
+    openingOpponent: 'Ducks', openingDate: '2027-10-07', playedOpener: false,
+    lastAppearanceOpponent: 'Ducks', lastAppearanceDate: '2027-10-23', lastAppearanceGame: 9,
+    lastAppearanceTOI: '16:40', lastAppearanceShots: 3, healthyGamesOutSince: 1,
+    opponent: 'Ducks', playedLast: false, dressed: 5, games: 10,
+  });
+  expect(loaded.talk!.roles).toHaveLength(1);
+  expect(loaded.talk!.roles![0]).not.toHaveProperty('lastAppearanceDate');
+  expect(settleRoles(loaded)).toBe(loaded);
+  const skipped = play(play(play(start, false, 4), true, 5), false);
+  expect(skipped.results).toEqual(finished.results);
+  expect(skipped.news).toEqual(finished.news);
+  expect(skipped.talk!.roles).toBeUndefined();
+});
+
+it('can identify either end of the ten or no appearance at all', () => {
+  expect(facts(play(play(offered, true), false, 9))).toMatchObject({
+    playedOpener: true, lastAppearanceGame: 1, lastAppearanceDate: '2027-10-07', healthyGamesOutSince: 9,
+  });
+  expect(facts(play(play(offered, false, 9), true))).toMatchObject({
+    playedLast: true, lastAppearanceGame: 10, lastAppearanceDate: '2027-10-26', healthyGamesOutSince: 0,
+  });
+  const none = facts(play(offered, false, 10));
+  expect(none).toMatchObject({ playedOpener: false, openingDate: '2027-10-07', healthyGamesOutSince: 10 });
+  expect(none).not.toHaveProperty('lastAppearanceDate');
+  expect(none).not.toHaveProperty('lastAppearanceGame');
+});
+
+it('keeps an independently proved last game when the offer reply is missing', () => {
+  const old = reload({ ...ninth, talk: { ...ninth.talk!, messages: [] } });
+  const result = facts(play(old, false));
+  expect(result).not.toHaveProperty('openingDate');
+  expect(result).not.toHaveProperty('openingOpponent');
+  expect(result).toMatchObject({ lastAppearanceGame: 9, lastAppearanceDate: '2027-10-23' });
+});
+
+it('withholds the last line and run for ambiguous sheets without changing the settled tally', () => {
+  const talk = ninth.talk!, role = talk.roles![0]!;
+  const game = role.games[8]!, slot = ninth.schedule[8]!, box = ninth.results[game]!;
+  if (box.trimmed) throw new Error('Expected full ninth game');
+  const { skaters } = box.result;
+  const line = skaters.find(s => s.id === id)!;
+  const results = (lines: typeof skaters) => ({ ...finished.results, [game]: { ...box, result: { ...box.result, skaters: lines } } });
+  const missing = { ...finished.results };
+  delete missing[role.games[3]!];
+  for (const changes of [
+    { results: missing },
+    { results: { ...finished.results, [game]: { ...box, trimmed: true } } },
+    { results: { ...finished.results, [game]: { ...box, id: 'different' } } },
+    { results: { ...finished.results, [game]: { ...box, result: { ...box.result, seed: box.result.seed + 1 } } } },
+    { results: results([...skaters, line]) },
+    { results: results(skaters.map(s => s === line ? { ...line, side: 'home' } : s)) },
+    { results: results(skaters.map(s => s === line ? { ...line, shots: -1 } : s)) },
+    { results: results(skaters.filter(s => s.side === 'home')) },
+    { schedule: [...ninth.schedule, slot] },
+    { schedule: ninth.schedule.map(g => g === slot ? { ...g, round: 1 } : g) },
+    { schedule: ninth.schedule.map(g => g === slot ? { ...g, date: '2027-10-22' } : g) },
+    { schedule: ninth.schedule.map(g => g === slot ? { ...g, day: 19, date: '2027-10-26' } : g) },
+    { talk: { ...talk, roles: [{ ...role, games: [...role.games.slice(0, 7), game, role.games[7]!, role.games[9]!] }] } },
+    { talk: { ...talk, roles: [{ ...role, name: 'Different player' }] } },
+    { talk: { ...talk, roles: [{ ...role, dressed: 4 }] } },
+  ] satisfies Partial<LeagueState>[]) {
+    const replay = settleRoles({ ...finished, day: finished.schedule[9]!.day, talk, ...changes });
+    expect(replay.talk!.roles![0]).toMatchObject({ played: 10, outcome: 'broken', dressed: changes.talk?.roles![0]!.dressed ?? 5 });
+    expect(Object.keys(facts(replay)).some(k => k.startsWith('lastAppearance'))).toBe(false);
+    expect(facts(replay)).not.toHaveProperty('healthyGamesOutSince');
+    expect(facts(replay)).not.toHaveProperty('longestRunDressed');
+  }
+});
+
+it('does not join appearances across a medically deferred date', () => {
+  const r = ninth.talk!.roles![0]!;
+  const injured: LeagueState = { ...ninth, health: { latest: { [id]: 0 }, reserves: {}, cases: [{
+    id, name: r.name, team: r.team, season: r.season, game: r.games[8]!, day: 16, period: 1, elapsed: 24,
+    other: 'rival', kind: 'block', region: 'Upper body', diagnosis: 'Bruise', cleared: 20, missed: [r.games[9]!],
+  }] } };
+  const out = settleRoles({ ...injured, day: 19, results: finished.results });
+  expect(out.talk!.roles![0]!.games[9]).toBe(out.schedule[10]!.id);
+  const result = facts(play({ ...out, day: 20 }, false));
+  expect(result).toMatchObject({ openingDate: '2027-10-07', games: 10, dressed: 5 });
+  expect(result).not.toHaveProperty('lastAppearanceGame');
+  expect(result).not.toHaveProperty('lastAppearanceDate');
+  expect(result).not.toHaveProperty('healthyGamesOutSince');
+});

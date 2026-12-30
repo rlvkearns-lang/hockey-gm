@@ -133,3 +133,140 @@ it('lets the reviewer distinguish an exposed motive or a dodged follow-up from a
     expect(denied).toHaveBeenCalledTimes(2);
   }
 });
+
+it('keeps the first ten games, the year between offers and the new run distinct', async () => {
+  const again = { ...role, date: '2029-11-02', facts: { ...role.facts, dressed: 5, previousPromise: 'broken',
+    previousSeason: '2027-28', previousDressed: 3, interveningSeason: '2028-29', interveningGP: 84 } };
+  for (const event of ['promise-made', 'promise-broken']) {
+    const context = { ...again, event };
+    for (const bad of ['Last season I played three of ten.', 'I got five games last year.',
+      'I played 84 last time.', 'I played five two years ago.', 'Two years ago I played 84 games.',
+      'I played five games for you last year.', 'I got three games here last season.',
+      'I dressed three times in 2028-29.', 'Last year you promised six.', 'I sat three last season.',
+      'You came through two seasons ago.', 'You promised me the Avalanche game.', 'I got three games three years ago.']) {
+      const sample = host(bad, 'YES');
+      expect(await withVoiceTime(s => speak(context, s)), bad).toBeUndefined();
+      expect(sample).toHaveBeenCalledTimes(1);
+    }
+    for (const good of ['Last year I played 84 games. What changed?', 'I got three games two seasons ago.',
+      'I dressed 84 times last season.', 'Two years ago, I played three of ten. I played 84 in 2028-29.',
+      'I played 84 games for you last year.', 'I got 84 games here last season.',
+      'I played three last time. I’m not asking you to hand me anything.']) {
+      const sample = host(good, 'YES');
+      expect(await withVoiceTime(s => speak(context, s)), good).toBe(good);
+      expect(sample.mock.calls[0]![0]).toContain('full regular season');
+    }
+  }
+  const good = 'I got 84 games last season. This time I played five of ten.';
+  host(good, 'YES');
+  expect(await withVoiceTime(s => speak(again, s))).toBe(good);
+  host('I played 84 games this time.', 'YES');
+  expect(await withVoiceTime(s => speak(again, s))).toBeUndefined();
+});
+
+it('lets a player mention his last goal without moving it to a game he sat out', async () => {
+  const end = { ...role, facts: { ...role.facts, playedLast: false, opponent: 'Canadiens',
+    lastAppearanceOpponent: 'Blackhawks', lastAppearanceGoals: 1, healthyGamesOutSince: 1 } };
+  for (const wrong of ['I scored tonight.', 'I dressed for game ten.', 'I played the last game.']) {
+    host(wrong, 'YES');
+    expect(await withVoiceTime(s => speak(end, s))).toBeUndefined();
+  }
+  const good = 'I scored against the Blackhawks and I sat tonight. What changed?';
+  host(good, 'YES');
+  expect(await withVoiceTime(s => speak(end, s))).toBe(good);
+});
+
+it('keeps the earlier override separate from the new choice or an unrelated bench memory', async () => {
+  const bench = { ...role, event: 'coachRequest', speaker: 'Head coach', history: [], draftConversation: undefined,
+    facts: { accepted: false, player: 'Pat Bell', incumbent: 'Phil Lake', priorBenchExperience: 'GM overrode a refusal' } };
+  const override = { ...bench, facts: { ...bench.facts, priorOverrideOpponent: 'the Ducks', priorOverrideDate: '2027-04-20' } };
+  const line = 'You overruled me last time. I’m keeping Lake in tonight.';
+  host(line, 'YES');
+  expect(await withVoiceTime(s => speak(bench, s))).toBeUndefined();
+  host(line, 'YES');
+  expect(await withVoiceTime(s => speak(override, s))).toBe(line);
+  for (const wrong of ['I agreed last time against the Ducks.', 'You overruled me last time. I’ll play him.']) {
+    host(wrong, 'YES');
+    expect(await withVoiceTime(s => speak(override, s))).toBeUndefined();
+  }
+});
+
+it('lets a player distinguish a kept chance from a later miss against familiar opponents', async () => {
+  const second = { ...role, date: '2029-11-23', facts: { ...role.facts, dressed: 5,
+    previousPromise: 'kept', previousDressed: 6, previousSeason: '2028-29', gamesBeforeFirstAppearance: 4,
+    lastAppearanceOpponent: 'Ducks', lastAppearanceGame: 9, lastAppearanceDate: '2029-11-20',
+    lastAppearanceGoals: 1, playedLast: false, healthyGamesOutSince: 1, opponent: 'Ducks' } };
+  for (const bad of ['I scored against the Ducks tonight.', 'Tonight I dressed against the Ducks.',
+    'I scored in game ten.', 'My last game was game eight.', 'I last played in game seven.',
+    'You broke your word again.', 'That’s twice now you’ve told me six and come up short.',
+    'This is the second time you’ve missed.', 'You broke your promise last year.']) {
+    const sample = host(bad, 'YES');
+    expect(await withVoiceTime(s => speak(second, s)), bad).toBeUndefined();
+    expect(sample).toHaveBeenCalledTimes(1);
+  }
+  for (const good of ['I scored against the Ducks and sat tonight. What changed?',
+    'My last game was game nine. Why sit me?', 'You kept me out tonight. Why?',
+    'You kept your word last time. I got five this time.', 'Why me?', 'Can I get another look?']) {
+    host(good, 'YES');
+    expect(await withVoiceTime(s => speak(second, s)), good).toBe(good);
+  }
+  const twice = { ...second, facts: { ...second.facts, previousPromise: 'broken', previousDressed: 5 } };
+  host('You broke your word again.', 'YES');
+  expect(await withVoiceTime(s => speak(twice, s))).toBe('You broke your word again.');
+});
+
+it('keeps a goalie on the original game when answering about tape weeks later', async () => {
+  const clip = { ...interview, speaker: { ...interview.speaker, position: 'G', catches: 'left' },
+    speakingDate: '2026-12-02', latestGameStillCurrent: false, history: [],
+    games: [{ date: '2026-10-29', opponent: 'Sodertalje', away: true, shotsAgainst: 25, goalsAgainst: 6 }] };
+  for (const bad of ['I made 19 saves last night.', 'I made 19 saves yesterday.', 'I made 19 saves in my last game.',
+    'My last start was against Sodertalje.', 'I made 27 saves that game.']) {
+    const sample = host(bad, 'YES');
+    expect(await withVoiceTime(s => speak(clip, s)), bad).toBeUndefined();
+    expect(sample).toHaveBeenCalledTimes(1);
+  }
+  const good = 'I made 19 saves that game. I’d work on my angles.';
+  const sample = host(good, 'YES');
+  expect(await withVoiceTime(s => speak(clip, s))).toBe(good);
+  const [draft, review] = sample.mock.calls.map(([p]) => JSON.parse(p.split('\n').at(-1)!));
+  expect(review.record).toEqual(draft);
+  expect(draft).toMatchObject({ latestGameStillCurrent: false, speakingDate: clip.speakingDate });
+  const fresh = { ...clip, speakingDate: '2026-10-30', latestGameStillCurrent: true };
+  const reply = 'I made 19 saves last night.';
+  host(reply, 'YES');
+  expect(await withVoiceTime(s => speak(fresh, s))).toBe(reply);
+});
+
+it('distinguishes asking a coach on a day off from asking on game day', async () => {
+  const bench = { ...role, event: 'coachRequest', speaker: 'Head coach', history: [], draftConversation: undefined,
+    facts: { accepted: true, player: 'Pat Bell', incumbent: 'Phil Lake', opponent: 'Ducks', gameDate: '2027-12-12' } };
+  for (const [date, reply, ok] of [
+    ['2027-12-10', 'I’ll give him a look tonight.', false],
+    ['2027-12-10', 'He’s in tomorrow.', false],
+    ['2027-12-10', 'I’ll give him a look against the Ducks.', true],
+    ['2027-12-11', 'He’s in tomorrow.', true],
+    ['2027-12-12', 'He’s in tonight.', true],
+  ] as const) {
+    host(reply, 'YES');
+    expect(await withVoiceTime(s => speak({ ...bench, date }, s))).toBe(ok ? reply : undefined);
+  }
+});
+
+it('dates the review to the game even when the request was earlier', async () => {
+  const review = { ...role, event: 'coachReview', speaker: 'Head coach', draftConversation: undefined,
+    history: [{ from: 'GM', date: '2027-12-08', text: 'Can you give Pat a game?' }],
+    facts: { player: 'Pat Bell', opponent: 'Ducks', play: 'giveaways', giveaways: 2 } };
+  const wrong = 'I want him to clean up those two giveaways from last night.';
+  const sample = host(wrong, 'YES');
+  expect(await withVoiceTime(s => speak(review, s))).toBeUndefined();
+  expect(sample).toHaveBeenCalledTimes(1);
+  const right = 'He had two giveaways tonight. Can we look at those?';
+  host(right, 'YES');
+  expect(await withVoiceTime(s => speak(review, s))).toBe(right);
+  const asked = { ...review, history: [{ ...review.history[0]!, date: '2027-12-09' }] };
+  const callback = 'You asked me yesterday. Those two giveaways tonight worry me.';
+  host(callback, 'YES');
+  expect(await withVoiceTime(s => speak(asked, s))).toBe(callback);
+  host(wrong, 'YES');
+  expect(await withVoiceTime(s => speak(asked, s))).toBeUndefined();
+});

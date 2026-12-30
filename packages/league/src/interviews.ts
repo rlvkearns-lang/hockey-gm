@@ -775,7 +775,7 @@ function optionFor(st: LeagueState, id: string, key: string): Option | undefined
 /** Give the writer the prospect's perspective, not the fallback dialogue,
  * private reports, ability scores or the GM's other interviews. The question
  * fixes the hockey decision, including the outlet the follow-up challenges. */
-function voiceFacts(st: LeagueState, p: Prospect, option: Option, turns: InterviewTurn[]) {
+function voiceFacts(st: LeagueState, p: Prospect, option: Option, turns: InterviewTurn[], currentGames: number) {
   const { name, team, league, position, shoots } = p;
   const { subject, question, key } = option;
   const goalie = position === 'G';
@@ -815,10 +815,22 @@ function voiceFacts(st: LeagueState, p: Prospect, option: Option, turns: Intervi
       : { ...fixture, iceTime: g.toi, goals: g.g, assists: g.a, shots: g.s };
   });
   const history = turns.map(({ question, reply, date }) => ({ question, reply, date }));
+  // The date of this reply can be weeks after the question. Compare game
+  // numbers, since even the opponent and rink can be the same on a later night.
+  const timing: { speakingDate?: string; latestGameStillCurrent?: boolean } = {};
+  const today = todayOf(st);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(today)) {
+    timing.speakingDate = today;
+    const askedOn = key.endsWith('.next') ? turns.at(-1)?.date : today;
+    if (games[0] && askedOn && games[0].date <= askedOn && Number.isSafeInteger(currentGames)
+      && p.lines.filter(l => l[0] === p.year - 1).length === 1) {
+      timing.latestGameStillCurrent = played === currentGames;
+    }
+  }
   return {
     speaker: { name, team, league, position, ...(goalie ? { catches: side } : { shoots: side }) },
     ...(option.focus === 'game' && !played ? { assignmentHeWantsToEarn: assignment(p, self, tools) } : {}),
-    disposition, approach: approach(), subject, question, followUp: key.endsWith('.next'), history, games,
+    disposition, approach: approach(), subject, question, followUp: key.endsWith('.next'), history, games, ...timing,
   };
 }
 
@@ -839,7 +851,7 @@ export function interviewVoice(st: LeagueState, id: string, key: string): Interv
     if (count < previous || count > played) return;
     previous = count;
   }
-  const facts = voiceFacts(st, p, option, turns);
+  const facts = voiceFacts(st, p, option, turns, played);
   const stamp = JSON.stringify([st.seed, st.userClub, id, todayOf(st), key, facts]);
   return { k: 'interview:' + hashString(stamp), facts };
 }

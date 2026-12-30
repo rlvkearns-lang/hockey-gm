@@ -9,7 +9,7 @@ import { privateVoiceKey, remember, say, standingWith, todayOf, type Message } f
 import { TUNING } from './tuning';
 import { addDays } from './util';
 import type { RolePromise } from './role-promise';
-import type { ClubState, LeagueState } from './types';
+import type { ClubState, GameSlot, LeagueState } from './types';
 
 /** Lives only until the games of the day are settled. The pregame bench
  * excludes absences, but includes anyone who left during the game. */
@@ -52,7 +52,18 @@ function option(st: LeagueState, id: string) {
   if (!spot) return;
   const opponent = slot.home === team.id ? slot.away : slot.home;
   const key = [team.id, st.season, todayOf(st), game, id, ...spot.unit].join('|');
-  return { ...spot, role, game, key, opponent };
+  return { ...spot, role, game, key, opponent, fixture: slot };
+}
+
+// The GM can ask on a day off. Keep the matchup date separate from the
+// reply date, and only if the upcoming fixture is unambiguous.
+function requestedGameDate(st: LeagueState, slot: GameSlot) {
+  if (slot.round !== undefined || !Number.isSafeInteger(slot.day) || slot.day < st.day
+    || slot.date !== addDays(st.start, slot.day) || slot.home === slot.away) return;
+  const candidates = st.schedule.filter(g => g.id === slot.id || (g.round === undefined
+    && (g.home === st.userClub || g.away === st.userClub) && !st.results[g.id]
+    && g.day >= st.day && g.day <= slot.day));
+  if (candidates.length === 1) return slot.date;
 }
 
 export function coachOffer(st: LeagueState, id: string) {
@@ -125,35 +136,69 @@ function consistentPlay({ play, goals, assists, giveaways, takeaways }: NonNulla
   if (play === 'block' && !(costly && takeaways === 0)) return play;
 }
 
-// One request per player per season. After summer the old box is gone.
-// The coach can recall a specific play only if his review and memory
-// still agree on the night of his own substitution.
-function priorTrial(st: LeagueState, who: string, kid: { id: string; name: string }) {
+// One request per player per season. After summer the old box is gone
+// and game IDs can repeat. Match the coach's own dated records instead.
+function priorDecision(st: LeagueState, who: string, kid: { id: string; name: string }): Record<string, string> | undefined {
   const talk = st.talk;
   if (!talk) return;
+  const year = firstYear(st.season) - 1;
   const previous = talk.roles?.filter(r => r.team === st.userClub && r.id === kid.id
-    && firstYear(r.season) === firstYear(st.season) - 1);
+    && firstYear(r.season) === year);
   const role = previous?.[0];
-  if (previous?.length !== 1 || !role?.coach?.accepted || role.name !== kid.name || !role.dressed
-    || !role.games.slice(0, role.played).includes(role.coach.game) || !role.settled || role.settled >= st.start) return;
+  if (previous?.length !== 1 || !role?.coach || role.name !== kid.name || !role.outcome
+    || role.season !== `${year}-${String(year + 1).slice(-2)}` || typeof role.date !== 'string' || role.date < `${year}-07-01`
+    || typeof role.settled !== 'string' || role.settled >= `${year + 1}-07-01` || role.settled >= st.start
+    || addDays(role.date, 0) !== role.date || addDays(role.settled, 0) !== role.settled
+    || !Number.isInteger(role.dressed) || role.dressed < 1 || role.dressed > role.played
+    || !Number.isInteger(role.played) || role.played > 10 || role.games.length !== 10 || new Set(role.games).size !== 10
+    || (role.outcome === 'kept' && role.dressed < 6) || (role.outcome === 'broken' && (role.dressed >= 6 || role.played !== 10))
+    || typeof role.coach.game !== 'string' || !role.coach.game.trim()
+    || typeof role.coach.out !== 'string' || !role.coach.out.trim() || role.coach.out === kid.id) return;
+  const index = role.games.indexOf(role.coach.game);
+  if (index < 0 || index >= role.played) return;
   const settled = role.settled;
   const inWindow = (night: string) => night >= role.date && night <= settled;
+  const ownReply = (m: Message) => m.kind === 'role' && m.from === 'them' && !m.off && !m.interviewCheck
+    && m.prospect?.name === kid.name && Number.isSafeInteger(m.id) && m.id > 0 && m.k === privateVoiceKey(st, m);
   const memos = (talk.memory[who] ?? []).filter(m => m.about === kid.id && inWindow(m.date)
     && (m.what === 'trial' || m.what === 'overruled'));
   const memo = memos[0];
-  if (memos.length !== 1 || memo?.what !== 'trial' || typeof memo.date !== 'string'
-    || addDays(memo.date, 0) !== memo.date || memo.date < addDays(todayOf(st), -TUNING.talk.fade.halfDays)) return;
-  const reviews = talk.messages.filter(m => m.who === who && m.prospect?.id === kid.id && inWindow(m.date)
-    && (m.voice?.event === 'coachReview' || m.voice?.event === 'coachOverride'));
+  const since = addDays(todayOf(st), -TUNING.talk.fade.halfDays);
+  if (memos.length !== 1 || !memo || !Number.isFinite(memo.weight) || typeof memo.date !== 'string'
+    || addDays(memo.date, 0) !== memo.date || memo.date < since
+    || memo.date < addDays(role.date, index) || memo.date > addDays(settled, index + 1 - role.played)) return;
+  const messages = talk.messages.filter(m => m.who === who && m.prospect?.id === kid.id
+    && m.date >= `${year}-07-01` && m.date < `${year + 1}-07-01`);
+  const reviews = messages.filter(m => inWindow(m.date) && (m.voice?.event === 'coachReview' || m.voice?.event === 'coachOverride'));
   const review = reviews[0];
-  if (reviews.length !== 1 || review?.voice?.event !== 'coachReview' || review.kind !== 'role' || review.from !== 'them'
-    || review.date !== memo.date || review.off || review.interviewCheck || review.prospect?.name !== kid.name
-    || !Number.isSafeInteger(review.id) || review.id <= 0 || review.k !== privateVoiceKey(st, review)) return;
+  if (reviews.length !== 1 || !review?.voice || review.date !== memo.date || !ownReply(review)) return;
   const facts = review.voice.facts;
   if (facts?.player !== kid.name || typeof facts.opponent !== 'string'
     || !st.clubs.some(c => c.id !== st.userClub && facts.opponent === 'the ' + c.name)) return;
+  // An old approval can roll out of the inbox before its review. When
+  // retained it must be this coach's earlier answer for the same night.
+  const requests = messages.filter(m => m.voice?.event === 'coachRequest');
+  const request = requests[0];
+  const decision = request?.voice?.facts;
+  if (requests.length > 1) return;
+  if (request && (!decision || !ownReply(request) || !inWindow(request.date)
+    || request.id >= review.id || messages.indexOf(request) >= messages.indexOf(review)
+    || request.date > review.date || addDays(request.date, 0) !== request.date
+    || decision.accepted !== role.coach.accepted || decision.player !== kid.name || decision.opponent !== facts.opponent
+    || (decision.gameDate !== undefined && decision.gameDate !== review.date))) return;
+  if (role.coach.accepted === false) {
+    // An appearance alone could be an automatic fill. Only reviewTrial
+    // records a GM's actual substitution in the disputed spot.
+    if (memo.what !== 'overruled' || memo.weight >= 0 || review.voice.event !== 'coachOverride'
+      || facts.play !== undefined || facts.accepted === true || !request || !decision
+      || typeof facts.incumbent !== 'string' || !facts.incumbent.trim() || decision.incumbent !== facts.incumbent
+      || typeof facts.requestedPosition !== 'string' || decision.requestedPosition !== facts.requestedPosition) return;
+    return { priorOverrideDate: memo.date, priorOverrideOpponent: facts.opponent,
+      ...(decision.gameDate === review.date && request.date >= since ? { priorRefusalDate: request.date } : {}) };
+  }
+  if (role.coach.accepted !== true || memo.what !== 'trial' || review.voice.event !== 'coachReview' || facts.accepted === false) return;
   const play = consistentPlay(facts);
-  if (!play || !Number.isFinite(memo.weight) || (play === 'giveaways' ? memo.weight >= 0 : memo.weight <= 0)) return;
+  if (!play || (play === 'giveaways' ? memo.weight >= 0 : memo.weight <= 0)) return;
   return { priorTrialDate: memo.date, priorTrialOpponent: facts.opponent, priorTrialPlay: play };
 }
 
@@ -162,6 +207,7 @@ export function askCoach(st: LeagueState, id: string, key: string): LeagueState 
   if (!o || o.key !== key || !st.talk) return st;
   const { role, game, kid, out, unit } = o;
   const opponent = opponentName(st, o.opponent);
+  const gameDate = requestedGameDate(st, o.fixture);
   const who = 'coach:' + role.team;
   const evidence = recent(st, unit);
   const coach = personalityOf(st.seed, who);
@@ -171,7 +217,7 @@ export function askCoach(st: LeagueState, id: string, key: string): LeagueState 
   const fit = out.position === kid.position ? 0 : 2;
   const trust = standingWith(st, who);
   const priorBenchExperience = benchExperience(st, who);
-  const trial = role.name === kid.name ? priorTrial(st, who, kid) : undefined;
+  const prior = role.name === kid.name ? priorDecision(st, who, kid) : undefined;
   const patience = 4 + fit + 5 * tilt - coach.loyal + 3 * trust;
   const accepted = out.overall - kid.overall <= patience;
   const coachRequest = { game, out: out.id, accepted };
@@ -194,9 +240,10 @@ export function askCoach(st: LeagueState, id: string, key: string): LeagueState 
       event: 'coachRequest',
       facts: {
         player: kid.name, incumbent: out.name, opponent, unit: pair, accepted,
+        ...(gameDate ? { gameDate } : {}),
         requestedPosition: kid.position, incumbentPosition: out.position,
         ...(priorBenchExperience ? { priorBenchExperience } : {}),
-        ...trial,
+        ...prior,
         // The GM can hear a counterargument too. These are the incumbent
         // unit's shifts, never the reserve's individual results.
         ...(evidence ? {
@@ -207,8 +254,9 @@ export function askCoach(st: LeagueState, id: string, key: string): LeagueState 
       intent: (accepted ? 'Approve a one-game look in the named spot.' : 'Decline the change and protect the existing unit.')
         + (evidence ? citeUnit ? ' The current unit’s attempts support that call.' : ' Treat the current unit’s attempts as context, not justification.' : '')
         + (trust < -0.25 ? ' Wary of interference in lineup decisions.' : trust > 0.25 ? ' Respect the GM’s judgment.' : '')
-        + (priorBenchExperience ? ' Let that earlier experience with the GM inform the tone only. Do not attribute it to either player.' : '')
-        + (trial ? ' You can draw on the dated trial of this player. One play does not settle today’s choice.' : ''),
+        + (priorBenchExperience ? ' Use general bench experience for tone only. Do not attribute it to either player.' : '')
+        + (prior?.priorTrialDate ? ' You can draw on the dated trial of this player. One play does not settle today’s choice.' : '')
+        + (prior?.priorOverrideDate ? ' You declined the request. The GM put this player in the spot anyway on the game date. You don’t know from that who sat.' : ''),
     },
   });
   return remember(answer, who, { what: 'asked', about: id, weight: -0.2 });
@@ -245,9 +293,10 @@ export function reviewTrial(st: LeagueState, role: RolePromise, watch?: TrialWat
   if (team.id !== role.team || team.lineControl === 'manual') return st;
   const box = st.results[request.game];
   const slot = st.schedule.find(g => g.id === request.game);
-  if (!slot || !box || box.trimmed) return st;
-  const line = box.result.skaters.find(p => p.id === role.id && slot[p.side] === role.team);
-  if (!line || line.toi <= 0) return st;
+  if (!slot || slot.round !== undefined || slot.date !== todayOf(st) || !box || box.id !== request.game || box.trimmed) return st;
+  const appearances = box.result.skaters.filter(p => p.id === role.id);
+  const line = appearances[0];
+  if (appearances.length !== 1 || !line || slot[line.side] !== role.team || !Number.isFinite(line.toi) || line.toi <= 0) return st;
   const who = 'coach:' + role.team;
   const opponent = opponentName(st, slot.home === role.team ? slot.away : slot.home);
   if (!request.accepted) {

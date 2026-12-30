@@ -32,12 +32,38 @@ it('keeps his own answer and his original tape through a month and a reload, wit
   expect(interviewTurn(later, p.id, key + '.next', 0, { k: stale.k, text })).toBe(later);
 }, 60_000);
 
+it('keeps the original night distinct from a rematch in the same rink after reload', () => {
+  const st = simUntil(start(), fakeSim(), { date: '2026-11-02' });
+  const p = st.prospects!.find(x => x.id === 'p2027-76')!;
+  const { key } = interviewView(st, p).choices[0]!;
+  const first = interviewVoice(st, p.id, key)!.facts;
+  expect(first).toMatchObject({ speakingDate: '2026-11-02', latestGameStillCurrent: true });
+  expect(first.games[0]).toMatchObject({
+    date: '2026-10-29', opponent: 'Sodertalje', away: true, shotsAgainst: 25, goalsAgainst: 6,
+  });
+  const met = interviewTurn(st, p.id, key);
+  const follow = key + '.next';
+  expect(interviewVoice(met, p.id, follow)!.facts.latestGameStillCurrent).toBe(true);
+  const later = simUntil(loadFromJson(saveToJson(met), leagueFile(), undefined, file), fakeSim(), { date: '2026-12-02' });
+  const goalie = later.prospects!.find(x => x.id === p.id)!;
+  expect(lastGames(later, goalie)[0]).toMatchObject({
+    date: '2026-11-27', opponent: 'Sodertalje', away: true, sa: 30, ga: 3,
+  });
+  const next = interviewVoice(later, p.id, follow)!.facts;
+  expect(next).toMatchObject({ speakingDate: '2026-12-02', latestGameStillCurrent: false });
+  expect(next.games).toEqual(first.games);
+  expect(next.history).toEqual([{ date: first.speakingDate, question: first.question, reply: interviewFor(met, p.id)!.turns[0]!.reply }]);
+  const duplicate = { ...goalie, lines: [...goalie.lines, goalie.lines.at(-1)!] };
+  expect(interviewVoice({ ...later, prospects: [duplicate] }, p.id, follow)!.facts).not.toHaveProperty('latestGameStillCurrent');
+}, 60_000);
+
 it('keeps other prospects, the scout and the live draft out of the room and rejects recycled or malformed words', () => {
   const st = start();
   const [a, b] = st.prospects!.filter(x => x.position === 'LD' && x.id.startsWith('p2027-')).slice(0, 2);
   const key = interviewView(st, a!).choices[0]!.key;
   const voice = interviewVoice(st, a!.id, key)!;
   expect(voice.facts.games).toEqual([]);
+  expect(voice.facts).not.toHaveProperty('latestGameStillCurrent');
   const text = 'I’d like to be a step closer to their winger when he gets it.';
   const met = interviewTurn(st, a!.id, key, 0, { k: voice.k, text });
   const other = interviewView(met, b!).choices[0]!.key;

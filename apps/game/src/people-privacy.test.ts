@@ -266,3 +266,62 @@ it('keeps only complete, earlier tallies and separates the player’s promise fr
   expect(bench({}, current)[0]!.context.history).toEqual([]);
   expect(bench({ ...trial, priorTrialPlay: 'goal' }, current)[0]!.context.history).toEqual([]);
 });
+
+it('requires an older commitment and a complete last season before comparing usage', () => {
+  const past = { previousPromise: 'broken', previousDressed: 3, previousSeason: '2024-25' };
+  const year = { interveningSeason: '2025-26', interveningGP: 84 };
+  const read = (extra: Record<string, string | number>) => privateLines(line(initial, {
+    voice: { ...voice, facts: { ...voice.facts, ...extra } },
+  }), who);
+  expect(read({ ...past, ...year, priorOverrideOpponent: 'Sharks' })[0]!.context.facts).toEqual({ ...voice.facts, ...past, ...year });
+  for (const bad of [year, { ...past, interveningGP: 84 }, { ...past, interveningSeason: '2025-26' },
+    { ...past, ...year, previousSeason: '2025-26' }, { ...past, ...year, interveningSeason: '2026-27' },
+    ...[0, 2.5, 85].map(interveningGP => ({ ...year, ...past, interveningGP }))]) expect(read(bad)).toEqual([]);
+});
+
+it('uses the same coach’s actual override reply only for the recorded player, night and opponent', () => {
+  const night = '2026-04-02';
+  const old = line({ ...initial, start: night, day: 0 }, { who: coach, text: 'Who’s choosing the line?', voice: { event: 'coachOverride',
+    facts: { player: prospect.name, opponent: 'Sharks' }, intent: 'Object' } });
+  const now = { ...markRead(old, coach), start: initial.start, day: 7 };
+  const override = { priorOverrideDate: night, priorOverrideOpponent: 'Sharks' };
+  const bench = (facts: Record<string, string | number>, st = now) => privateLines(line(st, { who: coach,
+    voice: { ...request, facts: { ...request.facts, ...facts } } }), coach);
+  const c = bench({ ...override, interveningSeason: '2025-26', interveningGP: 84, previousPromise: 'broken' })[0]!.context;
+  expect(c.facts).toEqual({ ...request.facts, ...override });
+  expect(c.history.map(h => h.text)).toEqual(['Who’s choosing the line?']);
+  expect(bench({})[0]!.context.history).toEqual([]);
+  expect(bench({ ...override, priorOverrideOpponent: 'Ducks' })[0]!.context.history).toEqual([]);
+  const invalid: Record<string, string>[] = [{ priorOverrideDate: night }, { priorOverrideOpponent: 'Sharks' },
+    { ...override, priorOverrideDate: '2030-02-01' }, { ...override, priorOverrideDate: '2026-02-30' },
+    { ...override, priorTrialDate: night, priorTrialOpponent: 'Sharks', priorTrialPlay: 'goal' }];
+  for (const bad of invalid) expect(bench(bad)).toEqual([]);
+});
+
+it('sends coherent dated sheets to the player only and keeps legacy opponent-only messages', () => {
+  const end = { ...initial, day: 30 };
+  const day = (n: number) => line({ ...initial, day: n }).talk!.messages.at(-1)!.date;
+  const facts = { ...voice.facts, dressed: 5, playedLast: false, playedOpener: false,
+    openingOpponent: 'Sharks', lastAppearanceOpponent: 'Sharks', healthyGamesOutSince: 1 };
+  const dates = { openingDate: day(10), lastAppearanceDate: day(27), lastAppearanceGame: 9 };
+  const read = (extra: Record<string, number | string | boolean>) => privateLines(line(end,
+    { voice: { ...voice, event: 'promise-broken', facts: { ...facts, ...extra } } }), who);
+  expect(read({})[0]!.context.facts).toEqual(facts);
+  expect(read({ ...dates, gameDate: day(31), priorRefusalDate: day(10) })[0]!.context.facts).toEqual({ ...facts, ...dates });
+  const invalid: Record<string, string | number | boolean>[] = [
+    { lastAppearanceGame: 0 }, { lastAppearanceGame: 10 }, { lastAppearanceDate: day(30) },
+    { lastAppearanceDate: day(9) }, { lastAppearanceDate: '2026-02-31' }, { openingDate: day(21) },
+    { playedLast: true }, { healthyGamesOutSince: 3 }];
+  for (const bad of invalid) {
+    expect(read({ ...dates, ...bad })).toEqual([]);
+  }
+  expect(read({ lastAppearanceDate: day(27) })).toEqual([]);
+  expect(read({ lastAppearanceGame: 9 })).toEqual([]);
+  const bench = (extra: Record<string, string>) => privateLines(line(end, { who: coach,
+    voice: { ...request, facts: { ...request.facts, ...extra } } }), coach);
+  const ask = { gameDate: day(32), opponent: 'Sharks', priorOverrideDate: day(12),
+    priorRefusalDate: day(10), priorOverrideOpponent: 'Ducks' };
+  expect(bench({ ...ask, openingDate: day(10) })[0]!.context.facts).toEqual({ ...request.facts, ...ask });
+  expect(bench({ ...ask, gameDate: day(29) })).toEqual([]);
+  expect(bench({ ...ask, priorRefusalDate: day(13) })).toEqual([]);
+});

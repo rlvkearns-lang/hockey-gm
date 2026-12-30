@@ -74,8 +74,9 @@ function history() {
   const talk = structuredClone(fall.talk!);
   const state = { ...fall, talk };
   const message = talk.messages.find(m => m.id === review.id)!;
+  const request = talk.messages.find(m => m.voice?.event === 'coachRequest')!;
   const memo = talk.memory[who]!.find(m => m.what === 'trial')!;
-  return { state, talk, message, memo, prior: talk.roles![0]!, facts: message.voice!.facts };
+  return { state, talk, message, request, memo, prior: talk.roles![0]!, facts: message.voice!.facts };
 }
 
 function noTrial(s: LeagueState) {
@@ -103,6 +104,42 @@ it('forgets the specific play once the coach’s memory fades', () => {
   const limit = dayNumber(review.date) + TUNING.talk.fade.halfDays - dayNumber(fall.start);
   expect(answer({ ...fall, day: limit }).facts.priorTrialPlay).toBe('giveaways');
   noTrial({ ...fall, day: limit + 1 });
+});
+
+it('preserves the trial if its approval was pruned or predates scheduled dates', () => {
+  const pruned = history();
+  pruned.talk.messages = pruned.talk.messages.filter(m => m.id > pruned.request.id);
+  const legacy = history();
+  delete legacy.request.voice!.facts.gameDate;
+  legacy.request.k = privateVoiceKey(legacy.state, legacy.request);
+  for (const h of [pruned, legacy]) {
+    expect(answer(reload(h.state)).facts).toMatchObject({ priorTrialDate: '2028-03-04', priorTrialPlay: 'giveaways' });
+  }
+});
+
+it('checks the trial date against its place in the run and any retained approval, even for a rematch', () => {
+  const changes: ((h: ReturnType<typeof history>) => void)[] = [
+    h => { h.prior.coach!.game = 'trial-9'; },
+    h => { h.memo.date = h.message.date = '2028-03-21'; delete h.request.voice!.facts.gameDate; },
+    h => { h.memo.date = h.message.date = '2028-03-06'; },
+    h => { h.request.date = '2028-03-05'; },
+    h => { h.request.date = '2028-03-03'; },
+    h => { h.request.id = h.talk.next++; },
+    h => { h.request.voice!.facts.gameDate = '2028-03-06'; },
+    h => { h.request.voice!.facts.accepted = false; },
+    h => { h.request.voice!.facts.opponent = 'the Toronto Maple Leafs'; },
+    h => { h.request.voice!.facts.player = 'Someone else'; },
+    h => { h.talk.messages.push({ ...h.request, id: h.talk.next++ }); },
+  ];
+  for (const change of changes) {
+    const h = history();
+    change(h);
+    for (const message of [h.message, h.request]) message.k = privateVoiceKey(h.state, message);
+    noTrial(h.state);
+  }
+  const stale = history();
+  delete stale.request.k;
+  noTrial(stale.state);
 });
 
 it('requires the coach’s own keyed review, same subject, dated memory and completed substitution', () => {
