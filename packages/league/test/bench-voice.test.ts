@@ -18,11 +18,16 @@ function setup(seed: number) {
   return { state, team };
 }
 
-it.each([[77, true], [55, false]] as const)('freezes the coach decision for a reserve at %i without his private history or ratings', (overall, accepted) => {
+function reserve(overall = 77) {
   const { state, team } = setup(7);
   team.players = team.players.map(p => p.position === 'G' || p.position.endsWith('D') ? p : { ...p, overall: 78 });
   const centre = team.players.find(p => p.position === 'C')!;
   team.players.push({ ...centre, id, name: 'Rookie', real: null, nhlId: 0, overall });
+  return { state, team };
+}
+
+it.each([[77, true], [55, false]] as const)('freezes the coach decision for a reserve at %i without his private history or ratings', (overall, accepted) => {
+  const { state, team } = reserve(overall);
   const asked = askCoach(state, id, coachOffer(state, id)!.key);
   const reply = loadFromJson(saveToJson(asked)).talk!.messages.at(-1)!;
   const choice = asked.talk!.roles![0]!.coach!;
@@ -32,6 +37,49 @@ it.each([[77, true], [55, false]] as const)('freezes the coach decision for a re
   } });
   expect(JSON.stringify(reply.voice)).not.toMatch(/Private rookie conversation|overall|promise|interview/i);
   expect(JSON.stringify(reply.voice)).not.toContain(reply.text);
+});
+
+it('keeps the actual unit sample private to the coach even when the numbers argue against the change', () => {
+  const { state, team } = reserve();
+  const lines = coachSetup(team, { backToBack: false, gameSeed: 0 }).lines.forwards;
+  const sim = fakeSim();
+  const next = (s: typeof state, unit: number, seconds: number) => simUntil(s, setup => {
+    const box = sim(setup);
+    if (setup.trackUnits) box.units = [{ ids: [...lines[unit]!].sort(), seconds, attemptsFor: 5, attemptsAgainst: 3, goalsFor: 0, goalsAgainst: 0 }];
+    return box;
+  }, 'nextUserGame', undefined, { archiveSpecialTeams: true });
+  const reply = (s: typeof state) => {
+    const asked = askCoach(s, id, coachOffer(s, id)!.key);
+    return loadFromJson(saveToJson(asked)).talk!.messages.at(-1)!.voice!;
+  };
+  const partial = next(next(state, 3, 320), 0, 1000);
+  expect(reply(partial).facts).not.toHaveProperty('recentFiveOnFiveGames');
+  const voice = reply(next(partial, 3, 302));
+  expect(voice.facts).toMatchObject({
+    accepted: true, recentFiveOnFiveGames: 2, recentFiveOnFiveTOI: '10:22',
+    recentFiveOnFiveAttemptsFor: 10, recentFiveOnFiveAttemptsAgainst: 6,
+  });
+  expect(voice.intent).toContain('context, not justification');
+  expect(JSON.stringify(voice)).not.toMatch(/Private rookie conversation|overall|promise|interview/i);
+});
+
+it('gives the coach the reserve’s actual workload on a trial without creating a message for ordinary shifts', () => {
+  const { state } = reserve();
+  const asked = askCoach(state, id, coachOffer(state, id)!.key);
+  const sim = fakeSim();
+  const trial = (giveaways: number) => {
+    const after = simUntil(asked, setup => {
+      const box = sim(setup);
+      const kid = box.skaters.find(p => p.id === id);
+      if (kid) Object.assign(kid, { toi: 475, shots: 2, giveaways });
+      return box;
+    }, 'nextUserGame');
+    return loadFromJson(saveToJson(after)).talk!.messages.filter(m => m.who === 'coach:VAN');
+  };
+  expect(trial(0)).toEqual(asked.talk!.messages.filter(m => m.who === 'coach:VAN'));
+  const review = trial(2).at(-1)!.voice!;
+  expect(review).toMatchObject({ event: 'coachReview', facts: { player: 'Rookie', iceTime: '7:55', shots: 2, giveaways: 2 } });
+  expect(JSON.stringify(review)).not.toMatch(/Private rookie conversation|overall|promise|interview/i);
 });
 
 it('lets two people disagree about one reviewed game without reading each other’s replies', () => {

@@ -155,9 +155,16 @@ export class Client {
       const turn = await this.send<InterviewVoice | undefined>({ type: 'interviewVoice', prospect, key });
       if (career !== this.career) throw new Error('Game changed');
       if (turn) {
-        const text = await withVoiceTime(signal => speak(turn.facts, signal), this.voiceSession.signal);
+        // Don't record the question twice. Check for a recycled answer before
+        // the one authoritative interview turn, within the original deadline.
+        const text = await withVoiceTime(signal => speak(turn.facts, signal, async draft => {
+          const repeated = await this.send<boolean>({ type: 'interviewRepeat', prospect, key, k: turn.k, text: draft });
+          return repeated ? 'repeat' : 'keep';
+        }), this.voiceSession.signal);
         if (career !== this.career) throw new Error('Game changed');
-        if (text) return this.send({ type: 'interview', prospect, key, generated: { k: turn.k, text } });
+        // Even a fallback belongs to the original moment. A stale follow-up
+        // must not become a new interview on a later day.
+        return this.send({ type: 'interview', prospect, key, generated: { k: turn.k, text: text ?? '' } });
       }
     }
     return this.send({ type: 'interview', prospect, key, check });
@@ -211,12 +218,13 @@ export class Client {
           if (prior) return prior;
           // A host can ignore cancellation. Settle the shared task too, so
           // returning to the thread cannot wait on the same timed-out call.
-          const task = withVoiceTime(turn => speak(line.context, turn), signal).then(async text => {
-            if (!text || signal.aborted || career !== this.career) return false;
-            const { kept } = await this.talkAi(line.msg, line.k, text);
+          // The worker arbitrates collisions between simultaneous replies.
+          // Only an otherwise valid duplicate gets one more attempt.
+          const task = withVoiceTime(turn => speak(line.context, turn, async text => {
+            const { kept, repeated } = await this.talkAi(line.msg, line.k, text);
             if (kept) changed = true;
-            return kept;
-          });
+            return kept ? 'keep' : repeated ? 'repeat' : 'discard';
+          }), signal).then(Boolean);
           this.writing.set(line.k, task);
           return task;
         }));

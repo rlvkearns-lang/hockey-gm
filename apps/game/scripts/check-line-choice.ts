@@ -9,6 +9,7 @@ import { recordsFile } from '../src/records-file';
 import { careersFile } from '../src/careers-file';
 import { picksFile } from '../src/picks-file';
 import { compsFile } from '../src/comps-file';
+import { privateLines } from '../src/people-voice';
 import { socialPosts } from '../src/social';
 import type { Request, FromWorker, Views, ViewRequest } from '../src/protocol';
 
@@ -69,6 +70,24 @@ call({ type: 'reviewFilm', player: rookie, key: compare.key });
 reload();
 const frozen = profile().film!.review!;
 assert.ok(frozen.checked && frozen.after);
+// Both speakers have the same sample and only their own earlier words.
+for (const id of [rookie, veteran]) {
+  const who = 'player:' + id;
+  const messages = state().talk!.messages.filter(m => m.who === who);
+  const line = privateLines(state(), who, messages.slice(0, -1).map(m => m.id))[0]!;
+  const { facts, history, event } = line.context;
+  assert.equal(event, 'filmFollowup');
+  assert.equal(facts.reviewedOn, frozen.date);
+  assert.equal(facts.filmDate, frozen.played);
+  assert.equal(facts.attemptsBefore, profile().film!.run.for);
+  assert.equal(facts.attemptsSince, frozen.after.for);
+  assert.equal(facts.gamesTogetherSince, frozen.after.games);
+  assert.ok(!('filmSession' in facts));
+  const own = messages.find(m => m.voice?.event === 'filmReview')!;
+  assert.ok(history.some(h => h.text === own.text));
+  const other = state().talk!.messages.find(m => m.who !== who && m.voice?.event === 'filmReview')!;
+  assert.ok(!JSON.stringify(line.context).includes(other.text));
+}
 const replies = [rookie, veteran].map(p => thread(p).lines.at(-1)!.text);
 console.log(attack.label, frozen.after, replies);
 const before = save();

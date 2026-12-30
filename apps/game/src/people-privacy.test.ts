@@ -106,3 +106,163 @@ it('closes a stuck local writer immediately on career change and never starts a 
   expect(await withVoiceTime(run, career.signal)).toBeUndefined();
   expect(run).not.toHaveBeenCalled();
 });
+
+it('keeps the opening answer with a follow-up through reload, without leaking the scout check or unrelated topics', () => {
+  const earlier = { date: initial.start, focus: 'type' as const, key: 'type.0.5', question: 'What role?', reply: 'Unrelated answer.', subject: 'role' };
+  const first = { ...earlier, focus: 'game' as const, key: 'game.0.6', question: 'Where is the outlet?', reply: 'Up the boards.', subject: 'first pass' };
+  const next = { ...first, key: first.key + '.next', question: 'If that closes?', reply: 'Inside.', scout: 'Unsent report' };
+  const st = line(line({ ...initial, day: 10 }), { who: coach, voice: request });
+  st.talk!.interviews = [{ id: prospect.id, team: 'NYI', year: 2027, turns: [earlier, first, next] }];
+  const loaded = loadFromJson(saveToJson(st));
+  const context = privateLines(loaded, who)[0]!.context;
+  expect(context.draftConversation).toEqual({
+    opening: { question: first.question, reply: first.reply }, question: next.question, reply: next.reply,
+  });
+  expect(JSON.stringify(context)).not.toMatch(/Unsent report|Unrelated answer/);
+  expect(privateLines(loaded, coach)[0]!.context.draftConversation).toBeUndefined();
+}, 30000);
+
+it('checks runs separately from totals and preserves both sides of a named substitution', async () => {
+  const facts = { games: 10, promised: 6, dressed: 3, openingRunDressed: 0, longestRunDressed: 2, healthyGamesOutSince: 3, gamesBeforeFirstAppearance: 2 };
+  const st = line(line(initial, { voice: { ...voice, event: 'promise-broken', facts } }), { who: coach, voice: request });
+  const player = privateLines(st, who)[0]!.context, bench = privateLines(st, coach)[0]!.context;
+  expect(player.facts).toEqual(facts);
+  const check = async (c: typeof player, text: string, valid: boolean) => {
+    const sample = vi.fn().mockResolvedValueOnce({ text }).mockResolvedValueOnce({ text: 'YES' });
+    vi.stubGlobal('claude', { use: async () => sample });
+    expect(await withVoiceTime(s => speak(c, s)), text).toBe(valid ? text : undefined);
+    expect(sample).toHaveBeenCalledTimes(valid ? 2 : 1);
+  };
+  await check(player, 'I played two games in a row. What changed?', true);
+  await check(player, 'I never got two games in a row.', false);
+  await check(player, 'I played three straight.', false);
+  await check(player, 'I sat the first three.', false);
+  await check(player, 'I played the first three.', false);
+  await check(player, 'I sat the last three.', true);
+  await check(bench, 'I’ll sit Veteran tonight.', false);
+  await check(bench, 'I’ll dress Test Rookie.', false);
+  await check(bench, 'I’ll dress Veteran tonight.', true);
+});
+
+it('distinguishes a GM override from a coach-approved trial even with a mistaken reviewer', async () => {
+  for (const [event, wrong, right] of [
+    ['coachOverride', 'I approved that move. Dressing Rookie was my call.', 'I wanted Veteran there. Who sets the line next time?'],
+    ['coachReview', 'You overruled me. I declined your request.', 'I gave Rookie the game. The giveaways bother me.'],
+  ] as const) {
+    const st = line(initial, { who: coach, voice: { event, intent: event === 'coachOverride' ? 'Object' : 'Review the giveaways',
+      facts: event === 'coachOverride' ? { player: prospect.name, incumbent: 'Test Veteran' } : { player: prospect.name, giveaways: 2 } } });
+    const c = privateLines(st, coach)[0]!.context;
+    const sample = vi.fn().mockResolvedValueOnce({ text: wrong }).mockResolvedValueOnce({ text: right }).mockResolvedValueOnce({ text: 'YES' });
+    vi.stubGlobal('claude', { use: async () => sample });
+    expect(await withVoiceTime(s => speak(c, s))).toBeUndefined();
+    expect(sample).toHaveBeenCalledTimes(1);
+    expect(await withVoiceTime(s => speak(c, s))).toBe(right);
+  }
+});
+
+it('separates work with a namesake and dates the comparison from the meeting, not the filmed game', () => {
+  const facts = { rookie: prospect.name, veteran: 'Same Name', speaker: 'rookie', filmDate: initial.start };
+  const meeting = (st: LeagueState, filmSession: string, text: string) => line(st, { text,
+    voice: { event: 'filmReview', facts: { ...facts, filmSession }, intent: 'Discuss' } });
+  const earlier = meeting(initial, 'other-identity', 'Private words from another meeting');
+  const now = meeting({ ...earlier, day: 1 }, 'this-identity', 'My breakout idea');
+  const date = now.talk!.messages.at(-1)!.date;
+  const followup = line(markRead({ ...now, day: 4 }, who), { voice: {
+    event: 'filmFollowup', intent: 'Compare shifts', facts: { ...facts, filmSession: 'this-identity', reviewedOn: date,
+      gamesTogetherBefore: 8, attemptsBefore: 30, gamesTogetherSince: 3, attemptsSince: 12 },
+  } });
+  const c = privateLines(followup, who)[0]!.context;
+  expect(c.history.map(m => m.text)).toEqual(['My breakout idea']);
+  expect(c.facts).toMatchObject({ reviewedOn: date, attemptsBefore: 30, attemptsSince: 12 });
+  expect(JSON.stringify(c)).not.toMatch(/identity|filmSession|another meeting/);
+});
+
+it('does not swap the line’s attempts or turn the reserve’s giveaways into shots', async () => {
+  for (const [event, stats, wrong, right] of [
+    ['coachRequest', { recentFiveOnFiveAttemptsFor: 28, recentFiveOnFiveAttemptsAgainst: 45 },
+      'That line has 45 for and 28 against.', 'That line has 28 for and 45 against. I’ll give Rookie a look.'],
+    ['coachReview', { iceTime: '7:55', giveaways: 2, shots: 0 },
+      'He had two shots in 7:55.', 'He had two giveaways in 7:55.'],
+  ] as const) {
+    const st = line(initial, { who: coach, voice: { event, intent: 'Discuss the trial',
+      facts: { player: prospect.name, ...stats } } });
+    const c = privateLines(st, coach)[0]!.context;
+    const sample = vi.fn().mockResolvedValueOnce({ text: wrong }).mockResolvedValueOnce({ text: right }).mockResolvedValueOnce({ text: 'YES' });
+    vi.stubGlobal('claude', { use: async () => sample });
+    expect(await withVoiceTime(s => speak(c, s))).toBeUndefined();
+    expect(sample).toHaveBeenCalledTimes(1);
+    expect(await withVoiceTime(s => speak(c, s))).toBe(right);
+  }
+});
+
+it('keeps unrelated private conversations out of an inbox preview until that thread opens', () => {
+  const older = line(initial, { who: coach, prospect: { id: 'p2027-7', name: 'Other Rookie' },
+    voice: { ...request, facts: { ...request.facts, player: 'Other Rookie' } } });
+  const decision = line(older, { who: coach, voice: request });
+  const st = line(decision, { who: coach, voice: { event: 'coachOverride',
+    facts: { player: prospect.name, incumbent: 'Test Veteran' }, intent: 'Disagree with the change' } });
+  const previous = older.talk!.messages.at(-1)!.id;
+  const first = decision.talk!.messages.at(-1)!.id;
+  const last = st.talk!.messages.at(-1)!.id;
+  expect(privateLines(st, coach)[0]!.msg).toBe(previous);
+  expect(privateLines(st).map(l => l.msg)).toEqual([first]);
+  const preview = privateLines(st, undefined, [first]);
+  expect(preview.map(l => l.msg)).toEqual([last]);
+  expect(JSON.stringify(preview)).not.toContain('Other Rookie');
+  expect(privateLines(st, undefined, [first, last])).toEqual([]);
+  expect(privateLines(ask(st, 'Let me think.', coach))).toEqual([]);
+});
+
+it('defers an unread promise when the inbox previews film with that player', () => {
+  const earlier = line(initial);
+  const st = line(earlier, { voice: { event: 'filmReview',
+    facts: { speaker: 'rookie', rookie: prospect.name, veteran: 'Teammate' }, intent: 'Discuss film' } });
+  expect(privateLines(st)[0]!.context.event).toBe('filmReview');
+  expect(privateLines(st, who)[0]!.context.event).toBe('promise-made');
+  expect(privateLines(st)[0]!.context.history).toEqual([]);
+});
+
+it('rewrites private direction without censoring the hockey read itself', async () => {
+  const promise = privateLines(line(initial, { voice: {
+    event: 'promise-broken', facts: { promised: 6, dressed: 3, games: 10 },
+    intent: 'Angry about losing the opportunity. The lost chance to establish his place',
+  } }), who)[0]!.context;
+  const outputs = ['I’m angry about losing the opportunity. What changed?', 'Why did you stop at three?', 'YES',
+    'I’m careful with an unfamiliar GM and may need a moment to reset.', 'I’m working on shooting in stride so the goalie can’t get set.', 'YES'];
+  const sample = vi.fn(async (_input: string) => ({ text: outputs.shift()!, truncated: false }));
+  vi.stubGlobal('claude', { use: async () => sample });
+  expect(await withVoiceTime(s => speak(promise, s))).toBe('Why did you stop at three?');
+  expect(await withVoiceTime(s => speak({
+    speaker: { name: 'Pat Bell', team: 'Regina', league: 'WHL', position: 'C', shoots: 'left' },
+    disposition: { inConversation: 'careful with an unfamiliar GM', underPressure: 'may need a moment to reset', priority: 'earning a bigger assignment' },
+    approach: 'shooting in stride', games: [], subject: 'his shot selection', history: [], followUp: false,
+    question: 'What are you working on?',
+  }, s))).toBe('I’m working on shooting in stride so the goalie can’t get set.');
+  expect(sample).toHaveBeenCalledTimes(6);
+});
+
+it('keeps only complete, earlier tallies and separates the player’s promise from the coach’s trial', () => {
+  const remembered = { previousSeason: '2025-26', previousPromise: 'broken', previousDressed: 3 };
+  const trial = { priorTrialPlay: 'block', priorTrialOpponent: 'Sharks', priorTrialDate: initial.start };
+  const now = { ...initial, day: 7 };
+  const player = (facts: typeof voice.facts & Record<string, string | number | boolean>) =>
+    privateLines(line(now, { voice: { ...voice, facts } }), who);
+  const bench = (facts: Record<string, string | number | boolean>, st = now) =>
+    privateLines(line(st, { who: coach, voice: { ...request, facts: { ...request.facts, ...facts } } }), coach);
+  expect(player({ ...voice.facts, ...remembered, ...trial })[0]!.context.facts).toEqual({ ...voice.facts, ...remembered });
+  expect(bench({ ...trial, ...remembered })[0]!.context.facts).toEqual({ ...request.facts, ...trial });
+  for (const bad of [{ previousDressed: 3.5 }, { previousDressed: 6 }, { previousSeason: '2026-27' },
+    { previousSeason: '2025-27' }, { previousSeason: '2022-23' }]) {
+    expect(player({ ...voice.facts, ...remembered, ...bad })).toEqual([]);
+  }
+  for (const bad of [{ priorTrialDate: '2099-03-01' }, { priorTrialDate: '2026-02-30' },
+    { priorTrialDate: '2023-03-01' }, { priorTrialPlay: 'assist and contract details' }]) {
+    expect(bench({ ...trial, ...bad })).toEqual([]);
+  }
+  const old = line(initial, { who: coach, text: 'That block against the Sharks mattered.', voice: {
+    event: 'coachReview', facts: { player: prospect.name, opponent: 'Sharks', play: 'block' }, intent: 'Review the game' } });
+  const current = { ...markRead(old, coach), day: 7 };
+  expect(bench(trial, current)[0]!.context.history.map(h => h.text)).toEqual(['That block against the Sharks mattered.']);
+  expect(bench({}, current)[0]!.context.history).toEqual([]);
+  expect(bench({ ...trial, priorTrialPlay: 'goal' }, current)[0]!.context.history).toEqual([]);
+});

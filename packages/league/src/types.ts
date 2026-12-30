@@ -237,6 +237,8 @@ export type NewsItem = {
   kind: 'result' | 'hatTrick' | 'shutout' | 'milestone' | 'lineup' | 'playoffs' | 'series' | 'champion' | 'streak' | 'stars' | 'clinch' | 'eliminated' | 'trade';
   text: string;
   club?: string; player?: string; game?: string;
+  /** Regular season only. Prior seasons plus this season through the game can exceed the target on a multi-point night. */
+  careerMark?: { stat: 'games' | 'wins' | 'shutouts' | 'goals' | 'points'; target: number; prior: number; thisSeason: number };
   /** A trade's item: the `tradeStamp` and the step of the calendar when it was made (the summer's days share one `day`). */
   stamp?: number; step?: 'season' | 'draft' | 'resign' | 'fa' | 'close';
 };

@@ -147,6 +147,7 @@ export type Request =
   | { type: 'startDraft' }
   | { type: 'privateLines'; who?: string; skip: number[] }
   | { type: 'interviewVoice'; prospect: string; key: string }
+  | { type: 'interviewRepeat'; prospect: string; key: string; k: string; text: string }
   | { type: 'interviewOptions'; prospect: string; key: string }
   | { type: 'interview'; prospect: string; key: string; check?: boolean; choice?: number; generated?: { k: string; text: string } }
   /** Ask the scout who knows a man best what he makes of him; a refusal says why in a few words. */
@@ -861,7 +862,7 @@ export type TalkThreadView = {
 /** After `talkRead`, `talkAnswer`, `talkAsk`: the summary (the unread number), and why nothing was done when it was refused. */
 export type TalkReply = { summary: Summary; refused?: string; /** `talkAsk`: the scout asked. */ who?: string };
 /** After `talkAi`: whether the words were kept. */
-export type TalkAiReply = { kept: boolean };
+export type TalkAiReply = { kept: boolean; repeated?: true };
 
 
 /**

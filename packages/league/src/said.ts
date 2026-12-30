@@ -7,6 +7,16 @@ import type { LeagueState } from './types';
 
 export const SAID_MAX = 400;
 
+/** Compare locally, without giving one speaker another person's words.
+ * Keep brief expressions reusable within a longer, different answer. */
+export function repeatsReply(reply: string): (previous: string) => boolean {
+  const normalize = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  const sentences = (s: string) => s.split(/(?<=[.?!])\s+/).map(normalize);
+  const whole = normalize(reply);
+  const parts = new Set(sentences(reply).filter(part => part.length >= 25));
+  return previous => whole === normalize(previous) || sentences(previous).some(s => parts.has(s));
+}
+
 /** One line, trimmed, at most `SAID_MAX` characters; a longer text is cut at its last sentence end when it has one. */
 export function clean(text: string): string {
   const one = text.replace(/\s+/g, ' ').trim();

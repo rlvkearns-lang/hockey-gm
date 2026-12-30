@@ -5,7 +5,7 @@
  */
 import type { RolePromise } from './role-promise';
 import type { InterviewRecord } from './interviews';
-import { clean } from './said';
+import { clean, repeatsReply } from './said';
 import { TUNING } from './tuning';
 import type { Feeling } from './scout-bits';
 import type { Deal, LeagueState } from './types';
@@ -141,19 +141,34 @@ export function markRead(st: LeagueState, who: PersonId): LeagueState {
   return { ...st, talk: { ...t, messages: t.messages.map((m) => (m.who === who && isUnread(m) ? { ...m, read: true as const } : m)) } };
 }
 
-/** The AI's words for a message, cleaned; only when the message exists, was made from facts with key `k` and has none yet. */
-export function keepAi(st: LeagueState, id: number, k: string, text: string): LeagueState {
+function prepareAi(st: LeagueState, id: number, k: string, text: string): { talk: TalkState; index: number; message: Message } | 'repeat' | undefined {
   const t = st.talk;
   const c = clean(text);
-  if (t === undefined || c === '') return st;
+  if (t === undefined || c === '') return;
   const i = t.messages.findIndex((m) => m.id === id);
   const m = t.messages[i];
-  if (m === undefined || m.k === undefined || m.k !== k || m.ai !== undefined) return st;
-  if (m.kind === 'role' && (!m.voice || m.from !== 'them' || m.read || !k.startsWith('private|')
-    || c.length < 5 || c === m.text || t.messages.some(other => other.kind === 'role' && other.ai === c))) return st;
-  const messages = t.messages.slice();
-  messages[i] = { ...m, ai: c };
-  return { ...st, talk: { ...t, messages } };
+  if (m === undefined || m.k === undefined || m.k !== k || m.ai !== undefined) return;
+  if (m.kind === 'role') {
+    if (!m.voice || m.from !== 'them' || m.read || k !== privateVoiceKey(st, m)
+      || c.length < 5 || !/\p{L}/u.test(c) || /[<>{}]/.test(c)) return;
+    const repeats = repeatsReply(c);
+    if (repeats(m.text) || t.messages.some(other => other.kind === 'role' && other.ai && repeats(other.ai))) return 'repeat';
+  }
+  return { talk: t, index: i, message: { ...m, ai: c } };
+}
+
+/** Only a current, otherwise usable role reply can be retried. Keep the matching words local. */
+export function isRepeatedRoleReply(st: LeagueState, id: number, k: string, text: string): boolean {
+  return prepareAi(st, id, k, text) === 'repeat';
+}
+
+/** The AI's words for a message, cleaned; only when the message exists, was made from facts with key `k` and has none yet. */
+export function keepAi(st: LeagueState, id: number, k: string, text: string): LeagueState {
+  const reply = prepareAi(st, id, k, text);
+  if (!reply || reply === 'repeat') return st;
+  const messages = reply.talk.messages.slice();
+  messages[reply.index] = reply.message;
+  return { ...st, talk: { ...reply.talk, messages } };
 }
 
 /** A thing the person will remember, dated today; at most `TUNING.talk.memos` are kept for him (the oldest go). */
