@@ -188,6 +188,12 @@ function awardsBlock(v: PlayerView): HTMLElement | null {
     h('tbody', null, ...v.awards.map((a) => h('tr', null, h('td', { class: 'l' }, a.season), h('td', { class: 'l' }, a.label), h('td', { class: 'l' }, a.place))))));
 }
 
+/** What the GM can do about him, at the end of the profile tabs: a talk with one of his own, a trade. */
+function actions(app: App, v: PlayerView): HTMLElement | null {
+  const talk = v.mine && v.freeAgent === undefined && v.retired !== true && !v.assignment ? h('a', { class: 'talk-man', href: playerTalkHref(v.id), 'aria-label': `Talk to ${v.name}` }, 'Talk') : null, trade = tradeButton(app, v);
+  return talk === null && trade === null ? null : h('div', { class: 'pl-acts' }, talk, trade);
+}
+
 /** "Trade" at the end of the profile tabs while the window is open: opens the Trades page with him in the deal (another team's man in its box, the GM's own in his). */
 function tradeButton(app: App, v: PlayerView): HTMLElement | null {
   const t = app.summary?.trade;
@@ -346,31 +352,11 @@ function filmNotes(rookie: string, film: NonNullable<PlayerView['film']>): HTMLE
         ? h('a', { class: 'btn', href: playerTalkHref(rookie) }, 'Compare in Talk') : null) : null);
 }
 
-function playerNotes(app: App, v: PlayerView): HTMLElement | null {
+function playerNotes(v: PlayerView): HTMLElement | null {
   const film = v.film ? filmNotes(v.id, v.film) : null;
   if (!v.interview?.length) return film;
   const transcript = interviewNotes(v.name, v.interview);
-  const notes = film ? h('div', { class: 'pl-history' }, film, transcript) : transcript;
-  const offer = v.roleOffer;
-  if (!offer) return notes;
-  const send = h('button', { type: 'button', 'data-act': 'promise-role', onclick: async () => {
-    if (send.disabled) return;
-    send.disabled = true;
-    try {
-      await app.client.promiseRole(v.id, offer.key);
-    } catch (e) {
-      send.disabled = false;
-      if (notes.isConnected) {
-        app.status(e instanceof Error ? e.message : 'Not sent');
-        app.refresh();
-      }
-      return;
-    }
-    if (app.summary !== null) void autosave(app.summary);
-    if (notes.isConnected) app.go(playerTalkHref(v.id));
-  } }, offer.label);
-  transcript.append(send);
-  return notes;
+  return film ? h('div', { class: 'pl-history' }, film, transcript) : transcript;
 }
 
 export async function playerPage(app: App, root: HTMLElement, args: string[]): Promise<void> {
@@ -473,6 +459,6 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
       ['Overview', overview(v, head)], ['Attributes', ratings], ['Development', development(v)], ['Game log', log],
       ['Career', seasons], ['Contract', v.freeAgent ? null : contractBlock(v.contract, !!v.assignment)],
       ['Transactions', historyBlock(v)], ['Awards', awardsBlock(v)],
-      ['Notes', playerNotes(app, v)],
-    ], tradeButton(app, v))));
+      ['Notes', playerNotes(v)],
+    ], actions(app, v))));
 }

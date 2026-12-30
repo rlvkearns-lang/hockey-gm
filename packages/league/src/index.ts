@@ -50,6 +50,10 @@ export { gmId, gmOf, gmFrom, offerSaid, proposeTalk, answerOfferTalk, askTalk, m
 export { GM_BITS, ME_BITS, gmLines, type GmKey, type GmTone } from './gm-bits';
 export { coachOffer, coachRoster, askCoach } from './coach-request';
 export { filmOptions, reviewFilm, filmOffer, filmReport, askFilm } from './role-film';
+export { withPeople, peopleOf, setAssistant, sayables, talkTo, knownOf, promisesTo, promiseLeft, promiseWords, peopleDay, settlePromises, isWaiting, type Sayable } from './people';
+export { scoutAsks, askScoutMore, askScoutFor } from './scout-more';
+export { situationOf, concernsOf, feelingOfMan, manOf, type Situation, type Topic } from './people-read';
+export type { Known, ManPromise, PromiseKind, PeopleState } from './people-state';
 export { roleOffer, roleStatus, promiseRole, type RolePromise } from './role-promise';
 
 export { injuryFor, medicalReport } from './injuries';

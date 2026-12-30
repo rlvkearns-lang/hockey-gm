@@ -25,6 +25,18 @@ export const TUNING = {
    * next note does not repeat (`toldOf`). A memo's `weight` fades by half every
    * `fade.halfDays` days; a person's standing is their sum (kept within -1 and 1). `weights`: what each thing the GM does counts for the person it was done with.
    */
+  /**
+   * The GM's own men (people.ts). `rest`: days before the same thing said again counts, or is offered. `turns`: exchanges in one talk. `waits`: days a man who came to the GM waits for an answer.
+   * `contractFrom`: the day of the season a man in his last year starts to think about it. `knock`: the chance a day he comes in, by how much it weighs on him; `gap` days between two of anyone's, `own` of
+   * one man's, `month` the most in thirty days. `ask`: a man below `feel` for `days` with the GM's name worn to `trust` asks out; `gap` days between two of those. `morale`: his feeling's share of `morale`
+   * (engine: a point of rating at most). `weights`: what he remembers and for how much. `ice`: the minutes more, over `games`, that keep a promise of more ice.
+   */
+  people: {
+    rest: 7, turns: 3, waits: 10, contractFrom: 70, promises: 80, known: 6,
+    knock: { chance: 0.055, from: 0.34, gap: 5, own: 24, month: 4 }, ask: { feel: -0.5, days: 45, gap: 60, trust: 0 }, morale: 0.5,
+    weights: { talked: 0.05, promise: 0.08, kept: 0.32, broke: -0.5, brushed: -0.08, straight: 0.05, ignored: -0.15, praise: 0.08, refused: -0.25, word: -0.06, told: 0.05, overruled: -0.25, listened: 0.05 },
+    ice: { games: 10, more: 1.2 }, plan: { games: 10, sit: 1 }, coach: { patience: 3, trust: 3, form: 1.5, promised: 1.5, grudge: 1.5 }, check: 7,
+  },
   talk: {
     cap: 400, memos: 40, told: 8, fade: { halfDays: 240 }, weights: { heard: 0.1, sentBack: 0.15, tookHis: 0.5, passedHis: -0.3, tookHisBust: -0.4, asked: 0.05 },
     /**

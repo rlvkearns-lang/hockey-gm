@@ -181,6 +181,8 @@ export class Client {
   talkHeard(ids: number[]): Promise<TalkReply> { return this.send({ type: 'talkHeard', ids }); }
   talkAnswer(msg: number, key: string): Promise<TalkReply> { return this.send({ type: 'talkAnswer', msg, key }); }
   talkAsk(prospect: string): Promise<TalkReply> { return this.send({ type: 'talkAsk', prospect }); }
+  talkSay(who: string, key: string): Promise<TalkReply> { return this.send({ type: 'talkSay', who, key }); }
+  talkAuto(on: boolean): Promise<TalkReply> { return this.send({ type: 'talkAuto', on }); }
   talkAi(msg: number, k: string, text: string): Promise<TalkAiReply> { return this.send({ type: 'talkAi', msg, k, text }); }
   draftPick(prospect: string): Promise<DraftReply> { return this.send({ type: 'draftPick', prospect }); }
   draftSim(until: 'mine' | 'end' | 'next'): Promise<DraftReply> { return this.send({ type: 'draftSim', until }); }

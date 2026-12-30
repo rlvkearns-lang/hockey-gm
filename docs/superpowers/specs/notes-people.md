@@ -170,3 +170,14 @@ The owner asked Claude to say back what he wants the game to look and feel like.
 - **[my call]** The social feed moves up from "not the highest priority" (2026-11-23): reactions to draft picks and trades, and breaking news for both, are in Communication part one (design section 4). Rumours, leaks and insiders' track records stay for after.
 - Owner, same day: "yep. there also should be lots of people on socials, with some familiar faces, or loudmouths, or \"homers\". like a social poster could have the name \"canucklehead28\" or something like that, and he could say something like \"people hating on x even though he was the right call at that pick\" or \" x has 8 more points than y, just saying\" during the season, and it all needs to make sense, they have memory too, they have personalities, \"everyone hated me for liking the canucks taking x at 4, i bet their not laughing now...\" or something like that, you know? i want history, depth." **[my call]** Posters are people on the same base (leanings, memory of their own takes and of where the crowd stood, takes that come due); everything posted stands on a fact the game has. In the Communication design, section 4.
 - Owner, same day: "yes, exactly, and they dont always need to talk about the same team, like canucklehead could say something like \"florida just put x on waivers, we could use someone with some grit...\" etc etc". **[my call]** A fan posts about other teams' news some of the time, read through what his own team needs (the team needs the game already works out for trades).
+
+## The talks, built (2026-12-30)
+
+- Owner: "Start the talks." Design in `2026-12-30-talks-stage-design.md`.
+- **[my call]** What a man feels is worked out each time from what is true and is never a number on a screen. The GM knows what he has been told, by the man, the coach or the assistant, with who said it and when; it goes when it is no longer so.
+- **[my call]** A few men come in over a month at most, days apart, the same man not again for weeks. An unanswered one waits ten days, then remembers it, unless the assistant looks after them (the switch on New talk, on by default).
+- **[my call]** Feelings move how a man plays by at most one rating point.
+- **[my call]** A promise is settled by what happens. Breaking one on a trade or on help is heard about by the men who care about that.
+- **[my call]** The coach may say no. The GM can insist; it costs a little with the coach. What he agrees to lasts ten games.
+- **[my call]** Scouts say each thing once. When there is nothing left they say so, once.
+- Later: typing his own words, home town (no data yet), agents, the press, rumours, the captain, three-way talks, owner mode.

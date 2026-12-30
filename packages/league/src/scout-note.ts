@@ -295,6 +295,15 @@ function sidesOf(input: NoteInput): Record<Side, Chosen[]> {
 /** A good finding and a worry that are not said in one note. */
 const CLASH_PAIRS: readonly (readonly [string, string])[] = [['usesSize', 'thin']];
 
+/** One thing about him on that side the GM has not heard (`heard`: what he was told, lower-cased), as a sentence; null when he has been told them all. */
+export function moreOf(input: NoteInput, side: Side, heard: readonly string[]): { key: string; text: string } | null {
+  const isNew = (c: Chosen): boolean => !(PARTS[c.side][c.key] ?? []).some((p) => { const re = patternOf(p.text); return heard.some((h) => re.test(h)); });
+  const c = sidesOf(input)[side].find(isNew);
+  if (c === undefined) return null;
+  const text = fill(c.text, input.slots);
+  return { key: c.key, text: `${text.charAt(0).toUpperCase()}${text.slice(1)}.`.replace(/\.\.$/, '.') };
+}
+
 /** The findings of each side a note can speak of, in the order he reaches for them (the order `piecesOf` keeps): for the facts the page hands on. */
 export function orderOf(input: NoteInput): Record<Side, string[]> {
   const sides = sidesOf(input);

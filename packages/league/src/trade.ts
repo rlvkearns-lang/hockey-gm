@@ -8,6 +8,7 @@
 import { calendarDate, seasonDay as tradeStamp } from './season-day';
 import { prepareReserves } from './medical-roster';
 import { settleRoles } from './role-promise';
+import { settlePromises } from './people';
 import { ordinal } from './careers';
 import { streamOf } from './growth';
 import { firstYear } from './labels';
@@ -420,9 +421,10 @@ export function makeTrade(st: LeagueState, deal: Deal): LeagueState {
     else if (m.kind === 'prospect') got[m.pr.id] = { from: m.sender, day: tradeStamp(st), season: st.season };
   }
   const gone = new Set(moves.flatMap((m) => (m.kind === 'player' ? [m.p.id] : m.kind === 'prospect' ? [m.pr.id] : [])));
-  return {
+  // A man told he would not be traded, or that he would, hears how that went the day it happens.
+  return settlePromises({
     ...(out.talk?.roles?.some(r => !r.outcome && gone.has(r.id)) ? settleRoles(out) : out),
     news: news.news,
     trade: { ...trade, picks: ownedPicks, got, done: [...trade.done, record].slice(-D.record), block: trade.block.filter((id) => !gone.has(id)), next: trade.next + 1 },
-  };
+  });
 }

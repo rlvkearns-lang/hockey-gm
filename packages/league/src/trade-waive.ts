@@ -4,6 +4,7 @@
  */
 import { streamOf } from './growth';
 import { personalityOf } from './makeup';
+import { peopleWaive } from './people';
 import { TWO_WORD_NICKS } from './scout-draft';
 import { say, todayOf } from './talk';
 import { clauseOf, noGo, tradeOpen } from './trade';
@@ -50,7 +51,7 @@ export function supposeYes(st: LeagueState, deal: Deal): LeagueState {
 export function waiveChance(st: LeagueState, p: LeaguePlayer, to: string): number {
   const d = directionIn(st, to), own = directionIn(st, st.userClub), me = personalityOf(st.seed, p.id), clause = clauseOf(st, p);
   const before = (st.trade?.asked ?? []).filter((a) => a.id === p.id && a.season === st.season).length;
-  const x = W.to[d] + W.from[own] + W.loyal * me.loyal + (d === 'contending' && p.age >= W.ringAge ? W.ring : 0) + W.again * before + (clause === 'M-NTC' || clause === 'M-NMC' ? W.list : 0);
+  const x = W.to[d] + W.from[own] + W.loyal * me.loyal + (d === 'contending' && p.age >= W.ringAge ? W.ring : 0) + W.again * before + peopleWaive(st, p.id) + (clause === 'M-NTC' || clause === 'M-NMC' ? W.list : 0);
   return Math.max(W.low, Math.min(W.high, x));
 }
 

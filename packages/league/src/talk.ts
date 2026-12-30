@@ -5,6 +5,7 @@
  */
 import type { RolePromise } from './role-promise';
 import type { InterviewRecord } from './interviews';
+import { peopleFromSaved, type PeopleState } from './people-state';
 import { clean, repeatsReply } from './said';
 import { TUNING } from './tuning';
 import type { Feeling } from './scout-bits';
@@ -18,7 +19,7 @@ export type PersonId = string;
  * deal; `proposal` the GM's deal put to him; `answer` his answer to a proposal, or his word after the GM took his offer; `ask` the GM asking what a man would take or who he is
  * moving; `packages` what a man would take; `moving` the men he would move.
  */
-export type MsgKind = 'role' | 'trip' | 'again' | 'asked' | 'reply' | 'draft' | 'after' | 'near' | 'gone' | 'me' | 'offer' | 'proposal' | 'answer' | 'ask' | 'packages' | 'moving';
+export type MsgKind = 'chat' | 'role' | 'trip' | 'again' | 'asked' | 'reply' | 'draft' | 'after' | 'near' | 'gone' | 'me' | 'offer' | 'proposal' | 'answer' | 'ask' | 'packages' | 'moving';
 export type Choice = { key: string; label: string };
 /** A trade as it was when said: `gives` and `gets` are `assetText` lines of `deal.gives` / `deal.gets`; `offer` the id in `trade.offers` when it is an offer to the GM. */
 export type TradeCard = { deal: Deal; gives: string[]; gets: string[]; offer?: number };
@@ -51,11 +52,12 @@ export type Message = {
   /** A scout's `draft` line of an older save that the pick was early for his man (Task 15): wait for a later pick (`next`) or move down (`down`). Read, never written now (Task 17). */
   early?: 'next' | 'down';
 };
-export type MemoKind = 'overruled' | 'trial' | 'keptRole' | 'brokeRole' | 'heard' | 'sentBack' | 'tookHis' | 'passedHis' | 'tookHisBust' | 'asked';
+export type MemoKind = 'overruled' | 'trial' | 'keptRole' | 'brokeRole' | 'heard' | 'sentBack' | 'tookHis' | 'passedHis' | 'tookHisBust' | 'asked'
+  | 'talked' | 'promise' | 'kept' | 'broke' | 'brushed' | 'straight' | 'ignored' | 'praise' | 'refused' | 'word' | 'told' | 'listened';
 export type Memo = { date: string; what: MemoKind; about?: string; weight: number };
 /** A scout's call: who, how he felt, the date of the letter that feeling stood in, where the man went; `said` the words of that letter as the GM read them (absent in an older save). */
 export type Call = { scout: PersonId; prospect: string; name: string; feeling: Feeling; date: string; pick: { year: number; round: number; overall: number; team: string }; said?: string };
-export type TalkState = { next: number; messages: Message[]; memory: Record<PersonId, Memo[]>; calls: Call[]; interviews?: InterviewRecord[]; roles?: RolePromise[] };
+export type TalkState = { next: number; messages: Message[]; memory: Record<PersonId, Memo[]>; calls: Call[]; interviews?: InterviewRecord[]; roles?: RolePromise[]; people?: PeopleState };
 
 export function emptyTalk(): TalkState {
   return { next: 1, messages: [], memory: {}, calls: [] };
@@ -92,7 +94,7 @@ export function say(st: LeagueState, m: Omit<Message, 'id' | 'date'>): LeagueSta
     ...m, id: t.next, date: todayOf(st), ...(m.choices === undefined ? {} : { choices: m.choices.map((c) => ({ ...c })) }),
     ...(m.from === 'me' ? { read: true as const } : {}), ...(offSeason(st) ? { off: true as const } : {}),
   };
-  if (msg.voice && msg.kind === 'role' && msg.from === 'them') {
+  if (msg.voice && (msg.kind === 'role' || msg.kind === 'chat') && msg.from === 'them') {
     msg.k = privateVoiceKey(st, msg);
   }
   return { ...st, talk: { ...t, next: t.next + 1, messages: capped([...t.messages, msg]) } };
@@ -304,5 +306,6 @@ export function talkFromSaved(x: unknown): TalkState {
   const next = messages.reduce((n, m) => (typeof m.id === 'number' && m.id >= n ? m.id + 1 : n), t.next);
   return { next, messages, memory, calls: (t.calls as Call[]).slice(-TUNING.talk.calls.cap),
     ...(t.interviews === undefined ? {} : { interviews: savedInterviews(t.interviews) }),
-    ...(t.roles === undefined ? {} : { roles: t.roles as RolePromise[] }) };
+    ...(t.roles === undefined ? {} : { roles: t.roles as RolePromise[] }),
+    ...(t.people === undefined ? {} : { people: peopleFromSaved(t.people) }) };
 }

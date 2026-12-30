@@ -5,6 +5,7 @@ import { coachSetup, lockKey } from './coach';
 import { firstYear } from './labels';
 import { availableTeam } from './medical-roster';
 import { personalityOf } from './makeup';
+import { plannedTeam } from './people-coach';
 import { privateVoiceKey, remember, say, standingWith, todayOf, type Message } from './talk';
 import { TUNING } from './tuning';
 import { addDays } from './util';
@@ -319,6 +320,10 @@ export function askCoach(st: LeagueState, id: string, key: string): LeagueState 
 /** Project the same single substitution for previews and the actual box.
  * Never persist a lock. A trade, scratch or a GM's own unit takes precedence. */
 export function coachRoster(st: LeagueState, team: ClubState, game?: string, watch?: TrialWatch): ClubState {
+  return plannedTeam(st, trialRoster(st, team, game, watch));
+}
+
+function trialRoster(st: LeagueState, team: ClubState, game?: string, watch?: TrialWatch): ClubState {
   team = availableTeam(st, team);
   if (team.id !== st.userClub || team.lineControl === 'manual' || st.phase !== 'regular') return team;
   if (watch && game) watch.set(game, { bench: team, blocks: [] });

@@ -11,6 +11,7 @@ import { seasonAwards } from './awards';
 import { seasonLines, seasonSplits } from './careers';
 import { firstYear, flatContract, nextSeasonLabel } from './labels';
 import { generateSchedule } from './schedule';
+import { peopleNewSeason } from './people';
 import { playedShare } from './season';
 import { attrsBefore, growthStep, habitsAt, makeDev, ownHabits, rerate, streamOf } from './growth';
 import { arrivalDev, arrive, makeRookie, drawNumber, rookieLevel, takeFighting, takeHabits } from './rookies';
@@ -702,5 +703,5 @@ export function startNextSeason(input: LeagueState): LeagueState {
   }
   // The viewings of a class member nobody picked (gone with the class) are dropped; this season's month-by-month marks start empty.
   dropGone(next);
-  return next;
+  return peopleNewSeason(next);
 }

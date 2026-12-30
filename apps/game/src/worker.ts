@@ -15,14 +15,15 @@ import { holdDay } from './today';
 import { privateLines } from './people-voice';
 import { isRepeatedInterviewReply } from '@hockey/league/src/interviews';
 import { isRepeatedRoleReply } from '@hockey/league/src/talk';
-import { askWaive, toAsk, offersForPick, whatPickTakes, clean, interviewVoice, reviewFilm, askFilm, askCoach, promiseRole, checkInterview, interviewOptions, interviewTurn, lotteryShown, answerOfferTalk, askTalk, bestOffersFor, enableTrades, gmId, movingTalk, offersNow, proposeTalk, setBlock, threadOf, draftVoices, isThinLine, answerLetter, askScoutAbout, keepAi, markRead, withTalk, keepSaid, saidFor, advanceMarket, talkResign, bid, buyOut, cancelSend, closeSeason, enableMarket, marketProblems, marketSim, offerResign, setAutoContracts, setQualify, signFreeAgent, withdrawBid, draftPick, sendScout, setSendFocus, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setAutoScout, setDraftAuto, simUntil, nextGameDay, startNextSeason, type GameSlot, type CareersFile, type PicksFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
+import { askScoutFor, askScoutMore, peopleOf, setAssistant, talkTo, withPeople, askWaive, toAsk, offersForPick, whatPickTakes, clean, interviewVoice, reviewFilm, askFilm, askCoach, promiseRole, checkInterview, interviewOptions, interviewTurn, lotteryShown, answerOfferTalk, askTalk, bestOffersFor, enableTrades, gmId, movingTalk, offersNow, proposeTalk, setBlock, threadOf, draftVoices, isThinLine, answerLetter, askScoutAbout, keepAi, markRead, withTalk, keepSaid, saidFor, advanceMarket, talkResign, bid, buyOut, cancelSend, closeSeason, enableMarket, marketProblems, marketSim, offerResign, setAutoContracts, setQualify, signFreeAgent, withdrawBid, draftPick, sendScout, setSendFocus, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setAutoScout, setDraftAuto, simUntil, nextGameDay, startNextSeason, type GameSlot, type CareersFile, type PicksFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
 import { simulateQuick, type GameSimulator } from '@hockey/sim';
 import type { FrontReply, TalkAiReply, TalkReply, SaidAiReply, AutoScoutReply, DraftReply, FromWorker, MarketReply, Request, ScratchReply, SendScoutReply, SimReply, StarReply, ToWorker, TradeReply, ViewRequest } from './protocol';
 import { draftOver, boxView, clubScheduleView, clubTags, dayView, home, standingsView, summary, summerStep, tickersView } from './views';
 import { recordsView } from './views-records';
 import { draftDayView } from './views-draft';
 import { draftBoardView, prospectPanelView, prospectView, prospectsView, toggleStar } from './views-prospects';
-import { simAlerts, talkListView, talkThreadView } from './views-talk';
+import { chatFits } from './chat-voice';
+import { peopleView, simAlerts, talkListView, talkThreadView } from './views-talk';
 import { assetRow, cardOfDeal, dealCheck, saidLine, tradeTargets, tradesView } from './views-trade';
 import { staffPageView, staffPickerView } from './views-staff';
 import { offseasonView } from './views-growth';
@@ -110,6 +111,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       case 'tickers': return tickersView(need(), careers);
       case 'talkList': return talkListView(need());
       case 'inbox': return inboxView(need());
+      case 'people': return peopleView(need());
       case 'talkThread': return talkThreadView(need(), v.who, comps?.players);
       case 'contracts': return contractsView(need());
       case 'freeAgents': return freeAgentsView(need());
@@ -153,7 +155,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       case 'init': file = msg.file; careers = msg.careers; prospects = msg.prospects; records = msg.records; comps = msg.comps ?? null; picks = msg.picks; return null;
       case 'new': {
         const old = msg.keep === true && state !== null ? state.clubs.find((c) => c.id === msg.club) : undefined;
-        let next = newLeague(league(), msg.club, msg.seed, { injuries: msg.injuries === true, growth: true, careers, prospects, market: true, talk: true, trades: true, picks });
+        let next = newLeague(league(), msg.club, msg.seed, { injuries: msg.injuries === true, growth: true, careers, prospects, market: true, talk: true, people: true, trades: true, picks });
         if (old !== undefined) {
           // A later season's roster holds men the league file does not (rookies) and lacks men who retired: a slot naming a man the new league has is left to the coach, a scratch of him is dropped.
           const here = new Set(next.clubs.find((c) => c.id === msg.club)!.players.map((p) => p.id));
@@ -174,7 +176,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       // A save made before the market gets it at once outside a summer (it opens with the market if the season has just ended); inside a summer, when the next season starts.
       case 'load': {
         // An old save with scouts gets an empty `talk` (the league does not add it on loading); one that has it keeps it.
-        state = speak(settle(withTrades(enableMarket(withTalk(loadFromJson(msg.json, file ?? undefined, careers, prospects))))));
+        state = speak(settle(withTrades(enableMarket(withPeople(withTalk(loadFromJson(msg.json, file ?? undefined, careers, prospects)))))));
         return summary(state);
       }
       case 'nextSeason': {
@@ -301,16 +303,20 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       }
       case 'talkAi': {
         const held = need();
-        state = keepAi(held, msg.msg, msg.k, msg.text);
+        const line = held.talk?.messages.find((m) => m.id === msg.msg);
+        state = line?.kind === 'chat' && !chatFits(line, clean(msg.text)) ? held : keepAi(held, msg.msg, msg.k, msg.text);
         const reply: TalkAiReply = { kept: state !== held };
         if (!reply.kept && isRepeatedRoleReply(held, msg.msg, msg.k, msg.text)) reply.repeated = true;
         return reply;
       }
-      case 'talkAnswer': case 'talkAsk': {
+      case 'talkAuto': state = setAssistant(need(), msg.on); return { summary: summary(state) } satisfies TalkReply;
+      case 'talkAnswer': case 'talkAsk': case 'talkSay': {
         const before = need();
         let refused: string | undefined, who: string | undefined;
         try {
           if (msg.type === 'talkAnswer') state = answerLetter(before, msg.msg, msg.key as 'again' | 'noted');
+          else if (msg.type === 'talkSay') state = msg.who.startsWith('player:') || msg.who.startsWith('coach:') ? talkTo(before, msg.who, msg.key) : askScoutMore(before, msg.who, msg.key);
+          else if (peopleOf(before) !== undefined) { const r = askScoutFor(before, msg.prospect); state = r.st; who = r.who; }
           else { state = askScoutAbout(before, msg.prospect); who = state.talk!.messages[state.talk!.messages.length - 1]!.who; }
         } catch (e) {
           // The league says no in a few plain words (a plain `Error`); nothing changed. Anything else is a bug and goes up.

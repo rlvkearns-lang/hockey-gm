@@ -248,7 +248,10 @@ it('checks a fresh coach answer against the original refusal and shares the dead
   expect((await thread()).lines.at(-1)!.text).toBe(coach.text);
   expect(sample).toHaveBeenCalledTimes(3);
   expect(sample.mock.calls[2]![0]).toMatch(/^Take a fresh approach/);
-  expect(loadFromJson(await game.get({ kind: 'save' })).talk).toEqual(st.talk);
+  // Loading a league made without the talks gives it an empty record of them; the rest is as it was.
+  const { people, ...talk } = loadFromJson(await game.get({ kind: 'save' })).talk!;
+  expect(talk).toEqual(st.talk);
+  expect(people).toMatchObject({ promises: [], known: {}, came: [] });
 
   await game.load(saved);
   vi.useFakeTimers();

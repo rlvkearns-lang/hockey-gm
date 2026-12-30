@@ -3,6 +3,7 @@
  * re-sign, the rest go to the free-agent pool, and the cap is a rule. Nothing here draws from a stream of its own: the
  * asks and the teams' views come from value.ts (streams `market:...`).
  */
+import { settlePromises } from './people';
 import { streamOf } from './growth';
 import { groupOf, lowerOf, maxHitOf, minimumHit, marketHit, preferredYears, askOf, worth, teamPays } from './value';
 import { flatContract, nextSeasonLabel } from './labels';
@@ -708,6 +709,10 @@ export function settleFa(state: LeagueState, acting: boolean): LeagueState {
  * last day computer teams (and the user's staff when `auto` or `staff`) decide on the men still expiring, the window closes and free agency opens on day 1. 'fa' → the open day is played and the next one opens; after day 10 the leftovers are settled and the summer completes ('done').
  */
 export function advanceMarket(st: LeagueState, opts?: { staff?: boolean }): LeagueState {
+  return settlePromises(marketDay(st, opts));
+}
+
+function marketDay(st: LeagueState, opts?: { staff?: boolean }): LeagueState {
   const m = marketOf(st);
   if (m.step === 'done') return st;
   if (m.step === 'season') throw new Error('the re-signing window is not open: the draft is not over');

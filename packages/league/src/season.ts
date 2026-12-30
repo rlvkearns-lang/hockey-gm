@@ -29,6 +29,7 @@ import { addGame, emptyBook } from './stats';
 import { TUNING } from './tuning';
 import { scoutMonth, withScouts } from './scouting';
 import { withTalk } from './talk';
+import { peopleDay, withPeople } from './people';
 import { tradeDay } from './trade-day';
 import { scoutLetters } from './scout-letters';
 import { startPicks } from './picks';
@@ -37,7 +38,7 @@ import type { CareersFile, ClubState, GameRecord, GameSlot, LeagueFile, LeagueSt
 import { calendarDate } from './season-day';
 import { addDays, dateOf, dayNumber, gameSeed } from './util';
 
-export function newLeague(file: LeagueFile, userClub: string, seed: number, opts?: { injuries?: boolean; growth?: boolean; careers?: CareersFile; prospects?: ProspectsFile; market?: boolean; trades?: boolean; picks?: PicksFile; talk?: boolean }): LeagueState {
+export function newLeague(file: LeagueFile, userClub: string, seed: number, opts?: { injuries?: boolean; growth?: boolean; careers?: CareersFile; prospects?: ProspectsFile; market?: boolean; trades?: boolean; picks?: PicksFile; talk?: boolean; people?: boolean }): LeagueState {
   if (opts?.market === true && opts.growth !== true) throw new Error('the market needs growth on');
   if (opts?.trades === true && opts.market !== true) throw new Error('trades need the market');
   let clubs: ClubState[] = file.clubs.map((c) => ({
@@ -84,7 +85,7 @@ export function newLeague(file: LeagueFile, userClub: string, seed: number, opts
     ...(trade !== undefined ? { trade } : {}),
   });
   if (made.health) for (const team of made.clubs) prepareReserves(made, team);
-  return opts?.talk === true ? withTalk(made) : made;
+  return opts?.talk === true ? (opts.people === true ? withPeople(withTalk(made)) : withTalk(made)) : made;
 }
 
 /** A new league's prospects: the real pools (or generated ones) and the class of the draft that ends the season. */
@@ -495,6 +496,11 @@ function playDay(st: LeagueState, sim: GameSimulator, mineOnly = false, staff = 
   if (mine.length && st.talk?.roles?.some(r => !r.outcome)) {
     // Use the date of the actual game even if Quick Sim skipped off days.
     st.talk = settleRoles({ ...st, day: d }, watch).talk!;
+  }
+  if (mine.length && st.talk?.people !== undefined) {
+    const after = peopleDay({ ...st, day: d });
+    st.talk = after.talk!;
+    st.clubs = after.clubs;
   }
   if (todo.length < unplayed.length) {
     // The day stays open: no stars, no trimming, nothing scheduled. Only the clinch news, which follows from what has been played.

@@ -65,6 +65,7 @@ export type ViewRequest =
   | { kind: 'inbox' }
   /** One person's lines, oldest first. */
   | { kind: 'talkThread'; who: string }
+  | { kind: 'people' }
   /** The Trades page: the GM's team, the other team's assets (`with`: its id; null: none chosen), the offers, the block, the league's last trades. */
   | { kind: 'trades'; with: string | null }
   /** What a deal as built comes to: the sums by the GM's staff, the cap before and after, the rule that bars it, the clauses. */
@@ -154,6 +155,10 @@ export type Request =
   | { type: 'interview'; prospect: string; key: string; check?: boolean; choice?: number; generated?: { k: string; text: string } }
   /** Ask the scout who knows a man best what he makes of him; a refusal says why in a few words. */
   | { type: 'talkAsk'; prospect: string }
+  /** Say one of the rows of a talk (`TalkThreadView.say`) to a player, the coach or a scout. */
+  | { type: 'talkSay'; who: string; key: string }
+  /** The assistant GM looks after the men who come in: on or off. */
+  | { type: 'talkAuto'; on: boolean }
   /** (The message is `msg`, not `id`: `id` is the request's own.) What the AI wrote for message `msg`, for the facts `k` (stored cleaned, silently refused when the message or its facts moved). */
   | { type: 'talkAi'; msg: number; k: string; text: string }
   /** Keep (`on`) or give up the rights to an expiring restricted man (the re-signing window). */
@@ -655,6 +660,7 @@ export type Views = {
   talkList: TalkListView;
   inbox: InboxView;
   talkThread: TalkThreadView;
+  people: PeopleView;
   trades: TradesView;
   tradeTargets: { cards: CardView[]; compensated?: CardView; refused?: string };
   dealCheck: DealCheck;
@@ -865,13 +871,25 @@ export type TalkListView = { threads: { who: string; name: string; job: string; 
 /** One line of a thread; `prospect.id` is null when he can no longer be opened; `ai` is there only while the AI may still be asked for it (the facts it was written from still stand). */
 export type TalkLine = {
   id: number; date: string; mine: boolean; text: string; prospect: { id: string | null; name: string; player?: true } | null;
-  choices: Choice[]; picked: string | null; ai: { k: string; prompt: string } | null;
+  choices: Choice[]; picked: string | null; ai: { k: string; prompt: string } | null; /** Part of a talk that goes back and forth. */ back?: true;
   /** A GM's line: what it is (`offer`, `proposal`, `answer`, `ask`, `packages`, `moving`), the trade cards it carries, what he decided, the man asked about, the men he would move. Absent on a scout's line. */
   kind?: string; cards?: CardView[]; yes?: boolean; reason?: string; about?: { id: string; name: string }; men?: { id: string; name: string; wants: string }[];
 };
 export type TalkThreadView = {
   filmOptions?: { key: string; label: string; destination: string }[];
-  filmOffer?: { key: string; label: string; veteran: string }; coachOffer?: { key: string; label: string }; who: string; name: string; job: string; lines: TalkLine[] };
+  filmOffer?: { key: string; label: string; veteran: string }; coachOffer?: { key: string; label: string }; who: string; name: string; job: string; lines: TalkLine[];
+  /** What the GM can say now, a row each; `promise`: he gives his word on something; `pick`: he goes on to choose one of `men`. */
+  say?: { key: string; text: string; promise?: true; pick?: true }[]; men?: Face[];
+  /** A player: his face, what is known of him and what he was promised, the newest first. */
+  man?: { face: Face; known: KnownRow[]; promises: PromiseRow[] } };
+/** One of the GM's people on a page: enough to draw his face. */
+export type Face = { id: string; name: string; position: string; number?: number; nhlId?: number };
+/** Something learned about a man: a mark (good, bad, or neither), two or three words, who said it and when. */
+export type KnownRow = { label: string; tone: 'good' | 'bad' | 'even'; by: string; date: string };
+/** A promise: what, when, and how it stands (`left`: games left before it is judged). */
+export type PromiseRow = { label: string; date: string; state: 'open' | 'kept' | 'broke' | 'off'; left?: number };
+/** Who the GM can talk to: his team, his staff, the other GMs. */
+export type PeopleView = { auto: boolean; team: (Face & { new?: true; known?: KnownRow })[]; staff: { who: string; name: string; job: string; new?: true }[]; gms: { team: string; name: string; teamName: string }[] };
 /** After `talkRead`, `talkAnswer`, `talkAsk`: the summary (the unread number), and why nothing was done when it was refused. */
 export type TalkReply = { summary: Summary; refused?: string; /** `talkAsk`: the scout asked. */ who?: string };
 /** After `talkAi`: whether the words were kept. */

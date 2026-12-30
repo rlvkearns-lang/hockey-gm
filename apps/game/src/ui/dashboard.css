@@ -237,7 +237,10 @@ main:has(> .page-player) {padding-top:0}
 .pl-details span + span::before {content:"/"; margin:0 .9em}
 .pl-bio > .mono-line {font-weight:700;font-size:clamp(14px,1.1vw,16px)}
 .pl-profile .profile-nav button {padding-inline:var(--tab-pad);min-height:44px;font:700 1em var(--sans)}
-.pl-profile .profile-nav .trade-man {margin-left:auto; color:var(--accent)}
+.pl-profile .profile-nav .pl-acts {margin-left:auto}
+.pl-acts {display:flex;align-items:center;gap:18px}
+.pl-profile .profile-nav .pl-acts > * {display:inline-flex;align-items:center;flex:none;min-height:44px;padding:0;font:700 1em var(--sans);color:var(--accent)}
+.pl-profile .talk-man::after {content:"  ›";white-space:pre}
 .pl-profile .trade-man::after {content:"  ›"}
 .pl-overview .pl-facts > h2 {margin-bottom:10px}
 .pl-profile .pl-facts h2 small {color:var(--accent);text-align:right;font-size:clamp(13px,1.1vw,16px)}
@@ -386,9 +389,9 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .pl-profile:not(.retired) .profile-nav [data-view="Contract"] {grid-column:6;padding-inline:0}
   .pl-profile:not(.retired) .profile-nav [data-view="Transactions"] {grid-column:7;padding-inline:0}
   .pl-profile:not(.retired) .profile-nav [data-view="Awards"] {grid-column:8}
-  .pl-profile:not(.retired) .profile-nav .trade-man {grid-column:9}
+  .pl-profile:not(.retired) .profile-nav .pl-acts {grid-column:9}
   .pl-profile .profile-nav button:first-child {padding-left:0}
-  .pl-profile.retired .profile-nav button:last-child, .pl-profile .profile-nav .trade-man {padding-right:0}
+  .pl-profile.retired .profile-nav button:last-child, .pl-profile .profile-nav .pl-acts {padding-right:0}
 }
 /* The goalie bio has no skater type. Spread the same line of space
    around its details so the ratings start at the same height. */
@@ -412,7 +415,7 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .pl-profile .pl-name h1 {--name-size:clamp(23px,6.5vw,32px)}
   .pl-profile .pl-details {column-gap:10px}
   .pl-profile .profile-nav button {flex:1 0 auto;padding-inline:3px}
-  .pl-profile .profile-nav .trade-man {margin-left:0}
+  .pl-profile .profile-nav .pl-acts {margin-left:0}
 }
 /* Keep the main views in the same order and position whether a player
    has awards or transactions. Trade stays at the right edge. */
@@ -434,7 +437,7 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .pl-profile .profile-nav [data-view="Contract"] {grid-area:contract}
   .pl-profile .profile-nav [data-view="Transactions"] {grid-area:history}
   .pl-profile .profile-nav [data-view="Awards"] {grid-area:awards}
-  .pl-profile .profile-nav .trade-man {grid-area:trade}
+  .pl-profile .profile-nav .pl-acts {grid-area:trade;gap:14px;justify-content:flex-end;margin-left:0}
 }
 @media (660px <= width < 981px) {
   .pl-profile .pl-overview {grid-template-columns:minmax(0,1fr) minmax(0,1.1fr)}
@@ -980,7 +983,7 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .pl-profile:not(.retired) .profile-nav [data-view="Contract"] {grid-area:2/3}
   .pl-profile:not(.retired) .profile-nav [data-view="Awards"] {grid-area:3/2}
   .pl-profile:not(.retired) .profile-nav [data-view="Transactions"] {grid-area:3/1}
-  .pl-profile .profile-nav .trade-man {grid-area:3/3}
+  .pl-profile .profile-nav .pl-acts {grid-area:3/3;gap:14px;justify-content:flex-end}
   .pl-profile .profile-nav button {padding-inline:0}
   .pl-profile .pl-banner {padding:12px;gap:10px}
   .pl-profile:not(.retired) .pl-banner {column-gap:8px}

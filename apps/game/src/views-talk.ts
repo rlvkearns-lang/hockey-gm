@@ -3,10 +3,11 @@
  * a line's words are the AI's when they were kept (`ai ?? text`). A line carries `ai` only while the AI may still be asked for it: a scout's letter whose facts key is today's key, or a
  * line at the draft while that draft is open. A scout's `ability`, `leaning` and `sure` and a person's standing never reach a view.
  */
-import { filmOptions, filmOffer, coachOffer, aroundPick, cardState, earlier, offersNow, gmFrom, isRealProspect, isThinLine, letterReport, personasOf, report, saidKey, staffView, talkToday, threadOf, threads, tradeOpen, type CompPlayer, type LeagueState, type Message, type Prospect, type Region } from '@hockey/league';
+import { gmOf, isWaiting, knownOf, peopleOf, promisesTo, promiseLeft, sayables, scoutAsks, type LeaguePlayer, type ManPromise, filmOptions, filmOffer, coachOffer, aroundPick, cardState, earlier, offersNow, gmFrom, isRealProspect, isThinLine, letterReport, personasOf, report, saidKey, staffView, talkToday, threadOf, threads, tradeOpen, type CompPlayer, type LeagueState, type Message, type Prospect, type Region } from '@hockey/league';
 import { monthDay } from './format';
 import { isGmKind, isScoutKind, promptForMessage, type Before, type Facts } from './ai-voice';
-import type { SimAlerts, TalkLine, TalkListView, TalkThreadView } from './protocol';
+import { chatPrompt } from './chat-voice';
+import type { Face, KnownRow, PeopleView, PromiseRow, SimAlerts, TalkLine, TalkListView, TalkThreadView } from './protocol';
 import { clubInjuries, retiredOf } from './views';
 import { classYear, ofOlderClass, stepLeft } from './views-prospects';
 import { cardView, gmPromptOf, leftOf } from './views-trade';
@@ -18,7 +19,7 @@ const privateThread = (id: string) => id.startsWith('player:') || id.startsWith(
 
 const who = (st: LeagueState, id: string, last?: Message): { name: string; job: string } => {
   // His words and name stay on file even after he leaves the team.
-  if (id.startsWith('coach:')) return { name: 'Head coach', job: id.slice(6) };
+  if (id.startsWith('coach:')) return { name: 'Head coach', job: st.clubs.find((c) => c.id === id.slice(6))?.name ?? id.slice(6) };
   if (id.startsWith('player:')) return { name: last?.prospect?.name ?? 'Player', job: 'Player' };
   // Another team's GM: his name and "GM, <his team's name>".
   const gm = gmFrom(st, id);
@@ -86,6 +87,11 @@ export function simAlerts(before: LeagueState, st: LeagueState): SimAlerts {
       .filter(c => !before.results[c.game]).map(({ missed, ...notice }) => notice);
     if (injuries.length) alerts.injuries = injuries;
   }
+  // A man who came to ask for a trade does not wait for the end of a long sim.
+  for (const m of st.talk?.messages ?? []) {
+    if (m.id < (before.talk?.next ?? 1) || m.kind !== 'chat' || m.voice?.event !== 'request' || !isWaiting(st, m)) continue;
+    talks.push({ who: m.who, name: who(st, m.who, m).name, about: '' });
+  }
   // Message IDs increase even when old mail falls out of the history. Only a
   // newer letter can supersede a new one, so the old threads need no scan.
   const messages = st.talk?.messages ?? [];
@@ -110,6 +116,7 @@ export function talkListView(st: LeagueState): TalkListView {
   const choices = letterChoices(st, messages);
   const waiting = new Set<string>();
   for (const m of messages) {
+    if (m.kind === 'chat' && isWaiting(st, m)) { waiting.add(m.who); continue; }
     if (privateThread(m.who) || m.picked !== undefined || waiting.has(m.who)) continue;
     if (m.kind === 'offer' ? cardState(st, m) === 'open' : choices(m).length > 0) waiting.add(m.who);
   }
@@ -194,12 +201,45 @@ function factsOf(st: LeagueState, m: Message, past?: readonly CompPlayer[]): { f
  * (a line of the GM's own, a line kept already, a scout's line whose facts no longer stand).
  */
 export function promptOf(st: LeagueState, m: Message, past?: readonly CompPlayer[]): { k: string; prompt: string } | null {
+  if (m.kind === 'chat') return chatPrompt(st, m);
   if (privateThread(m.who)) return null;
   if (isGmKind(m.kind)) return gmPromptOf(st, m);
   if (!isScoutKind(m.kind)) return null;
   if (m.interviewCheck) return null;
   const f = factsOf(st, m, past);
   return f === null || m.k === undefined ? null : { k: m.k, prompt: promptForMessage(f.facts, { kind: m.kind, before: f.before, ...(f.meant === undefined ? {} : { meant: f.meant }) }) };
+}
+
+export const faceOf = (p: LeaguePlayer): Face => ({ id: p.id, name: p.name, position: p.position, number: p.number, ...(p.nhlId > 0 ? { nhlId: p.nhlId } : {}) });
+const knownRow = (st: LeagueState, k: ReturnType<typeof knownOf>[number]): KnownRow => ({ label: k.label, tone: k.tone, by: k.by, date: k.date.slice(0, 4) === talkToday(st).slice(0, 4) ? monthDay(k.date) : `${monthDay(k.date)} ${k.date.slice(0, 4)}` });
+const PROMISE: Record<ManPromise['kind'], string> = { lineup: 'In the next game', ice: 'More ice', stay: 'No trade this season', help: 'Help by the deadline', move: 'A trade', deal: 'A new deal' };
+const promiseRow = (st: LeagueState, p: ManPromise): PromiseRow => { const left = promiseLeft(st, p); return { label: PROMISE[p.kind], date: monthDay(p.date), state: p.outcome ?? 'open', ...(left === null || p.kind !== 'ice' ? {} : { left }) }; };
+const ORDER = ['C', 'LW', 'RW', 'LD', 'RD', 'G'];
+const byPlace = (a: LeaguePlayer, b: LeaguePlayer): number => ORDER.indexOf(a.position) - ORDER.indexOf(b.position) || b.overall - a.overall || (a.id < b.id ? -1 : 1);
+
+/** Everybody the GM can start a talk with. */
+export function peopleView(st: LeagueState): PeopleView {
+  const unread = new Set(threads(st).filter((t) => t.unread > 0).map((t) => t.who)), mine = st.clubs.find((c) => c.id === st.userClub)!;
+  const fresh = (id: string): { new?: true } => (unread.has(id) ? { new: true } : {});
+  const coach = `coach:${st.userClub}`;
+  return {
+    auto: peopleOf(st)?.auto ?? false,
+    team: [...mine.players].sort(byPlace).map((p) => { const k = knownOf(st, p.id)[0]; return { ...faceOf(p), ...fresh(`player:${p.id}`), ...(k === undefined ? {} : { known: knownRow(st, k) }) }; }),
+    staff: [{ who: coach, name: 'Head coach', job: mine.name, ...fresh(coach) }, ...(st.scouts ?? []).map((s) => ({ who: s.id, name: s.name, job: JOB[s.region], ...fresh(s.id) }))],
+    gms: st.trade === undefined ? [] : st.clubs.filter((c) => c.id !== st.userClub).map((c) => ({ team: c.id, name: gmOf(st, c.id).name, teamName: c.name })).sort((a, b) => a.teamName.localeCompare(b.teamName)),
+  };
+}
+
+/** What the GM can say in this thread now, and what is known of the man in it. */
+function talkOf(st: LeagueState, id: string): Pick<TalkThreadView, 'say' | 'men' | 'man'> {
+  if (peopleOf(st) === undefined) return {};
+  const rows = privateThread(id) ? sayables(st, id) : scoutAsks(st, id);
+  const say = rows.map((r) => ({ key: r.key, text: r.text, ...('promise' in r && r.promise !== undefined ? { promise: true as const } : {}), ...('pick' in r && r.pick === true ? { pick: true as const } : {}) }));
+  const mine = st.clubs.find((c) => c.id === st.userClub)!, man = id.startsWith('player:') ? mine.players.find((p) => p.id === id.slice(7)) : undefined;
+  return {
+    ...(say.length === 0 ? {} : { say }), ...(say.some((x) => x.pick) ? { men: [...mine.players].sort(byPlace).map(faceOf) } : {}),
+    ...(man === undefined ? {} : { man: { face: faceOf(man), known: knownOf(st, man.id).map((k) => knownRow(st, k)), promises: promisesTo(st, man.id).slice(0, 5).map((p) => promiseRow(st, p)) } }),
+  };
 }
 
 /** One person's lines, oldest first. The AI is offered for the newest `ASKABLE` lines that can still be asked for (the page asks for them once, newest first). */
@@ -220,14 +260,18 @@ export function talkThreadView(st: LeagueState, id: string, past?: readonly Comp
   const offer = id.startsWith('player:') ? coachOffer(st, id.slice(7)) : undefined;
   const film = id.startsWith('player:') ? filmOffer(st, id.slice(7)) : undefined;
   const reviews = id.startsWith('player:') ? filmOptions(st, id.slice(7)) : [];
+  const asks = new Map<number, { k: string; prompt: string }>();
+  if (privateThread(id)) for (const m of all.slice(-ASKABLE - 3)) { const a = m.kind === 'chat' ? chatPrompt(st, m) : null; if (a !== null) asks.set(m.id, a); }
+  const mate = id.startsWith('player:') ? st.clubs.find((c) => c.id === st.userClub)!.players.find((p) => p.id === id.slice(7)) : undefined;
   if (privateThread(id)) return {
+    ...talkOf(st, id),
     ...(reviews.length ? { filmOptions: reviews } : {}),
     ...(film ? { filmOffer: film } : {}),
     ...(offer ? { coachOffer: offer } : {}),
-    who: id, ...who(st, id, all.at(-1)),
+    who: id, ...who(st, id, all.at(-1)), ...(mate === undefined ? {} : { name: mate.name }),
     lines: all.map(m => ({
       id: m.id, kind: m.kind, date: dateOf(st, m), mine: m.from === 'me', text: shown(m),
-      prospect: profile(m.prospect), choices: [], picked: null, ai: null,
+      prospect: profile(m.prospect), choices: [], picked: null, ai: asks.get(m.id) ?? null, ...(m.kind === 'chat' ? { back: true as const } : {}),
     })),
   };
   const ask = new Map<number, { k: string; prompt: string }>();
@@ -237,7 +281,7 @@ export function talkThreadView(st: LeagueState, id: string, past?: readonly Comp
     const line: TalkLine = {
       id: m.id, date: dateOf(st, m), mine: m.from === 'me', text: shown(m),
       prospect: profile(m.prospect),
-      choices: m.picked === undefined ? choicesOf(m) : [], picked: m.picked ?? null, ai: ask.get(m.id) ?? null,
+      choices: m.picked === undefined ? choicesOf(m) : [], picked: m.picked ?? null, ai: ask.get(m.id) ?? null, ...(m.kind === 'chat' ? { back: true as const } : {}),
     };
     if (gmFrom(st, m.who) !== null) {
       // A GM's line: its cards (an offer's card says where the offer stands) and what he decided; an open offer carries its three choices.
@@ -260,6 +304,6 @@ export function talkThreadView(st: LeagueState, id: string, past?: readonly Comp
     if (m.picked !== 'noted') return [line];
     return [line, { id: -m.id, date: '', mine: true, text: NOTED, prospect: null, choices: [], picked: null, ai: null }];
   });
-  return { who: id, ...who(st, id), lines };
+  return { who: id, ...who(st, id), lines, ...(gmFrom(st, id) === null ? talkOf(st, id) : {}) };
 }
 const ASKABLE = 3;

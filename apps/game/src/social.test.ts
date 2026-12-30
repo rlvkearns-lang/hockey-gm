@@ -42,7 +42,7 @@ beforeAll(() => {
   playoffs = full.state()!;
   full.handle({ id: 9, type: 'sim', stop: 'end' }, post);
   run = full.state()!;
-  for (const [seed, set] of [[1, (x: LeagueState) => { run1 = x; }], [13, (x: LeagueState) => { run3 = x; }]] as const) {
+  for (const [seed, set] of [[1, (x: LeagueState) => { run1 = x; }], [15, (x: LeagueState) => { run3 = x; }]] as const) {
     const h2 = createHandler(undefined, FILE);
     h2.handle({ id: 1, type: 'new', club: 'COL', seed }, post);
     h2.handle({ id: 2, type: 'sim', stop: 'seasonEnd' }, post);

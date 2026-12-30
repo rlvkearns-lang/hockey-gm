@@ -8,6 +8,7 @@
  *   LEAGUE=<path> reads another league file.
  *   TUNE='{"growth":{"gapPerYear":1.2}}' merges values into the league's TUNING first (for fitting; every worker too).
  *   MARKET=0 runs the leagues without the contracts market (the old summers); the market rows are then left out.
+ *   PEOPLE=1 runs them with talk and the GM's own people on (feelings move how the user team plays; nobody is ever answered).
  *   TRADES=0 runs the leagues with the market but without trades (as before the trades plan); the trade rows are then left out.
  *
  * How each row is read (per seed, that is per league; a row is IN when every seed is IN). The ten-season rows read the
@@ -318,7 +319,7 @@ export function playSeed(file: LeagueFile, seed: number, seasons: number, onDayZ
     if (setup.kind === 'regular') { goals += r.score.home + r.score.away; teamGames += 2; }
     return r;
   };
-  let st = newLeague(file, file.clubs[0]!.id, seed, { growth: true, careers, prospects, ...(market ? { market: true } : {}), ...(market && pickFile !== undefined ? { trades: true, picks: pickFile } : {}) });
+  let st = newLeague(file, file.clubs[0]!.id, seed, { growth: true, careers, prospects, ...(process.env.PEOPLE === '1' ? { talk: true, people: true } : {}), ...(market ? { market: true } : {}), ...(market && pickFile !== undefined ? { trades: true, picks: pickFile } : {}) });
   const tiers = newTiers(st);
   const change = Object.fromEntries(BANDS.map(([k]) => [k, { all: [0, 0], skaters: [0, 0], goalies: [0, 0] }])) as SeedRec['change'];
   const recs: SeasonRec[] = [];

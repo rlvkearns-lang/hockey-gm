@@ -26,18 +26,18 @@ function start() {
   }] }];
   talk.messages.push({ id: talk.next++, date: st.start, who: st.scouts![0]!.id,
     from: 'them', kind: 'trip', prospect: { name, id }, text: 'I saw him in the slot.' });
-  const promiseRole = vi.fn(async (player: string, key: string) => r.call({ type: 'promiseRole', player, key }));
+  const talkSay = vi.fn(async (to: string, key: string) => r.call({ type: 'talkSay', who: to, key }));
   const go = vi.fn(), status = vi.fn();
   const app = {
     summary, go, status, setSummary: vi.fn(), refresh: vi.fn(), statusEl: document.createElement('div'),
     client: {
       get: async (view: unknown) => r.call({ type: 'get', view } as never),
       talkRead: async (who: string) => r.call({ type: 'talkRead', who }),
-      promiseRole,
+      talkSay,
       askCoach: async (player: string, key: string) => r.call({ type: 'askCoach', player, key }),
     },
   } as unknown as App;
-  return { ...r, app, team, promiseRole, go, status };
+  return { ...r, app, team, talkSay, go, status };
 }
 
 afterEach(() => {
@@ -47,21 +47,24 @@ afterEach(() => {
 });
 
 it('sends a promise only on request, then follows the same progress and private reply from both pages', async () => {
-  const { call, app, promiseRole, go } = start();
+  const { call, app, talkSay, go } = start();
   const notes = await page(playerPage, app, [id, 'notes']);
-  const button = notes.querySelector<HTMLButtonElement>('[data-panel="notes"] button')!;
-  expect(button.previousElementSibling?.textContent).toContain('three on two');
-  expect(promiseRole).not.toHaveBeenCalled();
+  expect(notes.querySelector('[data-panel="notes"]')!.textContent).toContain('three on two');
+  expect(notes.querySelector('.talk-man')!.getAttribute('href')).toBe(href);
+  const before = await page(talkPage, app, [encodeURIComponent(who)]);
+  const button = before.querySelector<HTMLButtonElement>('.say-row[data-key="role"]')!, words = button.textContent;
+  expect(button.classList.contains('say-word')).toBe(true);
+  expect(talkSay).not.toHaveBeenCalled();
   button.click();
   await click(button);
-  expect(promiseRole).toHaveBeenCalledTimes(1);
-  expect(autosave).toHaveBeenCalledOnce();
-  expect(go).toHaveBeenCalledWith(href);
+  expect(talkSay).toHaveBeenCalledTimes(1);
+  expect(autosave).toHaveBeenCalled();
+  expect(go).not.toHaveBeenCalled();
   const thread = call<TalkThreadView>({ type: 'get', view: { kind: 'talkThread', who } });
   expect(thread.name).toBe(name);
   expect(thread.job).toBe('Player');
   expect(thread.lines.map(l => l.mine)).toEqual([true, false]);
-  expect(thread.lines[0]!.text).toBe(button.textContent);
+  expect(thread.lines[0]!.text).toBe(words);
   expect(thread.lines.every(l => l.kind === 'role' && l.ai === null && !l.choices.length)).toBe(true);
   const screen = await page(talkPage, app, [encodeURIComponent(who)]);
   expect(screen.querySelector('h1 a')?.getAttribute('href')).toBe('#/player/' + id);
@@ -85,21 +88,20 @@ it('sends a promise only on request, then follows the same progress and private 
 }, 20_000);
 
 it('leaves an outdated offer unsent when the lineup changed', async () => {
-  const { app, team, go, status } = start();
-  const notes = await page(playerPage, app, [id, 'notes']);
+  const { app, team, call } = start();
+  const talk = await page(talkPage, app, [encodeURIComponent(who)]);
+  const row = talk.querySelector<HTMLButtonElement>('.say-row[data-key="role"]')!, words = row.textContent;
   team.scratches = team.scratches.filter(p => p !== id);
-  await click(notes.querySelector('[data-panel="notes"] button')!);
-  expect(status).toHaveBeenCalledWith('The lineup has changed');
-  expect(go).not.toHaveBeenCalled();
-  expect(autosave).not.toHaveBeenCalled();
+  await click(row);
+  expect([...talk.querySelectorAll('.tl-text')].some(t => t.textContent === words)).toBe(false);
+  expect(call<TalkThreadView>({ type: 'get', view: { kind: 'talkThread', who } }).lines).toEqual([]);
 });
 
 it('takes a separate private request to the head coach and follows his answer back to the lines', async () => {
   const { app, team, go, call } = start();
   const kid = team.players.find(p => p.id === id)!;
   kid.overall = 55;
-  const notes = await page(playerPage, app, [id, 'notes']);
-  await click(notes.querySelector('[data-act=promise-role]')!);
+  await click((await page(talkPage, app, [encodeURIComponent(who)])).querySelector('.say-row[data-key="role"]')!);
   const screen = () => page(talkPage, app, [encodeURIComponent(who)]);
   const request = '[data-act=ask-coach]';
   expect((await screen()).querySelector(request)).toBeNull();

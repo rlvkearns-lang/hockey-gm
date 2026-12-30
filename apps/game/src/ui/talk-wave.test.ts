@@ -91,7 +91,7 @@ describe('the panel never shows an old note\'s AI over a letter (item 10)', () =
   it('a letter with no AI words of its own shows its own words, not the panel note\'s older ones', () => {
     const st = stateOf(mid);
     for (const m of st.talk!.messages) {
-      if (m.from !== 'them' || m.k === undefined || m.prospect === undefined) continue;
+      if (m.from !== 'them' || m.kind === 'chat' || m.k === undefined || m.prospect === undefined) continue;
       const v = prospectPanelView(st, m.prospect.id);
       if (v.letter === null || v.ai === null) continue;
       const old = { ...st, voice: { ...st.voice, said: { ...st.voice?.said, [m.prospect.id]: { k: v.ai.k, text: 'Old words from the panel.' } } } };

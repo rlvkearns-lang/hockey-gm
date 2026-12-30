@@ -10,6 +10,7 @@ import { boxHref } from './games';
 import { icon } from './icons';
 import { logoMark } from './logos';
 import { playerThumbnail } from './portrait';
+import { peoplePane } from './people';
 import { portrait, threadPage } from './talk';
 
 type Filter = 'All' | 'People' | 'Trades' | 'Injuries' | 'Team';
@@ -74,10 +75,11 @@ export async function inboxPage(app: App, root: HTMLElement, args: string[], who
       v = await app.client.get({ kind: 'inbox' });
       draw();
     } }, 'Mark all read');
+    const start = h('a', { class: 'btn primary in-start', href: '#/talk/new', 'aria-current': who === 'new' ? 'page' : null }, 'New talk');
     const top = list.querySelector('.in-list')?.scrollTop ?? 0;
     const rows = h('ul', { class: 'in-list' }, ...items.map((i) => h('li', null, inboxRow(i, who !== '' ? i.who === who : i.id === open))));
     list.replaceChildren(
-      h('div', { class: 'in-head' }, who === '' && open === '' ? h('h1', null, 'Inbox') : h('h2', null, 'Inbox'), all),
+      h('div', { class: 'in-head' }, who === '' && open === '' ? h('h1', null, 'Inbox') : h('h2', null, 'Inbox'), all, start),
       h('div', { class: 'in-filters', role: 'group', 'aria-label': 'Show' }, buttons),
       items.length === 0 ? h('p', { class: 'empty' }, 'Nothing here') : rows);
     rows.scrollTop = top;
@@ -85,7 +87,8 @@ export async function inboxPage(app: App, root: HTMLElement, args: string[], who
   draw();
   const refresh = async (): Promise<void> => { const next = await app.client.get({ kind: 'inbox' }); if (list.isConnected || !root.isConnected) { v = next; draw(); } };
 
-  if (who !== '') { await threadPage(app, pane, who, () => { void refresh(); }); await refresh(); }
+  if (who === 'new') await peoplePane(app, pane);
+  else if (who !== '') { await threadPage(app, pane, who, () => { void refresh(); }); await refresh(); }
   else {
     const item = v.items.find((i) => i.id === open);
     if (item?.injury !== undefined) {

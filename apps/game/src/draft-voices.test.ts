@@ -326,14 +326,15 @@ describe('a near line only while its count is true', () => {
   function withNear(r: ReturnType<typeof rig>) {
     for (let i = 0; i < 12; i++) {
       const d = sim(r, 'next').board.day!;
-      if (d.onClock?.mine) return null;
+      // His own first pick may come before these (it moves with the season the league played): made, and on.
+      if (d.onClock?.mine) { r.call<DraftReply>({ type: 'draftStaffPick' }); continue; }
       const m = stateOf(r).talk!.messages.filter((x) => x.kind === 'near' && x.k!.split('|')[4] === String(stateOf(r).draft!.at)).at(-1);
       if (m !== undefined && d.waiting.some((w) => w.id === m.id)) return m;
     }
     return null;
   }
   it('is out of the band after one more pick by anyone, and still in the Talk thread', () => {
-    const r = table([7, 8, 9]);
+    const r = table([7, 8, 9], true);
     const m = withNear(r)!;
     expect(m).not.toBeNull();
     expect(m!.k!.split('|')).toHaveLength(5);
@@ -343,7 +344,7 @@ describe('a near line only while its count is true', () => {
     expect(thread.lines.map((l) => l.id)).toContain(m!.id);
   });
   it('is out when the pick it counts to is no longer his team\'s, and a save from before the count has none in the band', () => {
-    const r = table([7, 8, 9]);
+    const r = table([7, 8, 9], true);
     const m = withNear(r)!;
     const st = stateOf(r);
     const gm = Number(m.k!.split('|')[2]);
@@ -363,7 +364,7 @@ describe('a near line only while its count is true', () => {
     const base = st.talk!.messages.find((m) => (m.kind === 'draft' || m.kind === 'trip') && m.from === 'them' && m.prospect !== undefined)!;
     const line = (id: number, overall: number) => ({ ...base, id, kind: 'gone' as const, k: `gone|${st.draft!.year}|${overall}|${base.prospect!.id}`, ai: undefined });
     const last = st.draft!.at;
-    const held = { ...st, talk: { ...st.talk!, messages: [...st.talk!.messages, line(9001, last - 1), line(9002, last)] } };
+    const held = { ...st, talk: { ...st.talk!, messages: [...st.talk!.messages.filter((m) => m.kind !== 'gone' && m.kind !== 'near'), line(9001, last - 1), line(9002, last)] } };
     // His last pick is the early one; a line for the pick taken after it counts, one for the pick before does not.
     expect(draftDayViewOf(held)!.waiting.map((w) => w.id)).toEqual([9002]);
   });

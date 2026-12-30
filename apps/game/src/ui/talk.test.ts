@@ -488,7 +488,7 @@ describe('the panel', () => {
   function man(rg: ReturnType<typeof open>) {
     const st = stateOf(mid);
     for (const m of st.talk!.messages) {
-      if (m.from !== 'them' || m.k === undefined || m.prospect === undefined) continue;
+      if (m.from !== 'them' || m.kind === 'chat' || m.k === undefined || m.prospect === undefined) continue;
       const v = view<ProspectPanelView>(rg, { kind: 'prospectPanel', id: m.prospect.id });
       if (v.letter !== null && v.ai !== null) return v;
     }
@@ -567,7 +567,7 @@ describe('the panel', () => {
       expect(text($(r, '.pp-quote'))).toBe(v.letter!.text);
     });
   });
-  it('has an Ask button for the scout who knows him best; it asks, opens his thread, and asking again says why not beside the button', async () => {
+  it('has an Ask button for the scout who knows him best; it asks and opens his thread, and asking again he goes on with something else', async () => {
     const rg = ready();
     const v = man(rg);
     expect(v.ask).not.toBeNull();
@@ -579,10 +579,14 @@ describe('the panel', () => {
     expect(rg.sent.at(-1)).toEqual({ type: 'talkAsk', prospect: v.row.id });
     expect(rg.went.at(-1)).toBe(`#/talk/${encodeURIComponent(v.ask!.who)}`);
     expect(thread(rg, v.ask!.who).lines.some((l) => l.mine && l.prospect?.name === v.row.name)).toBe(true);
-    $<HTMLButtonElement>(root, 'button[data-act="ask"]').click();
+    const first = thread(rg, v.ask!.who).lines.filter((l) => !l.mine).at(-1)!.text;
+    const again = await page(prospectPage, rg.app, [v.row.id]);
+    $<HTMLButtonElement>(again, 'button[data-act="ask"]').click();
     await flush();
-    expect(text($(root, '.pp-ask-status'))).toBe('Already asked');
-    expect(rg.went).toHaveLength(1);
+    const lines = thread(rg, v.ask!.who).lines;
+    expect(lines.at(-2)).toMatchObject({ mine: true, text: `Anything else on ${v.row.name.split(' ').slice(1).join(' ')}?` });
+    expect(lines.at(-1)!.text).not.toBe(first);
+    expect(rg.went).toHaveLength(2);
   });
   it('the panel has no talk of a man nobody saw: no Ask', async () => {
     const rg = ready();

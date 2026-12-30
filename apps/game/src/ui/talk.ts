@@ -5,12 +5,13 @@
  * line, a failed one not again, a refusal by the viewer for the whole page session) and its words are only ever set as text. Marks and dates only; the sentences are the people's.
  */
 import { askScout, failed, flying, isRefused, isWriting, sampleOf, setRefused, startClock, stopClock, timedOut } from '../ai-voice';
-import type { CardView, Summary, TalkLine } from '../protocol';
+import type { CardView, Face, KnownRow, PromiseRow, Summary, TalkLine } from '../protocol';
 import { autosave } from '../store';
 import type { App } from './app';
 import { h, playerHref } from './dom';
 import { logoMark } from './logos';
 import { carryDeal, isGone, tradeCard } from './trade-card';
+import { playerThumbnail } from './portrait';
 import { hasMark, waitMark } from './voice-wait';
 
 const href = (id: string): string => `#/prospect/${encodeURIComponent(id)}`;
@@ -38,6 +39,24 @@ export function portrait(who: string, name: string): HTMLElement {
   const initials = (parts[0]?.[0] ?? '') + (parts.length > 1 ? parts.at(-1)?.[0] ?? '' : '');
   return h('span', { class: 'talk-portrait', 'aria-hidden': 'true' },
     who.startsWith('gm:') ? logoMark(who.slice(3), 'm') ?? initials : initials);
+}
+
+/** One of the GM's men: his photo, else his initials. */
+export function manFace(team: string, p: Face, className = 'talk-portrait'): HTMLElement {
+  const el = playerThumbnail(team, p.nhlId, className);
+  if (p.nhlId === undefined) el.replaceChildren(p.name.split(' ').map((x) => x[0]).slice(0, 2).join(''));
+  return el;
+}
+const TONE = { good: ['+', 'Good'], bad: ['–', 'Bad'], even: ['·', ''] } as const;
+/** Something learned about a man: the mark, the words, who said it and when. */
+export function knownItem(k: KnownRow, small = false): HTMLElement {
+  const [mark, word] = TONE[k.tone];
+  return h(small ? 'span' : 'li', { class: `kn kn-${k.tone}` }, h('i', { role: word === '' ? null : 'img', 'aria-label': word === '' ? null : word, 'aria-hidden': word === '' ? 'true' : null }, mark), h('b', null, k.label), small ? null : h('span', null, `${k.by}, ${k.date}`));
+}
+const STATE = { open: ['', 'Still open'], kept: ['✓', 'Kept'], broke: ['✕', 'Broken'], off: ['–', 'Off'] } as const;
+function promiseItem(p: PromiseRow): HTMLElement {
+  const [mark, word] = STATE[p.state];
+  return h('li', { class: `kn pr-${p.state}` }, h('i', { role: 'img', 'aria-label': word }, mark), h('b', null, p.label), h('span', null, p.left === undefined ? p.date : `${p.date}, ${p.left} GP left`));
 }
 
 const msgKey = (l: { id: number; ai: { k: string } | null }): string => `msg|${l.id}|${l.ai?.k ?? ''}`;
@@ -105,15 +124,16 @@ export async function threadPage(app: App, root: HTMLElement, who: string, refre
   const player = who.startsWith('player:');
   const profile = player && v.lines.some(l => l.prospect?.player) ? playerHref(who.slice('player:'.length)) : null;
   const link = who.startsWith('coach:') ? '#/lines' : profile ?? (who.startsWith('gm:') ? '#/trades/' + encodeURIComponent(who.slice(3)) : null);
-  const body = h('div', { class: 'thread', 'data-open-at-end': true });
+  const body = h('div', { class: 'thread' });
+  const team = app.summary?.userClub ?? '', rows = h('div', { class: 'tl-say' }), end = h('div', { class: 'talk-end' }), side = h('aside', { class: 'talk-side', 'aria-label': 'What we know' });
   root.append(h('div', { class: 'talk-head' },
     h('p', { class: 'back' }, h('a', { href: back.hash }, '‹ ', back.label)),
-    h('div', { class: 'thread-head' }, portrait(who, v.name),
+    h('div', { class: 'thread-head' }, v.man === undefined ? portrait(who, v.name) : manFace(team, v.man.face),
       h('div', null, h('h1', null, link ? h('a', { href: link }, v.name) : v.name),
         v.job === '' ? null : h('div', { class: 'thread-job' }, v.job)))),
-    body);
+    h('div', { class: 'talk-main' }, h('div', { class: 'talk-col', 'data-open-at-end': true }, body, rows, end), side));
 
-  const toEnd = (): void => { try { (body.lastElementChild as HTMLElement | null)?.scrollIntoView({ block: 'end' }); } catch { /* no layout */ } };
+  const toEnd = (): void => { try { end.scrollIntoView({ block: 'end' }); } catch { /* no layout */ } };
   /** The offers this page has learned are gone (their man has moved on): their cards read lapsed whatever the worker still lists. */
   const gone = new Set<number>();
   /** The rule's words a refused Accept came back with, kept beside the card. */
@@ -148,10 +168,56 @@ export async function threadPage(app: App, root: HTMLElement, who: string, refre
       ? { accept: () => { void reply(true); }, decline: () => { void reply(false); }, work: () => { app.go(`#/trades/offer/${c.offer}`); } }
       : loadable ? { load } : {}, { state, busy, status: offer && (state === 'open' || said.has(c.offer!)) ? status : null });
   };
+  /** What he can say: a row each. Choosing a player puts their faces in the rows' place. */
+  let picking = false, saying = false;
+  const sayIt = async (key: string): Promise<void> => {
+    if (saying) return;
+    saying = true;
+    for (const b of rows.querySelectorAll('button')) b.disabled = true;
+    try {
+      const r = await app.client.talkSay(who, key);
+      app.setSummary(r.summary);
+      if (r.refused === undefined && app.summary !== null) void autosave(app.summary);
+      v = await app.client.get({ kind: 'talkThread', who });
+      const read = await app.client.talkRead(who);
+      app.setSummary(read.summary);
+      if (r.refused === undefined) app.onTalkRead?.(who);
+      if (app.summary !== null) void autosave(app.summary);
+    } catch (e) { app.status(e instanceof Error ? e.message : 'Not sent'); }
+    saying = false;
+    picking = false;
+    if (!body.isConnected) return;
+    draw();
+    refreshList();
+    toEnd();
+    rows.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+    void askLines(app, root, v.lines);
+  };
+  const drawRows = (): void => {
+    if (picking && v.men !== undefined) {
+      rows.replaceChildren(h('div', { class: 'say-men' }, ...v.men.map((m) => h('button', { type: 'button', 'data-key': `man:${m.id}`, onclick: () => { void sayIt(`man:${m.id}`); } }, manFace(team, m, 'in-face'), h('span', null, m.name)))),
+        h('button', { type: 'button', class: 'say-row say-back', onclick: () => { picking = false; drawRows(); rows.querySelector<HTMLElement>('button')?.focus(); } }, 'Never mind'));
+      return;
+    }
+    rows.replaceChildren(...(v.say ?? []).map((s) => h('button', {
+      type: 'button', class: `say-row${s.promise ? ' say-word' : ''}`, 'data-key': s.key, 'aria-description': s.promise ? 'A promise' : null,
+      onclick: () => { if (s.pick) { picking = true; drawRows(); toEnd(); rows.querySelector<HTMLElement>('button')?.focus({ preventScroll: true }); } else void sayIt(s.key); },
+    }, s.text)));
+  };
+  const drawSide = (): void => {
+    const m = v.man, any = m !== undefined && (m.known.length > 0 || m.promises.length > 0);
+    side.hidden = !any;
+    side.replaceChildren(...(!any ? [] : [
+      m.known.length === 0 ? null : h('section', null, h('h2', null, 'What we know'), h('ul', null, ...m.known.map((k) => knownItem(k)))),
+      m.promises.length === 0 ? null : h('section', null, h('h2', null, 'Promises'), h('ul', null, ...m.promises.map(promiseItem))),
+    ].filter((x): x is HTMLElement => x !== null)));
+  };
   const draw = (): void => {
+    drawRows();
+    drawSide();
     // Each thread is drawn oldest first. Keep the last row for this prospect, including our own replies.
     const latest = new Map<string, HTMLElement>();
-    let day = '';
+    let day = '', about = '';
     body.replaceChildren(...v.lines.map((l) => {
       const showDay = !!l.date && day !== l.date;
       if (l.date) day = l.date;
@@ -167,14 +233,16 @@ export async function threadPage(app: App, root: HTMLElement, who: string, refre
           },
         }, c.label)), status);
       const id = l.prospect?.id;
-      const earlier = id ? latest.get(id) : undefined;
+      // In a talk that goes back and forth the man is named once, where he comes up.
+      const same = l.back === true && about === (id ?? ''), earlier = id && l.back !== true ? latest.get(id) : undefined;
+      about = id ?? '';
       if (earlier) earlier.tabIndex = -1;
       const row = h('div', { class: `tl ${l.mine ? 'tl-me' : 'tl-them'}`, 'data-msg': l.id },
         h('span', { class: showDay ? 'tl-date' : 'tl-date repeated' }, l.date),
         h('div', { class: 'tl-said' },
           l.yes === undefined ? null : h('span', { class: `tr-mark ${l.yes ? 'yes' : 'no'}`, role: 'img', 'aria-label': l.yes ? 'Yes' : 'No' }, l.yes ? '\u2713' : '\u2715'),
           h('div', { class: 'tl-text' }, wordsOf(l))),
-        player || l.prospect === null ? null : h('div', { class: 'tl-meta' },
+        player || l.prospect === null || same ? null : h('div', { class: 'tl-meta' },
           l.prospect.id === null ? h('span', { class: 'tl-man' }, l.prospect.name) : h('a', { class: 'plink tl-man', href: l.prospect.player ? playerHref(l.prospect.id) : href(l.prospect.id) }, l.prospect.name),
           earlier ? h('button', {
             type: 'button', class: 'tl-earlier', 'aria-label': `Earlier message about ${l.prospect.name}`,
