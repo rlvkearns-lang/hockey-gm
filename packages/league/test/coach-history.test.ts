@@ -80,6 +80,41 @@ it('distinguishes an actual overrule from a refusal the GM respected', () => {
   expect(follow(locked).priorBenchExperience).toBe('GM overrode a refusal');
 });
 
+it('can decline a different reserve weeks after being overruled without sharing the first dispute', () => {
+  // One clear refusal and one close call. Keep both alternatives fixed
+  // across all four replays, before either conversation takes place.
+  const clubs = before.clubs.map(c => c.id !== before.userClub ? c : {
+    ...c, lineControl: 'shared' as const, players: c.players.map(p =>
+      p.id === first ? { ...p, overall: 55 } : p.id === second ? { ...p, overall: 72 } : p),
+  });
+  const start = { ...before, clubs };
+  const offer = promiseRole(start, first, roleOffer(start, first)!.key);
+  const refused = askCoach(offer, first, coachOffer(offer, first)!.key);
+  expect(reply(refused).facts.accepted).toBe(false);
+  function follow(s: LeagueState, force: boolean) {
+    const replay = reload(s);
+    const team = replay.clubs.find(c => c.id === replay.userClub)!;
+    if (force) team.locks = { [lockKey('forwards', 3, 1)]: first };
+    let played = reload(simUntil(replay, fakeSim(), 'nextUserGame'));
+    played.clubs.find(c => c.id === played.userClub)!.locks = {};
+    for (let i = 1; i < 10; i++) played = simUntil(played, fakeSim(), 'nextUserGame');
+    expect(played.talk!.roles!.find(r => r.id === first)?.outcome).toBe('broken');
+    const next = reply(reload(ask(reload(played), second)));
+    return { next, records: played.records, games: played.results };
+  }
+  const dispute = follow(refused, true), respected = follow(refused, false);
+  for (const [forced, consulted] of [[true, dispute], [false, respected]] as const) {
+    const silent = follow(offer, forced);
+    expect(consulted.records).toEqual(silent.records);
+    expect(consulted.games).toEqual(silent.games);
+    expect(silent.next.facts.accepted).toBe(true);
+    expect(silent.next.facts).not.toHaveProperty('priorBenchExperience');
+  }
+  expect(respected.next.facts.accepted).toBe(true);
+  expect(dispute.next.facts).toEqual({ ...respected.next.facts, accepted: false, priorBenchExperience: 'GM overrode a refusal' });
+  expect(JSON.stringify(dispute.next)).not.toContain(String(reply(refused).facts.player));
+}, 60_000);
+
 it('does not use another coach’s memory, a forgotten trial, or an out-of-date review', () => {
   const reviewed = trial({ assists: 1 });
   const talk = reviewed.talk!;

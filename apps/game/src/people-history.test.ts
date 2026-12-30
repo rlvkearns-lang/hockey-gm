@@ -394,6 +394,68 @@ it.each(['player', 'incumbent', 'unverified'])('reviews the Colorado assist with
   }
 });
 
+function overrideRecord(verified: boolean): PrivateLine['context'] {
+  return {
+    event: 'coachOverride', speaker: 'Head coach', date: '2028-10-08', intent: 'Object to the lineup change.', manner: [],
+    facts: { player: 'Pat Bell', incumbent: 'Phil Lake', requestedPosition: 'LD', opponent: 'the Colorado Avalanche',
+      ...(verified && { priorPlanDate: '2028-02-28', priorPlanGameDate: '2028-03-02',
+        priorPlanOpponent: 'the Utah Mammoth', priorPlanMoved: 'incumbent' }) },
+    history: verified ? [
+      { date: '2028-10-07', from: 'GM', text: 'Can Bell play in Lake’s spot against Colorado?' },
+      { date: '2028-10-07', from: 'you', text: 'We missed the chance in Utah. I’m keeping this pair together.' },
+    ] : [],
+  };
+}
+
+async function checkObjection(record: PrivateLine['context'], line: string, ok: boolean) {
+  const sample = host(line, 'YES');
+  expect(await withVoiceTime(s => speak(record, s)), record.facts.priorPlanDate ? 'verified plan' : 'missing plan')
+    .toBe(ok ? line : undefined);
+  expect(sample.mock.calls.map(([prompt]) => JSON.parse(prompt.split('\n').at(-1)!)))
+    .toEqual(ok ? [record, { record, line }] : [record]);
+}
+
+// Older saves prove who chose this spot, but hold no performance record.
+it.each([
+  ['I wanted Lake there. You put Bell in his spot.', true, true],
+  ['You overruled me against Colorado. Who picks the pair next time?', true, true],
+  ['I approved that swap against Utah. You overruled me tonight.', true, false],
+  ['I agreed tonight. Bell was my choice.', false, false],
+  ['You overruled me against Utah.', false, false],
+  ['I said no last time. You went over my head again.', false, false],
+  ['You traded Lake before the Utah game.', false, false],
+  ['Lake sat tonight.', false, false],
+  ['Lake played tonight too.', false, false],
+  ['You scratched Lake.', false, false],
+  ['Bell scored tonight.', false, false],
+  ['Bell played well tonight.', false, false],
+  ['He had an assist against Utah.', false, false],
+  ['You promised Bell six games.', false, false],
+] as const)('keeps the coach’s objection within the bench record — %s', async (line, supported, missing) => {
+  await checkObjection(overrideRecord(true), line, supported);
+  await checkObjection(overrideRecord(false), line, missing);
+});
+
+it.each([
+  ['Bell had an assist tonight. I still wanted Lake in that spot.', true],
+  ['Lake played tonight too. I wanted him on that pair.', true],
+  ['You gave Bell a shot. Lake played too.', true],
+  ['Bell played 10:04 tonight. I still wanted Lake there.', true],
+  ['Bell played 04:10 tonight.', false],
+  ['Lake had an assist tonight.', false],
+  ['Bell played well tonight. That was still your call.', true],
+  ['Bell scored tonight.', false],
+  ['Bell had two assists tonight.', false],
+  ['Lake sat tonight.', false],
+  ['He had an assist against Utah.', false],
+] as const)('allows only the current game’s evidence after the GM overrules the coach — %s', async (line, ok) => {
+  for (const verified of [true, false]) {
+    const record = overrideRecord(verified);
+    Object.assign(record.facts, { goals: 0, assists: 1, shots: 2, giveaways: 1, takeaways: 0, iceTime: '10:04', incumbentPlayed: true });
+    await checkObjection(record, line, ok);
+  }
+});
+
 it('allows tonight’s trial against the very opponent the cancelled swap was scheduled for', async () => {
   const record: PrivateLine['context'] = {
     event: 'coachReview', speaker: 'Head coach', date: '2028-10-08', intent: 'Review the game.', manner: [],

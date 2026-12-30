@@ -2,7 +2,7 @@
 // Paired careers, same staff settings and play engine. Count regular season only.
 import assert from 'node:assert/strict';
 import { coachSetup, groupOf, newLeague, simUntil, skaterTotals, goalieTotals } from '@hockey/league';
-import { simulateQuick } from '@hockey/sim';
+import { simulateQuick, type ContactPlay } from '@hockey/sim';
 import { leagueFile } from '../src/league-file';
 import { prospectsFile } from '../src/prospects-file';
 import { careersFile } from '../src/careers-file';
@@ -23,19 +23,52 @@ function season(seed: number, injuries: boolean) {
   const usage = () => ({ dressed: 0, usedOnPK: 0, seconds: 0, hits: 0, ppSeconds: 0, pkSeconds: 0, ppGoals: 0 });
   const minutes = { opening: usage(), depth: usage(), emergency: usage() };
   const teamGames = new Map(st.clubs.map(c => [c.id, { gp: 0, changes: 0, exits: 0 }]));
+  // An unused backup won't appear in the box. Keep the dressed pair
+  // by club so facing the former team after a trade isn't a return.
+  const fixtures = new Map(st.clubs.map(c => [c.id, st.schedule.filter(g =>
+    !g.round && (g.home === c.id || g.away === c.id)).sort((a, b) => a.day - b.day)]));
+  const dressed = new Map(st.clubs.map(c => [c.id, new Map<string, Set<string>>()]));
+  const appearances = new Map<string, Set<string>>();
+  const sample = () => ({ saves: 0, injuries: 0, exits: 0, missed: 0 });
+  const savesByShot = { wrist: sample(), backhand: sample(), slap: sample(), oneTimer: sample(),
+    tip: sample(), rebound: sample(), untyped: sample() };
+  const injuryPlays = new Map<string, ContactPlay>();
   let emergencyStarts = 0, emergencyRelief = 0;
   const start = performance.now();
   const cpu = process.cpuUsage();
   let relief = 0;
   let reserveHits = 0, reserveTime = 0, totalTime = 0;
   const end = simUntil(st, setup => {
-    const box = simulateQuick(setup);
+    const game = fixtures.get(setup.home.abbr)![teamGames.get(setup.home.abbr)!.gp]!;
+    // A rebound can share the first shot's time, shooter and goalie.
+    // Observe the existing decision once, on the precise save that queued relief.
+    const box = simulateQuick({ ...setup, onContact(play) {
+      const pending = setup.relief?.pending;
+      const alreadyQueued = pending?.has(play.id);
+      setup.onContact?.(play);
+      if (play.kind !== 'save') return;
+      savesByShot[play.shot ?? 'untyped'].saves++;
+      if (!alreadyQueued && pending?.has(play.id)) {
+        const key = game.id + '|' + play.id;
+        assert.ok(!injuryPlays.has(key));
+        injuryPlays.set(key, play);
+      }
+    } });
     games++;
     for (const side of ['home', 'away'] as const) {
       const line = box.team[side];
       const goalies = box.goalies.filter(g => g.side === side);
       const replacements = goalies.filter(g => g.relief);
       const team = teamGames.get(setup[side].abbr)!;
+      const fixture = fixtures.get(setup[side].abbr)![team.gp]!;
+      assert.equal(fixture.home, setup.home.abbr);
+      assert.equal(fixture.away, setup.away.abbr);
+      const pair = new Set(setup[side].players.filter(p => p.position === 'G' &&
+        !setup[side].scratches?.includes(p.id)).map(p => p.id));
+      assert.equal(pair.size, 2);
+      assert.ok(goalies.every(g => pair.has(g.id)));
+      dressed.get(setup[side].abbr)!.set(fixture.id, pair);
+      if (side === 'home') appearances.set(fixture.id, new Set(box.goalies.map(g => g.id)));
       team.gp++;
       team.changes += replacements.length;
       relief += replacements.length;
@@ -126,6 +159,13 @@ function season(seed: number, injuries: boolean) {
     if (!c.missed.length) group.noMiss++;
     if (c.missed.length >= 5) group.fivePlus++;
     if (pos === 'G') {
+      const play = injuryPlays.get(c.game + '|' + c.id);
+      assert.ok(play && play.period === c.period && play.elapsed === c.elapsed && play.other === c.other);
+      assert.equal(c.team, fixtures.get(c.team)!.find(g => g.id === c.game)![play.side]);
+      const shot = savesByShot[play.shot ?? 'untyped'];
+      shot.injuries++;
+      if (c.exit) shot.exits++;
+      shot.missed += c.missed.length;
       const replacement = c.exit?.replacement;
       const cohort = replacement ? changesMade : noChange;
       cohort.cases++;
@@ -157,8 +197,41 @@ function season(seed: number, injuries: boolean) {
   assert.equal(byPosition.F.gp + byPosition.D.gp, games * 36);
   assert.equal(byPosition.G.gp, games * 2 + relief);
   assert.equal(byPosition.G.exits, relief);
+  const samples = Object.values(savesByShot);
+  assert.equal(injuryPlays.size, byPosition.G.cases);
+  assert.equal(samples.reduce((n, s) => n + s.saves, 0), sv);
+  assert.equal(samples.reduce((n, s) => n + s.injuries, 0), byPosition.G.cases);
+  assert.equal(samples.reduce((n, s) => n + s.exits, 0), relief);
+  assert.equal(samples.reduce((n, s) => n + s.missed, 0), byPosition.G.missed);
   assert.equal(changesMade.cases, relief);
   assert.equal(changesMade.reliefInjured, 0);
+  // Restrict the comparison to the starts that ended in a medical
+  // substitution. A gap in dressing after clearance isn't injury time.
+  const spell = () => ({ exits: 0, missed: 0, anyMiss: 0 });
+  const returned = spell(), throughFinale = spell(), other = spell();
+  let backupReturns = 0;
+  for (const c of changes) {
+    const sheets = dressed.get(c.team)!;
+    assert.ok(sheets.get(c.game)?.has(c.id) && sheets.get(c.game)?.has(c.exit!.replacement!));
+    for (const id of c.missed) {
+      assert.ok(appearances.has(id));
+      for (const club of dressed.values()) assert.ok(!club.get(id)?.has(c.id), id);
+    }
+    const rest = fixtures.get(c.team)!.filter(g => g.day > c.day);
+    const next = rest.findIndex(g => sheets.get(g.id)!.has(c.id));
+    const gap = next < 0 ? rest : rest.slice(0, next);
+    const comparable = !c.id.startsWith('emergency-') && !c.missedElsewhere?.length
+      && gap.length === c.missed.length && gap.every((g, i) => g.id === c.missed[i]);
+    const group = !comparable ? other : next < 0 ? throughFinale : returned;
+    group.exits++;
+    group.missed += c.missed.length;
+    if (c.missed.length) group.anyMiss++;
+    if (group === returned && !appearances.get(rest[next]!.id)!.has(c.id)) backupReturns++;
+  }
+  const spells = [returned, throughFinale, other];
+  assert.equal(spells.reduce((n, g) => n + g.exits, 0), relief);
+  assert.equal(spells.reduce((n, g) => n + g.missed, 0), changesMade.missed);
+  assert.equal(spells.reduce((n, g) => n + g.anyMiss, 0), changesMade.anyMiss);
   assert.equal(changesMade.cases + noChange.cases, byPosition.G.cases);
   assert.equal(changesMade.missed + noChange.missed, byPosition.G.missed);
   assert.equal(changesMade.anyMiss + noChange.anyMiss, byPosition.G.cases - byPosition.G.noMiss);
@@ -181,7 +254,10 @@ function season(seed: number, injuries: boolean) {
   }]));
   return { seed, injuries, games, lost, perTeam: lost / 32, perSide: per(lost / 2), cases: cases.length,
     goalieWorkload: { teamGames: 2 * games, substitutionsPerThousandTeamGames: per(500 * relief), changesMade, noChange },
-    byPosition, pk, emergencyStarts, emergencyRelief, goalieCasesWithoutChange: byPosition.G.cases - relief,
+    goalieAvailability: { returned, backupReturns, throughFinale, other,
+      returnedExitsPerThousand: per(500 * returned.exits), returnedMissedPerThousand: per(500 * returned.missed),
+      allExitMissedPerThousand: per(500 * changesMade.missed) },
+    savesByShot, byPosition, pk, emergencyStarts, emergencyRelief, goalieCasesWithoutChange: byPosition.G.cases - relief,
     relief, exits: departed.length, skaterCases: cases.filter(c => c.kind !== 'save').length,
     exitsByTeam: new Set(departed.map(c => c.team)).size,
     goals: per(goals), shots: per(shots), hits: per(hits), blocks: per(blocks), pim: per(pim),

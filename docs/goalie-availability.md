@@ -4,12 +4,61 @@ The 2,764 goalie appearances include 2,624 starts and 140 relief appearances for
 
 Count subsequent team games through the last absence before dressing again. An unused backup counts as available. Do not count the exit game, calendar breaks or time waiting for a start. Prefer final sheets to projections. Keep reported counts separate where they conflict with the schedule. A gap ending at game 82 gives only a lower bound on recovery time.
 
+## Starter exits compared with the replay
+
+The most comparable group is starters replaced after a reported injury who did not resume that night and dressed again in the regular season, with an uncontested gap. Count even a zero-game gap. The [relief sheets](goalie-relief.md) identify the players. The reports below establish the cause and the return. This is a documented subset, not a census of medical exits. Unclassified changes stay unknown.
+
+Games missed in date order within each club, using the cases below, were ANA 0, 3, 7 · BOS 1 · CAR 4 (Nov 23) · CHI 5 · DET 4, 4 · EDM 7 (Mar 26) · LAK 7 · NJD 11 · NYI 14, 2 · OTT 18 · PHI 2, 3 · UTA 0 · VAN 2, 15 · WSH 3. Eighteen of 20 missed at least one. Sorokin’s injury location is disputed, his two absences are not.
+
+Each team game exposes one starter. Both rates are per 1,000 team games across all 32 clubs, including clubs with no identified case. The NHL played 82 games per club, the replay 84. The pooled row combines the three injury-on seasons only.
+
+| Dressed again | Team games | Exits | Games missed | Exit rate | Missed rate | Games missed per exit |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| NHL 2024–25, documented | 2,624 | 20 | 112 | 7.62 | 42.68 | 5.60 |
+| Seed 3 | 2,688 | 102 | 753 | 37.95 | 280.13 | 7.38 |
+| Seed 7 | 2,688 | 90 | 461 | 33.48 | 171.50 | 5.12 |
+| Seed 14 | 2,688 | 101 | 691 | 37.57 | 257.07 | 6.84 |
+| Replay pooled | 8,064 | 293 | 1,905 | 36.33 | 236.24 | 6.50 |
+| Injuries off, same seeds | 8,064 | 0 | 0 | 0 | 0 | — |
+
+Run `node --import tsx apps/game/scripts/check-injuries.ts 3 7 14` from the repository root. The [check](../apps/game/scripts/check-injuries.ts) records both dressed goalies at each fixture and compares subsequent absences with the injury record. Of 293 comparable exits, 289 cost at least one game and 111 first dressed again without playing. Waiting for another start would overcount their missed time, just as it would for Skinner, Kuemper, Ullmark and Lindgren below.
+
+Keep these cases separate from the table.
+
+- **Season boundary.** ANA Apr 3 and WSH Apr 2 add two exits and 14 observed games missed. The replay adds 33 exits and 340 missed games through the finale, including four exits without another scheduled game. Including these cases gives NHL rates of 8.38 and 48.02 against replay rates of 40.43 and 278.40.
+- **Conflicting counts.** Adding the four disputed gaps below as well would bring the NHL count to 26 exits and 165 games away (9.91 and 62.88 per 1,000). The 39 extra games are schedule gaps, not confirmed injury time.
+- **Checks and uncertain causes.** EDM Jan 7 and WPG Mar 16 returned that night. EDM Mar 20 was a protocol check. NJD Feb 26 involved cramps. CAR Nov 13 and LAK Apr 14 lack a clear forced absence. Exclude those, the illness, pre-existing issue, equipment changes and unresolved pulls below. The all-cause relief rate of 53.35 is a different measure.
+- **Replay exclusions.** Another 46 exits account for 33 recorded missed games. These involve temporary recalls, changes of club or a gap that the injury record alone cannot explain. Across all 372 substitutions there were 2,278 missed games (46.13 and 282.49 per 1,000). Ten further goalie injuries with 94 missed games had no substitution and are outside both comparisons.
+
+Exit frequency accounts for more of the observed difference than games missed per return. The NHL sample can miss injuries and the three seeds vary in recovery time. Review the remaining exit causes before treating either rate as a target.
+
+## Which saves preceded injuries?
+
+The replay counts every credited save by either goalie, including saves after an injury before the next change. The [play engine](../packages/sim/src/play.ts) supplies the shooter, goalie, period, time and usually the shot type. Penalty-shot saves arrive untyped. A rebound can share the first shot’s clock and shooter. The check forwards each contact to the existing [injury assessment](../packages/league/src/injuries.ts) once and records the exact save that newly requests relief, even if no backup enters. It checks that play against the recorded case. It makes no additional random draws.
+
+For seeds 3, 7 and 14 with injuries enabled, totals include relief goalies and all recorded absences through the regular-season boundary. These are broader than the dressed-again comparison above.
+
+| Save on | Saves | Injuries | Exits | Games missed | Injuries per 1,000 saves |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Wrist | 112,180 | 210 | 206 | 1,243 | 1.87 |
+| Backhand | 20,931 | 39 | 38 | 261 | 1.86 |
+| Slap | 26,044 | 48 | 46 | 363 | 1.84 |
+| One-timer | 18,059 | 43 | 41 | 263 | 2.38 |
+| Tip | 11,624 | 17 | 17 | 81 | 1.46 |
+| Rebound | 7,428 | 25 | 24 | 161 | 3.37 |
+| Untyped | 60 | 0 | 0 | 0 | 0.00 |
+| All | 196,326 | 382 | 372 | 2,372 | 1.95 |
+
+Wrist shots supplied the most saves and injuries. They accounted for 57.1% of saves and 55.0% of cases. The matching injury-off seasons recorded 197,126 saves and no injuries or substitutions. All previously reported replay totals matched before and after adding the observer, excluding run times.
+
+The shot type alone cannot establish the injury mechanism. The model uses durability and raises the load for a rebound before capping it. It draws a lower-body diagnosis for every injured goalie. A save does not establish a collision, contact with the head or a particular movement. The NHL accounts below include contact injuries. Comparable evidence would need to distinguish those from injuries on saves and establish how many saves of each type goalies faced.
+
 ## Reported health exits and checks
 
 | Team and date | What happened and what followed |
 | --- | --- |
 | ANA Jan 25 | [Gibson left with an upper-body injury](https://www.nhl.com/news/nashville-predators-anaheim-ducks-game-recap-january-25) and [dressed next game](https://www.nhl.com/scores/htmlreports/20242025/GS020806.HTM). |
-| ANA Feb 22 | [Gibson left after two periods](https://www.nhl.com/ducks/news/recap-ducks-return-from-break-with-fourth-straight-win-down-bruins-3-2-in-ot). Three missed before [Mar 1](https://www.nhl.com/scores/htmlreports/20242025/GS020959.HTM). |
+| ANA Feb 22 | [Gibson left after two periods](https://www.nhl.com/ducks/news/recap-ducks-return-from-break-with-fourth-straight-win-down-bruins-3-2-in-ot). [Three missed](https://www.nhl.com/news/chicago-blackhawks-anaheim-ducks-game-preview-march-1) before [Mar 1](https://www.nhl.com/scores/htmlreports/20242025/GS020959.HTM). |
 | ANA Mar 5 | [Gibson and O’Connor collided](https://www.nhl.com/news/anaheim-ducks-vancouver-canucks-game-recap-march-5). [Seven missed](https://www.nhl.com/news/anaheim-ducks-nashville-predators-game-recap-march-20). |
 | ANA Apr 3 | [Gibson left with a lower-body injury](https://www.nhl.com/news/anaheim-ducks-calgary-flames-game-recap-april-3). [Out through the finale](https://www.nhl.com/news/anaheim-ducks-winnipeg-jets-game-preview-april-16), seven remaining games. |
 | BOS Jan 22 | [Swayman hurt against New Jersey](https://www.nhl.com/news/nhl-buzz-news-and-notes-january-23-2025). [One missed](https://www.nhl.com/bruins/news/colorado-avalanche-boston-bruins-game-recap-january-25-x4271). |
@@ -20,9 +69,9 @@ Count subsequent team games through the last absence before dressing again. An u
 | EDM Jan 7, Mar 20, Mar 26 | Skinner [returned after a spotter check](https://www.nhl.com/news/edmonton-oilers-boston-bruins-game-recap-january-7), then [left after contact Mar 20](https://www.nhl.com/news/winnipeg-jets-edmonton-oilers-game-recap-march-20) and [started next game](https://www.nhl.com/scores/htmlreports/20242025/GS021116.HTM). After [a knee to the head](https://www.nhl.com/news/dallas-stars-edmonton-oilers-game-recap-march-26), seven missed before [backing up Apr 11](https://www.nhl.com/scores/htmlreports/20242025/GS021263.HTM), eight without a [start](https://www.nhl.com/news/edmonton-oilers-winnipeg-jets-game-recap-april-13). |
 | LAK Nov 13, Apr 14 | Kuemper [left hurt](https://www.nhl.com/news/los-angeles-kings-colorado-avalanche-game-recap-november-13), [missed seven](https://www.nhl.com/news/dallas-stars-los-angeles-kings-game-preview-december-4) then [backed up](https://www.nhl.com/scores/htmlreports/20242025/GS020409.HTM). April [precautionary change](https://www.nhl.com/kings/news/recap-lak-5-edm-0-4-14-25) followed by [dressing next game](https://www.nhl.com/scores/htmlreports/20242025/ES021300.HTM). |
 | NJD Jan 22, Feb 26 | Markstrom [collision](https://www.nhl.com/news/boston-bruins-new-jersey-devils-game-recap-january-22) in [game 50](https://www.nhl.com/scores/htmlreports/20242025/GS020758.HTM), 11 missed before [game 62](https://www.nhl.com/scores/htmlreports/20242025/GS020966.HTM) on [Mar 2](https://www.nhl.com/devils/news/devils-at-golden-knights-3-2-25-game-story). Separately, [Allen cramped and Daws faced no shots in 1:42](https://www.nhl.com/news/new-jersey-devils-colorado-avalanche-game-recap-february-26). [Allen dressed next game](https://www.nhl.com/scores/htmlreports/20242025/GS020958.HTM). |
-| NYI Jan 25, Apr 8 | [Hogberg left before OT](https://www.nhl.com/news/carolina-hurricanes-new-york-islanders-game-recap-january-25), [14 missed](https://www.nhl.com/islanders/news/takeaways-isles-fall-4-1-in-anaheim). Sorokin missed two. Reports disagree on [upper](https://www.nhl.com/news/new-york-islanders-nashville-predators-game-recap-april-8) versus [lower body](https://www.nhl.com/news/new-york-islanders-new-jersey-devils-game-recap-april-13), so leave location unknown. |
+| NYI Jan 25, Apr 8 | [Hogberg left before OT](https://www.nhl.com/news/carolina-hurricanes-new-york-islanders-game-recap-january-25), [14 missed](https://www.nhl.com/islanders/news/takeaways-isles-fall-4-1-in-anaheim). Sorokin was scratched [Apr 10](https://www.nhl.com/scores/htmlreports/20242025/RO021254.HTM) and [Apr 12](https://www.nhl.com/scores/htmlreports/20242025/RO021265.HTM). Reports disagree on [upper](https://www.nhl.com/news/new-york-islanders-nashville-predators-game-recap-april-8) versus [lower body](https://www.nhl.com/news/new-york-islanders-new-jersey-devils-game-recap-april-13), so leave location unknown. |
 | OTT Dec 22 | Ullmark’s back injury in [game 34](https://www.nhl.com/scores/htmlreports/20242025/RO020544.HTM) preceded 18 missed games. He [dressed Feb 3](https://www.nhl.com/scores/htmlreports/20242025/RO020844.HTM) before [starting Feb 4](https://www.nhl.com/news/ottawa-senators-tampa-bay-lightning-game-recap-february-4). |
-| PHI Nov 2, Dec 31 | Ersson left against [Boston](https://www.nhl.com/scores/htmlreports/20242025/GS020175.HTM) and [San Jose](https://www.nhl.com/scores/htmlreports/20242025/GS020599.HTM). Two missed before [Nov 9](https://www.nhl.com/scores/htmlreports/20242025/GS020225.HTM) and three before [Jan 9](https://www.nhl.com/scores/htmlreports/20242025/GS020657.HTM). The [separate 11-game absence](https://www.nhl.com/news/nhl-buzz-news-and-note-january-9-2025) began later in November. |
+| PHI Nov 2, Dec 31 | Ersson left against [Boston](https://www.nhl.com/scores/htmlreports/20242025/GS020175.HTM) and [San Jose](https://www.nhl.com/scores/htmlreports/20242025/GS020599.HTM). [Two missed](https://www.nhl.com/news/nhl-buzz-news-and-notes-december-3-2024) before [Nov 9](https://www.nhl.com/scores/htmlreports/20242025/GS020225.HTM) and [three](https://www.nhl.com/fr/news/flyers-ersson-de-retour-au-jeu-contre-les-stars) before [Jan 9](https://www.nhl.com/scores/htmlreports/20242025/GS020657.HTM). The [separate 11-game absence](https://www.nhl.com/news/nhl-buzz-news-and-note-january-9-2025) began later in November. |
 | UTA Feb 9 | [Ingram hurt on Ovechkin’s shot](https://www.nhl.com/news/utah-hockey-club-washington-capitals-game-recap-february-9), [started Feb 22](https://www.nhl.com/scores/htmlreports/20242025/GS020904.HTM). The break cost zero team games. |
 | VAN Jan 2, Feb 8 | Demko missed [two after spasms](https://www.nhl.com/news/vancouver-canucks-thatcher-demko-injury-status-update-february-8-2025) and [15 after the February injury](https://www.nhl.com/news/vancouver-canucks-new-jersey-devils-game-recap-march-24). Silovs still dressed [Mar 20](https://www.nhl.com/scores/htmlreports/20242025/RO021095.HTM) and [Mar 22](https://www.nhl.com/scores/htmlreports/20242025/GS021104.HTM). |
 | WPG Mar 16 | Comrie [returned after a spotter check](https://www.nhl.com/jets/news/three-things-samberg-starts-road-trip-with-ot-winner), then [backed up](https://www.nhl.com/scores/htmlreports/20242025/GS021086.HTM). |

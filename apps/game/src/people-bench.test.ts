@@ -174,6 +174,51 @@ it('recalls the March refusal separately from the override when asked again in O
   expect(recalled('missing question')).toEqual(later);
 });
 
+it('uses only the paired March override sheet when the coach reconsiders Porter in October', async () => {
+  const priorRefusalDate = '2028-03-02', priorOverrideDate = '2028-03-04';
+  const spot = { player, opponent, incumbent, requestedPosition: 'C' };
+  const sheet = { iceTime: '10:04', shots: 3, goals: 0, assists: 1, giveaways: 2, takeaways: 0, incumbentPlayed: true };
+  const fresh = { ...spot, incumbent: 'Sam Frost', opponent: 'the New Jersey Devils', gameDate: '2028-10-09',
+    accepted: true, priorRefusalDate, priorOverrideDate, priorOverrideOpponent: opponent };
+  function recalled(variant: 'intact' | 'legacy' | 'missing question' | 'duplicate') {
+    let st: LeagueState = { ...initial, season: '2027-28', start: priorRefusalDate, day: 0 };
+    for (let i = 0; i < (variant === 'duplicate' ? 2 : 1); i++) {
+      if (variant !== 'missing question') st = say(st, { ...subject, from: 'me', text: question });
+      st = say(st, { ...subject, from: 'them', text: answer(false), voice: { event: 'coachRequest',
+        facts: { ...spot, accepted: false, gameDate: priorOverrideDate }, intent: 'Keep Cotter in' } });
+    }
+    st = say({ ...st, day: 2 }, { ...subject, from: 'them', text: 'You took the decision away from me.', voice: {
+      event: 'coachOverride', facts: variant === 'legacy' ? spot : { ...spot, ...sheet }, intent: 'Question the override' } });
+    st = say({ ...markRead(st, subject.who), season: '2028-29', start: '2028-10-07', day: 0 },
+      { ...subject, from: 'me', text: 'Can we try Porter in Frost’s spot against New Jersey?' });
+    st = say(st, { ...subject, from: 'them', text: answer(true), voice: { event: 'coachRequest', intent: 'Agree',
+      facts: { ...fresh, priorOverrideGoals: 1, priorOverrideGiveaways: 3, priorOverrideIceTime: '21:00',
+        priorOverrideIncumbent: incumbent, priorOverrideIncumbentPlayed: true } } });
+    return privateLines(loadFromJson(saveToJson(st)), subject.who)[0]!.context;
+  }
+  const current = recalled('intact');
+  expect(current.facts).toEqual({ ...fresh, priorOverrideIceTime: sheet.iceTime, priorOverrideShots: 3,
+    priorOverrideGoals: 0, priorOverrideAssists: 1, priorOverrideGiveaways: 2, priorOverrideTakeaways: 0 });
+  for (const variant of ['legacy', 'missing question', 'duplicate'] as const) {
+    expect(recalled(variant).facts, variant).toEqual(fresh);
+  }
+  try {
+    for (const [line, ok] of [
+      ['I remember his two giveaways against Colorado. I’ll play him.', true],
+      ['You overruled me last time. I’ll give Porter a shot.', true],
+      ['He played 10:04 against Colorado.', true],
+      ['He played 10:04 against New Jersey.', false],
+      ['He had two giveaways tonight.', false],
+      ['I remember his three giveaways against Colorado. I’ll play him.', false],
+      ['He scored against Colorado.', false],
+    ] as const) {
+      const sample: Sample = async prompt => ({ text: prompt.startsWith('Write only') ? line : 'YES', truncated: false });
+      vi.stubGlobal('claude', { use: async () => sample });
+      expect(await speak(current, new AbortController().signal), line).toBe(ok ? line : undefined);
+    }
+  } finally { vi.unstubAllGlobals(); forgetAsked(); }
+});
+
 it('separates a spring approval, the actual trial and a fresh refusal after rollover', () => {
   const asked = '2028-03-02', played = '2028-03-04', today = '2028-10-07';
   const approval = 'Let’s see how Porter handles Colorado.';

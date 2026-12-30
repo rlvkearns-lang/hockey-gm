@@ -340,6 +340,7 @@ if (returningCoach) {
         return result;
       };
       const delayed = delayedTrial();
+      const october = save();
       const next = autumnRequest();
       assert.equal(next.event, 'coachRequest');
       assert.equal(next.date, '2028-10-07');
@@ -367,6 +368,84 @@ if (returningCoach) {
         assert.deepEqual(restored.talk!.messages, source.talk!.messages);
         return privateLines(restored, coach)[0]!.context;
       };
+      // Leave the fourth line to the coach. With both middle-six wings
+      // set, he wants to keep Eklund on the right. Compare each lineup
+      // against the identical lineup chosen without asking him first.
+      const afterColoradoAsk = save();
+      reload(october);
+      call({ type: 'setClub', club: 'NYI', patch: { scratches: [rookie] } });
+      promise();
+      const locks: Record<string, string> = {
+        'forwards:1:0': '8482476', 'forwards:2:0': '8478115', 'forwards:2:2': '8485448',
+        ...(sent === rookie ? { 'forwards:1:2': '8480281' }
+          : { 'forwards:1:2': '8484807', 'forwards:2:1': '8483553' }),
+      };
+      call({ type: 'setClub', club: 'NYI', patch: { scratches: [], locks } });
+      const open = save();
+      const play = (consult: boolean, override: boolean) => {
+        reload(open);
+        if (consult) {
+          ask();
+          reload();
+          const refusal = privateLines(state(), coach)[0]!.context;
+          assert.equal(refusal.event, 'coachRequest');
+          assert.equal(refusal.facts.accepted, false);
+          assert.equal(refusal.facts.incumbent, 'Victor Eklund');
+          assert.deepEqual(plan(refusal.facts), expected);
+          if (requested) assert.deepEqual(plan(withoutTrade().facts), {});
+          call({ type: 'talkRead', who: coach });
+        }
+        if (override) call({ type: 'setClub', club: 'NYI', patch: { locks: { ...locks, 'forwards:3:2': rookie } } });
+        call({ type: 'sim', stop: 'nextUserGame', archiveSpecialTeams: true });
+        reload();
+        const role = state().talk!.roles!.at(-1)!;
+        const sheet = state().results[role.games[0]!]!;
+        assert.ok(sheet && !sheet.trimmed);
+        const kid = sheet.result.skaters.find(p => p.id === rookie);
+        const other = sheet.result.skaters.find(p => p.id === '8485388');
+        assert.ok(other && other.toi > 0);
+        assert.equal(!!kid, override);
+        assert.equal(role.played, 1);
+        assert.equal(role.dressed, override ? 1 : 0);
+        assert.equal(role.outcome, undefined);
+        const memos = (state().talk!.memory[coach] ?? []).filter(m => m.about === rookie && m.date >= '2028-10-07');
+        assert.deepEqual(memos.map(m => m.what), consult ? (override ? ['asked', 'overruled'] : ['asked']) : []);
+        const pending = privateLines(state(), coach);
+        assert.equal(pending.length, consult && override ? 1 : 0);
+        if (consult && override) {
+          assert.ok(kid && kid.toi > 0);
+          const response = pending[0]!.context;
+          assert.equal(response.event, 'coachOverride');
+          assert.equal(response.date, '2028-10-08');
+          assert.equal(response.facts.opponent, 'the Colorado Avalanche');
+          assert.equal(response.facts.incumbentPlayed, true);
+          assert.equal(response.facts.iceTime, sent === rookie ? '11:25' : '13:06');
+          const [minutes, seconds] = response.facts.iceTime.split(':').map(Number);
+          assert.equal(minutes! * 60 + seconds!, Math.round(kid.toi));
+          for (const stat of ['shots', 'goals', 'assists', 'giveaways', 'takeaways'] as const) assert.equal(response.facts[stat], kid[stat]);
+          assert.deepEqual(plan(response.facts), expected);
+          assert.deepEqual(response.history, messages().slice(-3, -1).map(m => ({
+            date: m.date, from: m.from === 'me' ? 'GM' : 'you', text: m.ai ?? m.text,
+          })));
+          for (const t of profile().interview!) assert.ok(!JSON.stringify(response).includes(t.reply));
+          if (requested) {
+            const partial = withoutTrade();
+            assert.deepEqual(partial.history, []);
+            assert.deepEqual(plan(partial.facts), {});
+            assert.deepEqual(partial.facts, messages().at(-1)!.voice!.facts);
+          }
+          console.log('Colorado override', moved, requested, response.facts);
+        }
+        const feed = socialPosts(state(), 100);
+        for (const m of messages()) assert.ok(!JSON.stringify(feed).includes(m.text));
+        return { sheet, feed, records: state().records, dressed: role.dressed, mood: moodOf(state(), rookie) };
+      };
+      const decisions = [false, true].map(force => {
+        const consulted = play(true, force);
+        assert.deepEqual(consulted, play(false, force));
+        return consulted;
+      });
+      reload(afterColoradoAsk);
       if (requested) {
         const mixed = loadFromJson(save());
         const latest = mixed.talk!.roles!.at(-1)!;
@@ -435,7 +514,7 @@ if (returningCoach) {
       console.log(trade.gives[0]!.text, 'moved', trade.date, 'remaining skater seconds', line.toi,
         'October recall', next.facts.priorPlanMoved, 'new decision', next.facts.accepted,
         'Colorado seconds', dressed?.toi ?? 0, after[0]?.voice?.event ?? 'no review', after[0]?.voice?.facts.play ?? '');
-      return { trade, box, posts, delayed, beforeColorado, colorado, records: state().records, feed };
+      return { trade, box, posts, delayed, decisions, beforeColorado, colorado, records: state().records, feed };
     };
     for (const moved of ['player', 'incumbent'] as const) {
       assert.deepEqual(career(moved, true), career(moved, false));

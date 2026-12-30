@@ -140,6 +140,33 @@ it('keeps an October review but drops the approval exchange when the spring trad
   expect(current.history).toEqual([]);
 });
 
+it('retains an override but drops both coach replies when their earlier trade can no longer be verified', () => {
+  const start = { ...initial, season: '2028-29', start: '2029-01-31', day: 0, trade: undefined };
+  const opponent = 'the Colorado Avalanche', gameDate = '2029-02-01';
+  const refusal = 'You traded the regular before the Utah game. This time I want Veteran there.';
+  const objection = 'You traded the other winger before Utah. Tonight you took the decision away from me.';
+  const answer = line(ask(start, 'Give Rookie the spot against Colorado?', coach), { who: coach, ai: refusal,
+    voice: { ...request, facts: { ...request.facts, opponent, gameDate,
+      priorPlanDate: '2028-06-09', priorPlanGameDate: '2028-06-11', priorPlanMoved: 'incumbent', priorPlanOpponent: 'the Utah Mammoth',
+    } } });
+  const overridden = line({ ...answer, day: 1 }, { who: coach, ai: objection,
+    voice: { event: 'coachOverride', intent: 'Object', facts: { player: prospect.name, incumbent: request.facts.incumbent, opponent } } });
+  const later = { ...markRead(overridden, coach), season: '2029-30', start: '2029-09-27', day: 0 };
+  const question = 'Would you give Rookie the spot against Anaheim?';
+  const facts = { ...request.facts, opponent: 'the Anaheim Ducks', gameDate: '2029-09-28',
+    priorOverrideDate: gameDate, priorOverrideOpponent: opponent, priorRefusalDate: start.start };
+  const restored = loadFromJson(saveToJson(line(ask(later, question, coach), { who: coach, voice: { ...request, facts } })));
+  expect(restored.talk!.messages.map(m => m.ai)).toEqual(expect.arrayContaining([refusal, objection]));
+  const current = privateLines(restored, coach)[0]!.context;
+  expect(current.facts).toEqual(facts);
+  expect(current.history.map(h => h.text)).toEqual([question]);
+  // The inbox can evict the earlier question before the postgame reply.
+  // Its generated text could still quote the now-unverified trade.
+  const orphan = loadFromJson(saveToJson(restored));
+  orphan.talk!.messages = orphan.talk!.messages.filter(m => m.ai !== refusal);
+  expect(privateLines(orphan, coach)[0]!.context).toEqual(current);
+});
+
 it('only the interviewed player can recall what he told this GM by the date of a promise', () => {
   const first = { date: initial.start, question: 'Where do you want the first pass?', reply: 'Inside the dots.',
     focus: 'game' as const, key: 'game.0.1', subject: 'his first pass' };
@@ -481,6 +508,27 @@ it('distinguishes the last completed game from the next one and preserves older 
     { ...totals, recentLastOpponent: 'Sharks', recentPlayedLast: true },
     { ...totals, ...last, recentLastDate: day(31) }, { ...totals, ...last, gameDate: day(30) },
     { ...totals, ...last, recentDressed: 0 },
+  ];
+  for (const bad of invalid) expect(read(bad), JSON.stringify(bad)).toEqual([]);
+});
+
+it('voices a legacy override without a sheet but rejects partial or impossible performance records', async () => {
+  const facts = { player: prospect.name, incumbent: request.facts.incumbent, opponent: 'Sharks' };
+  const read = (sheet: Record<string, string | number | boolean>) => privateLines(line(initial, { who: coach,
+    voice: { event: 'coachOverride', intent: 'Object', facts: { ...facts, ...sheet } } }), coach);
+  const legacy = read({})[0]!.context;
+  expect(legacy.facts).toEqual(facts);
+  const text = 'I wanted Veteran there. Who sets the line next time?';
+  const sample = vi.fn().mockResolvedValueOnce({ text }).mockResolvedValueOnce({ text: 'YES' });
+  vi.stubGlobal('claude', { use: async () => sample });
+  expect(await withVoiceTime(s => speak(legacy, s))).toBe(text);
+  const complete = { iceTime: '10:04', shots: 2, goals: 0, assists: 1, giveaways: 1, takeaways: 0 };
+  expect(read(complete)[0]!.context.facts).toEqual({ ...facts, ...complete });
+  expect(read({ ...complete, incumbentPlayed: true })[0]!.context.facts.incumbentPlayed).toBe(true);
+  const invalid: Record<string, string | number | boolean>[] = [
+    { shots: 2 }, { iceTime: '10:04' }, { incumbentPlayed: true }, { ...complete, incumbentPlayed: false },
+    { ...complete, iceTime: '0:00' }, { ...complete, iceTime: '10:60' }, { ...complete, iceTime: '10:4' },
+    { ...complete, goals: 3 }, { ...complete, assists: -1 }, { ...complete, takeaways: 0.5 },
   ];
   for (const bad of invalid) expect(read(bad), JSON.stringify(bad)).toEqual([]);
 });
