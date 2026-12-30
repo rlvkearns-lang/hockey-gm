@@ -1,4 +1,5 @@
 // node --import tsx apps/game/scripts/check-living-league.ts
+// Add --returning-coach for the Islanders spring trial and skip through October.
 // Play a disposable GM career through the real command boundary. No UI caches,
 // persisted browser state or hand-built player stats can carry the story.
 import { interviewFor, lastGames, moodOf, type InterviewVoice } from '@hockey/league';
@@ -29,6 +30,8 @@ function get<V extends ViewRequest>(view: V) { return call<Views[V['kind']]>({ t
 const save = () => get({ kind: 'save' });
 function reload(json = save()) { h = fresh(); call({ type: 'load', json }); }
 const advance = (date: string) => call({ type: 'sim', stop: { date }, archiveSpecialTeams: true });
+const returningCoach = process.argv.includes('--returning-coach');
+if (!returningCoach) {
 call({ type: 'new', seed: 7, club: 'VAN' });
 advance('2026-12-14');
 const from = save();
@@ -191,7 +194,7 @@ if (picked.overall === 1 && state().careers?.[id]?.r.some(l => l[0] === 2027 && 
   console.log('One year later', publicRecap.handle, publicRecap.text);
 }
 for (const t of turns) assert.ok(!JSON.stringify(socialPosts(state(), 100)).includes(t.reply));
-
+}
 
 // A second GM meets the same defenceman and another player from his class.
 call({ type: 'new', seed: 7, club: 'NYI' });
@@ -222,6 +225,77 @@ const offer = profile().roleOffer!;
 assert.ok(offer);
 assert.equal(get({ kind: 'player', id: 'p2027-19' }).roleOffer, undefined);
 const autumn = save();
+if (returningCoach) {
+  const coach = 'coach:NYI';
+  const messages = () => state().talk!.messages.filter(m => m.who === coach && m.prospect?.id === rookie);
+  const ask = () => call({ type: 'askCoach', player: rookie, key: get({ kind: 'talkThread', who: person }).coachOffer!.key });
+  const promise = () => call({ type: 'promiseRole', player: rookie, key: profile().roleOffer!.key });
+  advance('2028-02-28');
+  // Finish Washington first. Utah is the next fixture after the horn.
+  call({ type: 'sim', stop: 'nextUserGame', archiveSpecialTeams: true });
+  promise();
+  const beforeAsk = save();
+  for (const trial of [true, false]) {
+    reload(beforeAsk);
+    if (trial) ask();
+    const role = state().talk!.roles!.at(-1)!;
+    assert.equal(role.coach?.accepted, trial ? true : undefined);
+    call({ type: 'sim', stop: 'nextUserGame', archiveSpecialTeams: true });
+    reload();
+    const box = state().results[role.games[0]!]!;
+    assert.ok(!box.trimmed);
+    const line = box.result.skaters.find(p => p.id === rookie);
+    const spring = messages();
+    if (trial) {
+      assert.ok(line);
+      assert.equal(line.giveaways, 3);
+      assert.equal(spring.length, 3);
+      assert.equal(spring[1]!.date, '2028-02-28');
+      assert.equal(spring[2]!.date, '2028-03-02');
+      assert.equal(spring[2]!.voice?.facts.giveaways, line.giveaways);
+      assert.equal(spring[2]!.voice?.facts.opponent, 'the Utah Mammoth');
+      call({ type: 'talkRead', who: coach });
+    } else {
+      assert.equal(line, undefined);
+      assert.equal(spring.length, 0);
+    }
+    call({ type: 'sim', stop: 'end', archiveSpecialTeams: true });
+    call({ type: 'lotteryReveal', all: true });
+    call({ type: 'startDraft' });
+    call({ type: 'draftAuto', on: true });
+    call({ type: 'draftSim', until: 'end' });
+    call({ type: 'autoContracts', on: true });
+    call({ type: 'marketSim' });
+    call({ type: 'nextSeason' });
+    reload();
+    assert.equal(profile().club, 'NYI');
+    // Lindgren normally makes the team in October. In both forks give
+    // Prokhorov a fixed spot and ask the coach about the open fourth line.
+    call({ type: 'setClub', club: 'NYI', patch: { scratches: [rookie] } });
+    promise();
+    call({ type: 'setClub', club: 'NYI', patch: { scratches: [], locks: { 'forwards:2:0': '8485448' } } });
+    ask();
+    reload();
+    const next = privateLines(state(), coach)[0]!.context;
+    console.log('Returning coach', trial, next.facts, next.history);
+    assert.equal(next.event, 'coachRequest');
+    assert.equal(next.date, '2028-10-07');
+    assert.equal(next.facts.gameDate, '2028-10-08');
+    assert.equal(next.facts.opponent, 'the Colorado Avalanche');
+    assert.equal(next.facts.accepted, true);
+    assert.equal(next.facts.priorTrialDate, trial ? '2028-03-02' : undefined);
+    assert.equal(next.facts.priorTrialOpponent, trial ? 'the Utah Mammoth' : undefined);
+    assert.equal(next.facts.priorTrialPlay, trial ? 'giveaways' : undefined);
+    assert.equal(next.facts.priorOverrideDate, undefined);
+    const current = messages().at(-2)!;
+    assert.deepEqual(next.history, [...spring, current].map(m => ({
+      date: m.date, from: m.from === 'me' ? 'GM' : 'you', text: m.ai ?? m.text,
+    })));
+    for (const m of spring) assert.ok(!JSON.stringify(socialPosts(state(), 100)).includes(m.text));
+    for (const t of profile().interview!) assert.ok(!JSON.stringify(next).includes(t.reply));
+  }
+  process.exit(0);
+}
 const base = moodOf(state(), rookie);
 const promise = () => call({ type: 'promiseRole', player: rookie, key: offer.key });
 console.log(profile().name, profile().interview, offer.label);

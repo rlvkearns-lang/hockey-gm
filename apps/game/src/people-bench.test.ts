@@ -1,5 +1,5 @@
 import { beforeAll, expect, it } from 'vitest';
-import { loadFromJson, markRead, newLeague, saveToJson, say, type LeagueState, type Message } from '@hockey/league';
+import { loadFromJson, markRead, newLeague, saveToJson, say, TUNING, type LeagueState, type Message } from '@hockey/league';
 import { emptyTalk } from '@hockey/league/src/talk';
 import { addDays } from '@hockey/league/src/util';
 import { privateLines } from './people-voice';
@@ -96,4 +96,52 @@ it('recalls the March refusal separately from the override when asked again in O
   ]);
   expect(recalled('legacy')).toEqual(later);
   expect(recalled('missing question')).toEqual(later);
+});
+
+it('separates a spring approval, the actual trial and a fresh refusal after rollover', () => {
+  const asked = '2028-03-02', played = '2028-03-04', today = '2028-10-07';
+  const approval = 'Let’s see how Porter handles Colorado.';
+  const review = 'That pass set up a goal.';
+  const again = 'Can we try Porter against New Jersey?';
+  const spot = { player, opponent, incumbent, requestedPosition: 'C' };
+  type Variant = 'intact' | 'skip' | 'pruned' | 'missing question' | 'duplicate' | 'stale' | 'other player'
+    | 'legacy' | 'rematch' | 'refused' | 'unverified trial';
+  function recalled(variant: Variant, date: string = today) {
+    let st: LeagueState = { ...initial, season: '2027-28', start: asked, day: 0 };
+    const prospect = variant === 'other player' ? { ...subject.prospect, id: 'p2027-99' } : subject.prospect;
+    const accepted = variant !== 'refused';
+    const fixture: Record<string, string> = variant === 'legacy' ? {} : { gameDate: variant === 'rematch' ? '2028-03-06' : played };
+    if (variant !== 'skip' && variant !== 'pruned') {
+      for (let i = 0; i < (variant === 'duplicate' ? 2 : 1); i++) {
+        if (variant !== 'missing question') st = say(st, { ...subject, prospect, from: 'me', text: question });
+        st = say(st, { ...subject, prospect, from: 'them', text: answer(accepted), ...(accepted && { ai: approval }),
+          voice: { event: 'coachRequest', facts: { ...spot, accepted, ...fixture }, intent: accepted ? 'Agree' : 'Decline' } });
+      }
+      if (variant === 'stale') st.talk!.messages.at(-1)!.k = 'stale';
+    }
+    if (variant !== 'skip') st = say({ ...st, day: 2 }, { ...subject, from: 'them', text: review, voice: {
+      event: 'coachReview', facts: { player, opponent, play: 'assist', assists: 1 }, intent: 'Review the assist' } });
+    const prior: Record<string, string> = variant === 'skip' || variant === 'unverified trial' ? {}
+      : { priorTrialDate: played, priorTrialOpponent: opponent, priorTrialPlay: 'assist' };
+    st = say({ ...markRead(st, subject.who), season: '2028-29', start: date, day: 0 },
+      { ...subject, from: 'me', text: again });
+    st = say(st, { ...subject, from: 'them', text: answer(false), voice: { event: 'coachRequest', intent: 'Decline',
+      facts: { ...spot, opponent: 'the New Jersey Devils', gameDate: addDays(date, 2), accepted: false, ...prior } } });
+    const lines = privateLines(loadFromJson(saveToJson(st)), subject.who);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]!.context).toMatchObject({ event: 'coachRequest', date, facts: { accepted: false } });
+    return lines[0]!.context.history;
+  }
+  const now = { date: today, from: 'GM', text: again };
+  const after = { date: played, from: 'you', text: review };
+  expect(recalled('intact')).toEqual([
+    { date: asked, from: 'GM', text: question }, { date: asked, from: 'you', text: approval }, after, now,
+  ]);
+  for (const variant of ['pruned', 'missing question', 'duplicate', 'stale', 'other player', 'legacy', 'rematch', 'refused'] as const) {
+    expect(recalled(variant), variant).toEqual([after, now]);
+  }
+  expect(recalled('skip')).toEqual([now]);
+  expect(recalled('unverified trial')).toEqual([now]);
+  const faded = addDays(asked, TUNING.talk.fade.halfDays + 1);
+  expect(recalled('intact', faded)).toEqual([after, { ...now, date: faded }]);
 });

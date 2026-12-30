@@ -153,6 +153,58 @@ it('lets only the player recall his original goal when a later draft question ch
   }
 });
 
+it('keeps a later clarification with the rookie’s junior goal after a new topic and reload', () => {
+  const goal = { date: initial.start, question: 'What do you want to earn?', reply: 'A spot on the power play.' };
+  const followUp = { date: '2026-11-12', question: 'Where would you fit?', reply: 'I’d start at the net, not on the flank.' };
+  const first = { ...goal, key: 'game.0.5', focus: 'game' as const, subject: 'junior assignment' };
+  const next = { ...first, ...followUp, key: first.key + '.next', scout: 'private scout opinion' };
+  const changed = { date: '2026-12-01', key: 'character.12.2', focus: 'character' as const, subject: 'a mistake',
+    question: 'What happens after a giveaway?', reply: 'I want the puck back.' };
+  const latest = { ...changed, date: '2026-12-03', key: changed.key + '.next',
+    question: 'If they break out?', reply: 'I have to take the middle away.' };
+  const st = line(line({ ...initial, day: 90 }), { who: coach, voice: request });
+  st.talk!.interviews = [{ id: prospect.id, team: 'NYI', year: 2027, turns: [first, next, changed, latest],
+    check: { key: next.key, date: next.date, seen: 2, who: 'private scout identity' } }];
+  const loaded = loadFromJson(saveToJson(st));
+  const player = privateLines(loaded, who)[0]!.context;
+  expect(player.earlierGoal).toStrictEqual({ ...goal, followUp });
+  expect(player.draftConversation).toEqual({ opening: { question: changed.question, reply: changed.reply },
+    question: latest.question, reply: latest.reply });
+  expect(player.draftDates).toEqual({ opening: changed.date, reply: latest.date });
+  expect(JSON.stringify(player)).not.toMatch(/private scout|junior assignment/);
+  const bench = privateLines(loaded, coach)[0]!.context;
+  expect(bench.earlierGoal).toBeUndefined();
+  expect(bench.draftConversation).toBeUndefined();
+  expect(JSON.stringify(bench)).not.toContain(followUp.reply);
+}, 30000);
+
+it('does not duplicate the current pair or trust an ambiguous or mismatched junior exchange', () => {
+  const first = { date: initial.start, focus: 'game' as const, key: 'game.0.1', subject: 'role',
+    question: 'What do you want to earn?', reply: 'Time on the kill.' };
+  const next = { ...first, date: '2027-01-02', key: first.key + '.next', question: 'How?', reply: 'Win draws.' };
+  const changed = { date: '2027-03-05', focus: 'type' as const, key: 'type.20.7', subject: 'rush',
+    question: 'Where do you go?', reply: 'Straight up the middle.' };
+  const record = { id: prospect.id, team: 'NYI', year: 2027, turns: [first, next, changed] };
+  const st = line({ ...initial, day: 180 });
+  const context = () => privateLines(st, who)[0]!.context;
+  st.talk!.interviews = [{ ...record, turns: [first, next] }];
+  expect(context().draftConversation?.reply).toBe(next.reply);
+  expect(context().earlierGoal).toBeUndefined();
+  for (const records of [[{ ...record, team: 'VAN' }], [record, { ...record, turns: [first] }]]) {
+    st.talk!.interviews = records;
+    const c = context();
+    expect(c.earlierGoal).toBeUndefined();
+    expect(c.draftConversation).toBeUndefined();
+    expect(c.draftDates).toBeUndefined();
+  }
+  for (const invalid of [{ ...next, date: '2027-02-30' }, { ...next, subject: 'unrelated subject' }]) {
+    st.talk!.interviews = [{ ...record, turns: [first, invalid, changed] }];
+    const c = context();
+    expect(c.earlierGoal).toBeUndefined();
+    expect(JSON.stringify(c)).not.toContain(next.reply);
+  }
+});
+
 it('checks runs separately from totals and preserves both sides of a named substitution', async () => {
   const facts = { games: 10, promised: 6, dressed: 3, openingRunDressed: 0, longestRunDressed: 2, healthyGamesOutSince: 3, gamesBeforeFirstAppearance: 2 };
   const st = line(line(initial, { voice: { ...voice, event: 'promise-broken', facts } }), { who: coach, voice: request });

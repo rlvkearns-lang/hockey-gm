@@ -7,7 +7,7 @@ import { isRealProspect } from './prospects';
 import { clean, repeatsReply, SAID_MAX } from './said';
 import { INTERVIEW_CAP, todayOf } from './talk';
 import type { LeagueState, Prospect } from './types';
-import { hashString } from './util';
+import { addDays, hashString } from './util';
 
 export type InterviewTurn = {
   key: string; question: string; reply: string; date: string;
@@ -26,16 +26,24 @@ export function interviewFor(st: LeagueState, id: string): InterviewRecord | und
 /** Only the part of this GM's exchange known on the date of the reply.
  * Old notes can stay readable without being suitable input for a model. */
 export function privateInterviewTurns(st: LeagueState, id: string, through: string): InterviewTurn[] {
-  const record = interviewFor(st, id);
-  if (!record || !Array.isArray(record.turns) || !/^p\d{4}-\d+$/.test(id)
+  const records = st.talk?.interviews?.filter(r => r.id === id);
+  const record = records?.length === 1 ? records[0] : undefined;
+  if (!record || record.team !== st.userClub || !Array.isArray(record.turns) || !/^p\d{4}-\d+$/.test(id)
       || record.year !== Number(id.slice(1, 5))) return [];
   const text = (v: unknown) => typeof v === 'string' && v.length <= SAID_MAX && v.trim() && !/[<>{}\x00-\x1f]/.test(v);
   const known: InterviewTurn[] = [];
   for (const t of record.turns) {
-    if (!t || typeof t.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(t.date)
-      || t.date > through || t.date < (known.at(-1)?.date ?? '') || !text(t.question) || !text(t.reply)
+    if (!t || typeof t.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(t.date)) return [];
+    if (t.date > through) break;
+    // A malformed reply must not leave a misleading half of the exchange
+    // for a later writer. The original notes stay available in the save.
+    const prior = known.at(-1);
+    if (addDays(t.date, 0) !== t.date || t.date < (prior?.date ?? '') || !text(t.question) || !text(t.reply)
       || typeof t.key !== 'string' || !/^(game|type|character)\.\d+\.\d+(\.next)?$/.test(t.key)
-      || t.focus !== t.key.split('.')[0] || (t.key.endsWith('.next') && t.key !== known.at(-1)?.key + '.next')) break;
+      || t.focus !== t.key.split('.')[0]) return [];
+    if (t.key.endsWith('.next')) {
+      if (!prior || t.key !== prior.key + '.next' || t.subject !== prior.subject) return [];
+    } else if (known.some(turn => turn.focus === t.focus)) return [];
     known.push(t);
   }
   return known;

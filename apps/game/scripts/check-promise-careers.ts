@@ -1,6 +1,6 @@
 // node --import tsx apps/game/scripts/check-promise-careers.ts
 // Use --spring alone for the same injury with a late, early or skipped promise.
-// Use --topic alone to ask about character after the rookie's first goal or instead of it.
+// Use --topic alone to compare asking about a goal, following up, or skipping straight to character.
 // Add --prompt to inspect the second missed commitment without calling a model.
 // Add --gap-prompt to inspect replies after a season without a commitment.
 // Add --kept-prompt to inspect a later miss after an earlier six of ten.
@@ -12,7 +12,7 @@ import {
   advanceMarket, buyOut, draftPick, draftSim, interviewFor, interviewTurn, interviewView, loadFromJson,
   marketProblems, marketSim, markRead, minimumHit, moodOf, newLeague, offerResign, openSummer, promiseRole,
   revealLottery, roleOffer, saveToJson, setAutoContracts, setClub, setDraftAuto, simUntil, standingWith,
-  startNextSeason, talkResign, TUNING, upperFor, type LeagueState,
+  startNextSeason, talkResign, TUNING, upperFor, type InterviewTurn, type LeagueState,
 } from '@hockey/league';
 import { assessGame, newHealth } from '@hockey/league/src/injuries';
 import { flatContract } from '@hockey/league/src/labels';
@@ -39,13 +39,18 @@ function roll(s: LeagueState) {
   return reload(setAutoContracts(startNextSeason(s), false));
 }
 
-function openingNight(topic?: 'both' | 'character') {
+type Topic = 'both' | 'follow' | 'character';
+function openingNight(topic?: Topic) {
   let s = newLeague(leagueFile, team, 7, { growth: true, market: true, talk: true, prospects: prospectsFile });
   for (const id of ids) {
     if (topic && id === ids[0]) {
-      for (const focus of topic === 'both' ? ['game', 'character'] : ['character']) {
+      const questions = topic === 'character' ? ['character'] : topic === 'both'
+        ? ['game', 'character'] : ['game', 'follow', 'character'];
+      for (const focus of questions) {
         const p = s.prospects!.find(x => x.id === id)!;
-        const ask = interviewView(s, p).choices.find(q => q.key.startsWith(focus + '.0.'));
+        const { turns, choices } = interviewView(s, p);
+        const ask = choices.find(q => focus === 'follow'
+          ? q.key === turns[0]!.key + '.next' : q.key.startsWith(focus + '.0.'));
         assert.ok(ask);
         s = reload(interviewTurn(s, id, ask.key));
       }
@@ -54,6 +59,7 @@ function openingNight(topic?: 'both' | 'character') {
     const prospect = s.prospects!.find(p => p.id === id)!;
     s = interviewTurn(s, id, interviewView(s, prospect).choices[0]!.key);
   }
+  const original = topic && interviewFor(s, ids[0]!)!.turns;
   s = draft(s);
   const picks = s.draft!.picks.map((p, i) => i < ids.length ? { ...p, club: team } : p);
   s = { ...s, draft: { ...s.draft!, picks } };
@@ -85,6 +91,7 @@ function openingNight(topic?: 'both' | 'character') {
     prospects: s.prospects!.filter(p => !ids.includes(p.id)),
     clubs: s.clubs.map(c => c.id === team ? { ...c, players } : c) }, team);
   s = roll(s);
+  if (original) assert.deepEqual(interviewFor(s, ids[0]!)!.turns, original);
   for (const id of ids) {
     assert.ok(interviewFor(s, id)?.turns.length);
     assert.equal(rookie(s, id).contract!.years.length, 3);
@@ -119,20 +126,30 @@ function delegate(s: LeagueState) {
 
 if (process.argv.includes('--topic')) {
   const id = ids[0]!;
-  const compare = (topic: 'both' | 'character') => {
+  const exchange = ({ question, reply, date }: InterviewTurn) => ({ question, reply, date });
+  const compare = (topic: Topic) => {
     const s = openingNight(topic);
     const turns = interviewFor(s, id)!.turns;
-    assert.equal(turns.length, topic === 'both' ? 2 : 1);
+    assert.equal(turns.length, topic === 'follow' ? 3 : topic === 'both' ? 2 : 1);
     const current = turns.at(-1)!;
     const after = reload(promiseRole(s, id, roleOffer(s, id)!.key));
     const { context } = privateLines(after, 'player:' + id)[0]!;
+    assert.equal(context.event, 'promise-made');
+    assert.equal(context.speaker, rookie(s, id).name);
     assert.deepEqual(context.draftConversation, { question: current.question, reply: current.reply });
-    const { question, reply, date } = turns[0]!;
-    assert.deepEqual(context.earlierGoal, topic === 'both' ? { question, reply, date } : undefined);
+    const goal = topic === 'character' ? undefined : {
+      ...exchange(turns[0]!), ...(topic === 'follow' && { followUp: exchange(turns[1]!) }),
+    };
+    assert.deepEqual(context.earlierGoal, goal);
+    const payload = JSON.parse(peoplePrompt(context).split('\n').at(-1)!);
+    assert.deepEqual(payload.earlierGoal, goal);
+    assert.deepEqual(payload.draftConversation, context.draftConversation);
     console.log(context.speaker, topic, context.earlierGoal, context.draftConversation);
     return { facts: context.facts, records: s.records, posts: socialPosts(after, 100) };
   };
-  assert.deepEqual(compare('both'), compare('character'));
+  const both = compare('both');
+  assert.deepEqual(both, compare('character'));
+  assert.deepEqual(both, compare('follow'));
   process.exit(0);
 }
 const night = openingNight();

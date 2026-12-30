@@ -76,6 +76,20 @@ it('uses a junior goal as private background without repeating it or treating it
   expect(review).toEqual({ record: writer, line: fresh });
 });
 
+it('lets a follow-up qualify the old goal without turning a hypothetical into an event or repeating the answer', async () => {
+  const earlierGoal = { date: '2026-10-01', question: 'What are you trying to earn?', reply: 'Power play time.',
+    followUp: { date: '2026-11-02', question: 'What if the point is covered?', reply: 'I’d try walking it down the wall first.' } };
+  const sample = host(earlierGoal.followUp.reply, fresh, 'YES');
+  expect(await withVoiceTime(signal => speak({ ...role, earlierGoal }, signal))).toBe(fresh);
+  const [writer, retry, review] = sample.mock.calls.map(([prompt]) => {
+    expect(prompt).toContain('A hypothetical play is not evidence it happened');
+    return JSON.parse(prompt.split('\n').at(-1)!);
+  });
+  expect(writer.earlierGoal).toEqual(earlierGoal);
+  expect(retry).toEqual(writer);
+  expect(review).toEqual({ record: writer, line: fresh });
+});
+
 it('allows a request for special teams but no guarantee even with a permissive reviewer', async () => {
   const earlierGoal = { date: '2026-10-01', question: 'What are you working on this fall?',
     reply: 'I want to earn a spot on the penalty kill.' };
@@ -260,6 +274,19 @@ it('keeps the earlier override separate from the new choice or an unrelated benc
   }
 });
 
+it('lets a coach who agreed in spring decline today without rewriting that first decision', async () => {
+  const bench = { ...role, event: 'coachRequest', speaker: 'Head coach', history: [], draftConversation: undefined,
+    date: '2028-10-07', facts: { accepted: false, player: 'Pat Bell', incumbent: 'Phil Lake' } };
+  const trial = { ...bench, facts: { ...bench.facts, priorTrialDate: '2028-03-04', priorTrialOpponent: 'the Ducks', priorTrialPlay: 'assist' } };
+  const line = 'I agreed last time. I want Lake tonight.';
+  host(line, 'YES');
+  expect(await withVoiceTime(s => speak(trial, s))).toBe(line);
+  host(line, 'YES');
+  expect(await withVoiceTime(s => speak(bench, s))).toBeUndefined();
+  host('I said no last time. Lake stays in.', 'YES');
+  expect(await withVoiceTime(s => speak(trial, s))).toBeUndefined();
+});
+
 it('lets a player distinguish a kept chance from a later miss against familiar opponents', async () => {
   const second = { ...role, date: '2029-11-23', facts: { ...role.facts, dressed: 5,
     previousPromise: 'kept', previousDressed: 6, previousSeason: '2028-29', gamesBeforeFirstAppearance: 4,
@@ -321,6 +348,22 @@ it.each([
   const sample = host(reply, 'YES');
   expect(await withVoiceTime(s => speak(offer, s))).toBe(ok ? reply : undefined);
   expect(sample).toHaveBeenCalledTimes(ok ? 2 : 1);
+});
+
+it.each(['promise-made', 'promise-broken'] as const)('uses an undated verdict without inventing a year or a tally on %s', async event => {
+  const context = { ...role, event, history: [], facts: { promised: 6, games: 10, previousPromise: 'kept',
+    ...(event === 'promise-made' ? { recentGames: 10, recentDressed: 2 } : { dressed: 3 }) } };
+  for (const claim of ['I played six of ten last time.', 'Last year I played six games.',
+    'You kept your promise last year.', 'You broke your word last time.']) {
+    const sample = host(claim, 'YES');
+    expect(await withVoiceTime(s => speak(context, s)), claim).toBeUndefined();
+    expect(sample).toHaveBeenCalledTimes(1);
+  }
+  const reply = event === 'promise-made' ? 'You came through last time. I got two of the last ten.'
+    : 'You kept your word last time. I got three this time.';
+  const sample = host(reply, 'YES');
+  expect(await withVoiceTime(s => speak(context, s))).toBe(reply);
+  expect(sample.mock.calls[0]![0]).toContain('Only the outcome of that promise is known');
 });
 
 it('keeps recent usage separate from the six games now on offer', async () => {
