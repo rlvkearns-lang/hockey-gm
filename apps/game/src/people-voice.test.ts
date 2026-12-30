@@ -1,5 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { interviewView, isRealProspect, loadFromJson, newLeague, say, saveToJson, type LeagueState } from '@hockey/league';
+import { askCoach, coachOffer, interviewView, interviewVoice, isRealProspect, loadFromJson, makeRookie, newLeague, say, saveToJson, simUntil, type LeagueState } from '@hockey/league';
+import { streamOf } from '@hockey/league/src/growth';
+import { simulateQuick } from '@hockey/sim';
 import { forgetAsked, isRefused } from './ai-voice';
 import { Client } from './client';
 import { privateLines, speak, withVoiceTime } from './people-voice';
@@ -42,6 +44,34 @@ it('writes a new interview answer, carries the words into a follow-up and keeps 
   expect(sample.mock.calls[0]![0]).not.toContain('Return only its number');
 }, 60000);
 
+it('keeps shots faced distinct from saves when a goalie discusses his latest game', async () => {
+  const start = newLeague(FILE, 'VAN', 7, { growth: true, prospects: PROS, talk: true });
+  const st = simUntil(start, simulateQuick, { date: '2026-11-02' });
+  const goalie = st.prospects!.find(p => p.position === 'G' && !p.club && !isRealProspect(p))!;
+  const key = interviewView(st, goalie).choices[0]!.key;
+  const { facts } = interviewVoice(st, goalie.id, key)!;
+  expect(facts.games[0]).toMatchObject({ opponent: 'Moose Jaw', shotsAgainst: 27, goalsAgainst: 4 });
+  for (const line of ['I stopped all 27 shots last game.', 'I had a shutout last game.']) {
+    host(line, 'YES');
+    expect(await withVoiceTime(s => speak(facts, s)), line).toBeUndefined();
+  }
+  const reply = 'I made 23 saves last game. I’d start with the rebounds.';
+  const sample = host(reply, 'YES');
+  expect(await withVoiceTime(s => speak(facts, s))).toBe(reply);
+  expect(sample.mock.calls.map(([input]) => JSON.parse(input.split('\n').at(-1)!))
+    .map(data => (data.record ?? data).games[0].saves)).toEqual([23, 23]);
+  const skater = st.prospects!.find(p => p.position === 'C' && !p.club && !isRealProspect(p))!;
+  const turn = interviewVoice(st, skater.id, interviewView(st, skater).choices[0]!.key)!;
+  const games = [{ date: '2026-10-30', opponent: 'Moose Jaw', away: false, goals: 1, assists: 2, shots: 5, iceTime: '17:10' }];
+  const record = { ...turn.facts, games };
+  host('I had five points last game.', 'YES');
+  expect(await withVoiceTime(s => speak(record, s))).toBeUndefined();
+  host('I had 5 points last game.', 'YES');
+  expect(await withVoiceTime(s => speak(record, s))).toBeUndefined();
+  host('I had 3 points last game.', 'YES');
+  expect(await withVoiceTime(s => speak(record, s))).toBe('I had 3 points last game.');
+}, 60_000);
+
 it('voices a private thread in order once, without sending another conversation or changing the record', async () => {
   const game = new Client({ file: FILE, prospects: PROS });
   const original = exchange();
@@ -70,6 +100,37 @@ it('prevents a changed coach decision, bad totals and invented events from becom
   for (const c of [coach, broken, broken]) expect(await withVoiceTime(s => speak(c, s))).toBeUndefined();
   expect(sample).toHaveBeenCalledTimes(4);
 }, 30000);
+
+it('distinguishes games promised from games played even if the second model approves both counts', async () => {
+  const broken = privateLines(exchange(), who, [2])[0]!.context;
+  expect(broken).toMatchObject({ event: 'promise-broken', facts: { dressed: 3, promised: 6, games: 10 } });
+  for (const line of ['I played six of ten.', 'I played 6 of 10.', 'I dressed for three of six games.']) {
+    host(line, 'YES');
+    expect(await withVoiceTime(s => speak(broken, s)), line).toBeUndefined();
+  }
+  for (const line of ['You said six. I got three.', 'I played 3 of 10. What changed?']) {
+    host(line, 'YES');
+    expect(await withVoiceTime(s => speak(broken, s))).toBe(line);
+  }
+}, 30_000);
+
+it('keeps a real bench refusal when both model calls agree to put the player in', async () => {
+  const st = newLeague(FILE, 'NYI', 7, { growth: true, prospects: PROS, talk: true });
+  const team = st.clubs.find(c => c.id === st.userClub)!;
+  const id = 'p2027-7';
+  const kid = makeRookie(streamOf(st.seed, id, 'reserve'), team.id, 'C', 55, id, st.season);
+  team.players = [...team.players, kid];
+  const games = st.schedule.filter(g => g.home === team.id || g.away === team.id).slice(0, 10).map(g => g.id);
+  st.talk!.roles = [{ id, name: kid.name, team: team.id, season: st.season, date: st.start, games, played: 0, dressed: 0 }];
+  const declined = askCoach(st, id, coachOffer(st, id)!.key);
+  const coach = privateLines(declined, 'coach:NYI')[0]!.context;
+  expect(coach).toMatchObject({ event: 'coachRequest', facts: { player: kid.name, accepted: false } });
+  host("I'll put him in tonight.", 'YES');
+  expect(await withVoiceTime(s => speak(coach, s))).toBeUndefined();
+  const reply = "I'm not putting him in tonight. I like that line together.";
+  host(reply, 'YES');
+  expect(await withVoiceTime(s => speak(coach, s))).toBe(reply);
+}, 30_000);
 
 it('does not retry after refusal, or download an unavailable local model', async () => {
   const c = privateLines(exchange(), who)[0]!.context;

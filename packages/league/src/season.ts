@@ -388,14 +388,22 @@ function careerNews(st: LeagueState, slot: GameSlot, id: string, name: string, c
   const base = st.careerBase?.[id] ?? [0, 0, 0], M = TUNING.careerMarks;
   const sum = (x: number[]) => [base[0]! + x[0]!, base[1]! + x[1]!, (goalie ? base[2]! : base[1]! + base[2]!) + x[2]!];
   const b = sum(before), a = sum(after);
-  const put = (text: string) => pushNews(st, slot.day, { kind: 'milestone', text, club, player: id, game: slot.id });
-  for (const m of marksPassed(b[0]!, a[0]!, { list: M.games })) put(`${name} plays his ${ordinal(m)} game`);
+  const put = (stat: NonNullable<NewsItem['careerMark']>['stat'], target: number, text: string) => {
+    const item: Omit<NewsItem, 'day' | 'date'> = { kind: 'milestone', text, club, player: id, game: slot.id };
+    // Preserve the original news on old saves. A missing opening book is not evidence of zero previous seasons.
+    if (st.careerBase?.[id] && [0, 1, 2].every(i => Number.isSafeInteger(base[i]) && base[i]! >= 0)) {
+      const i = stat === 'games' ? 0 : stat === 'goals' || stat === 'wins' ? 1 : 2;
+      item.careerMark = { stat, target, prior: a[i]! - after[i]!, thisSeason: after[i]! };
+    }
+    pushNews(st, slot.day, item);
+  };
+  for (const m of marksPassed(b[0]!, a[0]!, { list: M.games })) put('games', m, `${name} plays his ${ordinal(m)} game`);
   if (goalie) {
-    for (const m of marksPassed(b[1]!, a[1]!, { every: M.winsEvery, from: M.winsFrom })) put(`${name} wins his ${ordinal(m)} game`);
-    for (const m of marksPassed(b[2]!, a[2]!, { list: M.shutouts })) put(`${name} earns his ${ordinal(m)} shutout`);
+    for (const m of marksPassed(b[1]!, a[1]!, { every: M.winsEvery, from: M.winsFrom })) put('wins', m, `${name} wins his ${ordinal(m)} game`);
+    for (const m of marksPassed(b[2]!, a[2]!, { list: M.shutouts })) put('shutouts', m, `${name} earns his ${ordinal(m)} shutout`);
   } else {
-    for (const m of marksPassed(b[1]!, a[1]!, { every: M.goalsEvery })) put(`${name} scores his ${ordinal(m)} goal`);
-    for (const m of marksPassed(b[2]!, a[2]!, { list: M.points })) put(`${name} reaches ${m.toLocaleString('en-US')} points`);
+    for (const m of marksPassed(b[1]!, a[1]!, { every: M.goalsEvery })) put('goals', m, `${name} scores his ${ordinal(m)} goal`);
+    for (const m of marksPassed(b[2]!, a[2]!, { list: M.points })) put('points', m, `${name} reaches ${m.toLocaleString('en-US')} points`);
   }
 }
 

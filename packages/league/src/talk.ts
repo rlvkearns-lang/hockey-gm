@@ -5,7 +5,7 @@
  */
 import type { RolePromise } from './role-promise';
 import type { InterviewRecord } from './interviews';
-import { clean } from './said';
+import { clean, repeatsReply } from './said';
 import { TUNING } from './tuning';
 import type { Feeling } from './scout-bits';
 import type { Deal, LeagueState } from './types';
@@ -149,8 +149,12 @@ export function keepAi(st: LeagueState, id: number, k: string, text: string): Le
   const i = t.messages.findIndex((m) => m.id === id);
   const m = t.messages[i];
   if (m === undefined || m.k === undefined || m.k !== k || m.ai !== undefined) return st;
-  if (m.kind === 'role' && (!m.voice || m.from !== 'them' || m.read || !k.startsWith('private|')
-    || c.length < 5 || c === m.text || t.messages.some(other => other.kind === 'role' && other.ai === c))) return st;
+  if (m.kind === 'role') {
+    if (!m.voice || m.from !== 'them' || m.read || k !== privateVoiceKey(st, m)
+      || c.length < 5 || !/\p{L}/u.test(c) || /[<>{}]/.test(c)) return st;
+    const repeats = repeatsReply(c);
+    if (repeats(m.text) || t.messages.some(other => other.kind === 'role' && other.ai && repeats(other.ai))) return st;
+  }
   const messages = t.messages.slice();
   messages[i] = { ...m, ai: c };
   return { ...st, talk: { ...t, messages } };

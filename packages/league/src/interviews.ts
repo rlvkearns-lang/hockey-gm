@@ -4,7 +4,7 @@ import { draftYear } from './draft';
 import { gameOf } from './games';
 import { attrValues, makeupOf, personalityOf } from './makeup';
 import { isRealProspect } from './prospects';
-import { clean, SAID_MAX } from './said';
+import { clean, repeatsReply, SAID_MAX } from './said';
 import { INTERVIEW_CAP, todayOf } from './talk';
 import type { LeagueState, Prospect } from './types';
 import { hashString } from './util';
@@ -850,13 +850,11 @@ function freshReply(st: LeagueState, text: string): string | undefined {
   if (typeof text !== 'string' || text.length > SAID_MAX || /[<>\u0000-\u0008\u000e-\u001f]/.test(text)) return;
   const reply = clean(text);
   if (!/\p{L}/u.test(reply)) return;
-  const normalize = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-  const whole = normalize(reply);
-  const parts = new Set(reply.split(/(?<=[.?!]) /).map(normalize).filter(part => part.length >= 25));
+  const repeats = repeatsReply(reply);
   for (const record of st.talk?.interviews ?? []) {
     if (record.team !== st.userClub) continue;
     for (const previous of record.turns) {
-      if (whole === normalize(previous.reply) || previous.reply.split(/(?<=[.?!]) /).some(s => parts.has(normalize(s)))) return;
+      if (repeats(previous.reply)) return;
     }
   }
   return reply;

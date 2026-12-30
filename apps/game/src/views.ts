@@ -2,7 +2,7 @@
  * View-model builders: plain functions from a LeagueState to what one page shows (see protocol.ts). Run in the worker,
  * so the main thread only ever receives these trimmed, named, structured-clone-safe objects.
  */
-import { injuryFor, deadlineDay, unreadCount, goalieTotals, lotteryShown, marketProblems, offersNow, skaterTotals, standings, tradeOpen, userGameAhead, type GameSlot, type GoalieTotal, type Injury, type LeaguePlayer, type LeagueState, type NewsItem, type NamedStop, type OffseasonPlayer, type SkaterTotal } from '@hockey/league';
+import { injuryFor, deadlineDay, unreadCount, goalieTotals, lotteryShown, marketProblems, offersNow, skaterTotals, standings, tradeOpen, userGameAhead, type CareersFile, type GameSlot, type GoalieTotal, type Injury, type LeaguePlayer, type LeagueState, type NewsItem, type NamedStop, type OffseasonPlayer, type SkaterTotal } from '@hockey/league';
 import { todayOf } from './today';
 import type { SimResult } from '@hockey/sim';
 import { penaltyItem } from './penalty-words';
@@ -529,9 +529,9 @@ export function boxView(st: LeagueState, id: string): BoxView {
 }
 
 /** The top bar's tickers: the user's team's next seven days (today first), and the social posts. */
-export function tickersView(st: LeagueState): TickersView {
+export function tickersView(st: LeagueState, careers?: CareersFile): TickersView {
   const sum = summary(st);
-  const posts = socialPosts(st, 20);
+  const posts = socialPosts(st, 20, careers);
   // The summer, the end of the season and a team that is out of the playoffs have no days to show.
   const none = sum.phase === 'offseason' || sum.phase === 'done' || (sum.phase === 'playoffs' && !sum.userAlive);
   if (none) return { days: [], posts };

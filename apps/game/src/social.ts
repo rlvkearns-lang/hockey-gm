@@ -4,8 +4,9 @@
  * it; it never puts words in a real person's mouth. Which account speaks, and which of its wordings, comes from a seeded
  * stream on the item's id and the save's seed. A few draft-night predictions stay on the record across seasons.
  */
-import { draftYear, isRealProspect, publicRank, type LeagueState, type NewsItem } from '@hockey/league';
+import { careerBaseFrom, draftYear, isRealProspect, publicRank, TUNING, type CareersFile, type GameSlot, type LeagueState, type NewsItem } from '@hockey/league';
 import { listOf } from '@hockey/league/src/trade';
+import { gamesOf } from '@hockey/league/src/potential';
 import { addDays, splitClub } from './format';
 import { fightCount } from './penalty-words';
 import type { SocialPost } from './protocol';
@@ -295,7 +296,67 @@ function publicTrades(st: LeagueState): Map<string, Ev | null> {
   return index;
 }
 
-function events(st: LeagueState): Ev[] {
+// A career total can cross a mark without finishing exactly on it. Check
+// the saved crossing against the night's sheet and the archived lines.
+function milestone(st: LeagueState, n: NewsItem, slot: GameSlot | undefined, real?: CareersFile): string | undefined {
+  if (n.careerMark === undefined) {
+    // Older news shares the same wording for season and career wins.
+    // Never read the leading 1 of "1,000th" as a season count.
+    const win = /wins his (\d{1,2})th game$/.exec(n.text);
+    if (win) return win[1] + ' wins this season';
+    const scoring = /reaches ((\d+) (goals|points))$/.exec(n.text);
+    if (scoring && TUNING.milestones[scoring[3] === 'goals' ? 'goals' : 'points'].some(x => x === Number(scoring[2]))) return scoring[1];
+    return;
+  }
+  const id = n.player;
+  if (!id || !slot || slot.round !== undefined || slot.day !== n.day || slot.date !== n.date || !n.careerMark) return;
+  const box = st.results[slot.id], base = st.careerBase?.[id];
+  if (!box || box.trimmed || !base) return;
+  const { stat, target, prior, thisSeason } = n.careerMark;
+  if (![prior, thisSeason, target].every(x => Number.isSafeInteger(x) && x >= 0)) return;
+  const player = st.clubs.flatMap(c => c.players).find(p => p.id === id);
+  if (!player || (player.real && !real?.players[id]?.r.length)) return;
+  const archived = careerBaseFrom([{ players: [player] }], real, st.careers)[id]!;
+  if (archived.some((v, i) => v !== base[i])) return;
+  // A migrated save may have credited appearances but lost the scoring
+  // lines. gamesBefore includes playoff games, which never count here.
+  const sim = st.careers?.[id];
+  const recorded = [...(sim?.r ?? []), ...(sim?.p ?? [])].reduce((sum, l) => sum + l[2], 0);
+  // The archive closes on opening the summer, gamesBefore on closing it.
+  const between = st.offseason && (st.market ? st.market.step !== 'done' : st.draft && !st.draft.done);
+  const credited = between ? gamesOf(player, st.stats, st.gamesBefore[id]) : st.gamesBefore[id] ?? 0;
+  if (credited - (player.real?.gp ?? 0) > recorded) return;
+  const sheet = box.result, book = st.stats.regular;
+  let opening: number, now: number, delta: number;
+  if (player.position === 'G') {
+    const line = sheet.goalies.find(g => g.id === id && slot[g.side] === n.club), row = book.goalies[id];
+    if (!line || !row) return;
+    if (stat === 'wins') {
+      if (line.decision !== 'W' || sheet.winner !== line.side) return;
+      opening = base[1]!; now = row.w; delta = 1;
+    } else if (stat === 'shutouts' && line.shutout) {
+      opening = base[2]!; now = row.so; delta = 1;
+    } else if (stat === 'games') {
+      opening = base[0]!; now = row.gp; delta = 1;
+    } else return;
+  } else {
+    const line = sheet.skaters.find(s => s.id === id && slot[s.side] === n.club), row = book.skaters[id];
+    if (!line || !row) return;
+    if (stat === 'goals') {
+      opening = base[1]!; now = row.g; delta = line.goals;
+    } else if (stat === 'points') {
+      opening = base[1]! + base[2]!; now = row.g + row.a; delta = line.goals + line.assists;
+    } else if (stat === 'games') {
+      opening = base[0]!; now = row.gp; delta = 1;
+    } else return;
+  }
+  // openSummer already folded this year's regular book into careerBase.
+  if (opening !== prior + (st.offseason ? now : 0) || now < thisSeason || delta > thisSeason) return;
+  const total = prior + thisSeason;
+  if (total - delta < target && target <= total) return target.toLocaleString('en-US') + ' career ' + stat;
+}
+
+function events(st: LeagueState, real?: CareersFile): Ev[] {
   const me = st.userClub;
   const nick = new Map(st.clubs.map((c) => [c.id, splitClub(c.name).nick]));
   const nickOf = (id: string) => nick.get(id) ?? id;
@@ -461,7 +522,7 @@ function events(st: LeagueState): Ev[] {
       case 'milestone': {
         const p = find(n.player);
         if (!mine || p === undefined) break;
-        const f = /reaches (\d+ (?:goals|points))/.exec(n.text)?.[1] ?? (/wins his (\d+)/.exec(n.text) !== null ? `${/wins his (\d+)/.exec(n.text)![1]} wins this season` : undefined);
+        const f = milestone(st, n, slots.get(n.game ?? ''), real);
         if (f !== undefined) out.push({ id: `milestone:${n.game}:${n.player}:${f}`, kind: 'milestone', ...base, ctx: { p: p.name, f, t } });
         break;
       }
@@ -483,13 +544,13 @@ function events(st: LeagueState): Ev[] {
 }
 
 /** Posts for the social ticker, newest first, at most `limit`; at most one in three is about another team outside the draft. */
-export function socialPosts(st: LeagueState, limit: number): SocialPost[] {
+export function socialPosts(st: LeagueState, limit: number, real?: CareersFile): SocialPost[] {
   const posts: SocialPost[] = [];
   const seen = new Set<string>();
   const takes = new Map(st.publicPicks?.map(t => [`pick:${t.year}:${t.overall}`, t]));
   const again = lookBack(st);
   let other = 0;
-  for (const e of events(st)) {
+  for (const e of events(st, real)) {
     if (seen.has(e.id)) continue;
     if (!e.mine && e.open !== true && (other + 1) * 3 > posts.length + 1) continue;
     const original = takes.get(e.id);
