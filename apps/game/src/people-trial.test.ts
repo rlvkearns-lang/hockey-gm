@@ -55,6 +55,9 @@ it('keeps the rookie and coach on their own side of a trial even when both threa
       team(s).locks = { [lockKey('forwards', 3, 1)]: p.id };
     }
     s = simUntil(reload(s), simulateQuick, 'nextUserGame');
+    const first = s.results[opener.id]!;
+    if (first.trimmed) throw new Error('Missing opener');
+    const shift = first.result.skaters.find(q => q.id === p.id);
     team(s).locks = {};
     team(s).scratches = [p.id];
     for (let i = 1; i < 10; i++) s = simUntil(s, simulateQuick, 'nextUserGame');
@@ -72,7 +75,18 @@ it('keeps the rookie and coach on their own side of a trial even when both threa
     if (choice === 'skip') expect(bench).toEqual([]);
     else expect(bench[0]).toMatchObject({ event: 'coachRequest', date: '2028-03-02',
       facts: { gameDate: '2028-03-04', accepted: choice === 'accept' } });
-    if (choice === 'override') expect(bench[1]).toMatchObject({ event: 'coachOverride', date: '2028-03-04' });
+    if (choice === 'override') {
+      expect(bench[1]).toMatchObject({ event: 'coachOverride', date: '2028-03-04' });
+      expect(shift!.toi).toBeGreaterThan(0);
+      const seconds = Math.round(shift!.toi);
+      expect(bench[1]!.facts.iceTime).toBe(Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0'));
+      for (const key of ['shots', 'goals', 'assists', 'giveaways', 'takeaways'] as const) {
+        expect(bench[1]!.facts[key]).toBe(shift![key]);
+        expect(bench[0]!.facts).not.toHaveProperty(key);
+      }
+      expect(bench[1]!.facts).not.toHaveProperty('play');
+      expect(rookie[1]!.facts).not.toHaveProperty('incumbentPlayed');
+    }
     if (choice === 'respect') expect(bench).toHaveLength(1);
     expect(JSON.stringify(bench)).not.toContain(rookie[0]!.draftConversation!.reply);
     for (const m of s.talk!.messages) {

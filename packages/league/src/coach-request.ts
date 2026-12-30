@@ -363,10 +363,19 @@ export function reviewTrial(st: LeagueState, role: RolePromise, watch?: TrialWat
     const picked = team.lines?.[group][index]?.[spot] === role.id ||
       team.locks?.[lockKey(group, index, spot)] === role.id;
     if (!picked || coachSetup(team, { gameSeed: 0, backToBack: false }).lines[group][index]?.[spot] !== role.id) return st;
+    // The coach saw the game even when he didn't choose the lineup. Keep
+    // the evidence with this reply before boxes are trimmed or IDs reused.
+    // A different spot is possible. Absence from the box is not a scratch.
+    const other = box.result.skaters.filter(p => p.id === request.out);
+    const alsoPlayed = other.length === 1 && other[0]!.side === line.side && other[0]!.toi > 0;
     const response = say(st, { who, from: 'them', kind: 'role', prospect: { id: role.id, name: role.name },
       voice: {
-        event: 'coachOverride', facts: { player: role.name, incumbent: incumbent.name, opponent, requestedPosition: kid.position },
-        intent: 'Object to the GM giving the player that spot after you declined. Ask for clarity on who chooses the lineup. The incumbent may have played elsewhere.',
+        event: 'coachOverride', facts: {
+          player: role.name, incumbent: incumbent.name, opponent, requestedPosition: kid.position,
+          iceTime: iceTime(line.toi), shots: line.shots, goals: line.goals, assists: line.assists,
+          giveaways: line.giveaways, takeaways: line.takeaways, ...(alsoPlayed && { incumbentPlayed: true }),
+        },
+        intent: 'Respond to the GM taking the spot out of your hands. You can give the player credit and still question who picks the lineup.',
       },
       text: `You asked me about ${role.name} and I said I wanted ${incumbent.name} in that spot against ${opponent}. If you’re picking the lineup, I’d like to know that up front.` });
     return remember(response, who, { what: 'overruled', about: role.id, weight: -0.3 });

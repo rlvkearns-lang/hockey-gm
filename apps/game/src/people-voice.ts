@@ -49,13 +49,13 @@ const fields = new Map<string, string[]>([
   ['coachRequest', ['player', 'incumbent', 'opponent', 'gameDate', 'unit', 'accepted', 'requestedPosition', 'incumbentPosition',
     'priorTrialDate', 'priorTrialOpponent', 'priorTrialPlay', 'priorOverrideDate', 'priorOverrideOpponent', 'priorRefusalDate',
     'recentFiveOnFiveAttemptsFor', 'recentFiveOnFiveAttemptsAgainst', 'recentFiveOnFiveGames', 'recentFiveOnFiveTOI', 'priorBenchExperience']],
-  ['coachOverride', ['player', 'incumbent', 'opponent', 'requestedPosition']],
+  ['coachOverride', ['player', 'incumbent', 'opponent', 'requestedPosition', 'iceTime', 'shots', 'goals', 'assists', 'giveaways', 'takeaways', 'incumbentPlayed']],
   ['coachReview', ['player', 'opponent', 'play', 'iceTime', 'shots', 'goals', 'assists', 'giveaways', 'takeaways', 'shooter', 'situation']],
   ['filmInvite', ['rookie', 'veteran', 'position', 'gamesTogetherAtFiveOnFive', 'accepted']],
   ['filmReview', [...film, 'reviewedTogether', 'attemptsTogetherThatNight', 'topic']],
   ['filmFollowup', [...film, 'reviewedOn', 'gamesTogetherBefore', 'attemptsBefore', 'gamesTogetherSince', 'attemptsSince', 'attemptsPerTenMinutesBefore', 'attemptsPerTenMinutesSince']],
 ]);
-const flags = new Set(['recentPlayedLast', 'playedLast', 'playedOpener', 'accepted', 'reviewedTogether']);
+const flags = new Set(['recentPlayedLast', 'playedLast', 'playedOpener', 'accepted', 'reviewedTogether', 'incumbentPlayed']);
 const labels = new Set(['previousSeason', 'interveningSeason', 'unfinishedSeason', 'openingOpponent', 'priorTrialDate', 'priorTrialOpponent', 'priorTrialPlay',
   'priorOverrideDate', 'priorOverrideOpponent', 'priorRefusalDate', 'openingDate', 'lastAppearanceDate', 'gameDate',
   'reviewedOn', 'iceTime', 'recentFiveOnFiveTOI', 'opponent', 'recentLastDate', 'recentLastOpponent', 'lastAppearanceOpponent', 'lastAppearanceTOI', 'partner', 'player', 'incumbent',
@@ -157,6 +157,15 @@ function moment(st: LeagueState, m: Message): Moment | undefined {
     selected[key] = v;
   }
   if (!Object.keys(selected).length || !consistentRecall(selected, m.date)) return;
+  if (event === 'coachOverride') {
+    // Older objections recorded the lineup dispute without a box score.
+    const { iceTime, shots, goals, assists, giveaways, takeaways, incumbentPlayed } = selected;
+    const counts = [shots, goals, assists, giveaways, takeaways];
+    if ([...counts, iceTime, incumbentPlayed].some(v => v !== undefined)
+      && (!words(iceTime) || !/^\d{1,3}:[0-5]\d$/.test(iceTime) || /^0+:00$/.test(iceTime)
+        || counts.some(n => typeof n !== 'number' || !Number.isSafeInteger(n) || n < 0)
+        || Number(goals) > Number(shots) || incumbentPlayed === false)) return;
+  }
   // The saved turn must already have known about the return. A subsequent
   // trade can't turn an unread offer into a conversation about coming back.
   if (event.startsWith('promise-') && facts.returnedSincePromise === true && selected.previousSeason) {
@@ -240,6 +249,16 @@ function recalledTrial(st: LeagueState, messages: Message[], current: Message, f
   const prior = { review, details: voice.event === 'coachReview' ? trialDetails(voice.facts) : {} };
   if (!answer || answer.voice?.facts.gameDate !== night || answer.date < addDays(current.date, -TUNING.talk.fade.halfDays)
     || (voice.event === 'coachOverride' && answer.date !== facts.priorRefusalDate)) return prior;
+  if (voice.event === 'coachOverride' && voice.facts.iceTime && moment(st, answer)) {
+    // The disputed player's own sheet can inform a future answer, even
+    // if the coach picks a different regular this time. Don't transfer
+    // the old regular's appearance to the new one.
+    const f = voice.facts;
+    return { review, answer, details: {
+      priorOverrideIceTime: f.iceTime!, priorOverrideGoals: f.goals!, priorOverrideAssists: f.assists!,
+      priorOverrideShots: f.shots!, priorOverrideGiveaways: f.giveaways!, priorOverrideTakeaways: f.takeaways!,
+    } };
+  }
   return { ...prior, answer };
 }
 
@@ -367,7 +386,17 @@ export function privateLines(st: LeagueState, thread?: string, skip: readonly nu
       if (coach) {
         if (voice.event !== 'coachRequest') return false;
         if (prior.event === 'coachRequest') return reply === m || reply === decision;
-        return reply === trial?.review;
+        if (reply !== trial?.review) return false;
+        // A generated postgame reply can quote a cancelled plan from
+        // its paired request. Do not re-export that quote after a log
+        // is lost. The actual decision remains in the bench memory.
+        if (reply.ai) {
+          const ask = trial?.answer;
+          if (!ask) return false;
+          const request = moment(st, ask);
+          if (!request || (ask.voice?.facts.priorPlanDate !== undefined && !recalledPlan(st, ask, request))) return false;
+        }
+        return true;
       }
       return true;
     });
@@ -424,10 +453,13 @@ function privateDirection({ event, facts }: Moment): string {
   switch (event) {
     case 'coachRequest': return 'Say who gets the spot for this game. Attempts are for the existing unit. General bench experience is for tone alone. You do not know what the GM told a player.'
       + (facts.gameDate ? ' The decision is for gameDate. Compare it to date before referring to tonight.' : ' Do not assume the game is tonight.')
-      + (facts.priorOverrideDate ? ' You declined a request for this player. On priorOverrideDate the GM put him in that spot anyway. The refusal may have been earlier. You cannot infer who sat or how he played.'
+      + (facts.priorOverrideDate ? ' You declined a request for this player. On priorOverrideDate the GM put him in that spot anyway. The refusal may have been earlier. You cannot infer who sat.'
+        + (facts.priorOverrideIceTime ? ' You can weigh how he played separately from how he got the opportunity.' : ' No performance evidence is available from that game.')
         : facts.priorTrialDate ? ' You agreed to that earlier trial. priorTrialDate is the game, which may be later than the request. Use only priorTrial fields for that play. Never borrow numbers from the current unit or infer the result of a game. Your current decision applies only to this game.'
           : ' No specific earlier trial is on record for this player.');
-    case 'coachOverride': return 'You declined. The GM put the reserve in that spot anyway. You do not know from that alone if the incumbent sat out.';
+    case 'coachOverride': return 'You declined this request. The GM put the player in that spot anyway. Decide what bothers you about sharing the bench. You do not know what the GM told the player.'
+      + (facts.iceTime ? ' The numbers belong only to the requested player in this game. You can give him credit and still disagree with the decision.' : ' You have no performance evidence.')
+      + (facts.incumbentPlayed ? ' The regular also played. His role and performance are unknown.' : ' You do not know if the regular played.');
     case 'coachReview': return 'You agreed to the GM’s request and gave the player this game. It just ended on the date of this reply. The earlier conversation predates this game. Use only the current sheet for tonight’s numbers. React to the trial you saw. Separate what happened from what you think it means. One night does not settle the next lineup.';
     case 'promise-made': return 'React to the offer of a run. You do not know the lineup. Nobody guaranteed a particular game.'
       + (facts.gameDate ? ' The team next plays on gameDate. You are speaking on date, even if the GM reads this later.'
@@ -461,6 +493,8 @@ export function peoplePrompt(context: Context): string {
 function memoryDirection(context: Context) {
   if (!('event' in context)) return [];
   const cues: string[] = [];
+  if (context.event === 'coachOverride') cues.push('The GM overruled your refusal in this game only. No promise or scratch is known. Only iceTime supports discussing the player’s performance. Only incumbentPlayed confirms the regular also played.');
+  if (context.facts.priorOverrideDate) cues.push('Only priorOverride fields describe the requested player in that game. Today’s unit, regular and decision are separate. The coach did not agree to that earlier swap.');
   if (context.facts.priorPlanDate) {
     const moved = context.facts.priorPlanMoved === 'player' ? 'the requested player' : 'the skater he was going to replace';
     if (context.event !== 'coachRequest') cues.push('Only the current game is being reviewed. No play or stat from it belongs to the cancelled plan, even against the same opponent.');
@@ -633,16 +667,51 @@ function misplacedTrial(text: string, facts: Moment['facts']) {
   return false;
 }
 
+// Distinguish a coach's approval of a cancelled swap from the GM's
+// decision tonight. The sheet covers only the requested player's stats.
+function unsupportedOverride(line: string, facts: Moment['facts'], recalled = false) {
+  const named = (value: unknown) => words(value) ? value.toLowerCase().replace(/’/g, "'").replace('st. louis', 'st louis') : '';
+  const regular = named(facts.incumbent), player = named(facts.player);
+  const surname = regular.split(' ').at(-1)!;
+  const oldOpponent = named(facts.priorPlanOpponent), opponent = named(recalled ? facts.priorOverrideOpponent : facts.opponent);
+  const stat = (key: string) => facts[recalled ? 'priorOverride' + key[0]!.toUpperCase() + key.slice(1) : key];
+  // Giving a player a shot is a selection, not a shot on goal.
+  const normalized = line.replace(/st\. louis/g, 'st louis').replace(/\b(giv(?:e|ing)|gave) ([\p{L}' -]{1,40}) a shot\b/gu, '$1 $2 a chance');
+  for (const clause of withCounts(normalized).split(/[.!?;]|\b(?:and|but|then we)\b/)) {
+    const namedTeam = clause.match(/\bagainst (?:the )?([\p{L}-]+)/u)?.[1];
+    const earlier = /\b(?:last time|back then|that night|last season|last spring)\b/.test(clause)
+      || (namedTeam && oldOpponent.split(' ').includes(namedTeam) && !opponent.split(' ').includes(namedTeam));
+    if (!recalled && /\bi (?:approved|agreed|signed off|said yes)\b|\b(?:was|it's) my (?:choice|call|decision)\b/.test(clause)
+      && (!facts.priorPlanDate || !earlier || /\btonight\b/.test(clause))) return true;
+    if ((/\b(?:overruled me|went over my head)\b/.test(clause) || (!recalled && /\b(?:refused|declined|said no)\b/.test(clause)))
+      && ((!recalled && earlier) || /\bagain\b/.test(clause) || (namedTeam && !opponent.split(' ').includes(namedTeam)))) return true;
+    if (/\b(?:sat|scratched|benched|didn't dress|didn't play)\b/.test(clause)) return true;
+    const aboutRegular = regular && (clause.includes(regular) || (surname !== player.split(' ').at(-1)
+      && clause.split(/[^\p{L}'-]+/u).includes(surname)));
+    if (/\b(?:played|dressed|struggled)\b/.test(clause) && !(aboutRegular ? facts.incumbentPlayed : stat('iceTime'))) return true;
+    for (const time of clause.matchAll(/\b\d{1,3}:\d\d\b/g)) {
+      if (aboutRegular || time[0] !== stat('iceTime')) return true;
+    }
+    if (recalled && /\b(?:played|dressed|struggled|scored|goals?|assists?|giveaways?|takeaways?|shots?)\b/.test(clause)
+      && (/\b(?:tonight|today)\b/.test(clause) || (namedTeam && !opponent.split(' ').includes(namedTeam)))) return true;
+    if (/\bscored\b/.test(clause) && (aboutRegular || !stat('goals'))) return true;
+    for (const claim of clause.matchAll(/\b(?:(\d+|an?|no) )?(shots?|giveaways?|takeaways?|goals?|assists?)\b/g)) {
+      const actual = stat(claim[2]!.replace(/s$/, '') + 's');
+      const n = claim[1] === 'no' ? 0 : Number(claim[1] ?? NaN);
+      if (aboutRegular || (Number.isFinite(n) ? actual !== n : !actual)) return true;
+    }
+  }
+  return false;
+}
+
 // A number can be present in the record and still belong to a different
 // claim. Keep the coach's choice and the dressing count authoritative even
 // when a writer and its reviewer make the same mistake.
 function contradictsDecision(text: string, { event, facts, date, history, priorUsage, silentKept }: PrivateFacts): boolean {
   const line = text.toLowerCase().replace(/’/g, "'");
-  if (event.startsWith('coach') && unsupportedCoachTrade(line, facts)) return true;
+  if (event.startsWith('coach') && (unsupportedCoachTrade(line, facts) || /\b(?:promise[ds]?|guaranteed)\b/.test(line))) return true;
   if ((event === 'coachReview' || event === 'coachOverride') && misplacedTrial(text, facts)) return true;
-  if (event === 'coachOverride') {
-    return /\bi (?:approved|agreed to|signed off on) (?:that|the|this|your) (?:move|change|swap|request)\b|\b(?:was|it's) my (?:call|decision)\b/.test(line);
-  }
+  if (event === 'coachOverride') return unsupportedOverride(line, facts);
   if (event === 'coachReview') {
     // A question yesterday can be true even when the trial was today.
     for (const clause of line.split(/[.!?;]|\b(?:but|and|then)\b/)) {
@@ -659,7 +728,8 @@ function contradictsDecision(text: string, { event, facts, date, history, priorU
     return /\bi (?:refused|declined|turned down) (?:that|the|this|your) (?:move|change|swap|request)\b|\byou (?:overruled me|went over my head)\b/.test(line);
   }
   if (event === 'coachRequest') {
-    for (const m of withCounts(line).matchAll(/\b(?:his|those|he had|he recorded|he finished with) (\d+) (giveaways?|goals?|assists?)\b/g)) {
+    if (facts.priorOverrideDate && unsupportedOverride(line, facts, true)) return true;
+    if (!facts.priorOverrideDate) for (const m of withCounts(line).matchAll(/\b(?:his|those|he had|he recorded|he finished with) (\d+) (giveaways?|goals?|assists?)\b/g)) {
       const count = m[2]!.startsWith('goal') ? facts.priorTrialGoals
         : m[2]!.startsWith('assist') ? facts.priorTrialAssists : facts.priorTrialGiveaways;
       if (count !== Number(m[1])) return true;

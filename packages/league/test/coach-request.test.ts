@@ -212,6 +212,12 @@ it('remembers a GM overruling a refusal once, only under shared control and afte
     expect(overruled(played)[0]!.weight).toBeLessThan(0);
     expect(overruled(next(reload(played)))).toEqual(overruled(played));
     expect(trialMemos(played)).toHaveLength(0);
+    const helper = reload(trial(shared, { assists: 1, toi: 601 }));
+    expect(replies(helper).at(-1)?.voice).toMatchObject({
+      event: 'coachOverride', facts: { assists: 1, iceTime: '10:01' },
+    });
+    expect(overruled(helper)).toEqual(overruled(played));
+    expect(trialMemos(helper)).toHaveLength(0);
     const manual = next(reload(manage(shared, { lineControl: 'manual' })));
     expect(role(manual).dressed).toBe(1);
     expect(overruled(manual)).toHaveLength(0);
