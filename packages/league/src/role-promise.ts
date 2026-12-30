@@ -11,6 +11,8 @@ import { remember, say, todayOf } from './talk';
 import type { GameSlot, LeagueState } from './types';
 
 export type RolePromise = {
+  /** How this player knew this GM at the time. No transcript or other team. */
+  previousPromise?: 'kept' | 'broken';
   coach?: CoachRequest;
   /** Only the partner named by the rookie. No suggestion is inferred on load. */
   partner?: {
@@ -77,6 +79,8 @@ export function promiseRole(st: LeagueState, id: string, key: string): LeagueSta
   if (!st.talk || !offer || key !== offer.key) return st;
   const { games, player, limited, dressed, total } = offer;
   const role: RolePromise = { id, name: player.name, team: st.userClub, season: st.season, date: todayOf(st), games, played: 0, dressed: 0 };
+  const prior = previousPromise(st, role);
+  if (prior) role.previousPromise = prior;
   const roles = [...(st.talk.roles ?? []), role];
   const who = 'player:' + id, prospect = { id, name: role.name };
   const proposed = say({ ...st, talk: { ...st.talk, roles } }, { from: 'me', who, prospect, kind: 'role', text: label });
@@ -90,7 +94,7 @@ export function promiseRole(st: LeagueState, id: string, key: string): LeagueSta
   const reaction = promiseReaction(st, role);
   return say(proposed, { from: 'them', who, prospect, kind: 'role', text, voice: {
     event: 'promise-made',
-    facts: { opponent, promised: 6, games: 10, ...(limited ? { recentGames: total, recentDressed: dressed } : {}) },
+    facts: { opponent, promised: 6, games: 10, ...(prior && { previousPromise: prior }), ...(limited ? { recentGames: total, recentDressed: dressed } : {}) },
     intent: reaction.feeling + '. ' + reaction.concern,
   } });
 }
@@ -106,11 +110,24 @@ export function roleStatus(st: LeagueState, id: string): string | undefined {
 // Only promises he heard here before this one. A future season or a
 // subsequent negotiation must not rewrite the reasons for an older reply.
 function previousPromise(st: LeagueState, r: RolePromise) {
-  return st.talk?.roles?.filter(old => {
+  if (r.previousPromise === 'kept' || r.previousPromise === 'broken') return r.previousPromise;
+  const verdict = st.talk?.roles?.filter(old => {
     const gap = firstYear(r.season) - firstYear(old.season);
     return old.team === r.team && old.id === r.id && gap > 0 && gap <= 3
       && (old.outcome === 'kept' || old.outcome === 'broken');
   }).at(-1)?.outcome;
+  return verdict === 'kept' || verdict === 'broken' ? verdict : undefined;
+}
+
+/** Older saves computed the reaction from two full records. Capture just the
+ * earlier verdict while both are still known. Otherwise routine pruning can
+ * shorten a second disappointment or even revive a forgiven one. */
+export function carryRoles(st: LeagueState, year: number): RolePromise[] {
+  return (st.talk?.roles ?? []).filter(r => year - firstYear(r.season) < 4).map(r => {
+    if (r.previousPromise || r.outcome === 'excused' || r.outcome === 'traded') return r;
+    const prior = previousPromise(st, r);
+    return prior ? { ...r, previousPromise: prior } : r;
+  });
 }
 
 /** A private motive for the writer and the consequences for the game. The
@@ -265,7 +282,8 @@ function respond(st: LeagueState, r: RolePromise): LeagueState {
     : r.dressed === 0 ? `I was still out against the ${opponent}. I sat all ten since we talked. You said I’d get at least six. What changed?`
       : played ? `Even counting the ${opponent} game, I only got ${r.dressed}. I thought we’d agreed on six.`
         : `I sat against the ${opponent}. That left me at ${r.dressed} out of ten. What changed?`;
-  const facts = { opponent, promised: 6, games: r.played, dressed: r.dressed, playedLast: !!played,
+  const prior = previousPromise(st, r);
+  const facts = { opponent, promised: 6, ...(prior && { previousPromise: prior }), games: r.played, dressed: r.dressed, playedLast: !!played,
     ...lastAppearance(st, r), ...(partner ? { partner: partner.name, shared: partner.games } : {}) };
   const request = !partner ? '' : me.team > me.ego ? '. Wants to stay with that partner' : '. Wants to review their shifts together';
   const reply = say(out, { who, from: 'them', prospect, kind: 'role', text, voice: {

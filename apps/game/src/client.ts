@@ -52,6 +52,7 @@ export class Client {
   private local: ((m: ToWorker) => void) | null = null;
   private next = 1;
   private career = 0;
+  private voiceSession = new AbortController();
   private writing = new Map<string, Promise<boolean>>();
   private pending = new Map<number, Pending>();
   private heard = false;
@@ -128,6 +129,10 @@ export class Client {
 
   private game(req: Request): Promise<Summary> {
     this.career++;
+    // Discard pending permission, writing and verification work together.
+    // A late first draft must not send the old record again from another save.
+    this.voiceSession.abort();
+    this.voiceSession = new AbortController();
     this.writing.clear();
     this.opts.onGameSent?.();
     forgetTradeDraft(); // a new game or a load: the deal the GM was building belonged to the one before
@@ -150,7 +155,7 @@ export class Client {
       const turn = await this.send<InterviewVoice | undefined>({ type: 'interviewVoice', prospect, key });
       if (career !== this.career) throw new Error('Game changed');
       if (turn) {
-        const text = await withVoiceTime(signal => speak(turn.facts, signal));
+        const text = await withVoiceTime(signal => speak(turn.facts, signal), this.voiceSession.signal);
         if (career !== this.career) throw new Error('Game changed');
         if (text) return this.send({ type: 'interview', prospect, key, generated: { k: turn.k, text } });
       }
@@ -202,7 +207,9 @@ export class Client {
         const results = await Promise.all(batch.map(line => {
           const prior = this.writing.get(line.k);
           if (prior) return prior;
-          const task = speak(line.context, signal).then(async text => {
+          // A host can ignore cancellation. Settle the shared task too, so
+          // returning to the thread cannot wait on the same timed-out call.
+          const task = withVoiceTime(turn => speak(line.context, turn), signal).then(async text => {
             if (!text || signal.aborted || career !== this.career) return false;
             const { kept } = await this.talkAi(line.msg, line.k, text);
             if (kept) changed = true;
@@ -214,7 +221,7 @@ export class Client {
         for (const line of batch) skip.push(line.msg);
         if (!results.some(Boolean) && !canSpeak()) return;
       }
-    });
+    }, this.voiceSession.signal);
     if (career !== this.career) throw new Error('Game changed');
     if (changed) this.opts.onVoice?.();
   }

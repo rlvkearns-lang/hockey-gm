@@ -1,4 +1,5 @@
 /** Saving and loading: a save is `JSON.stringify` of the state. */
+import { addDays } from './util';
 import { habitLineOf, makeDev, ownHabits } from './growth';
 import { initialGames, shownFor } from './potential';
 import { SKATER_ATTRS } from '@hockey/engine';
@@ -17,6 +18,52 @@ export function saveToJson(state: LeagueState): string {
 }
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
+
+/** Legacy cases predate the team marker. A head-to-head appears on both
+ * schedules, so only a dated chain of completed player moves can settle it.
+ * Work on parsed JSON only. Never infer the side from today's roster, a name,
+ * the trade block or the relative order of events on the same game day. */
+function recoverSharedAbsences(st: LeagueState, slots: Map<string, GameSlot>) {
+  const deals = st.trade?.done;
+  if (!st.health || !Array.isArray(deals) || !deals.length) return;
+  const moves = new Map<string, { day: number; from: string; to: string }[]>();
+  for (const d of deals) {
+    if (!d || d.season !== st.season) continue;
+    if (d.step === undefined) return;
+    if (d.step !== 'season') continue;
+    if (!Number.isSafeInteger(d.day) || d.day < 0 || d.day > st.day || (d.stamp !== undefined && d.stamp !== d.day)
+        || d.date !== addDays(st.start, d.day)
+        || !Array.isArray(d.gives) || !Array.isArray(d.gets)) return;
+    for (const side of ['gives', 'gets'] as const) {
+      const [from, to] = side === 'gives' ? [d.from, d.to] : [d.to, d.from];
+      for (const asset of d[side]) {
+        if (asset?.kind !== 'player') continue;
+        if (!asset.id) return;
+        const list = moves.get(asset.id) ?? [];
+        list.push({ day: d.day, from, to });
+        moves.set(asset.id, list);
+      }
+    }
+  }
+  for (const c of st.health.cases) {
+    const list = moves.get(c.id);
+    if (!list || c.missedElsewhere || c.season !== st.season) continue;
+    const elsewhere = c.missed.filter(id => {
+      const game = slots.get(id);
+      if (!game || !st.results[id] || game.day <= c.day || game.day >= c.cleared
+        || (game.home !== c.team && game.away !== c.team)) return false;
+      let owner = c.team, since = c.day;
+      for (const move of list) {
+        if (move.day < c.day || move.day > game.day) continue;
+        if (move.day === game.day || move.day <= since || move.from !== owner) return false;
+        owner = move.to;
+        since = move.day;
+      }
+      return owner === (game.home === c.team ? game.away : game.home);
+    });
+    if (elsewhere.length) c.missedElsewhere = elsewhere;
+  }
+}
 
 /** A goalie change can wait for the extra attacker to come off.
  * A carried absence can outlive its season's schedule and box scores. */
@@ -107,6 +154,7 @@ export function loadFromJson(text: string, file?: LeagueFile, careers?: CareersF
           || elsewhere.some(g => !c.missed.includes(g)))) bad('health', 'has invalid absences after a move');
         if (!validExit(c, s.season as string, slots, s.results as Record<string, unknown>)) bad('health', 'has an invalid departure');
       }
+      recoverSharedAbsences(s as unknown as LeagueState, slots);
       // An edited or stale lookup must never clear a player early.
       h.latest = Object.fromEntries(h.cases.map((c, i) => [c.id, i]));
     }

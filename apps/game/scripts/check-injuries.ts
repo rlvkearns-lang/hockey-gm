@@ -101,6 +101,12 @@ function season(seed: number, injuries: boolean) {
   }
   const count = () => ({ gp: 0, cases: 0, exits: 0, noMiss: 0, missed: 0, fivePlus: 0, emergencyGP: 0 });
   const byPosition = { F: count(), D: count(), G: count() };
+  // A goalie may finish the night and still miss games, or be replaced
+  // without missing the next one. A recall can go back to the minors.
+  // Count only actual NHL absences through the end of this regular season.
+  const goalieGroup = () => ({ cases: 0, anyMiss: 0, missed: 0, recalls: 0, recallMissed: 0, reliefInjured: 0 });
+  const changesMade = goalieGroup(), noChange = goalieGroup();
+  const reliefGoalies = new Set(changes.map(c => c.game + '|' + c.exit!.replacement));
   for (const [id, line] of Object.entries({ ...end.stats.regular.skaters, ...end.stats.regular.goalies })) {
     const pos = position.get(id);
     assert.ok(pos, `No position for ${id}`);
@@ -119,7 +125,29 @@ function season(seed: number, injuries: boolean) {
     group.missed += c.missed.length;
     if (!c.missed.length) group.noMiss++;
     if (c.missed.length >= 5) group.fivePlus++;
-    if (c.exit?.replacement) teamGames.get(c.team)!.exits++;
+    if (pos === 'G') {
+      const replacement = c.exit?.replacement;
+      const cohort = replacement ? changesMade : noChange;
+      cohort.cases++;
+      cohort.missed += c.missed.length;
+      if (c.missed.length) cohort.anyMiss++;
+      if (c.id.startsWith('emergency-')) {
+        cohort.recalls++;
+        cohort.recallMissed += c.missed.length;
+      }
+      if (reliefGoalies.has(c.game + '|' + c.id)) cohort.reliefInjured++;
+      if (replacement) {
+        teamGames.get(c.team)!.exits++;
+        const record = end.results[c.game]!;
+        if (record.trimmed) {
+          assert.ok(record.relief?.some(([out, entered]) => out === c.id && entered === replacement));
+        } else {
+          const starter = record.result.goalies.find(g => g.id === c.id && !g.relief);
+          assert.ok(starter && starter.saves > 0);
+          assert.ok(record.result.goalies.some(g => g.side === starter.side && g.id === replacement && g.relief && g.toi > 0));
+        }
+      }
+    }
   }
   assert.equal(teamGames.size, 32);
   for (const [team, counts] of teamGames) {
@@ -129,6 +157,11 @@ function season(seed: number, injuries: boolean) {
   assert.equal(byPosition.F.gp + byPosition.D.gp, games * 36);
   assert.equal(byPosition.G.gp, games * 2 + relief);
   assert.equal(byPosition.G.exits, relief);
+  assert.equal(changesMade.cases, relief);
+  assert.equal(changesMade.reliefInjured, 0);
+  assert.equal(changesMade.cases + noChange.cases, byPosition.G.cases);
+  assert.equal(changesMade.missed + noChange.missed, byPosition.G.missed);
+  assert.equal(changesMade.anyMiss + noChange.anyMiss, byPosition.G.cases - byPosition.G.noMiss);
   assert.equal(byPosition.G.emergencyGP, emergencyStarts + emergencyRelief);
   assert.equal(byPosition.F.emergencyGP + byPosition.D.emergencyGP, minutes.emergency.dressed);
   assert.equal(Object.values(byPosition).reduce((n, p) => n + p.emergencyGP, 0), recalls);
@@ -147,6 +180,7 @@ function season(seed: number, injuries: boolean) {
     secondsPerUser: g.usedOnPK ? +(g.pkSeconds / g.usedOnPK).toFixed(3) : null,
   }]));
   return { seed, injuries, games, lost, perTeam: lost / 32, perSide: per(lost / 2), cases: cases.length,
+    goalieWorkload: { teamGames: 2 * games, substitutionsPerThousandTeamGames: per(500 * relief), changesMade, noChange },
     byPosition, pk, emergencyStarts, emergencyRelief, goalieCasesWithoutChange: byPosition.G.cases - relief,
     relief, exits: departed.length, skaterCases: cases.filter(c => c.kind !== 'save').length,
     exitsByTeam: new Set(departed.map(c => c.team)).size,

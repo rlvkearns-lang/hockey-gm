@@ -5,6 +5,8 @@ import { coachSetup, lockKey } from './coach';
 import { availableTeam } from './medical-roster';
 import { personalityOf } from './makeup';
 import { remember, say, standingWith, todayOf, type Message } from './talk';
+import { TUNING } from './tuning';
+import { addDays } from './util';
 import type { RolePromise } from './role-promise';
 import type { ClubState, LeagueState } from './types';
 
@@ -80,6 +82,26 @@ function opponentName(st: LeagueState, id: string): string {
   return team ? 'the ' + team.name : id;
 }
 
+// Trust already affects the decision. For tone, only use an experience the
+// coach still remembers and can place in his own recent bench reviews.
+// Don't send the other player's identity, the earlier words or a trust score.
+function benchExperience(st: LeagueState, who: string) {
+  const today = todayOf(st);
+  const since = addDays(today, -TUNING.talk.fade.halfDays);
+  const memory = st.talk?.memory[who] ?? [];
+  for (let i = memory.length - 1; i >= 0; i--) {
+    const m = memory[i]!;
+    if ((m.what !== 'overruled' && m.what !== 'trial') || !m.about || m.date < since || m.date > today) continue;
+    const event = m.what === 'overruled' ? 'coachOverride' : 'coachReview';
+    const review = st.talk?.messages.find(x => x.who === who && x.from === 'them' && x.kind === 'role'
+      && x.date === m.date && x.prospect?.id === m.about && x.voice?.event === event);
+    if (!review) continue;
+    if (m.what === 'overruled') return 'GM overrode a refusal';
+    if (m.weight > 0) return 'encouraging trial';
+    if (m.weight < 0) return 'concerning trial';
+  }
+}
+
 export function askCoach(st: LeagueState, id: string, key: string): LeagueState {
   const o = option(st, id);
   if (!o || o.key !== key || !st.talk) return st;
@@ -93,6 +115,7 @@ export function askCoach(st: LeagueState, id: string, key: string): LeagueState 
   const tilt = evidence ? (evidence.against - evidence.shots) / (evidence.shots + evidence.against) : 0;
   const fit = out.position === kid.position ? 0 : 2;
   const trust = standingWith(st, who);
+  const priorBenchExperience = benchExperience(st, who);
   const patience = 4 + fit + 5 * tilt - coach.loyal + 3 * trust;
   const accepted = out.overall - kid.overall <= patience;
   const coachRequest = { game, out: out.id, accepted };
@@ -116,10 +139,12 @@ export function askCoach(st: LeagueState, id: string, key: string): LeagueState 
       facts: {
         player: kid.name, incumbent: out.name, opponent, unit: pair, accepted,
         requestedPosition: kid.position, incumbentPosition: out.position,
+        ...(priorBenchExperience ? { priorBenchExperience } : {}),
         ...(citeUnit && evidence ? { recentFiveOnFiveAttemptsFor: evidence.shots, recentFiveOnFiveAttemptsAgainst: evidence.against } : {}),
       },
       intent: (accepted ? 'Approve a one-game look in the named spot.' : 'Decline the change and protect the existing unit.')
-        + (trust < -0.25 ? ' Wary of interference in lineup decisions.' : trust > 0.25 ? ' Respect the GM’s judgment.' : ''),
+        + (trust < -0.25 ? ' Wary of interference in lineup decisions.' : trust > 0.25 ? ' Respect the GM’s judgment.' : '')
+        + (priorBenchExperience ? ' Let that earlier experience with the GM inform the tone only. Do not attribute it to either player.' : ''),
     },
   });
   return remember(answer, who, { what: 'asked', about: id, weight: -0.2 });
