@@ -1,9 +1,10 @@
 // node --import tsx apps/game/scripts/check-living-league.ts
 // Add --returning-coach for the Islanders spring trial and skip through October.
 // Use --moved-coach to trade either skater before the requested game, with and without asking.
+// Use --later-coach to follow the disputed spot into a different rookie's season.
 // Play a disposable GM career through the real command boundary. No UI caches,
 // persisted browser state or hand-built player stats can carry the story.
-import { interviewFor, lastGames, loadFromJson, makeTrade, moodOf, saveToJson, say, type InterviewVoice } from '@hockey/league';
+import { interviewFor, lastGames, loadFromJson, makeTrade, moodOf, saveToJson, say, standingWith, type InterviewVoice } from '@hockey/league';
 import assert from 'node:assert/strict';
 import { createHandler } from '../src/worker';
 import { leagueFile } from '../src/league-file';
@@ -31,7 +32,8 @@ function get<V extends ViewRequest>(view: V) { return call<Views[V['kind']]>({ t
 const save = () => get({ kind: 'save' });
 function reload(json = save()) { h = fresh(); call({ type: 'load', json }); }
 const advance = (date: string) => call({ type: 'sim', stop: { date }, archiveSpecialTeams: true });
-const movedCoach = process.argv.includes('--moved-coach');
+const laterCoach = process.argv.includes('--later-coach');
+const movedCoach = laterCoach || process.argv.includes('--moved-coach');
 const returningCoach = movedCoach || process.argv.includes('--returning-coach');
 if (!returningCoach) {
 call({ type: 'new', seed: 7, club: 'VAN' });
@@ -201,7 +203,10 @@ for (const t of turns) assert.ok(!JSON.stringify(socialPosts(state(), 100)).incl
 // A second GM meets the same defenceman and another player from his class.
 call({ type: 'new', seed: 7, club: 'NYI' });
 advance('2026-12-14');
-for (const prospect of ['p2027-19', 'p2027-199']) {
+const reserve = 'p2027-7';
+const meetings = ['p2027-19', 'p2027-199'];
+if (laterCoach) meetings.push(reserve);
+for (const prospect of meetings) {
   const key = get({ kind: 'prospectPanel', id: prospect }).interview!.choices[0]!.key;
   call({ type: 'interview', prospect, key });
   if (prospect === 'p2027-199') call({ type: 'interview', prospect, key: key + '.next' });
@@ -440,6 +445,104 @@ if (returningCoach) {
         for (const m of messages()) assert.ok(!JSON.stringify(feed).includes(m.text));
         return { sheet, feed, records: state().records, dressed: role.dressed, mood: moodOf(state(), rookie) };
       };
+      if (laterCoach) {
+        // Same fourth line in both careers. Only one GM asked before
+        // taking the decision away from the coach against Colorado.
+        const nextAutumn = (consulted: boolean) => {
+          const colorado = play(consulted, true);
+          call({ type: 'talkRead', who: coach });
+          call({ type: 'setClub', club: 'NYI', patch: { scratches: [rookie], locks: {} } });
+          rollover();
+          assert.equal(state().season, '2029-30');
+          call({ type: 'setClub', club: 'NYI', patch: { scratches: [], locks: {} } });
+          const nextGame = () => call({ type: 'sim', stop: 'nextUserGame', archiveSpecialTeams: true });
+          for (let i = 0; i < 11; i++) nextGame();
+          reload();
+          // Lindgren made the automatic lineup. Mironov is still waiting.
+          assert.ok(state().stats.regular.skaters[rookie]!.gp > 0);
+          const candidate = get({ kind: 'player', id: reserve });
+          const interview = candidate.interview![0]!;
+          const standing = standingWith(state(), coach);
+          const same = { colorado, records: state().records, feed: socialPosts(state(), 100),
+            players: state().clubs.find(c => c.id === 'NYI')!.players };
+          call({ type: 'promiseRole', player: reserve, key: candidate.roleOffer!.key });
+          const who = 'player:' + reserve;
+          const offer = privateLines(state(), who)[0]!.context;
+          assert.equal(offer.draftConversation?.reply, interview.reply);
+          const key = get({ kind: 'talkThread', who }).coachOffer!.key;
+          call({ type: 'askCoach', player: reserve, key });
+          reload();
+          const answer = privateLines(state(), coach)[0]!.context;
+          assert.equal(answer.event, 'coachRequest');
+          assert.equal(answer.date, '2029-10-28');
+          assert.deepEqual(answer.facts, {
+            player: 'Vladislav Mironov', incumbent: 'Andre Lee', opponent: 'the Pittsburgh Penguins',
+            gameDate: '2029-10-30', unit: 'line', accepted: !consulted, requestedPosition: 'LW',
+            incumbentPosition: 'LW', recentFiveOnFiveAttemptsFor: 40, recentFiveOnFiveAttemptsAgainst: 52,
+            recentFiveOnFiveGames: 5, recentFiveOnFiveTOI: '48:03',
+          });
+          assert.equal(answer.history.length, 1);
+          assert.equal(answer.history[0]!.from, 'GM');
+          assert.ok(!JSON.stringify(answer).includes(interview.reply));
+          assert.doesNotMatch(JSON.stringify(answer), /Lindgren|Eklund|override|overruled/i);
+          assert.deepEqual(privateLines(state(), who)[0]!.context, offer);
+          const role = () => state().talk!.roles!.at(-1)!;
+          const fixture = role().games[0]!;
+          nextGame();
+          reload();
+          const box = state().results[fixture]!;
+          assert.ok(!box.trimmed);
+          const shift = box.result.skaters.find(p => p.id === reserve);
+          assert.equal(!!shift && shift.toi > 0, !consulted);
+          assert.equal(box.result.skaters.some(p => p.id === incumbent && p.toi > 0), consulted);
+          for (let i = 1; i < 10; i++) nextGame();
+          reload();
+          assert.equal(role().settled, '2029-11-16');
+          assert.equal(role().outcome, 'broken');
+          assert.equal(role().played, 10);
+          assert.equal(role().dressed, consulted ? 0 : 1);
+          // A single start is not a promise kept. He can know his usage
+          // and his interview, never the coach's reasoning or the dispute.
+          const first = privateLines(state(), who)[0]!;
+          assert.deepEqual(first.context, offer);
+          const result = privateLines(state(), who, [first.msg])[0]?.context;
+          assert.ok(result);
+          assert.equal(result.event, 'promise-broken');
+          assert.equal(result.facts.dressed, role().dressed);
+          assert.equal(result.facts.playedOpener, !consulted);
+          assert.equal(result.facts.playedLast, false);
+          assert.equal(result.facts.healthyGamesOutSince, consulted ? 10 : 9);
+          assert.equal(result.draftConversation?.reply, interview.reply);
+          assert.doesNotMatch(JSON.stringify(result), /Lindgren|Eklund|override|overruled|coachRequest|priorBenchExperience|recentFiveOnFive/i);
+          if (consulted) {
+            assert.equal(result.facts.lastAppearanceTOI, undefined);
+            assert.equal(result.facts.lastAppearanceShots, undefined);
+          } else {
+            assert.ok(shift);
+            assert.equal(shift.shots, 1);
+            assert.equal(result.facts.lastAppearanceShots, shift.shots);
+            assert.equal(result.facts.lastAppearanceDate, answer.facts.gameDate);
+            assert.equal(result.facts.lastAppearanceTOI, '11:39');
+            const [minutes, seconds] = result.facts.lastAppearanceTOI.split(':').map(Number);
+            assert.equal(minutes! * 60 + seconds!, Math.round(shift.toi));
+          }
+          const feed = JSON.stringify(socialPosts(state(), 100));
+          for (const m of state().talk!.messages) {
+            if (m.who === coach || m.who === who) assert.ok(!feed.includes(m.ai ?? m.text));
+          }
+          const trust = standingWith(state(), who), mood = moodOf(state(), reserve);
+          console.log('Pittsburgh', { consulted, standing, accepted: answer.facts.accepted,
+            seconds: shift?.toi ?? 0, dressed: role().dressed, outcome: role().outcome,
+            player: result.facts, trust, mood });
+          return { standing, trust, mood, beforeDecision: { ...same, offer, question: answer.history } };
+        };
+        const disputed = nextAutumn(true), skipped = nextAutumn(false);
+        assert.deepEqual(disputed.beforeDecision, skipped.beforeDecision);
+        assert.ok(disputed.standing < skipped.standing);
+        assert.ok(disputed.trust < skipped.trust);
+        assert.equal(disputed.mood, skipped.mood);
+        process.exit(0);
+      }
       const decisions = [false, true].map(force => {
         const consulted = play(true, force);
         assert.deepEqual(consulted, play(false, force));
