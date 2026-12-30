@@ -9,7 +9,7 @@ import { prospectPanelView } from '../views-prospects';
 import { thinLine } from '../../../../packages/league/src/scout-letters';
 import { topBar, navEntry } from './nav';
 import { prospectPage } from './prospect';
-import { talkPage } from './talk';
+import { talkPage } from './inbox';
 import { COMPS, FILE, PROS, flush, open, page, rig, saves } from './test-rig';
 
 let mid = '';
@@ -70,7 +70,7 @@ describe('the list', () => {
     rg.call({ type: 'whoMoving', team: 'TOR' });
     const unread = summaryOf(rg).unread;
     const inbox = await page(talkPage, rg.app);
-    const visible = (root: HTMLElement) => $$(root, '.talk-list li:not([hidden]) a').map((a) => a.dataset.who);
+    const visible = (root: HTMLElement) => $$(root, '.in-list li a').map((a) => a.dataset.who);
     const choose = (root: HTMLElement, label: string) =>
       $$(root, '.talk-filters button').find((b) => text(b) === label)!.click();
     choose(inbox, 'GMs');
@@ -94,10 +94,10 @@ describe('the list', () => {
     const all = lists(rg);
     const root = await page(talkPage, rg.app);
     expect(text($(root, 'h1'))).toBe('Talk');
-    expect($$(root, 'a.talk-row')).toHaveLength(all.length);
+    expect($$(root, 'a.in-row')).toHaveLength(all.length);
     // The scouts' threads by who they are (another team's GM has a thread of his own now, `gm:<team>`).
     const v = all.filter((t) => !t.who.startsWith('gm:'));
-    const rows = $$(root, 'a.talk-row').filter((a) => !a.getAttribute('href')!.startsWith('#/talk/gm'));
+    const rows = $$(root, 'a.in-row').filter((a) => !a.getAttribute('href')!.startsWith('#/talk/gm'));
     expect(rows).toHaveLength(v.length);
     rows.forEach((a, i) => {
       const t = v[i]!;
@@ -350,7 +350,7 @@ describe('what the screens show of who said it', () => {
     const rg = ready();
     const root = await page(talkPage, rg.app);
     expect(root.querySelector('.talk-dot')).toBeNull();
-    expect($$(root, 'a.talk-row.unread .talk-count').length).toBeGreaterThan(0);
+    expect($$(root, 'a.in-row.unread .talk-count').length).toBeGreaterThan(0);
   });
   it('buttons are under a scout\'s newest letter about a man only', () => {
     let st = stateOf(mid);

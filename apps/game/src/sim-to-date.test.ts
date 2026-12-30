@@ -30,7 +30,7 @@ async function newGame(club = 'VAN'): Promise<void> {
   await until(() => $('#start'));
   $<HTMLInputElement>(`input[name=club][value=${club}]`)!.click();
   $<HTMLButtonElement>('#start')!.click();
-  await until(() => $('.home-grid'));
+  await until(() => $('.front'));
 }
 async function calendar(hash = '#/schedule'): Promise<void> {
   location.hash = hash;
@@ -286,7 +286,7 @@ describe('Home: the next seven days', () => {
     expect((await client().get({ kind: 'summary' })).date).toBe(date);
     await until(() => !document.contains(day));
     expect(location.hash).toBe('#/home');
-    expect($('.home-grid')).not.toBeNull();
+    expect($('.front')).not.toBeNull();
     expect($$('.week button[aria-pressed="true"]')).toHaveLength(0);
   });
 });

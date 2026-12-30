@@ -4,7 +4,7 @@ import { autosave } from '../store';
 import type { App } from './app';
 import { linesPage } from './lines';
 import { playerPage } from './player';
-import { talkPage } from './talk';
+import { talkPage } from './inbox';
 import { click, page, rig } from './test-rig';
 
 vi.mock('../store', async (orig) => ({ ...(await orig<typeof import('../store')>()), autosave: vi.fn() }));
@@ -68,7 +68,7 @@ it('sends a promise only on request, then follows the same progress and private 
   expect(screen.querySelector('.tl-them .tl-text')?.textContent).toBe(thread.lines[1]!.text);
   expect(screen.querySelector('.tl-choices,.tl-meta')).toBeNull();
   const choose = (filter: string) => [...screen.querySelectorAll<HTMLButtonElement>('.talk-filters button')].find(b => b.textContent === filter)!.click();
-  const visible = () => [...screen.querySelectorAll<HTMLElement>('li:not([hidden]) .talk-row')].map(a => a.dataset.who);
+  const visible = () => [...screen.querySelectorAll<HTMLElement>('li:not([hidden]) .in-row')].map(a => a.dataset.who);
   choose('Scouts');
   expect(visible()).not.toContain(who);
   choose('Players');

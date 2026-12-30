@@ -21,7 +21,7 @@ import { lotteryList } from './lottery';
 import { picksPanel } from './draft';
 import { playerPage } from './player';
 import { capM } from '../format';
-import { talkPage } from './talk';
+import { talkPage } from './inbox';
 import { cardOfDeal } from '../views-trade';
 import { capRoom, keepScrolls, keyOf, tradesPage } from './trades';
 import { click, flush, page, pick } from './test-rig';

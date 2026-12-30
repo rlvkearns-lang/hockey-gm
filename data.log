@@ -1,0 +1,28 @@
+
+ RUN  v2.1.9 /tmp/claude-0/s/412417415693/scratchpad/codex-check/packages/data
+
+ ✓ test/face.test.ts (18 tests) 226ms
+ ✓ test/older.test.ts (9 tests) 259ms
+ ✓ test/comps.test.ts (17 tests) 391ms
+stdout | test/deking.test.ts > deking in the league file > the median among all skaters is 66 to 70 (tuned scale; one scale for forwards and defencemen) and the best skater 95 or more (shown)
+deking medians (tuned): all 67 forwards 73 defencemen 57
+
+ ✓ test/deking.test.ts (7 tests) 440ms
+ ✓ test/prospects.test.ts (9 tests) 340ms
+ ✓ test/records.test.ts (9 tests) 114ms
+ ✓ test/careers.test.ts (8 tests) 1046ms
+   ✓ careers file > has lines oldest first, no season twice, none after 2025, no NaN or null 780ms
+ ✓ test/rates.test.ts (6 tests) 6ms
+ ✓ test/production.test.ts (3 tests) 23ms
+ ✓ test/load.test.ts (4 tests) 114ms
+ ✓ test/contracts.test.ts (22 tests) 16043ms
+ ✓ test/league.test.ts (13 tests) 43575ms
+   ✓ the league file > rates every player with ratings of at most one decimal (1..100) and an overall (1..99) 555ms
+   ✓ the league file > does not rate a five-game, five-goal start above a typical forty-goal regular in wristAccuracy 13405ms
+   ✓ the league file > is deterministic: two builds deep-equal 13515ms
+
+ Test Files  12 passed (12)
+      Tests  125 passed (125)
+   Start at  00:21:11
+   Duration  45.02s (transform 1.37s, setup 0ms, collect 3.94s, tests 62.58s, environment 2ms, prepare 584ms)
+

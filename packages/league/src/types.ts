@@ -315,6 +315,10 @@ export type Health = {
 };
 
 export type LeagueState = {
+  /** The Inbox rows (injuries, returns) the GM has opened, oldest first. Absent: none. */
+  inboxRead?: string[];
+  /** The front page's words as they were written, by story, oldest first; a story without them shows its plain headline. */
+  fronts?: { key: string; head: string; deck?: string }[];
   /** Absent in older or injury-free careers. All dates use the season day index. */
   health?: Health;
   /** 3: growth fields added (a version 2 save is converted on load); a version 1 save holds the old rating scale and is refused. */

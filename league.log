@@ -1,0 +1,531 @@
+
+ RUN  v2.1.9 /tmp/claude-0/s/412417415693/scratchpad/codex-check/packages/league
+
+ ✓ test/trade.test.ts (36 tests) 13390ms
+   ✓ carrying a trade out > kept salary 3012ms
+   ✓ carrying a trade out > his stats row follows him 993ms
+   ✓ carrying a trade out > a traded man's season splits by team: each team's part, the parts add up to his season, and the closed season keeps one line a team 3180ms
+   ✓ carrying a trade out > a man traded twice keeps one row under his third team, and a goalie follows too 815ms
+   ✓ a game day left open > a man who played tonight is not sent to a team whose game is still to come: He played tonight 438ms
+   ✓ a game day left open > a man coming to a team whose game of the day is already played is not refused for it 518ms
+stdout | test/scout-draft.test.ts > the men around the pick (Task 15 room, Task 17) > 8. whole drafts, two seeds, the GM picking: every draft line is about a man in range at its pick as the board stood, every gone line about a man in range at our coming pick when he went
+draft lines: 11, gone lines: 3
+
+ ✓ test/scout-draft.test.ts (42 tests) 20267ms
+   ✓ the GM on the clock > a must man and a for man on the board: when the must man speaks he is first; at most two messages; called twice it adds nothing 991ms
+   ✓ the GM on the clock > voices are likely, not certain: a must man speaks in 80% to 97% of cases, a for man of a talk-2 scout near the top of our board in 45% to 75%; one far down never 1337ms
+   ✓ the GM on the clock > a man he spoke up for at an earlier pick, still there at the next: said as still there when he brings him up again (some of the time) 1205ms
+   ✓ the GM on the clock > {when} is the month of the letter that holds his feeling now; a letter of the summer gives no month 481ms
+   ✓ a whole draft > on two seeds: nothing throws, the picks are those of the league without talk, no voice names a man already picked, and calls cover every pick of a man written about 2339ms
+   ✓ the men around the pick (Task 15 room, Task 17) > 4. a second scout who called the first voice's man against: under the second draw he speaks about that same man from the warn or doubt words; above it he does not 632ms
+   ✓ the men around the pick (Task 15 room, Task 17) > a far must man of one scout and an in-range man of another: only the in-range man is talked about 814ms
+   ✓ the men around the pick (Task 15 room, Task 17) > a league saved before Task 15 (no early mark anywhere) loads and drafts 382ms
+   ✓ the men around the pick (Task 15 room, Task 17) > 8. whole drafts, two seeds, the GM picking: every draft line is about a man in range at its pick as the board stood, every gone line about a man in range at our coming pick when he went 946ms
+stdout | test/trade-ai.test.ts > prices a fan believes (task 4) > fewer pieces before more
+offers built: 60, pieces a package (mean) 2.10, most 5
+
+ ✓ test/trade-ai.test.ts (50 tests) 35318ms
+   ✓ a team says yes or no by its own values > the sanity check: a deal a team own error would take but that loses over 20% by plain values is refused 611ms
+   ✓ not for sale > this summer's first-round pick, until the season starts 2598ms
+   ✓ what it would take > up to three different packages, each a yes and legal; Not for sale for an untouchable 1840ms
+   ✓ the core is not shopped > on no computer team's block: no starting goalie and no core skater, on day 0 and at game 640 (seeds 3 and 5); a burden wants cap space 2535ms
+   ✓ a team does not pay for a man with a better man (task 11) > a contending or bubble team never pays with a man rated above the one it wants 9761ms
+   ✓ a team does not pay for a man with a better man (task 11) > a rebuilding team pays with a better man only when he is 28 or older and older than the man it wants 8461ms
+   ✓ a team does not pay for a man with a better man (task 11) > over the real start: no offer from a contending or bubble team for a man of VAN holds a better man 1276ms
+   ✓ every offer he gets he can send straight back > over a season of day steps as DET on two seeds, each offer put back through proposeTrade is a yes 4157ms
+stdout | test/trade-talk.test.ts > each GM his own lines (task 4) > two GMs share few lines of a bank
+GMs of one tone: 179 pairs, 66.2% of the lines either says are said by both; of the lists of four or more, 35.0%
+
+ ✓ test/trade-talk.test.ts (29 tests) 2276ms
+   ✓ he calls > an offer to the GM is said: his thread, the card, three choices, unread 804ms
+stdout | test/offseason.test.ts > startNextSeason > closeSeason and startNextSeason together take under 2 s on the real file
+closeSeason + startNextSeason: 0.16 s
+
+stdout | test/offseason.test.ts > twenty summers > twenty seasons of history entries serialise under 150 KB
+20 seasons of history: 66.4 KB
+
+ ✓ test/offseason.test.ts (41 tests) 40803ms
+   ✓ closeSeason: history and summer growth > with growth off it throws 325ms
+   ✓ closeSeason: history and summer growth > closeSeason twice is closeSeason once 484ms
+   ✓ closeSeason: history and summer growth > summer growth: trend holds the overalls before it, and the same save gives the same summer 472ms
+   ✓ the potential shift and the shown potential for next season > no pot is below its attribute or above max(99, attribute); a man who will be locked has pot = attributes and a locked shown 503ms
+   ✓ startNextSeason > needs a closed season; with growth off it throws 307ms
+   ✓ startNextSeason > save in the off-season, load, start: equals starting straight away 445ms
+   ✓ seasons in a row (the real sim) > three seasons run without a throw; every team can dress 12 F, 6 D, 2 G on day 0 of each 8571ms
+   ✓ twenty summers > an 18-year-old, a 41-year-old, a goalie and a rookie: attributes stay in 40..99 (or no further out than they began), finite, the shown range never below the overall 18018ms
+   ✓ twenty summers > twenty seasons of history entries serialise under 150 KB 3040ms
+   ✓ fix round 1 > career games: after two seasons a regular's games are the file's plus both seasons' 1025ms
+   ✓ risers and fallers > are men whose whole-number overall moved, five of them whenever five did 2611ms
+stdout | test/scout-note.test.ts > a night he watched, in the note > between 30% and 70% of notes of men with a watched game carry a night sentence
+night share 0.320 of 1125
+
+stdout | test/scout-note.test.ts > fewer things, said with more weight > a man with a standout leads with its top piece and gives it room: no night sentence, at most one other piece
+standout share 0.116 (458)
+
+stdout | test/scout-note.test.ts > a man at the top he likes (final fix A2) > opens on strong praise of his best known trait, on his card; a class-wide claim only at the strong line; facts.standout set and decides the plus side
+top men he likes with a known trait: 160, class-wide openings 0
+
+stdout | test/scout-note.test.ts > a top man's opening line and pushes spread (final fix, part two) > among the openings on one trait (ten or more), no single strong line is more than 60% of them, over two seeds
++hands: 36 openings, 8 "hands are second to none", 13 "puck does whatever he wants it to", 6 "he makes the hard play look like nothing", 9 "the hands on this kid. I don't know what else to tell you"
++defence: 23 openings, 11 "you can put him out against anybody's best", 10 "you just don't get by him", 2 "best defensive kid I've seen this year"
++shot: 37 openings, 11 "wait till you see him shoot it", 10 "that shot is the real thing", 9 "he can score from anywhere in the zone", 2 "best shot in this class", 5 "shoots it like a pro already"
++mind: 12 openings, 4 "the way he reads a game, it's not normal for a kid", 4 "sees things nobody else on the ice sees", 4 "hockey sense is second to none"
++physical: 11 openings, 5 "nobody wants to go into a corner with him", 4 "plays a man's game already", 2 "kids his age just bounce off him"
+
+stdout | test/scout-note.test.ts > a top man's opening line and pushes spread (final fix, part two) > a push with a class-wide claim is said only of a man with a real standout
+class-wide pushes said: 6
+
+stdout | test/scout-note.test.ts > not two nights in a row (final fix A3) > a note whose piece is itself a night he watched tells no other night
+notes with a night piece: 1285
+
+ ✓ test/scout-note.test.ts (40 tests) 18216ms
+   ✓ who gets a note, over the 2027 class of two seeds, each scout alone at 2, 3 and 5 viewings > every note's pieces belong to findings the report knows, each said in the note 838ms
+   ✓ who gets a note, over the 2027 class of two seeds, each scout alone at 2, 3 and 5 viewings > no top piece on a man whose range tops out under the line, nor for a finding under the strong line (but the strong praise a top man he likes opens on, never a class-wide one) 352ms
+   ✓ who gets a note, over the 2027 class of two seeds, each scout alone at 2, 3 and 5 viewings > with an exact scout every piece's finding is true of the man 981ms
+   ✓ review focus > 5: joining: no doubled punctuation, no lower-case sentence start, no sentence of three or more pieces, at most 260 characters, over every note 1886ms
+   ✓ a note is fixed > the same state gives the same note twice, and a save round trip gives the same notes 327ms
+   ✓ facts: what the page hands the AI > decides and other: known findings on the right sides, each the first plain piece of its finding, in piecesOf's order, at most 3 and 2 1007ms
+   ✓ fewer things, said with more weight > a note names at most two findings for talk 1 and 2 and three for talk 3 (a night counting as one); none is four long; with no lead and no push, at most two 2735ms
+   ✓ not two nights in a row (final fix A3) > a note whose piece is itself a night he watched tells no other night 1211ms
+stdout | test/trade-day.test.ts > the window > the rate rises to the deadline
+seed 3: 50 trades, 17 in the last 14 days, 6 on deadline day
+
+stdout | test/trade-day.test.ts > calling the GM > the GM is called, not traded for
+seed 3 without staff: 2 offers over the season, 1 at most waiting, 42 trades among computer teams
+
+stdout | test/trade-day.test.ts > the summer > a summer has trades too, once for the draft and each free-agency day, and ends legal
+seed 3: 3 summer trades (hockey, hockey, hockey); seed 5: 1 summer trades (hockey); seed 9: 2 summer trades (hockey, cap)
+
+stdout | test/trade-day.test.ts > the GM's block > a wanted man on his block from day 0 draws an offer over a season; nothing of his changes but by his own commands; never more than maxOffers
+seed 3, a wanted man on the block: 7 offers for him over the season, 3 waiting at most
+
+stdout | test/trade-day.test.ts > the core is not shopped > no cap trade of a season sends a core man, and no hockey trade pairs men more than `like` overall points apart
+season 3 (staffed): 4 cap trades, 10 hockey trades read
+
+stdout | test/trade-day.test.ts > a summer trade says when > records and news carry the stamp and step: the draft, free-agency days, the completion, each later than the one before; a saved league keeps them
+summer trades: draft@248 draft@248 draft@248
+
+ ✓ test/trade-day.test.ts (32 tests) 78427ms
+   ✓ calling the GM > the GM is called, not traded for 2548ms
+   ✓ calling the GM > a man of his on the block draws offers: a rental offered, never made without him 1316ms
+   ✓ calling the GM > offers lapse after three days, and when no longer legal; at most three wait 475ms
+   ✓ calling the GM > a save on deadline day with offers waiting finishes the same 3312ms
+   ✓ the same calendar, the same trades > the same seed gives the same trades; another seed gives others 6206ms
+   ✓ the same calendar, the same trades > a step runs once for a (season, day, step): a second call changes nothing 1409ms
+   ✓ busy teams are asked less > a low busy lowers the most men one team trades for in a season 10111ms
+   ✓ busy teams are asked less > the same seed gives the same trades twice with a busy below 1 7351ms
+   ✓ the summer > a summer has trades too, once for the draft and each free-agency day, and ends legal 7155ms
+   ✓ the summer > closeSeason (a run with no human) trades in the summer too, the GM as a computer team 441ms
+   ✓ a taker under the lower limit > counts salary as a gain: a man worth a little less than a roster spot is a yes for it with the floor option, not without 1254ms
+   ✓ a league without trades > plays as before: no trade state, the same season with or without the staff flag 1840ms
+   ✓ the GM's block > a wanted man on his block from day 0 draws an offer over a season; nothing of his changes but by his own commands; never more than maxOffers 2678ms
+   ✓ the GM's block > an empty block and a contending team: no offer through this route 3413ms
+   ✓ the GM's block > with staff the block is not read: his team trades as any computer team 2768ms
+   ✓ the morning > standing at deadline day the day's trades are made and its offers can still be answered; once it is played the window is closed and the offers are gone 2526ms
+   ✓ the morning > every day of the window gets its attempts once, in order, even a deadline day with no games 5042ms
+   ✓ the morning > a season in one call equals the same season day by day with a save and a load on the morning of deadline day 8238ms
+   ✓ offers that name what is gone > stays while it is whole, goes when the man was traded, retired or bought out 825ms
+   ✓ a cap trade > is a man (and a pick) its sender values at nothing or less, to a taker that says yes 2552ms
+   ✓ a summer trade says when > records and news carry the stamp and step: the draft, free-agency days, the completion, each later than the one before; a saved league keeps them 468ms
+   ✓ once the summer is complete > a deal that leaves a team short of the dressing numbers is refused, the GM's too; before that step the same deal is not refused for it 404ms
+   ✓ deadline day (task 4) > an offer made on deadline day can be accepted that day 2704ms
+stdout | test/trade-value.test.ts > directions settle in the first weeks > seed 1, trades off: a team changes direction a handful of times in 20 days, where the standings alone flip every day; after paceGames games it is the standings' own
+direction changes in 20 days (seed 1): standings alone 163 (most for one team 9); trade engine 20 (most 5)
+
+ ✓ test/trade-value.test.ts (33 tests) 6787ms
+   ✓ directions settle in the first weeks > seed 1, trades off: a team changes direction a handful of times in 20 days, where the standings alone flip every day; after paceGames games it is the standings' own 502ms
+ ✓ test/market-gm.test.ts (31 tests) 7342ms
+   ✓ Auto contracts > Auto on is the staff 340ms
+   ✓ signing in the season > a pool man signed in October plays, grows and goes to the next summer 1011ms
+   ✓ turning the switch on > adds the market to an old league outside a summer and leaves the rest as it is 865ms
+   ✓ turning the switch on > the next summer of the enabled league runs the new way 983ms
+   ✓ his own counter > offering the counter back always signs him 908ms
+   ✓ commands leave what they were given untouched > a successful command does not change its input 637ms
+stdout | test/scout-wait.test.ts > the final review (Important 1, Minor 1, T2.f, T2.g) > six seeds: a scout speaks on the clock of a man he gave a near line for at this very pick no less often than of the same man without that line
+on the clock about a man: 9 with a near line at this pick, 9 without (82 men)
+
+stdout | test/scout-wait.test.ts > whole drafts with the GM picking > six seeds: picks as without talk; 0.5 to 4 lines a draft on average; no bank sentence twice in one draft; each one names a man who was there or had just gone
+wait lines a draft: 5, 3, 3, 1, 0, 4 (mean 2.67)
+
+ ✓ test/scout-wait.test.ts (24 tests) 32832ms
+   ✓ gone: a man of his taken by another team > a for man taken with one pick in between before the GM's: said some of the time 1139ms
+   ✓ gone: a man of his taken by another team > a must man his scout spoke up for at the GM's pick, the GM taking another, then taken by another team: the gone line is from gone.passed 558ms
+   ✓ near: a man of his still there as the GM's pick comes > a must man still there with the GM three picks away: a near line with "three"; none at four away 1947ms
+   ✓ near: a man of his still there as the GM's pick comes > "one" and "two" said true at the pick they follow; once a man a scout for one pick of the GM's; the voice on the clock that follows says him as still there 990ms
+   ✓ near: a man of his still there as the GM's pick comes > a second near about the same man from the same scout is from near.again; the first from near.first 2188ms
+   ✓ the final review (Important 1, Minor 1, T2.f, T2.g) > six seeds: a scout speaks on the clock of a man he gave a near line for at this very pick no less often than of the same man without that line 1551ms
+   ✓ the final review (Important 1, Minor 1, T2.f, T2.g) > every still line his tone allows already said this draft: a man he spoke up for before is said from his usual bank; with one left, from still 1485ms
+   ✓ the final review (Important 1, Minor 1, T2.f, T2.g) > at most TUNING.talk.draft.wait.nearPerOwn near lines for one pick of the GM's, across the whole table 1262ms
+   ✓ the final review (Important 1, Minor 1, T2.f, T2.g) > an after line about a man counts as bringing him up: his near line about that man is from near.again ("Look at that." never follows "I'd have gone him") 1118ms
+   ✓ the final review (Important 1, Minor 1, T2.f, T2.g) > a near line for a pick of the GM's not yet made, the man then taken by another team: the gone line is from gone.plain 2521ms
+   ✓ the final review (Important 1, Minor 1, T2.f, T2.g) > a near line only (no word on the clock), the GM taking another at that pick, the man then taken by another team: the gone line is from gone.passed 795ms
+   ✓ a man too early for the GM's pick while he waits (Task 15) > a near line only for a man in range at the GM's coming pick: none for a man past twice the room; the man at the room's edge gets them 1071ms
+   ✓ a man too early for the GM's pick while he waits (Task 15) > a must man out of range at the GM's pick (nothing said of him there), the GM taking another, then taken by another team: no gone.passed line from that scout 2723ms
+   ✓ gone, only for a man around our pick (Task 17) > 6. a must man taken while far from our coming pick: no gone line; one in range at our coming pick: a gone line on the usual draw 522ms
+   ✓ when nobody speaks while he waits > never two new lines after one pick 780ms
+   ✓ when nobody speaks while he waits > none with auto on, none with "Sim to end", none after the GM's last pick, none in a league without talk 988ms
+   ✓ whole drafts with the GM picking > six seeds: picks as without talk; 0.5 to 4 lines a draft on average; no bank sentence twice in one draft; each one names a man who was there or had just gone 3875ms
+ ✓ test/findings.test.ts (23 tests) 23288ms
+   ✓ which lines are written > a report never contradicts itself: no like and worry on one rating, no worry from a shown trait group, at most one like from one, no two lines of a kind from a rating group 414ms
+   ✓ which lines are written > no paragraph makes a defenceman a winger, a centre or a faceoff man 903ms
+   ✓ character and personality > words are one to four, strongest first; nothing standing out reads "Neither here nor there" alone 452ms
+   ✓ what a report says builds only on what is known > with 1 viewing no tags and nothing said; with 2 only strengths (no concerns, no character, no comp); with 3 concerns too but no character or comp; with 6 all of them are written 707ms
+   ✓ true in his NHL ratings > for every key that reads ratings, the men with the finding are 2 points or more on its side of the men without it (against their own overall) 318ms
+   ✓ fix 1, A: wordings that fit the man > A4: Dog on a bone and Driven are never shown with Casual or Lazy 6167ms
+   ✓ fix 1, C: from the task review > C5: pairs that cannot sit in one report: strong or big with thin, old with late or bloom, selfFirst with Humble, pest with disciplined, a shown trouble with lovedInRoom or sticksUp, notTeam with Loved in the room, hotHead with Even keel, dog with lazy or work- 1460ms
+   ✓ fix 2: paragraphs > 1: a warm scout (and every other voice) never praises the character of a man shown with a negative character word, over seven classes (the case is built: the men are counted) 2678ms
+   ✓ fix 2: paragraphs > 4: a like does not sit beside the opposite character: compete and motor with lazy and work- (the stronger kept), over the sample 509ms
+   ✓ final fixes: comps, clashes, work words > 2: a lovedInRoom or sticksUp like never sits beside Egotistical or Looks out for himself (ego, disloyal), over the sample 508ms
+stdout | test/draft.test.ts > the lottery > follows the NHL: the first pick goes to place k of 2 to 11 with its odds and to place 1 with its odds plus the places 12 to 16, nobody moves up more than ten, the worst team never falls below third
+place 1: odds 18.5, expected first pick 25.50%, read 26.13%, second pick 18.70%
+place 2: odds 13.5, expected first pick 13.50%, read 13.62%, second pick 18.00%
+place 3: odds 11.5, expected first pick 11.50%, read 11.34%, second pick 10.49%
+place 4: odds 9.5, expected first pick 9.50%, read 9.56%, second pick 8.74%
+place 5: odds 8.5, expected first pick 8.50%, read 8.50%, second pick 8.18%
+place 6: odds 7.5, expected first pick 7.50%, read 7.45%, second pick 7.02%
+place 7: odds 6.5, expected first pick 6.50%, read 6.24%, second pick 6.41%
+place 8: odds 6, expected first pick 6.00%, read 6.04%, second pick 5.99%
+place 9: odds 5, expected first pick 5.00%, read 4.87%, second pick 4.83%
+place 10: odds 3.5, expected first pick 3.50%, read 3.29%, second pick 3.55%
+place 11: odds 3, expected first pick 3.00%, read 2.98%, second pick 3.06%
+place 12: odds 2.5, expected first pick 0.00%, read 0.00%, second pick 5.04%
+place 13: odds 2, expected first pick 0.00%, read 0.00%, second pick 0.00%
+place 14: odds 1.5, expected first pick 0.00%, read 0.00%, second pick 0.00%
+place 15: odds 0.5, expected first pick 0.00%, read 0.00%, second pick 0.00%
+place 16: odds 0.5, expected first pick 0.00%, read 0.00%, second pick 0.00%
+
+stdout | test/draft.test.ts > what the teams make of the class > drafts near the public ranking, reaches now and then, and never reads a man at the top of the scale on a wide view (20 seeded drafts, every pick by the staff)
+first round, public rank 48 or better: 30.65 of 32 a draft
+first round, public rank worse than 100: 0.05 a draft
+first overall pick public rank 5 or better: 20 of 20
+first round, public rank more than 10 from the pick: 5.20 a draft
+estimates of 97 or more, the largest draft: 0.073%
+
+ ✓ test/draft.test.ts (39 tests) 27381ms
+   ✓ the lottery > follows the NHL: the first pick goes to place k of 2 to 11 with its odds and to place 1 with its odds plus the places 12 to 16, nobody moves up more than ten, the worst team never falls below third 3514ms
+   ✓ the draft > lets the staff run a class that is short: the picks left stay empty, nobody is picked twice, the summer finishes 303ms
+   ✓ the summer > closeSeason is openSummer, auto on, draftSim to the end 465ms
+   ✓ the summer > closeSeason on a summer that openSummer opened finishes it with the staff (also from a half-made draft); on a finished summer it changes nothing 430ms
+   ✓ the summer > after the next season starts: nobody at a release age, nobody old and low held, the old class's unpicked members gone, the draft cleared 329ms
+   ✓ the summer > starts the next season from an open draft by finishing it with the staff 699ms
+   ✓ the summer > holds a draft in a save and reads it back 630ms
+   ✓ the summer > refuses a league with growth off 382ms
+   ✓ the summer > makes the same free agents in ten seasons as before the draft existed (a league with no prospects; the hash is the one taken from the pre-draft code) 5427ms
+   ✓ the summer > makes these new players in ten seasons with the prospects (seed 31, arrivals and free agents; regenerated when drafted players began to arrive and again in the fix round: per-group `over`, late bloom, the refit; again for the goalie rule of 2026-12-08; and again for the make-up, class ceilings by rank, bloom 0.09, keep 66; and again for the staff picks and keep rule, keep 62; and again for style by ceiling, with the shares of the league file and the tough Grinders and Power Forwards; and again for size by style; and again for the ready draw, a few of the best skaters nearly ready at 18; and for the summer-arrival rule of 2026-12-15 (no arrival pushes out a better man)) 8817ms
+   ✓ what the teams make of the class > drafts near the public ranking, reaches now and then, and never reads a man at the top of the scale on a wide view (20 seeded drafts, every pick by the staff) 3037ms
+stdout | test/scout-letters.test.ts > a scout writes after a month > over the season no scout writes more than 14 letters, the staff 8 to 30, and some scout wrote none in some month (T.3)
+seed 5: 14 letters, against+bust 0.21, must+for 0.71
+seed 9: 11 letters, against+bust 0.18, must+for 0.64
+
+stdout | test/scout-letters.test.ts > a scout writes after a month > a must man he saw that month is written about at least 70% of the time (at least 12 cases, more seeds pooled), a fine man under 25%
+must cases: 13 of 13; fine cases: 16 of 1522
+
+ ✓ test/scout-letters.test.ts (32 tests) 14957ms
+   ✓ a scout writes after a month > a must man he saw that month is written about at least 70% of the time (at least 12 cases, more seeds pooled), a fine man under 25% 1158ms
+   ✓ a scout writes after a month > the same seed writes the same letters; a league without talk plays exactly as the same league with talk taken off 921ms
+   ✓ the new banks > a sentence and the push after it do not share a word family ("I liked it." then "... I like him.") in any letter or note of the class (T.9) 445ms
+ ✓ test/resign-talk.test.ts (23 tests) 3314ms
+   ✓ talking > nothing is said twice 1359ms
+ ✓ test/market-fa.test.ts (25 tests) 3217ms
+   ✓ the ten days > free agency runs ten days and ends the summer 329ms
+   ✓ the ten days > a save on day 4 finishes the same 743ms
+ ✓ test/report.test.ts (32 tests) 22088ms
+   ✓ what the staff knows of a prospect > sharpens with viewings: the mean distance to the true ceiling falls at 0, 5 and 15 viewings by an average scout, and at 15 is at most half of that at 0 (2,000+ members) 496ms
+   ✓ the report > the same state gives the same report twice; one more viewing never throws and keeps the tag labels and character words short, with no "club" in a word or a paragraph 3160ms
+   ✓ the report > states the true primary or secondary style at least 70% of the time with 10 or more viewings, and less often with 1 837ms
+   ✓ the comp > on a scouted board (three seeds) at least 20% of comps are past players (id null) and at least 20% players of the league now; without the file every comp is a league player 646ms
+   ✓ the comp > is the same for the same state, and one more viewing that changes neither the stated type nor the rounded estimate keeps it 9654ms
+   ✓ the staff and the draft > a season with no viewings, then the draft with auto on: the staff pick the best available by the public view plus need, and nothing throws 1761ms
+   ✓ the staff and the draft > a man already picked has no note, no facts and no bust mark once the draft is run to its end; a man not picked still can (final fix A1) 391ms
+ ✓ test/prospects.test.ts (31 tests) 7883ms
+   ✓ the season line > is played by the monthly growth step 1016ms
+   ✓ a new league without the file, and old saves > gives real names only to a save in the file's own season; a later old save gets a generated pool and still its drafted slots 2117ms
+   ✓ a season on > drops the old class nobody holds (the draft picks 224 of it now), makes the next, keeps held men and the draft slots of the retired 1287ms
+   ✓ a season on > keeps a retired man's draft slot on the alumni record 1403ms
+ ✓ test/trade-gm.test.ts (22 tests) 12325ms
+   ✓ an old save gets trades > a market league from before this stage: 672 picks, every team capped by the rules, a day plays 657ms
+   ✓ an old save gets trades > in a summer whose draft is open or done the drafted year is left out: 448 picks 1463ms
+   ✓ a new season forgets the day's refusals > startNextSeason clears the refusal memory, as it clears the offers 2543ms
+stdout | test/talk-wave.test.ts > no dead "See him again" (item 1) > an April 1 letter has only Noted, and again on an older letter then throws Too late to go back
+April 1 letters 49 (all Noted only); stale "See him again" tried 12 (all refused)
+
+stdout | test/talk-wave.test.ts > a second letter builds (item 3) > a surer letter ends in a push of the stronger half; a cooler one about a man he still likes gives a worry; a must first letter ends in his push
+surer 27, cooler (liked) 7, must first 16
+
+stdout | test/talk-wave.test.ts > a sent man is reported on, with true numbers (item 4) > "{other} has seen more of him" only when he has
+"has seen more" lines checked: 0
+
+stdout | test/talk-wave.test.ts > the staff does not write as one man (items 5, 6) > no two letters of one month share a sentence of five words or more
+months of mail 65, pairs of same-month messages checked 448, shared sentences of five words or more 0
+
+stdout | test/talk-wave.test.ts > a first letter is a man writing to his boss (item 14) > at most one first letter in ten has no I, me, we or you in it; no closing sentence ends more than a fifth of one scout's letters in a season
+first letters 151, with no first or second person 0 (0.0%); the most one closing sentence ends of a scout's letters: 0.0%
+
+stdout | test/talk-wave.test.ts > talk stays small over seasons (item 12) > three seasons of a talk league: talk under 150 KB, messages within the cap, the threads' unread add up to the count; a talk filled to the cap with long AI words under 450 KB
+three seasons: 76 messages, 39 calls, talk 39.4 KB of a 3.29 MB save
+filled to the message cap: 410.8 KB; with the calls at their cap too: 624.6 KB
+
+ ✓ test/talk-wave.test.ts (15 tests) 32635ms
+   ✓ a sent man is reported on, with true numbers (item 4) > a man the GM sent a scout who is not his lead to see, past eight games, gets a letter from that scout that is not a "not much to tell you" 637ms
+   ✓ talk stays small over seasons (item 12) > three seasons of a talk league: talk under 150 KB, messages within the cap, the threads' unread add up to the count; a talk filled to the cap with long AI words under 450 KB 5895ms
+ ✓ test/coach-request.test.ts (14 tests) 1884ms
+   ✓ remembers one performance across reload and changes a later close call for another reserve 311ms
+   ✓ remembers a GM overruling a refusal once, only under shared control and after the reserve plays 317ms
+ ✓ test/scouting.test.ts (23 tests) 11871ms
+   ✓ one month > with auto on: each scout makes at most perMonth viewings, none outside his region, no player over the cap, and most of the budget is used 330ms
+   ✓ one month > a starred player gets more viewings on average than an unstarred one of the same rank band (200 months) 1905ms
+   ✓ a season > auto off, nothing sent or starred: a whole regular season makes no viewing and no seenIn 1073ms
+   ✓ a season > changes no game: the same season with the staff taken away has the same results, records and stats 1005ms
+   ✓ a season > after the summer the viewings of every prospect who left the game are gone; a drafted prospect's stay; seenIn is emptied at the next season 347ms
+   ✓ a season > a save round trip mid-season keeps scouts, viewings, seenIn, sent and autoScout 973ms
+   ✓ an old save in the middle of a draft > has no viewings, plays on and the next season gets scouts that work 2192ms
+ ✓ test/arrivals.test.ts (18 tests) 36735ms
+   ✓ arrivals > `starred` loses the ids of prospects who arrive, are released from the pool or are dropped with their class 313ms
+   ✓ arrivals > leaves no team under the minimums, and no group over its minimum plus its own `over`, after ten summers 13017ms
+   ✓ arrivals > keeps ids unique across the players, the prospects and the alumni over ten seasons 11456ms
+   ✓ arrivals > over the real data no team ends a summer over a cap, and nobody released is better than every man of his group who arrived on his team 8054ms
+ ✓ test/earned.test.ts (18 tests) 4349ms
+   ✓ saves > a state without the two fields plays a month, a season, closes and loads; the version stays 3 1720ms
+   ✓ saves > sentFor and learned survive a save round trip and are written by the season when a focused trip is sent 1257ms
+   ✓ saves > the scouting size bar (40 KB) holds with the two fields after a season of focused trips 924ms
+ ✓ test/scout-bits.test.ts (23 tests) 197ms
+ ✓ test/market-resign.test.ts (17 tests) 15504ms
+   ✓ the switch > a league without the switch is untouched 358ms
+   ✓ the window closes > a team near the limit takes no arrival it cannot afford 544ms
+   ✓ the window closes > no team is over the limit and every roster is legal after the summer (seeds 1, 2, 3) 3950ms
+   ✓ the window closes > the summer is the same in one run and through a save 946ms
+   ✓ summers after summers > three summers hold 3894ms
+   ✓ summers after summers > a pool man keeps his records 406ms
+   ✓ rookies > rookies cost at least the minimum 334ms
+   ✓ the end of the summer > nextUpper before the summer completes is the limit after it, and a signing then is for next season 385ms
+   ✓ the end of the summer > a man pushed out by an arrival is not among the summer's signings 304ms
+   ✓ the end of the summer > a market league with no prospects closes and starts the next season 1152ms
+ ✓ test/season.test.ts (13 tests) 8607ms
+   ✓ the season (fake simulator) > standings: points equal 2W + OTL, games add up, places in NHL format 664ms
+   ✓ the season (fake simulator) > save, load and continue gives exactly the straight-through state (Review Focus 3) 2867ms
+   ✓ the season (fake simulator) > simUntil in chunks of days equals one seasonEnd call, and does not change its input 1503ms
+   ✓ the season (fake simulator) > reports progress after each day: done counts the games played, total never below done 303ms
+   ✓ the season (fake simulator) > nextUserGame stops right after the user club plays; roundEnd at the end of a round 505ms
+   ✓ the season (fake simulator) > simming to the end from anywhere never double-plays or skips a game and stops cleanly (Review Focus 4) 981ms
+   ✓ the season (fake simulator) > plays a proper bracket: best of seven, 2-2-1-1-1, one champion, playoff kind, OT losses as losses 363ms
+   ✓ the season (fake simulator) > keeps full box scores for the user club and the last 7 days only 421ms
+   ✓ the season (fake simulator) > runs any club count: 33 clubs get a legal schedule and the top-sixteen playoffs; 6 clubs too 926ms
+stdout | test/growing.test.ts > growth through the season > six steps have run by the end of the regular season; trend holds the overalls before the last one
+mean overall 79.92 -> 80.11 after six steps
+
+stdout | test/growing.test.ts > growth through the season > a month step on the real file takes under 100 ms
+day with step 55.4 ms, same day without 3.0 ms
+
+ ✓ test/growing.test.ts (17 tests) 25768ms
+   ✓ growth through the season > newLeague without options has growth off and no dev 306ms
+   ✓ growth through the season > with growth off a season is the season stage 1 plays 764ms
+   ✓ growth through the season > ratings are unchanged until 1 November, then a step runs once 645ms
+   ✓ growth through the season > six steps have run by the end of the regular season; trend holds the overalls before the last one 1666ms
+   ✓ growth through the season > a split season (save, load, play on) equals a straight one with growth on 7259ms
+   ✓ growth through the season > a stop that leaves the user's day open across 1 November takes the step when the day closes 2981ms
+   ✓ growth through the season > a version 2 save converts: growth on, dev for every player, same dev on a second load 647ms
+   ✓ growth through the season > a version 2 save from mid-season, mid-playoffs and after the final each convert and play on 2883ms
+   ✓ growth through the season > a month step on the real file takes under 100 ms 476ms
+   ✓ growth through the season > a schedule with a gap before 1 November > no games on 2026-10-31: both paths step before the games of 1 November 2866ms
+   ✓ growth through the season > a schedule with a gap before 1 November > no games on 2026-10-30 and 2026-10-31: both paths step before the games of 1 November 2449ms
+   ✓ trend.attrs: every attribute as it was just before the step (Task 17) > holds every player, in SKATER_ATTRS (goalies GOALIE_ATTRS) order, as they stood before the monthly step 465ms
+   ✓ trend.attrs: every attribute as it was just before the step (Task 17) > the summer step keeps them too 1208ms
+   ✓ trend.attrs: every attribute as it was just before the step (Task 17) > does not change the ratings: ten players' final overalls at seed 8 are the committed ones 1101ms
+ ✓ test/games.test.ts (19 tests) 7816ms
+   ✓ rates stay what they were > mean points a game by league grade is within 5% of the month step before this task 1388ms
+   ✓ after the summer step > shows the stored line through the close and the draft, nothing after the summer, and games again a month into the next season 3309ms
+   ✓ after the summer step > is also empty after finishSummer on a state whose draft was made by hand 1657ms
+ ✓ test/openday.test.ts (15 tests) 7535ms
+   ✓ Play next game: the user's game alone > a playoff day played his game first and the rest later equals the whole day at once 1117ms
+   ✓ Play next game: the user's game alone > the user may play first in the playoffs round after round and the season ends the same 946ms
+   ✓ Play next game: the user's game alone > a chain of next-game presses through the regular season equals playing it whole (results, records, stat books) 799ms
+   ✓ the end-of-day steps wait for the day's last game > the last regular-season day: seeding and the first playoff games come only with its last game 532ms
+   ✓ the end-of-day steps wait for the day's last game > a playoff day: no series advances and no game is scheduled while the day is open 721ms
+   ✓ the end-of-day steps wait for the day's last game > box scores are trimmed when a day closes, not while it is open: the same games end up trimmed as with whole days 319ms
+   ✓ the end-of-day steps wait for the day's last game > clinch and elimination news come out the same as playing whole days 733ms
+   ✓ the day invariant for an open day > a save made on an open day loads and carries on the same 812ms
+   ✓ the day invariant for an open day > week, seasonEnd and end finish an open day and carry on as before 1431ms
+ ✓ test/careers.test.ts (24 tests) 9726ms
+   ✓ an old save > loads with no new fields, closes a season and has them 519ms
+   ✓ same league with and without the careers file > differs only in the new fields and the milestone news 2708ms
+   ✓ career milestones in the news > the playoffs raise no career milestone 1021ms
+   ✓ career milestones in the news > a growth-off league raises no career milestone 416ms
+   ✓ keeps a playoff-only debut through summer, old summer saves and reload without adding regular games 854ms
+ ✓ test/makeup.test.ts (16 tests) 2534ms
+   ✓ the class by rank > shares of leagues are as before; of the 32 best ceilings none is in a grade D league and at most 6 in grade C 388ms
+ ✓ test/growth.test.ts (21 tests) 2032ms
+   ✓ growth > makeDev draws inside the ranges and lengths the type promises 404ms
+   ✓ growth > potential is never below what he is, and equals it past the peak of that kind 367ms
+   ✓ growth > a step never lifts an attribute above its potential 783ms
+ ✓ test/talk.test.ts (22 tests) 771ms
+ ✓ test/potential.test.ts (19 tests) 1438ms
+   ✓ potential as shown > pot: same order and length as dev.pot, never below the current attribute, top 99, one decimal, no -0 (new league, real file) 466ms
+   ✓ potential as shown > the state with shown is plain JSON and survives a save 317ms
+   ✓ potential as shown > a version 3 save without shown loads with it filled (growth on) or empty (off); a version 2 save gets it too 311ms
+ ✓ test/awards.test.ts (17 tests) 2673ms
+   ✓ a played season > closes with every list filled and each all-star team in position order 363ms
+   ✓ a played season > a save without awards closes and gets its first year 613ms
+ ✓ test/value.test.ts (18 tests) 2604ms
+ ✓ test/locks.test.ts (17 tests) 159ms
+ ✓ test/coach.test.ts (7 tests) 2036ms
+   ✓ the coach > starts the backup on the second day of a back-to-back and one game in backupEvery(gap) otherwise (every club) 1882ms
+ ✓ test/role-film.test.ts (7 tests) 1266ms
+   ✓ records one private decision across reload, seed 1 301ms
+stdout | test/scout-draft-top.test.ts > the table at a top pick, nothing planted > a voice at no fewer than 12 of the 30 picks 1 to 5 (six seeds); before fix round 1, at none
+picks 1-5 with a voice: 16/30
+5/1: [scout6 fine] I'd be happy with Ushakov here, for what it's worth.
+5/2: [scout2 fine] If it was my pick, I'd take Forbes here.
+5/3: [scout2 fine] I'd be happy with Chapman here, for what it's worth.
+5/4: 
+5/5: 
+9/1: 
+9/2: 
+9/3: [scout3 fine] If it was my pick, I'd take MacDonald here.
+9/4: 
+9/5: [scout4 fine] Take Allen. He's the one.
+3/1: 
+3/2: 
+3/3: [scout4 fine] If it was my pick, I'd take Dixon here.
+3/4: 
+3/5: [scout4 fine] I'd be happy with Dixon here, for what it's worth.
+7/1: 
+7/2: [scout5 fine] Boström is sitting there. I'd grab him.
+7/3: [scout1 fine] Vaněk is sitting there. I'd grab him.
+7/4: 
+7/5: 
+11/1: [scout5 fine] Lampinen is sitting there. I'd grab him.
+11/2: [scout2 fine] Fisher is sitting there. I'd grab him.
+11/3: 
+11/4: 
+11/5: [scout4 fine] I'd be happy with Jackson here, for what it's worth.
+13/1: [scout6 fine] Janda is sitting there. I'd grab him.
+13/2: 
+13/3: [scout4 fine] If it was my pick, I'd take Kotilainen here.
+13/4: [scout2 fine] Paquette is sitting there. I'd grab him.
+13/5: [scout2 fine] Paquette is sitting there. I'd grab him.
+
+stdout | test/scout-draft-top.test.ts > while other teams pick, nothing planted > our first man around our coming pick, taken before it: his lead may say he went, from the plain lines but "my guy"; of no other man, from nobody else, nothing he has no letter for
+gone lines for our first man: 20
+
+ ✓ test/scout-draft-top.test.ts (5 tests) 14572ms
+   ✓ the table at a top pick, nothing planted > a voice at no fewer than 12 of the 30 picks 1 to 5 (six seeds); before fix round 1, at none 338ms
+   ✓ the table at a top pick, nothing planted > a man he likes no more than fine is put forward only when he is our board's first among the pick's men, only by the staff's lead on him, from the kid lines that lean on no earlier word 2318ms
+   ✓ the table at a top pick, nothing planted > a man he has only seen is never said as still there and carries the feeling of his note (`noteInput`), at the next pick too 1060ms
+   ✓ while other teams pick, nothing planted > our first man around our coming pick, taken before it: his lead may say he went, from the plain lines but "my guy"; of no other man, from nobody else, nothing he has no letter for 1349ms
+ ✓ test/owner.test.ts (12 tests) 139ms
+ ✓ test/year-moves.test.ts (13 tests) 26338ms
+   ✓ the close of a season > two trades of different size: the bigger first; the summers either side are left out 3734ms
+   ✓ the close of a season > leaves the trades of the summer out of the season's list 3459ms
+   ✓ the signings of the year > the close lists the five biggest of `before` and the season's own, never a fill or a qualify 3253ms
+   ✓ the signings of the year > a first season has only its own signings; a league with neither has no moves 1587ms
+   ✓ old saves > a state with no size and no before closes a season without throwing 3898ms
+ ✓ test/habits.test.ts (9 tests) 4505ms
+   ✓ habits follow growth > the same save gives the same habits; a save without the new fields loads and gets them 2827ms
+   ✓ habits follow growth > a summer step moves a risen skater's habits, and signed rookies remember theirs at their potential overall (offseason.ts wiring) 1182ms
+ ✓ test/resign-days.test.ts (8 tests) 5732ms
+   ✓ the five days > an old save in the window is day 1 644ms
+   ✓ the five days > a save on day 3 with a man thinking gives the same answer 418ms
+   ✓ the five days > marketSim still finishes the summer 342ms
+ ✓ test/handoff.test.ts (8 tests) 2408ms
+   ✓ simUntil edges > returns the very same state when no game was played 639ms
+   ✓ simUntil edges > nextUserGame with no user game left stops at the end of the current round, not at the champion 726ms
+   ✓ simUntil edges > nextUserGame in the regular season after the user club's last game stops at the end of the regular season 487ms
+   ✓ simUntil edges > nextUserGame for a club still alive plays on to its next game, across the end of a round 306ms
+ ✓ test/goalie-exit.test.ts (7 tests) 879ms
+   ✓ keeps both IDs in the trimmed archive and carries the absence when the old archive expires 416ms
+ ✓ test/draft-goalies.test.ts (6 tests) 12897ms
+   ✓ the goalie squeeze > by public order, over 90 classes, the top of a class has about the NHL's goalies 1401ms
+   ✓ goalies in drafts run by the teams > twenty drafts (one league's summer, twenty classes): few goalies early, no flood in round 3, about the NHL's number in all, at most two a team 3274ms
+   ✓ goalies in drafts run by the teams > a draft stopped after every pick and read back from its save text makes the same picks as one run 6464ms
+ ✓ test/market-final.test.ts (5 tests) 2006ms
+ ✓ test/role-promise.test.ts (4 tests) 704ms
+ ✓ test/rookies.test.ts (5 tests) 640ms
+   ✓ makeRookie > attributes are within 40..99, his overall is within 3 of the level asked 568ms
+ ✓ test/medical-roster.test.ts (5 tests) 58ms
+ ✓ test/season-shape.test.ts (13 tests) 74741ms
+ ✓ test/role-partner.test.ts (6 tests) 224ms
+ ✓ test/result-rows.test.ts (11 tests) 8078ms
+   ✓ result rows in the save > packs and unpacks a real-sim stretch byte for byte 620ms
+   ✓ result rows in the save > the packed text is under 65% of the plain text 408ms
+   ✓ result rows in the save > a whole season through the save comes back the same 1939ms
+   ✓ result rows in the save > a list with an odd item stays as objects and comes back the same 508ms
+   ✓ result rows in the save > empty lists and missing lists come back the same 396ms
+   ✓ result rows in the save > a save from before rows loads the same 1960ms
+   ✓ result rows in the save > saving does not change the state 1514ms
+   ✓ result rows in the save > a broken packed save says so 711ms
+ ✓ test/picks.test.ts (9 tests) 5881ms
+   ✓ the draft > a save in the middle of the draft with a traded pick to come finishes the same 634ms
+ ✓ test/said.test.ts (10 tests) 1073ms
+   ✓ the league state > two leagues from one seed, one with the AI voice filled, play a month alike apart from voice itself 751ms
+ ✓ test/interview-check.test.ts (4 tests) 3816ms
+   ✓ asking for a second opinion > the GM chooses the subject and pays for the trip, without repeating the conversation 1043ms
+   ✓ asking for a second opinion > a cancelled or changed trip cannot answer, even if a scout subsequently watches him 452ms
+   ✓ asking for a second opinion > waits for capacity, and the returning scout does not borrow the lead scout’s voice 469ms
+   ✓ asking for a second opinion > a late read comes from previous viewings, and reaches Staff only when it is a call 1661ms
+ ✓ test/interviews.test.ts (4 tests) 1977ms
+   ✓ private draft meetings > keeps the clip, a specific phrasing and its follow-up across saves and another month of games 543ms
+   ✓ private draft meetings > keeps pre-season answers private and preserves a skipped career, including older Talk data 810ms
+ ✓ test/fights.test.ts (5 tests) 1071ms
+   ✓ the heat the league gives a game > adds the series heat for each game of a playoff series already played 649ms
+ ✓ test/build-style.test.ts (7 tests) 289ms
+ ✓ test/skater-exit.test.ts (4 tests) 655ms
+   ✓ refuses malformed, premature, wrongly attributed or stale departures 411ms
+ ✓ test/trade-health.test.ts (3 tests) 205ms
+ ✓ test/rookie-fighting.test.ts (6 tests) 1569ms
+   ✓ a rookie's fighting is drawn from the league file's ratings of his group > 2,000 forwards: the file's quartiles within 2 points, 3 to 7% at or above its 95th percentile 307ms
+   ✓ a rookie's fighting is drawn from the league file's ratings of his group > rookie Enforcers among 9,000 forwards: median fighting 65 or more; the forwards' whole spread is still the table's 895ms
+ ✓ test/delegated-refusal.test.ts (4 tests) 2569ms
+   ✓ delegating the last day of re-signing > keeps a failed last offer closed through reload with either form of delegation 301ms
+ ✓ test/trade-find-many.test.ts (5 tests) 2988ms
+ ✓ test/schedule.test.ts (5 tests) 403ms
+ ✓ test/todate.test.ts (8 tests) 2287ms
+   ✓ simUntil to a date > is the same state as simming day by day to that date 434ms
+   ✓ simUntil to a date > a date past the regular season goes into the playoffs and stops at the date 1058ms
+   ✓ simUntil to a date > a date past the end stops at phase done 492ms
+ ✓ test/news.test.ts (6 tests) 775ms
+   ✓ news > stays capped and deterministic 749ms
+ ✓ test/retired-last.test.ts (2 tests) 2150ms
+ ✓ test/old-save-deking.test.ts (2 tests) 3184ms
+   ✓ an old save without deking > gets his puck handling, shifts no array, plays a month and saves and loads again equal 1814ms
+   ✓ an old save without deking > lets a young man's deking rise over a season of growth (it could not with a short pot) 1369ms
+ ✓ test/interview-voice.test.ts (5 tests) 3302ms
+   ✓ keeps all six answers distinct in a room of sixty at opening 388ms
+   ✓ keeps all six answers distinct in a room of sixty at 2026-11-02 912ms
+   ✓ keeps all six answers distinct in a room of sixty at 2027-03-30 1659ms
+ ✓ test/draft-wait.test.ts (7 tests) 108ms
+ ✓ test/trade-cost.test.ts (4 tests) 476ms
+ ✓ test/trip.test.ts (3 tests) 179ms
+ ✓ test/contracts.test.ts (5 tests) 1628ms
+   ✓ contracts in the season > a game's result does not depend on contracts 1313ms
+ ✓ test/injury-season.test.ts (2 tests) 1395ms
+   ✓ keeps the same absences through a split day, reload, time off and a new season 1301ms
+ ✓ test/acquire-cost.test.ts (3 tests) 198ms
+ ✓ test/trade-breaches.test.ts (4 tests) 1354ms
+   ✓ breaches > none after any day of a staffed month (the real file starts some teams over a limit: only a rise counts) 1078ms
+ ✓ test/letter-reads.test.ts (2 tests) 1588ms
+ ✓ test/trade-dump.test.ts (2 tests) 109ms
+stdout | test/real.test.ts > a real season > runs the regular season (1,344 games) in under 20 s
+regular season: 2.78 s
+
+stdout | test/real.test.ts > a real season > finishes with a champion and phase done; the save stays small
+playoffs: 0.20 s
+save at the end of the season: 2.92 MB
+
+ ✓ test/real.test.ts (3 tests) 5315ms
+   ✓ a real season > runs the regular season (1,344 games) in under 20 s 2784ms
+   ✓ a real season > save mid-season, load, continue: the same season as straight through (real sim) 2251ms
+ ✓ test/medical-recall-trade.test.ts (1 test) 287ms
+ ✓ test/types.test.ts (4 tests) 7ms
+ ✓ test/size.test.ts (2 tests) 428ms
+   ✓ a drafted 5′5″ teenager can grow or stay short, with the same outcome after a reload 425ms
+ ✓ test/interview-goalies.test.ts (1 test) 166ms
+ ✓ test/rookie-deking.test.ts (2 tests) 447ms
+ ✓ test/retire-chance.test.ts (3 tests) 8671ms
+   ✓ who retires > over three summers at a fixed seed few retired skaters aged 37 or younger had 50 or more points in their last season (under 6% of the retired skaters) 8668ms
+ ✓ test/signing-history.test.ts (1 test) 217ms
+
+ Test Files  88 passed (88)
+      Tests  1200 passed (1200)
+   Start at  00:11:14
+   Duration  410.49s (transform 4.50s, setup 0ms, collect 35.29s, tests 758.94s, environment 16ms, prepare 4.29s)
+

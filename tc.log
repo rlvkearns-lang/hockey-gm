@@ -1,0 +1,16 @@
+
+> typecheck
+> tsc --noEmit -p packages/engine/tsconfig.json && tsc --noEmit -p packages/engine/tsconfig.test.json && npm -w apps/debug run typecheck && npm -w apps/viewer run typecheck && tsc --noEmit -p packages/sim/tsconfig.json && tsc --noEmit -p packages/sim/tsconfig.test.json && tsc --noEmit -p packages/data/tsconfig.json && tsc --noEmit -p packages/league/tsconfig.json && tsc --noEmit -p packages/league/tsconfig.test.json && npm -w apps/game run typecheck
+
+
+> @hockey/debug@0.0.0 typecheck
+> tsc --noEmit -p tsconfig.json
+
+
+> @hockey/viewer@0.0.0 typecheck
+> tsc --noEmit -p tsconfig.json
+
+
+> @hockey/game@0.0.0 typecheck
+> tsc --noEmit -p tsconfig.json
+

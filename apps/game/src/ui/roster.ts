@@ -142,7 +142,7 @@ export async function rosterPage(app: App, root: HTMLElement, args: string[], ro
   const phaseSwitch = hasPlayoffs ? h('div', { class: 'seg phase-switch', role: 'group', 'aria-label': 'Season or playoffs' }, ...phaseBtns) : null;
 
   const head = h('div', { class: 'page-head' },
-    h('h1', null, ...(editable ? ['Team'] : [logoMark(v.club, 'm'), clubName(v.club)])),
+    h('h1', null, ...(editable ? ['Roster'] : [logoMark(v.club, 'm'), clubName(v.club)])),
     editable ? teamTabs('roster') : v.mine ? h('a', { href: '#/roster', class: 'btn' }, 'Your team') : null,
     editable ? app.statusEl : null,
     h('a', { href: `#/prospects/${encodeURIComponent(v.club)}`, class: 'btn small' }, 'Prospects'));

@@ -62,6 +62,7 @@ export type ViewRequest =
   | { kind: 'buyOutCost'; player: string }
   /** The Talk page: a thread for each person, newest first. */
   | { kind: 'talkList' }
+  | { kind: 'inbox' }
   /** One person's lines, oldest first. */
   | { kind: 'talkThread'; who: string }
   /** The Trades page: the GM's team, the other team's assets (`with`: its id; null: none chosen), the offers, the block, the league's last trades. */
@@ -130,6 +131,10 @@ export type Request =
   | { type: 'talkResign'; player: string; say: Said }
   /** Open a thread: everything he said is read. Replies with the summary (the unread number). */
   | { type: 'talkRead'; who: string }
+  /** Inbox rows opened; every row and conversation with `all`. */
+  | { type: 'inboxRead'; ids: string[]; all?: true }
+  /** The front page's words for one story. */
+  | { type: 'front'; key: string; head: string; deck: string }
   /** The draft band painted these scouts' lines (message ids): they count as read. Replies with the summary. */
   | { type: 'talkHeard'; ids: number[] }
   /** Answer a letter by one of its choices (`key` is the choice's key); a refused answer changes nothing and the reply says why in a few words. */
@@ -211,6 +216,8 @@ export type Summary = {
   divisionRank: number; conferenceRank: number;
   /** Messages from people not read yet (0: none). */
   unread: number;
+  /** Everything in the Inbox not opened yet: the messages, our injuries and returns. */
+  inbox?: number;
   /** Trades: whether the window is open, the deadline ("Mar 5") and the days left to it while it is open in the season (null otherwise), and the offers waiting; null for a league without trades. */
   trade?: { open: boolean; deadline: string | null; daysLeft: number | null; offers: number } | null;
 };
@@ -252,7 +259,30 @@ export type GameLine = {
 
 export type Leader = { id: string; name: string; club: string; position: string; gp: number; value: string };
 
+/** Whose picture a story carries: a photo when he has one, else his sweater. */
+export type StoryFace = { id: string; name: string; team: string; number?: number; nhlId?: number; prospect?: true };
+/** A front page story. `ask` is there only while its words may still be written: the prompt and the facts they are checked against. */
+export type Story = {
+  key: string; head: string; deck: string; href: string; who?: StoryFace; team: string; vs?: string;
+  ask?: { prompt: string; facts: string[] };
+};
+export type InboxItem = {
+  id: string; kind: 'person' | 'gm' | 'injury' | 'back' | 'team'; title: string; sub: string; date: string; day: string; unread: boolean;
+  who?: string; job?: string; count?: number; waiting?: true; team?: string; href?: string; game?: string;
+  player?: { id: string; name: string; number?: number; position?: string; nhlId?: number };
+  injury?: { what: string; out: boolean; missed: number; until?: string };
+};
+export type InboxView = { items: InboxItem[]; unread: number };
+/** After the front page's words were sent: whether they were kept. */
+export type FrontReply = { kept: boolean };
+
 export type HomeView = {
+  /** The lead story, then up to three more. */
+  stories?: Story[];
+  /** The Inbox's newest rows. */
+  inbox?: InboxItem[];
+  /** The user team's games from two days before today to five after it, for the week strip. */
+  strip?: GameLine[];
   out?: number;
   summary: Summary;
   /** The user club's last game played. */
@@ -617,6 +647,7 @@ export type Views = {
   contracts: ContractsView;
   freeAgents: FreeAgentsView;
   talkList: TalkListView;
+  inbox: InboxView;
   talkThread: TalkThreadView;
   trades: TradesView;
   tradeTargets: { cards: CardView[]; compensated?: CardView; refused?: string };

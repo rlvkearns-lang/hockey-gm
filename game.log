@@ -1,0 +1,47 @@
+
+ RUN  v2.1.9 /tmp/claude-0/s/412417415693/scratchpad/codex-check/apps/game
+
+ ✓ src/boot.test.ts (46 tests) 69479ms
+   ✓ the page > boots with a throwing Worker: the fallback runs the league, a new game starts and sims 770ms
+   ✓ the page > the save as text round-trips: show it, paste it into Load, the same state comes back 1509ms
+   ✓ the Trades address > picking a team on the page puts that team in the address: no new history entry, the page is not drawn again, and coming back restores the deal 1407ms
+   ✓ the Trades address > native Back to Find keeps the package and the next in-game Back leaves Find 1368ms
+   ✓ the Trades address > native Back through the original team of a pick returns to Find once, with the pick still selected 1582ms
+   ✓ the Trades address > Trade on a player page: Trades draws with him in the deal and his team in the address; Back lands on his page once, its back link as it was 1359ms
+   ✓ the Trades address > a team picked on the page names it in the address in place of its step; a name, then Back, Back: the deal as it was, then the page before Trades, no dead press 4076ms
+   ✓ the Trades address > inspects a player in Add and uses link Back, then adds him without reopening his profile 1930ms
+   ✓ the Trades address > inspects a player in Add and uses browser Back, then adds him without reopening his profile 2057ms
+   ✓ the Trades address > a worker reply that comes after he has left Trades changes nothing: the address, the trail and the back link are the page he is on 2248ms
+   ✓ the owner's pages > finishing a page load keeps focus in Advance if it was opened during the wait 633ms
+   ✓ the owner's pages > finishing a page load keeps focus in Tickers if it was opened during the wait 564ms
+   ✓ the owner's pages > roster, lines, tactics, a player, a club, stats and playoffs all draw; the heading takes the focus on a new page 1059ms
+   ✓ the owner's pages > a scratched man picked into a line is refused with the league's words, and the old line kept 1188ms
+   ✓ the Lines page by hand > a slot is picked up by a click, put down by a second click on it and by Escape; no select is left on the page 1147ms
+   ✓ the Lines page by hand > clicking two slots swaps the two men and the page is redrawn with them swapped 1072ms
+   ✓ the Lines page by hand > while a change is on its way, clicks on chips are ignored: a second move is never computed from the stale line-up 1616ms
+   ✓ the Lines page by hand > a tray man takes the slot picked first, and a tray man picked first takes the slot clicked after; the man replaced goes to the tray 1671ms
+   ✓ the Lines page by hand > a defenceman at forward is allowed, marked on the page and in the status 1296ms
+   ✓ the Lines page by hand > the starting goalie is a row of chips: a click chooses, "Coach rotates" gives it back 698ms
+   ✓ the status line > takes no room on a page while there is nothing to say, and shows when there is 627ms
+   ✓ the status line > a status shown and then cleared collapses again, and the live region stays in the page in both states 458ms
+   ✓ locks on the Lines page > in a group the coach decides, a move by click locks the man, the mark shows it, unlocking gives the slot back, and "Let the coach decide everything" clears the locks 2118ms
+   ✓ locks on the Lines page > the keyboard stays on the lock mark after a press, and while a change is on its way the coach box, the goalie chips and the reset are ignored 1586ms
+   ✓ locks on the Lines page > a group the owner sets shows no lock marks 535ms
+   ✓ the Lines page when the page cannot redraw > a refused change whose redraw fails still shows the refusal, and nothing is left unhandled 1218ms
+   ✓ the Stats page > keeps the sorted column and compact choice across Stats tabs 639ms
+   ✓ the Stats page > keeps the club filter between skaters and goalies 600ms
+   ✓ the off-season > opens on the lottery page when the final ends; the bar steps Draft lottery, Draft, Start 2027-28; the page holds the summer in order 7635ms
+   ✓ the off-season > offers no way to sim: no selectable day on Home or the Calendar, no "Sim to" 6133ms
+   ✓ the off-season > Start 2027-28 on the Draft page begins the next season and goes Home: season 2027-28, a 0-0-0 record, the sim buttons back 7499ms
+   ✓ the summer shows names, never ids > after the final no Home, Stats or box-score cell is a bare id; a retired man's page draws 5394ms
+   ✓ the trend marks > a man who rose shows a green mark on the Team row and the player page; one who fell, a red one 372ms
+   ✓ the player page back link > Back from Team preserves the profile origin, while choosing the same player on the roster starts there 632ms
+   ✓ the player page back link > native Back from the rights team keeps the original team’s Prospects return link 344ms
+   ✓ the player page back link > goes to the page he was opened from, labelled with its nav word, and keeps it from player to player 1439ms
+   ✓ scratching on the Lines page > the Team table has no Dress column or Scratch button; the Lines page shows the button only when a bench chip is picked, a scratched man reads Dress, and each sends the same call 1094ms
+ ✓ src/ui/talk.test.ts (39 tests) 12785ms
+   ✓ the unread number does not go stale > the number is the unread count after a month step and after loading another save 3390ms
+   ✓ promptForMessage > Task 10: a line's prompt and the panel's note carry what the scout said lately about other players, from his own thread; none when he has said nothing 500ms
+ ✓ src/ui/player-card.test.ts (55 tests) 8710ms
+   ✓ the card view-model > a man who retired this summer has retired: true and nothing else to show 4501ms
+   ✓ the card in the booted page > a name on the page shows the card, a sim and a new page hide it, and the next hover asks again 3349ms

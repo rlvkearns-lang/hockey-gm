@@ -1,0 +1,266 @@
+
+ RUN  v2.1.9 /tmp/claude-0/s/412417415693/scratchpad/codex-check/packages/sim
+
+ ✓ test/penalty-engine.test.ts (32 tests) 42ms
+ ✓ test/penalty-mix.test.ts (22 tests) 29981ms
+   ✓ discipline and aggression > calls more penalties on a club of all-30 discipline than on one of all-90 3020ms
+   ✓ discipline and aggression > puts a club of all-90 aggression in more scrums than one of all-30 9480ms
+stdout | test/special.test.ts > special teams over 2,000 games between average clubs > gives NHL-like power plays, short-handed and empty-net goals
+league: power plays 2.99, PP% 20.7, SH goals 0.080, EN goals 0.193, PIM 9.28 a team a game over 20000 games
+
+stdout | test/special.test.ts > special teams over 2,000 games between average clubs > calls coincidental minors in pairs: one man a side at the same moment, two minutes each, counting no power play
+coincidental pairs 0.080 a game, 2.0% of penalties
+
+stdout | test/special.test.ts > special teams over 2,000 games between average clubs > calls more penalties on a club of all-30 discipline than on one of all-90
+penalties a game: discipline 30 7.33, 90 3.43
+
+stdout | test/special.test.ts > special-teams units > gives the first power-play and kill units their TUNING share of the special-teams time
+first unit's share: power play 0.758 (TUNING 0.76), kill 0.557 (TUNING 0.55)
+
+stdout | test/special.test.ts > special-teams units > gives the power play's point man a part: his passing and slap shot raise its success
+PP% with the first unit's defenceman's passing and slap ratings at 50: 17.8, at 95: 20.4
+
+stdout | test/special.test.ts > special-teams units > converts more power plays with a first unit of stars than with a unit of checkers
+PP% stars 22.0 (1327/6041), checkers 14.6 (879/6010)
+
+ ✓ test/special.test.ts (16 tests) 38090ms
+   ✓ special teams over 2,000 games between average clubs > gives NHL-like power plays, short-handed and empty-net goals 17685ms
+   ✓ special teams over 2,000 games between average clubs > counts power-play opportunities exactly as the design's rules give them, whistle by whistle 2227ms
+   ✓ special teams over 2,000 games between average clubs > gives power-play time only to a side the other side gave a power play, and short-handed time only to a side that took a penalty 643ms
+   ✓ special teams over 2,000 games between average clubs > calls more penalties on a club of all-30 discipline than on one of all-90 1522ms
+   ✓ special-teams units > gives the first power-play and kill units their TUNING share of the special-teams time 1027ms
+   ✓ special-teams units > ices a legal kill with two men in the box and only five defencemen dressed 358ms
+   ✓ special-teams units > plays on with only five skaters, undisciplined, three of them in the box at times 320ms
+   ✓ special-teams units > gives the power play's point man a part: his passing and slap shot raise its success 7181ms
+   ✓ special-teams units > converts more power plays with a first unit of stars than with a unit of checkers 3702ms
+ ✓ test/fights.test.ts (12 tests) 37003ms
+   ✓ who fights > has a club with a fighting-95 man on every line and pair fight more than a club of all-40 7499ms
+   ✓ who fights > gives the fighting majors to the club's fighters: the man with fighting 95 fights far more than a man with 30 3709ms
+   ✓ what a fight writes > is a fighting major of five minutes for a man of each side at the same whistle, counted in each man's fights 980ms
+   ✓ heat > gives a game started hot more scrums and more fights than the same seeds at 0 10759ms
+   ✓ the playoffs > have fewer fights a game than the regular season over 5,000 seeds 9303ms
+   ✓ the playoffs > have more scrums a game than the regular season 4708ms
+stdout | test/game.test.ts > simulateQuick > gives NHL-like numbers over 20,000 games in the scorecard league
+league: goals 3.071, shots 27.86, home wins 52.7% over 20000 games
+
+ ✓ test/game.test.ts (12 tests) 73610ms
+   ✓ simulateQuick > keeps its box score consistent 6255ms
+   ✓ simulateQuick > passes every invariant over 2,000 games, ejections, fights and penalty shots included 50643ms
+   ✓ simulateQuick > gives NHL-like numbers over 20,000 games in the scorecard league 15575ms
+   ✓ deploy > plays a short roster (11 forwards, 5 defencemen, one goalie) without listing a man twice 484ms
+   ✓ deploy > puts a skater in net when both goalies are scratched, and he does not also skate 540ms
+ ✓ test/penalty-data.test.ts (13 tests) 121ms
+ ✓ test/skater-exit.test.ts (10 tests) 164ms
+stdout | test/overtime.test.ts > regular-season games > always have a winner; about a fifth go past regulation and about a third of those reach the shootout
+past regulation 25.6%, of those to a shootout 37.0%, home wins 50.0%
+
+stdout | test/overtime.test.ts > regular-season games > settles a shootout: the winner by exactly one, no player goals, shooters credited, the loser goalie OTL
+shootout success 30.9% over 1309 attempts in 190 shootouts
+
+stdout | test/overtime.test.ts > regular-season games > gives a shutout to a goalie who allowed no goal in play, both goalies in a game 0-0 after overtime
+145 shutouts, 4 games 0-0 to a shootout
+
+stdout | test/overtime.test.ts > playoff games > play 5-on-5 periods of twenty minutes until a goal, never a shootout
+playoff overtime 273 of 1000, 44 past one overtime period
+
+ ✓ test/overtime.test.ts (5 tests) 3928ms
+stdout | test/deking.test.ts > deking in the shootout and on penalty shots > the side at 90 wins 52 to 62% of 4,000 shootouts against a side at 50
+deking 90 v 50: shootouts won 56.4%
+
+stdout | test/deking.test.ts > deking in the shootout and on penalty shots > a penalty shot by a man at 90 scores more often than one by a man at 50 (2,000 shots each)
+penalty shots: deking 90 670/2000, deking 50 602/2000
+
+stdout | test/deking.test.ts > deking in games > the side at 90 has a lower share of its attempts blocked, by 5 to 15% (relative)
+blocked share: deking 90 20.82%, deking 50 23.13%, relative 10.0%
+
+stdout | test/deking.test.ts > deking in games > the side at 90 scores 1 to 6% more goals a game (deking out of the attack composites; 20,000 games)
+goals a game, slopes only: deking 90 3.696, deking 50 3.519, relative 5.01% (standard error 0.45%)
+
+ ✓ test/deking.test.ts (4 tests) 19480ms
+   ✓ deking in the shootout and on penalty shots > the side at 90 wins 52 to 62% of 4,000 shootouts against a side at 50 916ms
+ ✓ test/goalie-exit.test.ts (12 tests) 120ms
+stdout | test/scale.test.ts > TUNING.ratingScale > at 0 makes ratings count for nothing; at 0.5 the better club wins between the two
+win share of a +3 club: scale 0 0.538, 0.5 0.6615, 1 0.7705
+
+ ✓ test/scale.test.ts (2 tests) 7168ms
+   ✓ TUNING.ratingScale > at 0 makes ratings count for nothing; at 0.5 the better club wins between the two 6960ms
+ ✓ test/unit-results.test.ts (1 test) 104ms
+ ✓ test/rating-map.test.ts (3 tests) 27ms
+ ✓ test/block-play.test.ts (2 tests) 65ms
+stdout | test/scorecard.test.ts > the NHL scorecard over 20000 games > prints the scorecard
+| row | NHL | band | sim | in band | source |
+|---|---:|---:|---:|:-:|---|
+| goals | 3.082 | 2.897–3.266 | 3.071 | in | api |
+| shots | 27.83 | 26.16–29.50 | 27.86 | in | api |
+| shotAttempts | 58.27 | 54.77–61.76 | 58.28 | in | api |
+| savePct | 89.6 | 88.1–91.1 | 89.6 | in | api |
+| powerPlays | 2.879 | 2.706–3.052 | 2.992 | in | api |
+| powerPlayPct | 21.1 | 19.6–22.6 | 20.7 | in | api |
+| shortHandedGoals | 0.078 | 0.073–0.083 | 0.080 | in | api |
+| emptyNetGoals | 0.194 | 0.182–0.205 | 0.193 | in | api |
+| penaltyMinutes | 6.767 | 6.361–7.173 | 6.943 | in | api |
+| hits | 20.45 | 19.22–21.68 | 20.50 | in | api |
+| blocks | 14.19 | 13.34–15.04 | 13.80 | in | api |
+| giveaways | 14.93 | 14.04–15.83 | 14.97 | in | api |
+| takeaways | 4.611 | 4.334–4.888 | 4.610 | in | api |
+| faceoffsWon | 28.01 | 26.33–29.69 | 28.32 | in | api |
+| faceoffShare | 50.0 | 48.5–51.5 | 50.0 | in | api |
+| pastRegulation | 24.9 | 23.4–26.4 | 24.0 | in | api |
+| toShootout | 36.5 | 35.0–38.0 | 36.7 | in | api |
+| shootoutSuccess | 32.6 | 31.1–34.1 | 31.7 | in | api |
+| homeWins | 52.2 | 50.7–53.7 | 52.7 | in | api |
+| shutoutsPerSeason | 3.531 | 3.319–3.743 | 3.542 | in | api |
+| pointsSd | 12.97 | 12.19–13.75 | 13.69 | in | api |
+| defenceGoalShare | 15.2 | 13.7–16.7 | 15.4 | in | api |
+| defenceAssistShare | 31.3 | 29.8–32.8 | 30.0 | in | api |
+
+ ✓ test/scorecard.test.ts (23 tests) 5ms
+ ✓ test/contact-play.test.ts (2 tests) 86ms
+stdout | test/attributes.test.ts > every rating moves its outcome > wristAccuracy 50 -> 95: his goals per shot up
+| wristAccuracy | C1 | his goals per shot | 0.1242 | 0.1428 | 14.9% | 6.0% |
+
+stdout | test/attributes.test.ts > every rating moves its outcome > wristPower 50 -> 95: his goals per shot up
+| wristPower | C1 | his goals per shot | 0.1204 | 0.1390 | 15.5% | 3.0% |
+
+stdout | test/attributes.test.ts > every rating moves its outcome > slapAccuracy 50 -> 95: his goals up
+| slapAccuracy | LD1 | his goals | 0.04400 | 0.08450 | 92.0% | 15.0% |
+
+stdout | test/attributes.test.ts > every rating moves its outcome > slapPower 50 -> 95: his goals up
+| slapPower | LD1 | his goals | 0.04500 | 0.05600 | 24.4% | 4.0% |
+
+stdout | test/attributes.test.ts > every rating moves its outcome > passing 50 -> 95: his assists up
+| passing | C1 | his assists | 0.1545 | 0.2965 | 91.9% | 25.0% |
+
+stdout | test/attributes.test.ts > every rating moves its outcome > vision 50 -> 95: his assists up
+| vision | C1 | his assists | 0.1655 | 0.3490 | 110.9% | 25.0% |
+
+stdout | test/attributes.test.ts > every rating moves its outcome > iq 50 -> 95: his shot attempts up
+| iq | C1 | his shot attempts | 1.784 | 2.898 | 62.4% | 14.0% |
+
+stdout | test/attributes.test.ts > every rating moves its outcome > poise 50 -> 95: his shots on goal per attempt up
+| poise | C1 | his shots on goal per attempt | 0.3849 | 0.5177 | 34.5% | 9.0% |
+
+stdout | test/attributes.test.ts > every rating moves its outcome > speed 50 -> 95: his shot attempts up
+| speed | C1 | his shot attempts | 1.629 | 2.313 | 42.1% | 12.0% |
+
+stdout | test/attributes.test.ts > every rating moves its outcome > acceleration 50 -> 95: his takeaways up
+| acceleration | C1 | his takeaways | 0.2455 | 0.3475 | 41.5% | 10.0% |
+
+stdout | test/attributes.test.ts > every rating moves its outcome > agility 50 -> 95: his giveaways down
+| agility | C1 | his giveaways | 0.6745 | 0.4945 | -26.7% | 10.0% |
+
+stdout | test/attributes.test.ts > every rating moves its outcome > balance 50 -> 95: his giveaways down
+| balance | C1 | his giveaways | 0.6965 | 0.5120 | -26.5% | 10.0% |
+
+stdout | test/attributes.test.ts > every rating moves its outcome > strength 50 -> 95: his hits up
+| strength | C1 | his hits | 1.442 | 1.982 | 37.4% | 10.0% |
+
+stdout | test/attributes.test.ts > every rating moves its outcome > fortitude 50 -> 95: his giveaways down
+| fortitude | C1 | his giveaways | 0.7205 | 0.5665 | -21.4% | 8.0% |
+
+stdout | test/attributes.test.ts > every rating moves its outcome > compete 50 -> 95: his takeaways up
+| compete | C1 | his takeaways | 0.2105 | 0.3155 | 49.9% | 12.0% |
+
+stdout | test/attributes.test.ts > every rating moves its outcome > stamina 50 -> 95: his time on ice up
+| stamina | C1 | his time on ice | 630.2 | 772.0 | 22.5% | 3.0% |
+
+stdout | test/attributes.test.ts > every rating moves its outcome > puckHandling 50 -> 95: his giveaways down
+| puckHandling | C1 | his giveaways | 0.7770 | 0.4805 | -38.2% | 18.0% |
+
+stdout | test/attributes.test.ts > every rating moves its outcome > deking 50 -> 95: his goals per shot attempt up
+| deking | C1 | his goals per shot attempt | 0.05825 | 0.06168 | 5.9% | 3.0% |
+
+stdout | test/attributes.test.ts > every rating moves its outcome > handEye 50 -> 95: his goals per shot up
+| handEye | C1 | his goals per shot | 0.09589 | 0.1426 | 48.7% | 14.0% |
+
+stdout | test/attributes.test.ts > every rating moves its outcome > stickChecking 50 -> 95: his takeaways up
+| stickChecking | C1 | his takeaways | 0.1370 | 0.3590 | 162.0% | 30.0% |
+
+stdout | test/attributes.test.ts > every rating moves its outcome > bodyChecking 50 -> 95: his hits up
+| bodyChecking | C1 | his hits | 0.7765 | 1.952 | 151.3% | 30.0% |
+
+stdout | test/attributes.test.ts > every rating moves its outcome > aggression 50 -> 95: his hits up
+| aggression | C1 | his hits | 1.238 | 2.174 | 75.5% | 18.0% |
+
+stdout | test/attributes.test.ts > every rating moves its outcome > shotBlocking 50 -> 95: his blocks up
+| shotBlocking | LD1 | his blocks | 0.8520 | 1.757 | 106.2% | 22.0% |
+
+stdout | test/attributes.test.ts > every rating moves its outcome > faceoffs 50 -> 95: his faceoff share up
+| faceoffs | C1 | his faceoff share | 0.3734 | 0.6311 | 69.0% | 18.0% |
+
+stdout | test/attributes.test.ts > every rating moves its outcome > discipline 50 -> 95: his penalty minutes down
+| discipline | C1 | his penalty minutes | 0.5890 | 0.4065 | -31.0% | 24.0% |
+
+stdout | test/attributes.test.ts > every rating moves its outcome > defensivePositioning 50 -> 95: opponents' shots down
+| defensivePositioning | LD1 | opponents' shots | 28.25 | 27.76 | -1.7% | 1.0% |
+
+stdout | test/attributes.test.ts > every rating moves its outcome > goalie reflexes 50 -> 95: his save percentage up
+| goalie reflexes | G | his save percentage | 0.8737 | 0.9041 | 3.5% | 1.0% |
+
+stdout | test/attributes.test.ts > every rating moves its outcome > goalie positioning 50 -> 95: his save percentage up
+| goalie positioning | G | his save percentage | 0.8682 | 0.8992 | 3.6% | 1.0% |
+
+stdout | test/attributes.test.ts > every rating moves its outcome > goalie reboundControl 50 -> 95: rebound goals against down
+| goalie reboundControl | G | rebound goals against | 0.5390 | 0.2425 | -55.0% | 22.0% |
+
+stdout | test/attributes.test.ts > every rating moves its outcome > goalie glove 50 -> 95: his save percentage up
+| goalie glove | G | his save percentage | 0.8793 | 0.8927 | 1.5% | 0.5% |
+
+stdout | test/attributes.test.ts > every rating moves its outcome > goalie blocker 50 -> 95: his save percentage up
+| goalie blocker | G | his save percentage | 0.8803 | 0.8945 | 1.6% | 0.5% |
+
+stdout | test/attributes.test.ts > every rating moves its outcome > goalie lateral 50 -> 95: his save percentage up
+| goalie lateral | G | his save percentage | 0.8771 | 0.8928 | 1.8% | 0.5% |
+
+stdout | test/attributes.test.ts > every rating moves its outcome > goalie puckHandling 50 -> 95: shots against him down
+| goalie puckHandling | G | shots against him | 28.52 | 27.03 | -5.2% | 2.5% |
+
+stdout | test/attributes.test.ts > every rating moves its outcome > goalie poise 50 -> 95: his save percentage up
+| goalie poise | G | his save percentage | 0.8810 | 0.8950 | 1.6% | 0.5% |
+
+ ✓ test/attributes.test.ts (35 tests) 100714ms
+   ✓ every rating moves its outcome > wristAccuracy 50 -> 95: his goals per shot up 3995ms
+   ✓ every rating moves its outcome > wristPower 50 -> 95: his goals per shot up 3089ms
+   ✓ every rating moves its outcome > slapAccuracy 50 -> 95: his goals up 2957ms
+   ✓ every rating moves its outcome > slapPower 50 -> 95: his goals up 2835ms
+   ✓ every rating moves its outcome > passing 50 -> 95: his assists up 2935ms
+   ✓ every rating moves its outcome > vision 50 -> 95: his assists up 2832ms
+   ✓ every rating moves its outcome > iq 50 -> 95: his shot attempts up 2942ms
+   ✓ every rating moves its outcome > poise 50 -> 95: his shots on goal per attempt up 3093ms
+   ✓ every rating moves its outcome > speed 50 -> 95: his shot attempts up 3340ms
+   ✓ every rating moves its outcome > acceleration 50 -> 95: his takeaways up 3289ms
+   ✓ every rating moves its outcome > agility 50 -> 95: his giveaways down 3165ms
+   ✓ every rating moves its outcome > balance 50 -> 95: his giveaways down 2925ms
+   ✓ every rating moves its outcome > strength 50 -> 95: his hits up 2971ms
+   ✓ every rating moves its outcome > fortitude 50 -> 95: his giveaways down 2805ms
+   ✓ every rating moves its outcome > compete 50 -> 95: his takeaways up 2976ms
+   ✓ every rating moves its outcome > stamina 50 -> 95: his time on ice up 3082ms
+   ✓ every rating moves its outcome > puckHandling 50 -> 95: his giveaways down 3162ms
+   ✓ every rating moves its outcome > deking 50 -> 95: his goals per shot attempt up 3014ms
+   ✓ every rating moves its outcome > handEye 50 -> 95: his goals per shot up 3090ms
+   ✓ every rating moves its outcome > stickChecking 50 -> 95: his takeaways up 3092ms
+   ✓ every rating moves its outcome > bodyChecking 50 -> 95: his hits up 2877ms
+   ✓ every rating moves its outcome > aggression 50 -> 95: his hits up 2803ms
+   ✓ every rating moves its outcome > shotBlocking 50 -> 95: his blocks up 2794ms
+   ✓ every rating moves its outcome > faceoffs 50 -> 95: his faceoff share up 2827ms
+   ✓ every rating moves its outcome > discipline 50 -> 95: his penalty minutes down 2795ms
+   ✓ every rating moves its outcome > defensivePositioning 50 -> 95: opponents' shots down 2761ms
+   ✓ every rating moves its outcome > goalie reflexes 50 -> 95: his save percentage up 2782ms
+   ✓ every rating moves its outcome > goalie positioning 50 -> 95: his save percentage up 2782ms
+   ✓ every rating moves its outcome > goalie reboundControl 50 -> 95: rebound goals against down 2874ms
+   ✓ every rating moves its outcome > goalie glove 50 -> 95: his save percentage up 2768ms
+   ✓ every rating moves its outcome > goalie blocker 50 -> 95: his save percentage up 2756ms
+   ✓ every rating moves its outcome > goalie lateral 50 -> 95: his save percentage up 2766ms
+   ✓ every rating moves its outcome > goalie puckHandling 50 -> 95: shots against him down 2765ms
+   ✓ every rating moves its outcome > goalie poise 50 -> 95: his save percentage up 2772ms
+stdout | test/speed.test.ts > plays a game in under 10 ms on average over 1,000 games
+simulateQuick: 0.892 ms a game
+
+ ✓ test/speed.test.ts (1 test) 1075ms
+   ✓ plays a game in under 10 ms on average over 1,000 games 1074ms
+
+ Test Files  18 passed (18)
+      Tests  207 passed (207)
+   Start at  00:18:05
+   Duration  184.44s (transform 1.50s, setup 0ms, collect 25.60s, tests 311.78s, environment 7ms, prepare 824ms)
+

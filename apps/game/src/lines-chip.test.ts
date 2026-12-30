@@ -28,7 +28,7 @@ async function open(weeks = 1): Promise<void> {
   await until(() => $('#start'));
   $<HTMLInputElement>('input[name=club][value=VAN]')!.click();
   $<HTMLButtonElement>('#start')!.click();
-  await until(() => $('.home-grid'));
+  await until(() => $('.front'));
   for (let i = 0; i < weeks; i++) await client().sim('week');
   location.hash = '#/lines';
   await until(() => $('.lines .chip'));
@@ -269,7 +269,7 @@ describe('Lineup overview', () => {
 
   async function revisitLineup(): Promise<void> {
     location.hash = '#/home';
-    await until(() => $('.home-grid'));
+    await until(() => $('.front'));
     location.hash = '#/lines';
     await until(() => $('.lines .chip'));
   }

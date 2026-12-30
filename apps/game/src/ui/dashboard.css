@@ -24,505 +24,47 @@ html {scrollbar-gutter:stable}
 }
 /* boot focuses the route title to announce navigation. Keep the ring on controls. */
 .page h1[tabindex="-1"]:focus {outline:none}
-.mast {display:none}
 /* Inbox counts use proportional digits. Fit three without shifting the links. */
-.mast .inbox {box-sizing:content-box;min-width:5.4em}
 /* Keep both columns through elimination and summer. The game removes Play
    when there is no fixture. Inbox and Advance keep their positions. */
-.sim-controls {display:flex; flex:none; gap:8px; align-items:center; margin-left:auto}
-.bar:has(.inbox) .sim-controls {
-  display:grid;
-  grid-template-columns:minmax(var(--play-width,124px),max-content) auto;
-}
-.sim-controls .advance {grid-column:2;grid-row:1}
-.bar .quick-play {order:0; width:auto}
-.quick-play button.primary {background:var(--raised); border:1px solid var(--line-strong); color:var(--text); min-height:44px; white-space:nowrap; border-radius:6px}
-.quick-play button.primary:enabled:hover {background:var(--hover)}
-.advance {position:relative}
-.advance summary {list-style:none; cursor:pointer; background:var(--action-fill,var(--team)); color:var(--team-ink,#111); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--text) 22%,transparent); text-align:center; padding:12px clamp(20px,2.4vw,38px); border-radius:6px; font-weight:700}
-.advance .sim {position:absolute; right:0; top:calc(100% + var(--bar-pad)); z-index:9; padding:12px; display:grid; background:var(--raised); border:1px solid var(--line); border-radius:8px; min-width:190px; box-shadow:0 10px 30px #0005}
-.advance .sim > * {white-space:normal;min-width:0;overflow-wrap:anywhere}
 /* The Home week already carries calendar actions. Restore the small ticker on other routes. */
-.home-jumps [data-show=calendar],.home-jumps .tkr-chips:not(:has([data-show=social])) {display:none}
-#ticker-panel :is(.tkr-cal,.tkr-chips) {padding:4px var(--pad)}
-#ticker-panel :is(.tkr-social,.tkr-cal,.tkr-chips) {box-sizing:border-box;max-width:1440px;margin-inline:auto}
-#ticker-panel .tkr-chips {justify-content:flex-end}
-.ticker-toggle {min-height:44px; border:none; padding:8px 0; color:var(--muted)}
 /* Home puts tickers in the dashboard. Reserve their header space so the
    shortcuts, Inbox and game controls don't jump on the first navigation. */
-.topbar.at-home .ticker-toggle {visibility:hidden}
-.ticker-toggle::after {content:" ⌄"}
-.ticker-toggle[aria-expanded=true]::after {content:" ⌃"}
-.topbar #ticker-panel:not(.expanded),.topbar.at-home #ticker-panel {display:none}
 @media(min-width:901px){
-  .topbar:not(:has(#ticker-panel > :is(.tkr-cal,.tkr-social,.tkr-chips):not([hidden]))) .ticker-toggle {visibility:hidden}
-  .topbar .bar {column-gap:clamp(12px,2vw,32px)}
 
   body {padding-left:0}
-  body .rail {display:none}
-  body main,.topbar .bar {margin-inline:auto}
-  .topbar .bar {--bar-pad:16px;padding-block:var(--bar-pad)}
+  body main {margin-inline:auto}
   /* Split the space between labels into adjacent clickable regions. */
-  .mast {
-    --nav-pad:clamp(8px,1.6vw,27px);
-    display:flex; align-items:stretch; flex:1; font-weight:700; font-size:clamp(14px,5vw - 52px,16px);
-    margin-block:calc(-1 * var(--bar-pad)); margin-inline:calc(-1 * var(--nav-pad)) -8px;
-  }
-  .mast a {display:flex; align-items:center; padding-inline:var(--nav-pad); min-height:76px; color:var(--muted)}
-  .mast .inbox {padding-right:8px;color:var(--text)}
-  .mast a:is(:hover,:focus-visible) {background:var(--raised); text-decoration:none; outline-offset:-3px}
-  .mast .wordmark,.mast a[aria-current],.mast a:hover {color:var(--accent)}
-  .mast .wordmark {font:700 29px var(--serif); margin-right:clamp(8px,12vw - 85px,90px)}
-  .mast .inbox {margin-left:auto;margin-right:clamp(0px,10vw - 115px,40px);white-space:nowrap}
 }
 /* Use the existing top gutter for updates instead of moving the page for six seconds.
    Lineup moves the live region into its own toolbar and retains normal main padding. */
-.status-home:has(> .status) {max-width:1440px;margin-inline:auto;min-height:26px;padding-top:3px}
-.status-home:has(> .status) + main {display:flow-root;padding-top:0}
-@media (max-width:700px) {
-  .status-home:has(> .status) {min-height:20px;padding-top:1px}
-}
-.ng-top :is(.season-tag,.round-tag) {font:700 14px var(--sans);color:var(--accent);white-space:nowrap;padding-top:3px}
-.ng-top .round-tag {white-space:normal;text-align:right;text-wrap:balance}
-.home-grid .ng-top h2 {text-wrap:balance}
-@container (max-width:300px) {
-  .home-grid .ng-top {gap:6px}
-  .ng-top .round-tag {max-width:8ch;padding-top:0;font-size:13px}
-}
-.final-matchup:is(:hover,:focus-visible) .fixture strong {color:var(--accent)}
-.week-round-short {display:none}
-@container (max-width:390px) {
-  .round-tag .week-round-short {display:inline;white-space:nowrap}
-  .round-tag .week-round-full {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-}
-.next-game .final-matchup ~ .last-game .lastline {color:var(--accent)}
-.club-title {display:flex; gap:12px 4vw; align-items:center; color:var(--muted); flex-wrap:wrap; grid-area:title; overflow-wrap:anywhere}
-.club-title h1 {font-size:clamp(27px,3vw,42px); margin:0; color:var(--text)}
-.club-record .rank-divider {margin-inline:.75em}
-.club-record span:last-child {display:inline-block}
-.week-wrap > time {grid-area:date;justify-self:end;min-width:10.8em;text-align:right;white-space:nowrap; text-transform:uppercase; font:600 15px var(--mono)}
 /* Sim to follows the days in tab order. Reserve its space beside the date
    so choosing a target never moves the week or the dashboard below it. */
-.page-home .week-wrap {
-  display:grid;grid-template-areas:"title action date" "days days days";
-  grid-template-columns:minmax(0,1fr) 126px auto;gap:20px 2vw;
-  align-items:baseline;overflow:visible;margin-bottom:26px;
-}
-.week-act {grid-area:action;align-self:center;min-height:44px;margin-block:-7px;scroll-margin-top:88px}
-.week-act button.primary {width:100%;min-height:44px;margin:0;padding:6px;border-radius:6px}
-.week-days {grid-area:days;overflow-x:auto}
-.week-wrap .week button.wd:hover {background:var(--hover)}
-.week-wrap .week button.wd:focus-visible {outline-offset:-3px}
-.week-wrap .week .wd > b {display:flex;align-items:center;gap:4px;min-height:26px;white-space:nowrap}
-.week-wrap .wd .logo {height:32px; width:48px; margin:-3px -2px -3px 0}
-.week-wrap .week {display:grid; grid-template-columns:repeat(7,1fr); min-width:740px; border:0; background:none; gap:5px}
-.week-wrap .week .wd {display:flex; align-items:center; justify-content:flex-start; text-align:center; background:var(--raised); border:0; border-radius:7px; padding:11px 3px 3px; gap:3px}
-.week-wrap .wd .dn {width:100%;font-variant-numeric:tabular-nums}
-.week-wrap .week .wd.today:first-child {background:var(--action-fill,var(--team)); box-shadow:inset 0 0 0 1px var(--accent)}
-.week-wrap .week .wd.today :is(.dn,b,.de) {color:var(--team-ink,#111)}
 /* Keep all seven dates on the phone even during the playoffs. */
-@media(max-width:900px) {
-  .week-wrap .week {gap:3px;min-width:0;grid-template-columns:repeat(7,minmax(36px,1fr))}
-  .week-wrap .week-round-short {display:inline;font-size:10px;white-space:nowrap}
-  .week-wrap .week-round-full {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-  .week-wrap .wd .de {max-width:100%;font-size:12px;text-align:center;text-wrap:balance}
-  .week-wrap .week .wd {padding:6px 1px 3px;border-radius:5px;gap:2px}
-  .week-wrap .wd .dn {font:600 clamp(10px,2.6vw,12px)/1.2 var(--sans);white-space:nowrap}
-  .week-wrap .week .wd > b {flex-direction:column;justify-content:center;gap:2px;font-size:clamp(11px,2.8vw,15px);min-height:45px}
-  .week-wrap .wd b .logo {width:100%;max-width:40px;height:26px;margin:0}
-  .week-wrap .wd.idle b {font-size:16px}
-  @media(max-width:389px) {
-    .week-wrap .week .wd:not(.idle) > b {font-size:clamp(10px,3vw,11px);word-spacing:-.2em;letter-spacing:-.035em}
-  }
-  @media(max-width:359px) {
-    .week-wrap .wd .dn {white-space:pre-line;font-size:11px}
-  }
-  .week-act {margin:0;scroll-margin-top:74px}
-}
-.home-grid .matchup-marks {display:block; margin:0}
-.home-grid .fixture {display:grid; min-height:44px; grid-template-columns:auto 1fr auto; align-items:center; gap:16px; margin-block:20px; color:var(--muted)}
-.fixture strong {font:700 clamp(28px,10cqw,48px) var(--serif); color:var(--text)}
-.home-grid .col .next-game {background:var(--raised); margin:0; border:0; box-shadow:none; padding:clamp(16px,2vw,28px)}
-.home-grid .col h2 {font:700 clamp(18px,1.67vw,24px) var(--serif); text-transform:none; letter-spacing:normal; color:var(--text)}
-.form-five,.home-grid .next-game .last-game {display:flex; align-items:center; gap:6px; flex-wrap:wrap; padding:14px 0; margin:0; border:0; color:var(--muted)}
-.form-five {
-  display:grid;grid-template-columns:minmax(max-content,1fr) repeat(5,minmax(0,clamp(44px,15cqw,46px)));
-  border-top:1px solid var(--line);gap:0;font-size:clamp(13px,4cqw,16px);font-weight:700
-}
-.form-five > span:first-child {padding-right:4px}
-.form-five :is(a,.form-empty) {display:grid;place-items:center;min-height:44px;border-radius:5px}
-.form-five a:is(:hover,:focus-visible) .rl {box-shadow:0 0 0 1px var(--text)}
-.form-empty .rl {color:var(--muted)}
-.form-five :is(.l5-sc,.l5-opp) {display:none}
-.form-five .rl {display:grid;place-items:center;width:min(83%,37px);aspect-ratio:1;font-size:clamp(12px,3.8cqw,15px);background:var(--hover);border-radius:4px}
 /* Both lists size the same grid cell, even when one has fewer scorers. */
-.scoring-views {display:grid;grid-template-columns:minmax(0,1fr)}
-.scoring-views > * {grid-area:1/1;min-width:0}
-.scoring-views > [aria-hidden="true"] {visibility:hidden}
 /* Keep box scores beside the scoring table on desktop. When the matchup
    stacks above it, keep the results directly below both scoring views. */
-.home-grid .l5 {margin:8px 0 0;gap:4px;min-height:66px}
-.l5-empty {display:grid;place-items:center;border:1px solid var(--line);border-radius:6px;color:var(--muted)}
-.home-grid .l5-g {container-type:inline-size;padding-inline:1px;white-space:normal;border-radius:6px}
-.home-grid .l5-g .l5-sc {font-size:clamp(10px,21cqw,12px);line-height:16px;white-space:nowrap}
-@media(min-width:901px) {
-  .home-grid:has(.form-five) .l5 {display:none}
-  .form-five {padding-block:5px}
-  .form-five :is(a,.form-empty) {
-    grid-template-columns:minmax(0,1fr);text-align:center;min-height:55px;
-    font:600 clamp(10px,3.5cqw,11px)/1.1 var(--sans)
-  }
-  /* Let a long overtime score use a second line inside its own target. */
-  .form-five :is(.l5-sc,.l5-opp) {font-size:inherit;letter-spacing:-.025em;word-spacing:-.1em}
-  .form-five .l5-sc {color:var(--text);max-width:calc(100% - 4px);line-height:1}
-  @container (max-width:270px) {
-    .form-five {grid-template-columns:1fr repeat(5,17cqw)}
-  }
-  .home-grid:has(.scoring-views > :last-child[aria-hidden="false"]) .form-five {
-    & a > span {display:block}
-    & .rl {aspect-ratio:auto;line-height:1.3}
-  }
-}
 /* The full row opens the box score. Reserve it before the first game too. */
-.home-grid .col .last-game h2 {font:700 clamp(13px,4cqw,16px)/1.15 var(--sans);margin:0;color:var(--muted)}
-.home-grid .next-game .last-game {padding:0 0 16px}
-.last-game .no-result {display:grid;align-items:center;margin-left:auto;min-height:44px}
-.home-grid .next-game .lastline {margin-left:auto;align-items:center;min-height:44px;gap:6px;font:600 15px var(--sans);color:var(--text)}
-.home-grid .next-game .lastline:hover {color:var(--accent)}
-.lastline:has(.last-score) {width:100%;justify-content:space-between}
 /* Performance p. 1 groups the two scores before the venue and opponent.
    Keep each team's goals with its crest in the markup. */
-.last-score {
-  display:flex;align-items:center;white-space:nowrap;
-  font:700 clamp(14px,4.8cqw,20px)/1.2 var(--serif);
-  font-variant-numeric:tabular-nums;
-  --space:clamp(4px,1.65cqw,8px);
-}
-.last-score .fin {display:contents}
-.last-score .last-team {display:flex;align-items:center;gap:3px;margin-inline:var(--space)}
-.last-score .last-team .logo {width:1.45em;height:1.1em;margin:0}
-.last-score .venue {order:1;margin-left:var(--space)}
-.last-score .venue + .fin .last-goals::before {content:"–"}
-.last-score .venue + .fin .last-team {order:2;margin-right:0}
-.last-score .decision {order:3;margin-left:var(--space);font-size:.85em}
-.last-date::before {content:" · "}
-@container (max-width:405px) {
-  .last-date {display:block;font-size:12px;font-weight:500;margin-top:2px}
-  .last-date::before {content:none}
-  .home-grid .next-game .lastline {gap:5px;font-size:13px}
-}
-@container (max-width:310px) {
-  .last-game h2 span {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
-  .home-grid .next-game .lastline {gap:4px;font-size:12px}
-}
-.lineup-link,.home-jumps a {display:inline-flex;align-items:center;min-height:44px;color:var(--accent);font-weight:600}
-.home-grid .col:not(:first-child) > .panel {background:none; border:0; padding:0}
-.home-grid .col :is(.r-div,.r-pl) {display:grid; align-items:center; gap:4px; text-align:right; padding:8px 4px; border-bottom:1px solid var(--line)}
-.home-grid .col .r-div {grid-template-columns:minmax(0,1fr) repeat(5,10%)}
-.home-grid .col .r-div[hidden] {display:none}
-.home-grid .r-div .rank {display:inline-block;min-width:1.6ch;color:var(--muted);font-size:.85em}
-.division-toggle {min-width:54px;border:0;background:transparent;color:var(--accent);padding:5px 8px;font:700 13px/1.2 var(--sans)}
-.division-toggle:hover {background:var(--raised)}
 /* Keep the PDF's five-row footprint for both views. Read the full division
    down each column in rank order, with GP and W-L-OT under each team. */
-.home-division {container-type:inline-size;--division-height:180px}
-@media(max-width:900px) { .home-division {--division-height:220px} }
-.home-division .rows {display:grid;min-height:var(--division-height);grid-auto-rows:1fr}
-.home-division :is(.division-code,.division-record) {display:none}
-.division-all .rows {
-  grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(4,1fr);
-  grid-auto-flow:column;column-gap:12px
-}
-.home-grid .col .division-all .labels {grid-template-columns:repeat(2,1fr auto);column-gap:20px}
-.division-all .labels :nth-child(3) {text-align:left}
-.home-grid .col .division-all a.r-div {
-  grid-template-columns:minmax(0,1fr) auto;gap:2px;align-content:center;padding-block:3px
-}
-.division-all .r-div .m {display:none}
-.division-all .division-record {
-  display:block;grid-area:2/1/3/-1;text-align:left;color:var(--muted);
-  font:500 12px/1.15 var(--sans);font-variant-numeric:tabular-nums;white-space:nowrap
-}
-@container (max-width:380px) {
-  .division-all .division-city {display:none}
-  .division-all .division-code {display:inline}
-}
-@container (max-width:330px) {
-  .home-division .division-city {display:none}
-  .home-division .division-code {display:inline}
-}
-.home-grid .col .r-pl {grid-template-columns:minmax(0,1fr) repeat(4,12%)}
-.scoring-empty {color:var(--muted);font:500 13px/1.2 var(--sans)}
-.scoring-empty span {grid-column:1/-1;text-align:left}
-.home-grid .labels,.club-rates {text-transform:uppercase; font-size:11px; color:var(--muted)}
-.labels :first-child,.home-grid .col .nm {text-align:left}
-.home-grid .r-div.mine {background:var(--raised); border-radius:6px}
-.club-rates {position:relative;align-self:start;--rate-pad:16px;--rate-gap:10px}
-@media(min-width:660px) and (max-width:1150px) {
-  .club-rates {--rate-pad:12px}
-}
-.club-rates :is(summary,.rate-detail) {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:clamp(10px,1.3vw,18px)}
-.club-rates summary {cursor:pointer; list-style:none; position:relative}
-.club-rates summary::-webkit-details-marker {display:none}
-.club-rates summary::after {content:""; position:absolute; right:14px; top:18px; width:6px; height:6px; border:solid var(--muted); border-width:0 2px 2px 0; transform:rotate(45deg)}
-.club-rates[open] summary::after {transform:rotate(225deg)}
-.club-rates summary span {display:block;background:var(--raised);border-radius:8px;padding:var(--rate-pad)}
-.club-rates summary strong {display:block;color:var(--text);font:700 clamp(24px,2.5vw,38px) var(--serif);margin-top:var(--rate-gap)}
+.labels :first-child {text-align:left}
 /* Keep the native summary as the entire tap target. Move space above the
    main figures to the foot of each card for the second line of stats. */
-.club-rates[open] summary span {
-  padding-block:calc(var(--rate-pad) - 6px) calc(var(--rate-pad) + 6px + var(--rate-gap))
-}
-.club-rates[open] summary strong {margin-top:0}
-.club-rates .rate-detail {
-  position:absolute;inset:0;pointer-events:none;align-items:end;grid-auto-rows:1fr
-}
-.rate-detail > span {
-  display:flex;align-items:baseline;justify-content:space-between;gap:3px;
-  margin:0 var(--rate-pad) 6px;padding-top:3px;border-top:1px solid var(--line);
-  font:600 11px/1.15 var(--sans);text-transform:none;white-space:nowrap
-}
-.rate-detail strong {font:700 clamp(13px,1.1vw,16px)/1.15 var(--serif);color:var(--text)}
-.home-jumps {display:flex; align-items:center; gap:8px 4vw; min-width:0; flex-wrap:wrap}
-.home-news {scroll-margin-top:110px}
 /* Reserve the text and dot row before posts arrive and while minimized. */
-.home-jumps {--post-height:calc(2 * 1.35 * 13px);--feed-height:calc(var(--post-height) + 28px)}
-@media(max-width:1150px) { .home-jumps {--post-height:calc(3 * 1.35 * 13px)} }
-.home-jumps :is(.tkr-social,.tkr-chips) {flex:1 1 0;min-width:0;min-height:var(--feed-height)}
-.home-jumps .tkr-chips {justify-content:flex-end;align-items:center}
-.home-jumps .tkr-social {padding:0; border:0; background:transparent; flex-wrap:wrap; gap:0 6px}
-.home-jumps .tkr-stage {order:1;min-height:var(--post-height)}
-.home-jumps .tkr-min {order:2}
-.home-jumps .tkr-dots {order:3; flex:1 0 100%; justify-content:flex-end}
-.home-jumps .tkr-post {white-space:normal; color:var(--muted); text-align:right}
-@media(max-width:900px){
-  .topbar .bar {--bar-pad:9px;padding-block:var(--bar-pad); gap:8px; border-color:var(--line)}
-  #ticker-panel .id {padding:8px var(--pad)}
-  .topbar .advance summary {padding-inline:14px; min-height:44px}
-  .topbar .mast .wordmark,.topbar .mast .inbox {display:flex; align-items:center; min-height:62px; margin-block:calc(-1 * var(--bar-pad))}
-  .topbar .mast .wordmark {padding-inline:10px 3px; margin-left:-10px}
-  .topbar .mast .inbox {padding-inline:3px 4px; margin-right:-4px}
-  .topbar .mast a:not(.wordmark,.inbox) {display:none}
-  .topbar .mast {display:flex; flex:1; gap:6px; align-items:center; justify-content:space-between; margin-right:8px}
-  .topbar .wordmark {font:700 23px var(--serif); color:var(--accent)}
-  .topbar .mast .inbox {font-size:14px; white-space:nowrap;min-width:5.15em}
-  @media(max-width:374px) {
-    .topbar .bar {column-gap:5px;padding-inline:8px}
-    .topbar .mast {gap:4px; margin-right:0}
-    .topbar .mast .inbox {margin-right:0}
-    .topbar .advance summary {padding-inline:6px; font-size:14px}
-    .topbar .wordmark {font-size:20px}
-    .topbar .mast .wordmark {padding-left:8px;margin-left:-8px}
-    .topbar .mast .inbox,.topbar .ticker-toggle {font-size:12px}
-  }
-  @media(max-width:389px) {
-    .topbar .bar:has(.inbox) .ticker-toggle {font-size:0;width:44px}
-    .topbar .bar:has(.inbox) .ticker-toggle::after {font-size:18px}
-    .topbar .mast .inbox {padding-inline:0}
-  }
-  @media(max-width:335px) {
-    .topbar .mast {gap:2px}
-    .topbar .mast .wordmark {padding-right:0}
-  }
-  #ticker-panel :is(.tkr-social,.tkr-chips) {--post-height:calc(3 * 1.35 * 13px)}
-  .home-jumps :is(.tkr-social,.tkr-chips) {flex-basis:100%}
-  #ticker-panel .tkr-stage {min-height:var(--post-height)}
-  .home-jumps .tkr-post {text-align:left}
-  .home-jumps .tkr-dots {justify-content:flex-start}
-  .home-jumps :is(.tkr-min,.tkr-chip) {min-width:44px; min-height:44px}
-}
-@media(min-width:901px){
-  .home-jumps .tkr-post {min-height:2.7em}
-  .topbar .bar:has(.inbox) {column-gap:12px}
-  .topbar .bar:has(.inbox) .mast .wordmark {margin-right:clamp(0px,30vw - 330px,90px)}
-  .topbar .bar:has(.inbox) .mast .inbox {margin-right:clamp(0px,10vw - 110px,34px)}
-  .mast:has(.inbox) {--nav-pad:clamp(6px,4vw - 34px,23px)}
-  /* Performance p. 1 uses six equally spaced links. Keep the hit areas contiguous. */
-  .mast:has(.inbox) > a:not(.wordmark,.inbox) {
-    flex:0 1 109px;
-    padding-inline:min(18px,var(--nav-pad)) 8px;
-    @media(max-width:1159px) {justify-content:center}
-  }
-}
-@media(min-width:1160px) {
-  .advance summary {font:700 clamp(14px,5vw - 52px,16px)/20px var(--sans)}
-}
-@media(max-width:499px), (min-width:901px) and (max-width:1039px) {
-  .quick-play button span {display:none}
-  .quick-play button.primary {padding-inline:9px; font-size:14px; min-width:44px}
-  .sim-controls {--play-width:48px;gap:5px}
-}
-@media(max-width:419px) {
-  .topbar .bar:has(.inbox) {column-gap:clamp(2px,20vw - 62px,5px)}
-  .topbar .bar:has(.inbox) .mast {margin-right:0}
-  .topbar .bar:has(.inbox) .advance summary {padding-inline:clamp(6px,6vw - 14px,9px); font-size:14px}
-  .sim-controls {--play-width:44px}
-  .quick-play button.primary {padding-inline:6px}
-}
-.more-home {margin-top:32px}
-.home-grid .next-game > .lineup-link {padding-inline:10px;margin-left:-10px}
-@media(min-width:901px){
-  /* The matchup spans three rows. Give any surplus to the last row so
-     the first social post cannot move the tables or the stats below. */
-  .week-wrap ~ .home-grid:not(.more-home) {display:grid;grid-template-rows:max-content max-content 1fr;grid-template-columns:1.26fr 1.13fr 1fr;gap:16px 2.8vw}
-  .home-jumps {
-    align-items:flex-start;column-gap:clamp(14px,8vw - 58px,58px);
-    min-height:var(--feed-height)
-  }
-  .home-jumps > a {margin-top:10px}
-  .home-grid:not(.more-home) .panel-head {min-height:28px}
-  .home-grid:not(.more-home) > .col:first-child {grid-column:1;grid-row:1/4}
-  .club-rates,.home-jumps {grid-column:2/4}
-  /* Match the bottom of the card to the links, letting the space around
-     the crests absorb the difference. Leave the summer summary alone. */
-  .home-grid > .col:has(> .next-game .lineup-link) {align-self:stretch;display:grid}
-  .home-grid .next-game:has(.lineup-link) {display:grid;grid-template-rows:auto 1fr auto auto auto}
-  .home-grid .next-game .matchup-marks {
-    display:grid;grid-template-columns:minmax(0,1fr);align-content:space-evenly;row-gap:12px;padding-block:12px
-  }
-  .home-grid .next-game .fixture {margin:0}
-  .home-grid .next-game > .lineup-link {justify-self:start;margin-block:-10px}
-}
-@media(max-width:900px){
-  .club-rates :is(summary,.rate-detail) {grid-template-columns:repeat(2,minmax(0,1fr))}
-  .club-title {gap:6px 3vw;align-items:baseline}
-  .week-wrap > time {min-width:9.6em;font:700 clamp(12px,3.3vw,15px) var(--sans)}
-  .page-home .week-wrap {row-gap:12px;margin-bottom:12px}
-  .division-toggle,.home-grid .col .panel-head .seg button,.home-grid .col :is(.r-div,.r-pl):not(.labels) {min-height:44px}
-  .home-grid .panel-head .h-link {display:flex;align-items:center;min-height:44px}
-  .home-grid .next-game .ng-top h2 {margin:0}
-  .home-grid .fixture {margin-block:10px}
-  .home-grid .next-game .form-five {padding-block:5px}
-  .home-grid .next-game .last-game {padding-bottom:0}
-}
-@media(max-width:659px) {
-  .page-home .week-wrap {
-    grid-template-areas:"title date" "title action" "days days";
-    grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto minmax(44px,auto) auto;
-    gap:3px 8px;align-items:center;
-  }
-  .week-days {margin-top:6px}
-  .club-record {flex-basis:100%}
-  .week-wrap ~ .home-grid:not(.more-home) {grid-template-columns:minmax(0,1fr)}
-  .home-grid .col .next-game {padding-block:12px 6px}
-  .home-grid .col .fixture .logo-l {width:min(24cqw,74px)}
-}
-@media(max-width:419px), (min-width:660px) and (max-width:800px) {
-  .club-record .rank-divider {margin-inline:.1em}
-  .club-record {font-size:13px}
-}
-@media(max-width:359px) {
-  .club-title h1 {font-size:clamp(21px,7vw,25px)}
-  .club-title {row-gap:2px}
-  .club-record {font-size:12px;line-height:1.3;min-height:2.6em}
-  .club-record .rank-divider {display:none}
-  .club-record span:last-child {display:block}
-}
 /* Performance p. 1 at tablet widths. Stack the two boards beside the matchup and rates. */
-@media(min-width:660px) and (max-width:900px) {
-  .page-home .week-wrap {align-items:center;row-gap:8px}
-  .club-title {column-gap:12px}
-  .club-title h1 {font-size:clamp(22px,10vw - 45px,27px)}
-  .week-wrap .week .wd {padding-block:5px 2px;min-height:66px}
-  .week-wrap .week .wd > b {flex-direction:row;min-height:26px;font-size:14px}
-  .week-wrap .wd b .logo {width:clamp(28px,14vw - 64px,36px);margin-inline:-3px}
-  .week-wrap ~ .home-grid:not(.more-home) {grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto max-content 1fr;gap:16px 3vw}
-  .home-grid:not(.more-home) > .col:nth-child(3) {grid-column:2;grid-row:2/4}
-}
 /* Short landscape phones leave more space for the matchup above the bottom tabs. */
-@media(min-width:660px) and (max-width:900px) and (max-height:480px) {
-  .club-title h1 {font-size:23px}
-  .page-home .week-wrap {row-gap:6px;margin-bottom:6px}
-  .week-wrap .week .wd {min-height:54px;padding-block:3px;gap:1px}
-  .home-grid .col .next-game {padding-block:8px}
-  .home-grid .col .fixture .logo-l {width:66px}
-  .home-grid .col .fixture {margin-block:2px}
-}
 /* One baseline for all seven dates and crests, including after Play.
    Reserve the result line even when no game in the week has finished. */
-.week-wrap .wd .de {padding:0;line-height:14px;min-height:14px}
-.week-wrap .wd .res {display:flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap;font-weight:600}
-.week-wrap .wd .res .rl {font:inherit;font-weight:800;min-width:0}
-@media(max-width:659px) {
-  .week-wrap .week .wd > b {width:100%}
-  .week-wrap .wd .de {font:600 clamp(10px,2.8vw,12px)/1.1 var(--sans);min-height:2.2em}
-  .week-wrap .wd .res {display:grid;grid-template-columns:auto auto;gap:0 2px;letter-spacing:-.035em}
-  .week-wrap .wd .res:not(:has(.decision)) .rl {grid-column:1/-1}
-  .week-wrap .wd .res .score {grid-area:2/1/3/-1}
-}
-@media(min-width:660px) and (max-width:900px) and (max-height:480px) {
-  .week-wrap .week .wd > b {min-height:20px}
-  .week-wrap .wd > b .logo {height:20px}
-  .week-wrap .wd .de {font-size:11px;line-height:12px;min-height:12px}
-}
-.advance-note {font-size:13px; color:var(--muted); max-width:230px}
 /* Keep the last stop above the bottom tabs and the phone's safe area. */
-.advance summary::-webkit-details-marker {display:none}
-.advance .bar-clock:not(:empty) {margin-left:.3em}
-.advance .sim {
-  width:min(250px,78vw);
-  max-height:calc(100dvh - 142px - env(safe-area-inset-bottom,0px));
-  overflow:auto;
-  overscroll-behavior:contain;
-}
-.advance .sim > :is(button,.btn) {
-  min-height:44px;
-  display:flex;
-  align-items:center;
-  justify-content:center;
-  text-align:center;
-  border-radius:6px;
-  font-size:14px;
-}
-@media (max-height:440px) {
-  .advance .sim {width:min(360px,100vw - 56px);padding:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
-  .advance .sim > :is(.advance-note,[data-step],[data-start],:last-child:nth-child(even)) {grid-column:1/-1;max-width:none}
-}
 /* The inline SVGs include side margins in a 3:2 viewBox. */
-.home-grid .champion .fin {display:flex;align-items:center;gap:16px;white-space:normal;margin-block:18px}
-.home-grid :is(.fixture,.champion) .logo-l {flex:none;width:min(27cqw,120px); height:auto; margin-inline:max(-4cqw,-18px); max-width:none}
 @media(min-width:1151px){
-  .topbar .bar {
-    --bar-pad:18px;
-    border-bottom-color:transparent;
-    background:linear-gradient(var(--line),var(--line)) center bottom / calc(100% - 2 * var(--page-gutter)) 1px no-repeat;
-  }
-  .mast a {min-height:80px}
   .page-home {margin-top:-8px}
-  .page-home .week-wrap {align-items:center}
-  .club-title {font-size:17px}
-  .club-title h1 {font-size:40px;font-weight:700;letter-spacing:normal}
-  .week-wrap > time {font:700 16px var(--sans);color:var(--text);word-spacing:6px}
-  .week-wrap .week .wd > b {font:700 17px/1.1 var(--sans)}
-  .week-wrap .wd .dn {font:700 12px/1 var(--sans)}
-  .lineup-link,.home-jumps a {font-size:17px;font-weight:700}
-  .home-grid .col .labels {font-weight:700}
-  .club-rates {font:700 12px/1.3 var(--sans)}
-  .status-home:has(> .status),.topbar .bar,body main {--page-gutter:clamp(32px,2.78vw,40px);padding-inline:var(--page-gutter)}
-  .week-wrap ~ .home-grid:not(.more-home) {gap:18px min(3vw,43px)}
-  .home-grid .col .next-game {padding:26px}
-  .home-grid .fixture {gap:20px}
-  .home-grid .col .next-game .ng-top h2 {font-size:26px;margin-bottom:4px}
-  .home-grid .next-game .last-game {padding-bottom:28px}
-  .home-grid .col > .panel:not(.next-game) {padding-top:4px}
-  .home-grid .fixture span {font:700 20px var(--serif)}
-  .home-grid .fixture strong {font-size:clamp(38px,11.4cqw,47px)}
-  .home-grid .col :is(.r-div,.r-pl):not(.labels) {min-height:36px;padding-block:6px}
-  .home-grid .col .labels {padding-block:4px}
-  .home-grid .col .r {font:700 15px/1.2 var(--sans)}
-  .home-grid .col .r :is(.m,.b) {font:400 15px/1 var(--sans)}
-  .home-grid .col .r.mine :is(.nm,.m,.b) {color:var(--accent)}
-  .home-grid .col .r .b {font-weight:700}
-  .home-grid .col .panel-head {row-gap:6px}
+  body main {--page-gutter:clamp(32px,2.78vw,40px);padding-inline:var(--page-gutter)}
 }
 
 /* Performance p. 1. Keep the date and calendar link in view while scores scroll. */
-.ticker {
-  display:grid;grid-template-columns:8em minmax(0,1fr) 8em;align-items:center;
-  margin:36px calc(-1 * var(--page-gutter,var(--pad))) 0;
-  padding:8px var(--page-gutter,var(--pad));border-block:1px solid var(--line);
-  font:600 14px/1.2 var(--sans);white-space:nowrap;font-variant-numeric:tabular-nums
-}
 .tk-label,.tk-all {color:var(--muted);text-transform:uppercase}
 .tk-all {display:flex;align-items:center;justify-content:end;min-height:44px}
 .tk-all:hover {color:var(--text)}
@@ -530,36 +72,11 @@ html {scrollbar-gutter:stable}
   display:flex;container:scores / inline-size;overflow-x:auto;scroll-snap-type:x mandatory;
   scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent
 }
-.tk-game {
-  flex:1 0 calc(100% / var(--visible,2));display:flex;align-items:center;justify-content:center;
-  min-height:44px;scroll-snap-align:start;outline-offset:-3px;color:var(--text);
-}
-.tk-game.mine {box-shadow:inset 0 -2px var(--accent)}
-.tk-game:hover,.tk-game:focus-visible {background:var(--raised);text-decoration:none}
-.tk-side {display:flex;gap:5px;align-items:center}
-.tk-side + .tk-side {flex-direction:row-reverse;color:var(--muted)}
-.tk-side + .tk-side::after {content:"–";margin-left:5px}
-.tk-game small {margin-left:4px;color:var(--muted);font-size:12px}
-@media(min-width:1151px) {
-  .ticker {margin-top:54px}
-}
 @media(max-width:659px) {
-  .ticker {grid-template-columns:1fr auto;padding-top:0}
   .tk-games {grid-row:2;grid-column:1/-1}
   .tk-all {color:var(--accent);padding-left:12px}
 }
 /* Fit whole matchups at rest, including overtime. */
-@container scores (min-width:600px) { .tk-game {--visible:3} }
-@container scores (min-width:800px) { .tk-game {--visible:4} }
-@container scores (min-width:1000px) { .tk-game {--visible:5} }
-@container scores (width < 400px) {
-  .tk-game {display:grid;grid-template-columns:6em 2em;grid-template-rows:repeat(2,24px);padding-block:4px}
-  .tk-side b {margin-left:auto}
-  .tk-side + .tk-side {flex-direction:row;grid-area:2/1}
-  .tk-side + .tk-side::after {content:none}
-  .tk-game small {grid-area:1/2/3;text-align:right}
-}
-@container scores (width < 256px) { .tk-game {--visible:1} }
 
 /* Team-Colours, Lineup. Keep slot and lock controls together when pairs stack. */
 .lines .even-board .group {min-width:0; background:none; border:0; padding:0; margin:0}
@@ -673,15 +190,6 @@ main:has(> .page-player) {padding-top:0}
 /* Share a row above the banner, including when Advance clears its result.
    Leave the entire row to the back link on narrow screens. */
 @media(min-width:720px) {
-  .status-home:has(> .status):has(+ main > .page-player > .back) {
-    display:flex;
-    justify-content:flex-end;
-    align-items:center;
-    padding-top:0;
-    min-height:44px;
-    margin-bottom:-44px;
-  }
-  .status-home:has(+ main > .page-player > .back) .status {max-width:65%}
   .page-player > .back {width:35%}
 }
 @media(min-width:1151px){
@@ -1634,37 +1142,10 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .tr-offers .tr-offer-sides {padding-block:12px; margin-block:6px}
 }
 
-.home-grid .form-five .rl-w {background:var(--accent);color:var(--accent-ink)}
-.home-grid .form-five .rl-l {color:var(--text)}
-@media(min-width:901px) and (max-width:1150px){
-  .week-wrap ~ .home-grid:not(.more-home) {grid-template-columns:1fr 1fr 1fr;gap:16px}
-  .home-grid .col .next-game {padding:14px 14px 26px}
-  .home-jumps > a {margin-top:18px}
-  .home-grid .fixture {gap:8px}
-  .home-grid .col .r {font-size:13px}
-  .home-grid .col .panel-head {gap:6px}
-  .home-grid .panel-head .seg button {padding:7px 5px;letter-spacing:0}
-  .home-grid .col :is(.r-div,.r-pl):not(.labels) {min-height:36px;padding-block:5px}
-}
-
 /* Fit the scores on short desktops by scaling the space between panels
    and the crests. Keep the height of every control and stat row. */
 @media(min-width:901px) and (max-height:839px) {
   .page-home {--home-gap:clamp(8px,10vh - 64px,20px)}
-  .page-home .week-wrap {row-gap:var(--home-gap);margin-bottom:calc(var(--home-gap) + 4px)}
-  .week-wrap .week .wd {min-height:68px;padding-top:7px}
-  .week-wrap ~ .home-grid:not(.more-home) {row-gap:var(--home-gap)}
-  .home-grid .col .next-game {padding-top:calc(var(--home-gap) + 6px)}
-  .home-grid .next-game .last-game {padding-bottom:var(--home-gap)}
-  .home-grid .next-game .matchup-marks {padding-block:8px;row-gap:8px}
-  .home-grid .next-game .fixture .logo-l {width:min(27cqw,80px + 2 * var(--home-gap))}
-  .home-grid .col .labels {padding-block:3px}
-  .ticker {margin-top:calc(4 * var(--home-gap) - 26px);padding-block:4px}
-}
-@media(min-width:1151px) and (max-height:839px) {
-  .club-title h1 {font-size:calc(30px + var(--home-gap) / 2)}
-  .club-rates {--rate-pad:clamp(12px,5vh - 26px,16px)}
-  .club-rates summary strong {font-size:min(2.5vw,28px + var(--home-gap) / 2)}
 }
 
 /* Both sides contribute to the size, even when the contract wraps on phones. */
@@ -2018,7 +1499,6 @@ main:has(.page-free-agents) {padding-inline:var(--pad)}
 /* Expiring contracts keep the offer, response and Talk choices with the
    right player, including when there isn't room for a full table. */
 .page-contracts .renewals {container-type:inline-size}
-.renewals table.expiring tr.talk-row {display:table-row}
 .renewals table.expiring .talk {width:100%;position:static}
 .renewals table.expiring :is(button,select,input,.plink) {min-height:44px;box-sizing:border-box;scroll-margin-block:84px}
 .renewals table.expiring :is(button.sort,.plink) {display:inline-flex;align-items:center;outline-offset:-2px}
@@ -2037,7 +1517,7 @@ main:has(.page-free-agents) {padding-inline:var(--pad)}
 .renewals table.expiring .c-offer {min-width:306px}
 @container (width < 1170px) {
   .renewals .table-wrap {background:none}
-  .renewals table.expiring,.renewals table.expiring :is(thead,tbody,tr.talk-row,tr.talk-row td) {display:block}
+  .renewals table.expiring {display:block}
   .renewals table.expiring thead tr {display:flex;flex-wrap:wrap;gap:0 4px}
   .renewals table.expiring thead th {display:block;padding:0;border:none}
   .renewals table.expiring thead th:not(:has(button)) {display:none}
@@ -2060,8 +1540,6 @@ main:has(.page-free-agents) {padding-inline:var(--pad)}
     content:attr(data-label);margin-right:5px;color:var(--muted);
     font:600 11px/1 var(--sans);text-transform:uppercase
   }
-  .renewals table.expiring .talk-row {padding:0;border:0}
-  .renewals table.expiring .talk-row td {padding:0 0 12px;border:none}
   .renewals table.expiring .talk button {white-space:normal}
   .renewals table.expiring .offer :is(input,select) {font-size:16px;width:76px}
   .renewals table.expiring .offer .mini {flex:1 1 55px}
@@ -3175,43 +2653,11 @@ html:has(.page-playoffs,.page-records) {scroll-padding-block:86px}
 
 /* Talk uses the same thread list in the inbox and next to an open conversation. */
 .page-talk {--talk-top:80px}
-.talk-filters {display:flex;gap:6px;margin:10px 0}
-.talk-filters button {
-  flex:1;max-width:96px;min-height:44px;border:1px solid var(--line);border-radius:8px;
-  color:var(--muted);font:600 14px var(--sans)
-}
-.talk-filters button:hover {background:var(--hover);color:var(--text)}
-.talk-filters button[aria-pressed=true] {
-  background:color-mix(in srgb,var(--accent) 10%,var(--bg));color:var(--accent);border-color:currentColor
-}
-.page-talk .talk-list {display:grid;grid-template-columns:minmax(0,1fr);border-top:1px solid var(--line)}
-.page-talk .talk-row {
-  grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:4px 10px;
-  padding:13px 10px 13px 14px;color:var(--text)
-}
-.page-talk .talk-row.waiting {box-shadow:inset 3px 0 var(--accent)}
-.page-talk .talk-row[aria-current] {background:color-mix(in srgb,var(--accent) 10%,var(--raised))}
-.talk-portrait {
-  display:grid;place-items:center;width:38px;height:38px;border-radius:50%;overflow:hidden;
-  font:600 15px var(--serif);color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--raised))
-}
-.talk-portrait .logo {width:46px;height:auto;max-width:none;grid-area:1/1;justify-self:center}
-.talk-row .talk-portrait {grid-column:1;grid-row:1/3}
-.talk-row .talk-who {display:grid;grid-template-columns:minmax(0,1fr);grid-area:1/2;gap:4px}
-.talk-row :is(.talk-name,.talk-job) {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.talk-row .talk-name {font-size:16px}
-.talk-row .talk-job,.page-talk .thread-job {font:600 11px/1.3 var(--sans);text-transform:uppercase;letter-spacing:.04em}
-.talk-row .talk-date {grid-area:1/3;justify-self:end;align-self:start;line-height:20px}
-.talk-row .talk-count {grid-area:2/3;justify-self:end}
-.talk-row .talk-last {grid-area:2/2;font-size:14px}
-.page-talk > .talk-list {margin-top:16px;max-width:none}
-.talk-conversation {min-width:0}
+.page-talk .thread-job {font:600 11px/1.3 var(--sans);text-transform:uppercase;letter-spacing:.04em}
 .talk-head {background:var(--bg);border-bottom:1px solid var(--line);margin-bottom:16px}
 .talk-head .back {margin:0}
 .talk-head .back a {display:inline-flex;align-items:center;min-height:44px;padding-inline:10px;margin-left:-10px;font-size:14px}
 .page-talk .thread-head {display:flex;align-items:center;gap:14px;padding-bottom:16px;margin:0}
-.thread-head .talk-portrait {width:50px;height:50px;font-size:19px;flex:none}
-.thread-head .talk-portrait .logo {width:60px}
 .thread-head h1 {font:600 clamp(24px,2.3vw,32px)/1.16 var(--serif);overflow-wrap:anywhere}
 .thread-head h1 a {color:inherit}
 .thread-head h1 a:hover {color:var(--accent)}
@@ -3243,24 +2689,6 @@ html:has(.page-playoffs,.page-records) {scroll-padding-block:86px}
 .page-talk .tl-choices .tl-status:not(:empty) {padding:10px 16px}
 .page-talk .tc-foot button {min-height:44px;flex:1;font:600 14px var(--sans);padding-inline:8px;border-radius:6px}
 .page-talk .tl-men li {justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line)}
-.talk-sidebar {display:none}
-@media(min-width:901px){
-  .talk-layout {display:grid;grid-template-columns:290px minmax(0,1fr);gap:28px}
-  .talk-sidebar {
-    display:flex;flex-direction:column;position:sticky;top:var(--talk-top);
-    max-height:calc(100dvh - var(--talk-top) - 56px);align-self:start
-  }
-  .talk-sidebar .talk-list {position:relative;overflow-y:auto;overscroll-behavior:contain}
-  .page-talk .talk-sidebar h2 {margin:0 0 8px;font:600 26px var(--serif);text-transform:none;letter-spacing:0;color:var(--text)}
-  .talk-conversation {border-left:1px solid var(--line);padding-left:28px}
-  .page-talk > .talk-list .talk-row {
-    grid-template-columns:auto minmax(190px,22%) minmax(0,1fr) 100px 30px;gap:16px;padding:16px
-  }
-  .page-talk > .talk-list .talk-portrait {grid-row:1}
-  .page-talk > .talk-list .talk-last {grid-area:1/3;font-size:16px}
-  .page-talk > .talk-list .talk-date {grid-area:1/4;align-self:center}
-  .page-talk > .talk-list .talk-count {grid-area:1/5}
-}
 @media(max-width:900px){
   .page-talk {--talk-top:63px}
   .talk-head {margin-top:-12px}
@@ -3270,17 +2698,9 @@ html:has(.page-playoffs,.page-records) {scroll-padding-block:86px}
 @media(max-width:700px){
   .page-talk {--talk-top:0px}
 }
-@media(min-width:901px) and (max-height:360px){
-  .talk-sidebar {position:static;max-height:300px}
-}
 @media(max-width:480px){
   .page-talk .tl-said {max-width:92%}
   .page-talk .tl-text {padding:10px 13px}
-  .talk-row .talk-portrait {width:36px;height:36px;font-size:14px}
-}
-@media(min-height:620px){
-  body:not(:has(#ticker-panel.expanded)) .talk-head {position:sticky;top:var(--talk-top);z-index:2}
-  .talk-conversation :is(a,button) {scroll-margin-top:calc(var(--talk-top) + 128px)}
 }
 
 /* Start, navigation and league history */
@@ -3310,7 +2730,7 @@ html:has(.page-playoffs,.page-records) {scroll-padding-block:86px}
 }
 .page-new .seed input {width:120px;padding-inline:6px}
 .page-menu .page-team-date,.preferences .page-team-date {margin-left:auto}
-.page-menu .menu-group,.page-saves > .panel,.page-records .records-lists .panel {border:0;background:var(--raised);padding:20px;border-radius:10px}
+.page-saves > .panel,.page-records .records-lists .panel {border:0;background:var(--raised);padding:20px;border-radius:10px}
 /* Match Team and League rows across the gutter, including on phones. */
 .page-menu {
   --menu-gap:clamp(8px,2.5vw,24px);
@@ -3318,47 +2738,10 @@ html:has(.page-playoffs,.page-records) {scroll-padding-block:86px}
   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--menu-gap)
 }
 .page-menu .page-head {grid-column:1/-1;gap:8px;margin:0}
-.page-menu .menu-group {padding:var(--menu-pad) var(--menu-pad) 4px}
-.page-menu .menu-group h2 {font:600 clamp(13px,1.3vw,17px)/1.25 var(--serif);color:var(--muted);letter-spacing:.04em;margin:0 0 8px}
-.menu-list {list-style:none;margin:0;padding:0}
-.menu-list :is(.menu-row,.nav-settings-link) {
-  scroll-margin-block:80px;display:flex;align-items:center;gap:6px;box-sizing:border-box;width:100%;min-height:clamp(44px,4vw,56px);
-  font:600 clamp(14px,1.2vw,17px)/1.25 var(--sans);padding:5px 4px 5px 0;
-  border:0;border-top:1px solid var(--line);border-radius:0;background:none
-}
-.menu-list :is(a,button)::after {
-  content:'';width:6px;height:6px;margin-left:auto;flex:none;transform:rotate(45deg);
-  border:solid var(--accent);border-width:2px 2px 0 0
-}
-.menu-list :is(a,button):is(:hover,:focus-visible) {color:var(--accent);background:var(--hover);text-decoration:none}
-.menu-row.rail-off {color:var(--faint)}
-.menu-row .rail-clock {flex-wrap:wrap;gap:2px 4px}
-@media(max-width:460px), (max-width:1080px) and (max-height:560px){
-  .menu-row:has(.rail-clock) {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0;padding-block:2px}
-  .menu-row .rail-clock {grid-column:1/-1;grid-row:2;gap:2px}
-}
-.page-menu .menu-group:last-child {grid-column:1/-1}
-.menu-group:last-child .menu-list {
-  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:calc(var(--menu-gap) + 2 * var(--menu-pad))
-}
 @media(max-height:660px){
   .page-menu {--menu-gap:8px;--menu-pad:9px}
-  .page-menu .menu-group {padding-block:6px 2px}
-  .page-menu .menu-group h2 {margin-bottom:4px}
 }
 /* Short landscape screens need room for the bottom navigation. */
-@media(min-width:540px) and (max-height:560px){
-  .page-menu .menu-group:not(:last-child) .menu-list {
-    display:grid;grid-template-columns:repeat(var(--menu-columns,3),minmax(0,1fr));column-gap:10px
-  }
-  .page-menu .menu-group:last-child {display:flex;align-items:center;gap:var(--menu-gap);padding-block:0}
-  .menu-group:last-child .menu-list {flex:1}
-  .page-menu .menu-group:last-child h2 {margin:0 12px 0 0}
-  .menu-group:last-child :is(.menu-row,.nav-settings-link) {border-top:0}
-}
-@media(min-width:540px) and (max-width:749px) and (max-height:560px){
-  .menu-group:not(:last-child) a.menu-row::after {display:none}
-}
 @media(max-width:649px){
   .page-menu {--menu-columns:2}
 }
@@ -3580,29 +2963,7 @@ html:has(.page-playoffs,.page-records) {scroll-padding-block:86px}
 }
 
 /* Keep the popup outside the document flow and clear of phone navigation. */
-.gm-notices {position:fixed;z-index:19;right:20px;bottom:20px;width:min(360px,100% - 40px);display:grid;gap:8px;pointer-events:none}
 /* In landscape the alert can overlap the last row of Advance actions. */
-.topbar:has(.advance[open]) ~ .gm-notices {z-index:4}
-.gm-notice {display:flex;align-items:center;background:var(--raised);color:var(--text);border:1px solid var(--line-strong);border-left:3px solid var(--accent);box-shadow:0 6px 20px #0004;border-radius:8px;pointer-events:auto}
-.gm-notice a {flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:10px 12px;color:inherit;text-decoration:none}
-.gm-notice a > span {min-width:0;flex:1}
-.gm-notice a span span {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:500 14px/1.4 var(--sans)}
-.gm-notice strong {font:700 16px/1.25 var(--serif);color:var(--accent)}
-.gm-notice b {font-size:20px;color:var(--accent)}
-.gm-notice .logo {width:42px;height:36px;object-fit:contain}
-.gm-notice button {width:44px;height:44px;border:0;border-left:1px solid var(--line);background:none;color:var(--muted);font-size:22px;padding:0}
-.gm-notice :is(a,button):hover {background:var(--hover);color:var(--accent)}
-@media (max-width:999px) {
-  .gm-notices {right:10px;width:min(360px,100% - 20px);bottom:calc(70px + env(safe-area-inset-bottom,0px))}
-}
-
-.club-rates .league-rank {margin-inline-start:5px;font:700 12px/1 var(--sans);text-transform:none;color:var(--accent)}
-.club-rates summary > span {min-width:0}
-.club-rates summary::after {right:9px;width:5px;height:5px}
-@media (max-width:390px),(min-width:701px) and (max-width:1140px) {
-  .club-rates summary {font-size:10px}
-  .club-rates .league-rank {font-size:11px;margin-inline-start:3px}
-}
 
 .page-trades .tr-pick-origin {white-space:nowrap;display:inline-block}
 .page-trades .tr-pick-team {
@@ -3688,47 +3049,6 @@ html:has(.page-playoffs,.page-records) {scroll-padding-block:86px}
 }
 
 /* One team table at a time. Keep the matchup and team health within reach. */
-.home-table-switch {display:flex;gap:22px;align-items:center;margin-bottom:14px;border-bottom:1px solid var(--line)}
-.home-table-switch button {background:none;color:var(--muted);border:0;border-radius:0;border-bottom:2px solid transparent;padding:0 0 9px;min-height:38px;font:600 15px var(--sans)}
-.home-table-switch button[aria-pressed=true] {border-color:var(--accent);color:var(--accent)}
-.home-table-switch button:hover {color:var(--text)}
-.home-overview .home-tables > [hidden] {display:none}
-.home-overview .form-five:not(:has(a)),.home-overview .last-game:has(.no-result) {display:none}
-.home-team-links {display:flex;align-items:center;gap:8px 20px;justify-content:space-between;flex-wrap:wrap}
-.home-medical {color:var(--accent);display:inline-flex;align-items:center;min-height:44px;font-weight:600}
-.home-medical::before,.gm-notice[data-group=injuries] a::before {
-  content:"";display:inline-block;width:14px;height:14px;flex:none;
-  background:linear-gradient(currentColor,currentColor) center/100% 4px no-repeat,linear-gradient(currentColor,currentColor) center/4px 100% no-repeat;
-  color:var(--accent)
-}
-.home-medical::before {margin-right:8px}
-.gm-notice[data-group=injuries] a {padding-block:13px;gap:13px}
-.gm-notice[data-group=injuries] a span span {white-space:normal;overflow-wrap:anywhere;color:var(--muted);margin-top:2px}
-.gm-notice[data-group=injuries] strong {overflow-wrap:anywhere}
-.home-overview .club-rates summary strong {font-size:clamp(20px,2vw,28px)}
-.home-overview .club-rates summary span {background:transparent;padding:12px 0}
-.home-overview .club-rates summary {gap:8px;border-bottom:1px solid var(--line);padding-right:16px}
-.home-overview .club-rates summary::after {right:2px}
-.home-overview .club-rates .league-rank {display:inline-block}
-@media(min-width:851px) {
-  .page-home .week-wrap ~ .home-grid.home-overview:not(.more-home) {
-    display:grid;grid-template-columns:minmax(0, 4fr) minmax(0, 6fr);
-    grid-template-rows:auto auto auto;gap:12px clamp(24px,4vw,60px)
-  }
-  .home-grid.home-overview > .col:first-child {grid-row:1/3;grid-column:1;align-self:stretch}
-  .home-grid.home-overview > .home-tables {grid-column:2;grid-row:1}
-  .home-overview .club-rates {grid-column:2;grid-row:2}
-  .home-overview .home-jumps {grid-column:1/-1;grid-row:3}
-  .home-grid.home-overview .fixture {margin-block:8px}
-  .home-overview .club-rates :is(summary,.rate-detail) {grid-template-columns:repeat(4,minmax(0,1fr))}
-}
-@media(max-width:850px) {
-  .page-home .week-wrap ~ .home-grid.home-overview:not(.more-home) {display:flex;flex-direction:column;gap:20px}
-  .home-overview > * {width:100%;min-width:0}
-  .home-grid.home-overview .fixture {margin-block:4px}
-  .home-table-switch button {min-height:44px;padding-bottom:4px}
-  .home-overview .club-rates summary span {padding:4px 0}
-}
 .medical-list {margin:8px 0 14px;border-block:1px solid var(--line);font-size:14px}
 .medical-list summary {cursor:pointer;line-height:1.4;padding:12px 0;color:var(--muted)}
 .medical-list summary span {color:var(--accent);font-weight:600}
@@ -3745,5 +3065,4 @@ html:has(.page-playoffs,.page-records) {scroll-padding-block:86px}
 .compact-lines .even-board .slot-body .line-totals:not(.keeper) .line-stat {flex-direction:row;flex-wrap:nowrap;gap:4px}
 .compact-lines .even-board .slot-body .line-totals:not(.keeper) .line-stat small {order:1}
 .injury-history {display:inline-flex;align-items:center;min-height:44px}
-.home-overview .scoring-empty[aria-hidden=true] {border-color:transparent}
 .medical-list .injury-history {color:var(--accent)}

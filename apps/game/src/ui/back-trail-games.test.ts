@@ -66,7 +66,7 @@ async function start(): Promise<void> {
   await until(() => $('#start'));
   $<HTMLInputElement>('input[name=club][value=VAN]')!.click();
   $<HTMLButtonElement>('#start')!.click();
-  await until(() => $('.home-grid'));
+  await until(() => $('.front'));
 }
 async function loadPasted(text: string): Promise<void> {
   follow('#/saves');

@@ -9,11 +9,13 @@
  */
 import type { CompsFile } from '@hockey/data';
 import { rememberPublicPicks } from './social';
+import { keepFront } from './front-page';
+import { inboxView, readInbox } from './views-inbox';
 import { holdDay } from './today';
 import { privateLines } from './people-voice';
-import { interviewVoice, reviewFilm, askFilm, askCoach, promiseRole, checkInterview, interviewOptions, interviewTurn, lotteryShown, answerOfferTalk, askTalk, bestOffersFor, enableTrades, gmId, movingTalk, offersNow, proposeTalk, setBlock, threadOf, draftVoices, isThinLine, answerLetter, askScoutAbout, keepAi, markRead, withTalk, keepSaid, saidFor, advanceMarket, talkResign, bid, buyOut, cancelSend, closeSeason, enableMarket, marketProblems, marketSim, offerResign, setAutoContracts, setQualify, signFreeAgent, withdrawBid, draftPick, sendScout, setSendFocus, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setAutoScout, setDraftAuto, simUntil, nextGameDay, startNextSeason, type GameSlot, type CareersFile, type PicksFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
+import { clean, interviewVoice, reviewFilm, askFilm, askCoach, promiseRole, checkInterview, interviewOptions, interviewTurn, lotteryShown, answerOfferTalk, askTalk, bestOffersFor, enableTrades, gmId, movingTalk, offersNow, proposeTalk, setBlock, threadOf, draftVoices, isThinLine, answerLetter, askScoutAbout, keepAi, markRead, withTalk, keepSaid, saidFor, advanceMarket, talkResign, bid, buyOut, cancelSend, closeSeason, enableMarket, marketProblems, marketSim, offerResign, setAutoContracts, setQualify, signFreeAgent, withdrawBid, draftPick, sendScout, setSendFocus, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setAutoScout, setDraftAuto, simUntil, nextGameDay, startNextSeason, type GameSlot, type CareersFile, type PicksFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
 import { simulateQuick, type GameSimulator } from '@hockey/sim';
-import type { TalkAiReply, TalkReply, SaidAiReply, AutoScoutReply, DraftReply, FromWorker, MarketReply, Request, ScratchReply, SendScoutReply, SimReply, StarReply, ToWorker, TradeReply, ViewRequest } from './protocol';
+import type { FrontReply, TalkAiReply, TalkReply, SaidAiReply, AutoScoutReply, DraftReply, FromWorker, MarketReply, Request, ScratchReply, SendScoutReply, SimReply, StarReply, ToWorker, TradeReply, ViewRequest } from './protocol';
 import { draftOver, boxView, clubScheduleView, clubTags, dayView, home, standingsView, summary, summerStep, tickersView } from './views';
 import { recordsView } from './views-records';
 import { draftDayView } from './views-draft';
@@ -105,6 +107,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       case 'staffPicker': return staffPickerView(need(), v.scout, comps?.players);
       case 'tickers': return tickersView(need());
       case 'talkList': return talkListView(need());
+      case 'inbox': return inboxView(need());
       case 'talkThread': return talkThreadView(need(), v.who, comps?.players);
       case 'contracts': return contractsView(need());
       case 'freeAgents': return freeAgentsView(need());
@@ -269,6 +272,19 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       case 'talkRead': {
         state = markRead(need(), msg.who);
         const reply: TalkReply = { summary: summary(state) };
+        return reply;
+      }
+      case 'inboxRead': {
+        let next = need();
+        if (msg.all === true) for (const t of inboxView(next).items) if (t.who !== undefined && t.unread) next = markRead(next, t.who);
+        state = readInbox(next, msg.all === true ? inboxView(next).items.map((i) => i.id) : msg.ids);
+        const reply: TalkReply = { summary: summary(state) };
+        return reply;
+      }
+      case 'front': {
+        const before = need();
+        state = keepFront(before, msg.key, clean(msg.head), clean(msg.deck));
+        const reply: FrontReply = { kept: state !== before };
         return reply;
       }
       case 'talkHeard': {

@@ -39,7 +39,7 @@ async function newGame(club = 'VAN'): Promise<void> {
   await until(() => $('#start'));
   $<HTMLInputElement>(`input[name=club][value=${club}]`)!.click();
   $<HTMLButtonElement>('#start')!.click();
-  await until(() => $('.home-grid'));
+  await until(() => $('.front'));
 }
 
 /** Sits a bench man out from the Lines page: picks his chip in the forwards' tray, presses Scratch. Returns his id; the page ends on Lines with him scratched. */
@@ -73,7 +73,7 @@ describe('the page', () => {
     // The page does not state the season's length (owner, 2026-12-06: "no need for 84 games a club").
     expect(document.body.textContent).not.toContain('games a club');
     $<HTMLButtonElement>('#start')!.click();
-    await until(() => $('.home-grid'));
+    await until(() => $('.front'));
     expect($('.brand')!.textContent).toContain('Canucks');
     $<HTMLButtonElement>('.sim button[data-stop="nextUserGame"]')!.click();
     await until(() => !$('.topbar')!.classList.contains('busy') && /Played \d+ game/.test($('.status')!.textContent ?? ''));
@@ -84,11 +84,11 @@ describe('the page', () => {
     // The season is in the header of every page (owner, 2026-12-08: "i need the year to be more around"): in the rail and in the top bar.
     expect([...document.querySelectorAll('.brand-season')].map((e) => e.textContent)).toEqual(['2026-27', '2026-27']);
     $<HTMLAnchorElement>('.nav a[href="#/home"]')!.click();
-    await until(() => $('.home-grid') && $('.lastline'));
+    await until(() => $('.front') && $('.lastline'));
     // The other sim buttons do not navigate.
     $<HTMLButtonElement>('.sim button[data-stop="day"]')!.click();
     await until(() => !$('.topbar')!.classList.contains('busy') && /Played \d+ game/.test($('.status')!.textContent ?? ''));
-    await until(() => $('.home-grid'));
+    await until(() => $('.front'));
     expect(location.hash).toBe('#/home');
   });
 
@@ -96,7 +96,7 @@ describe('the page', () => {
     await start();
     await until(() => $('.club-grid'));
     $('.club-grid')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-    await until(() => $('.home-grid'));
+    await until(() => $('.front'));
   });
 
   it('with storage throwing on every access the page works and says autosave is off', async () => {
@@ -129,7 +129,7 @@ describe('the page', () => {
     await until(() => $('#load-text'));
     $<HTMLTextAreaElement>('#load-text')!.value = text;
     $<HTMLButtonElement>('#load-pasted')!.click();
-    await until(() => location.hash === '#/home' && $('.home-grid'));
+    await until(() => location.hash === '#/home' && $('.front'));
     const after = await client().get({ kind: 'save' });
     expect(loadFromJson(after)).toEqual(loadFromJson(before));
     expect($('.brand')!.textContent).toContain('Canucks');
@@ -826,7 +826,7 @@ describe('the off-season', () => {
     await newGame();
     await playToTheFinal();
     location.hash = '#/home';
-    await until(() => $('.home-grid'));
+    await until(() => $('.front'));
     expect($$('.week button')).toHaveLength(0);
     expect($('.headline')!.getAttribute('href')).toBe('#/offseason');
     expect(document.body.textContent).not.toContain('Sim to');
@@ -856,7 +856,7 @@ describe('the off-season', () => {
     await client().marketSim();
     simEnd.click();
     (await until(() => $<HTMLButtonElement>('.draft-bar button[data-start]'))).click();
-    await until(() => $('.home-grid') && location.hash === '#/home');
+    await until(() => $('.front') && location.hash === '#/home');
     await until(() => !$('.topbar')!.classList.contains('busy'));
     expect($('.season-tag')!.textContent).toBe('2027-28');
     expect($('.brand-rec')!.textContent).toBe('0-0-0, 0 pts');
@@ -886,7 +886,7 @@ describe('the summer shows names, never ids', () => {
     const o = await client().get({ kind: 'offseason' });
     const home = await client().get({ kind: 'home' });
     location.hash = '#/home';
-    await until(() => $('.home-grid'));
+    await until(() => $('.front'));
     expect(lone(document)).toHaveLength(0);
     for (const hash of ['#/stats', '#/stats/goalies']) {
       location.hash = hash;
@@ -1081,7 +1081,7 @@ describe('the player page back link', () => {
     await open('#/roster', '.page-roster a.plink');
     const pl = $<HTMLAnchorElement>('.page-roster a.plink')!.getAttribute('href')!;
     const other = $$<HTMLAnchorElement>('.page-roster a.plink').map((a) => a.getAttribute('href')!).find((x) => x !== pl)!;
-    const cases: [string, string, string][] = [['#/lines', '.lines .chip', 'Lineup'], ['#/roster', '.page-roster table', 'Roster'], ['#/stats', '.stats-out table', 'Stats'], ['#/club/TOR', '.page-club table', 'Roster'], ['#/home', '.home-grid', 'Home'], ['#/standings', '.page-standings', 'Standings']];
+    const cases: [string, string, string][] = [['#/lines', '.lines .chip', 'Lineup'], ['#/roster', '.page-roster table', 'Roster'], ['#/stats', '.stats-out table', 'Stats'], ['#/club/TOR', '.page-club table', 'Roster'], ['#/home', '.front', 'Home'], ['#/standings', '.page-standings', 'Standings']];
     for (const [hash, sel, label] of cases) {
       await open('#/tactics', '.tactic input');
       try { await open(hash, sel); } catch (e) { throw new Error(`${hash}: ${(e as Error).message}`); }

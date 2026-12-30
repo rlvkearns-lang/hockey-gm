@@ -3,7 +3,7 @@ import type { LeagueState } from '@hockey/league';
 import { talkThreadView } from '../views-talk';
 import type { TalkLine } from '../protocol';
 import type { App } from './app';
-import { talkPage } from './talk';
+import { talkPage } from './inbox';
 
 const line = (id: number, prospectId: string | null, mine = false): TalkLine => ({
   id, date: 'Nov ' + id, mine, text: mine ? 'Take another look.' : 'Watch his first pass.',

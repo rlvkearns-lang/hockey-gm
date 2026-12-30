@@ -122,6 +122,10 @@ export function loadFromJson(text: string, file?: LeagueFile, careers?: CareersF
   if (s.playoffs === undefined) bad('playoffs', 'is missing');
   if (s.prospects !== undefined) s.prospects = prospectsFromSaved(s.prospects);
   if (s.talk !== undefined) s.talk = talkFromSaved(s.talk);
+  // Neither changes a game: a damaged list is dropped, the save still loads.
+  if (s.inboxRead !== undefined && (!Array.isArray(s.inboxRead) || s.inboxRead.some(x => typeof x !== 'string'))) delete s.inboxRead;
+  if (s.fronts !== undefined && (!Array.isArray(s.fronts) || s.fronts.some(f => !isObj(f) || typeof f.key !== 'string'
+      || typeof f.head !== 'string' || f.head.length > 200 || (f.deck !== undefined && typeof f.deck !== 'string')))) delete s.fronts;
   // Draft-night voices can return seasons later. Keep the original speaker
   // and words together and refuse a partial record at load, before the ticker.
   if (s.publicPicks !== undefined && (!Array.isArray(s.publicPicks) || s.publicPicks.length > 16 ||

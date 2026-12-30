@@ -12,6 +12,8 @@ import { draftLines, isDraftNews } from './views-draft';
 import { signingNews, summerSteps } from './views-market';
 import { windowOf } from './views-trade';
 import { rookieIds } from './rookie-class';
+import { storiesOf } from './front-page';
+import { inboxUnread, inboxView } from './views-inbox';
 import type { BoxGoal, BoxGoalie, BoxSkater, BoxView, ClubScheduleView, ClubTag, DayView, GameLine, HomeView, KeyDate, Leader, NewsLine, ScorerRow, StandingsView, StopButton, Summary, TickerDay, TickersView } from './protocol';
 
 /** A rating as the page shows it: a whole number (the league file stores ratings to one decimal on the raised scale, ruling T12.2). */
@@ -69,7 +71,7 @@ export function summary(st: LeagueState): Summary {
     champion: st.playoffs?.champion ?? null,
     stops: buttons,
     divisionRank: row.divisionRank, conferenceRank: row.conferenceRank,
-    unread: unreadCount(st),
+    unread: unreadCount(st), inbox: inboxUnread(st),
     trade: st.trade === undefined ? null : { open: tradeOpen(st), ...windowOf(st), offers: offersNow(st).length },
   };
 }
@@ -204,6 +206,8 @@ export function home(st: LeagueState): HomeView {
     summary: sum, ...(out ? { out } : {}),
     last: played.length > 0 ? gameLine(st, played[played.length - 1]!) : null,
     week: week.map((s) => gameLine(st, s)),
+    strip: mine.filter((s) => s.day >= today - 2 && s.day < today + 6).map((s) => gameLine(st, s)),
+    stories: storiesOf(st), inbox: inboxView(st).items.slice(0, 6),
     matchup: ahead === undefined ? null : { game: gameLine(st, ahead), homeRecord: rec(ahead.home), awayRecord: rec(ahead.away) },
     from: sum.date,
     lastDate: st.schedule.reduce((m, s) => (s.date > m ? s.date : m), ''),

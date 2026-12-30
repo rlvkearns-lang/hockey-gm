@@ -29,7 +29,7 @@ async function open(): Promise<void> {
   await until(() => $('#start'));
   $<HTMLInputElement>('input[name=club][value=VAN]')!.click();
   $<HTMLButtonElement>('#start')!.click();
-  await until(() => $('.home-grid'));
+  await until(() => $('.front'));
   await client().sim('week');
   location.hash = '#/lines';
   await until(() => $('.lines .chip'));

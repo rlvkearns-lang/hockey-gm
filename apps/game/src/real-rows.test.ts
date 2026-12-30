@@ -52,7 +52,7 @@ describe('the page', () => {
     await until(() => document.querySelector('#start'));
     document.querySelector<HTMLInputElement>('input[name=club][value=VAN]')!.click();
     document.querySelector<HTMLButtonElement>('#start')!.click();
-    await until(() => document.querySelector('.home-grid'));
+    await until(() => document.querySelector('.front'));
     const id = find('Tom Willander').id;
     location.hash = `#/player/${id}`;
     await until(() => document.querySelector('.ratings') && document.querySelector('.pl-id h1')?.textContent === 'Tom Willander');

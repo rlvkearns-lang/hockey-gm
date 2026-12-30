@@ -32,7 +32,7 @@ async function start(): Promise<LeagueState> {
   await until(() => $('#start'));
   $<HTMLInputElement>('input[name=club][value=VAN]')!.click();
   $<HTMLButtonElement>('#start')!.click();
-  await until(() => $('.home-grid'));
+  await until(() => $('.front'));
   return newLeague(FILE, 'VAN', 3, { growth: true });
 }
 /** The state with `day` and a step on day 40 that left `id`'s attributes at `before` (a full list, or none for an old save). */

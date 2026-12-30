@@ -154,7 +154,7 @@ it('a modified League leaders click leaves the current Stats filters untouched',
 });
 
 for (const { title, selector, club, playoffs } of [
-  { title: 'team scoring', selector: '.home-grid .col .panel-head a[href^="#/stats"]', club: 'VAN', playoffs: false },
+  { title: 'team scoring', selector: '.front .col .panel-head a[href^="#/stats"]', club: 'VAN', playoffs: false },
   { title: 'league scoring', selector: '.leaders .board:first-child h2 a', club: undefined, playoffs: true },
 ]) {
   it.each(['ctrlKey', 'metaKey', 'shiftKey'])(`leaves Stats untouched on a %s click on ${title}`, async key => {

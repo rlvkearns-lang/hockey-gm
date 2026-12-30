@@ -756,7 +756,7 @@ describe('the card in the booted page', () => {
     await until(() => $('#start'));
     $<HTMLInputElement>('input[name=club][value=VAN]')!.click();
     $<HTMLButtonElement>('#start')!.click();
-    await until(() => $('.home-grid'));
+    await until(() => $('.front'));
     await client().sim('week');
     location.hash = '#/roster';
     const name = await until(() => $<HTMLAnchorElement>('main a.plink'));

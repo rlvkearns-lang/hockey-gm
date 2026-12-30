@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { TalkThreadView } from '../protocol';
 import type { App } from './app';
-import { talkPage } from './talk';
+import { talkPage } from './inbox';
 
 const who = 'scout:west';
 const thread: TalkThreadView = {
@@ -46,7 +46,7 @@ describe('Talk read notices', () => {
   it('does not read or dismiss a notice when only the list opens', async () => {
     const { root, app, onTalkRead, talkRead } = setup();
     await talkPage(app, root, []);
-    expect(root.querySelector('.talk-row.unread')?.getAttribute('data-who')).toBe(who);
+    expect(root.querySelector('.in-row.unread')?.getAttribute('data-who')).toBe(who);
     expect(talkRead).not.toHaveBeenCalled();
     expect(onTalkRead).not.toHaveBeenCalled();
   });

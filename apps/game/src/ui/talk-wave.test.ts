@@ -7,7 +7,7 @@ import { prospectPanelView } from '../views-prospects';
 import { putWords } from './draft';
 import { h } from './dom';
 import { staffPage } from './staff';
-import { talkPage } from './talk';
+import { talkPage } from './inbox';
 import { FILE, PROS, flush, open, page, saves } from './test-rig';
 
 let mid = '';

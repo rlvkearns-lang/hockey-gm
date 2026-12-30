@@ -35,7 +35,7 @@ async function start(): Promise<LeagueState> {
   await until(() => $('#start'));
   $<HTMLInputElement>('input[name=club][value=VAN]')!.click();
   $<HTMLButtonElement>('#start')!.click();
-  await until(() => $('.home-grid'));
+  await until(() => $('.front'));
   return newLeague(FILE, 'VAN', 3, { growth: true });
 }
 async function load(st: LeagueState, day: number, id: string, before: (number | undefined)[] | null): Promise<PlayerView> {

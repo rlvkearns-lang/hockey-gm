@@ -34,7 +34,7 @@ import { freeAgentsPage } from './ui/free-agents';
 import { lotteryPage } from './ui/lottery';
 import { forgetSelections, prospectsPage } from './ui/prospects';
 import { forgetStaffForm, staffPage } from './ui/staff';
-import { showScoutThreads, talkPage } from './ui/talk';
+import { inboxPage, talkPage } from './ui/inbox';
 import { tradesPage } from './ui/trades';
 import { clearClock } from './draft-clock';
 import { dropRivalWait, holdForGame, releaseGame, showClock, startDraftClock, syncFromWorker } from './ui/draft-clock';
@@ -67,6 +67,7 @@ const ROUTES: Record<string, Page> = {
   prospects: prospectsPage,
   staff: staffPage,
   talk: talkPage,
+  inbox: (app, root, args) => inboxPage(app, root, args),
   trades: tradesPage,
   prospect: prospectPage,
   playoffs: playoffsPage,
@@ -76,7 +77,7 @@ const ROUTES: Record<string, Page> = {
   menu: menuPage,
 };
 /** The nav item a route sits under. */
-const NAV_OF: Record<string, string> = { game: 'schedule', offseason: 'home' };
+const NAV_OF: Record<string, string> = { game: 'schedule', offseason: 'home', talk: 'inbox' };
 /** Player profiles keep the section they were opened from, including nested trade pickers. */
 function navFor(route: string, from: { hash: string } | null | undefined): string {
   const origin = from?.hash.split('/')[1];
@@ -85,8 +86,8 @@ function navFor(route: string, from: { hash: string } | null | undefined): strin
   return NAV_OF[section] ?? section;
 }
 const TITLES: Record<string, string> = {
-  home: 'Home', standings: 'Standings', schedule: 'Calendar', game: 'Box score', roster: 'Team', club: 'Team', lines: 'Lines', tactics: 'Tactics', menu: 'Menu',
-  player: 'Player', stats: 'Stats', records: 'Records', playoffs: 'Playoffs', settings: 'Settings', saves: 'Saves', new: 'New game', offseason: 'Off-season', draft: 'Draft', lottery: 'Draft lottery', prospects: 'Prospects', prospect: 'Prospect', staff: 'Staff', talk: 'Talk', trades: 'Trades', contracts: 'Contracts', 'free-agents': 'Free agents',
+  home: 'Home', standings: 'Standings', schedule: 'Calendar', game: 'Box score', roster: 'Roster', club: 'Team', lines: 'Lineup', inbox: 'Inbox', tactics: 'Tactics', menu: 'Menu',
+  player: 'Player', stats: 'Stats', records: 'Records', playoffs: 'Playoffs', settings: 'Settings', saves: 'Saves', new: 'New game', offseason: 'Off-season', draft: 'Draft', lottery: 'Draft lottery', prospects: 'Prospects', prospect: 'Prospect', staff: 'Staff', talk: 'Inbox', trades: 'Trades', contracts: 'Contracts', 'free-agents': 'Free agents',
 };
 const NEEDS_NO_GAME = new Set(['new', 'saves', 'menu', 'settings']);
 
@@ -285,7 +286,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     const list = trail.list, behind = stepped || where === drawn ? list[trail.at - 1] : list[trail.at];
     const first = behind?.where.split('/')[0] ?? '';
     // Another thread, the New game screen or nothing behind: the list.
-    if (behind === undefined || first === 'new' || first === '' || ROUTES[first] === undefined || (first === 'talk' && behind.where.includes('/'))) return { hash: '#/talk', label: 'Talk' };
+    if (behind === undefined || first === 'new' || first === '' || ROUTES[first] === undefined || (first === 'talk' && behind.where.includes('/'))) return { hash: '#/inbox', label: 'Inbox' };
     return { hash: `#/${behind.where}`, label: first === 'club' ? (behind.where.split('/')[1] === app.summary?.userClub ? 'Team' : clubName(decodeURIComponent(behind.where.split('/')[1] ?? ''))) : NAV.find((n) => n.route === first)?.label ?? TITLES[first] ?? first };
   }
 
@@ -325,7 +326,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     if (to !== null) redirect(to);
     const page = ROUTES[r] ?? newGamePage;
     if (r !== 'player' && r !== 'prospect' && r !== 'new') {
-      const label = r === 'club' ? 'Roster' : NAV.find((n) => n.route === r)?.label ?? TITLES[r] ?? r;
+      const label = NAV.find((n) => n.route === r)?.label ?? TITLES[r] ?? r;
       // Keep open benches and unsent terms through a profile detour.
       // A fresh visit gets its own identity.
       const hash = `#/${[r, ...args].join('/')}`;
@@ -370,6 +371,11 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     clear(main);
     main.append(root);
     bar.placeSocial(root.querySelector('.home-jumps'));
+    // The bar says which page this is: a page's own heading that says only that is kept for screen readers.
+    const name = TITLES[r] ?? '';
+    bar.page(name);
+    const own = root.querySelector('h1');
+    if (own !== null && own.textContent === name) own.classList.add('sr-only');
     showClock(); // the call band follows the page: gone on the Draft page, back off it
     syncStatusHome(); // a page that took the status line into its own row leaves the home empty
     document.title = `${TITLES[r] ?? 'Hockey GM'} · Hockey GM`;
@@ -394,7 +400,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
         h1.setAttribute('tabindex', '-1');
         // The new header is usable while the worker loads the page. Keep
         // focus in Advance or Tickers if the user got there in the meantime.
-        if (!bar.el.querySelector('.advance:is([open], :focus-within), .ticker-toggle:focus, #ticker-panel:focus-within')) {
+        if (!bar.el.querySelector('.advance:is([open], :focus-within)')) {
           try { h1.focus({ preventScroll: true }); } catch { /* ignore */ }
         }
       }
@@ -440,11 +446,6 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     if (a === null || a === undefined || !isPlainClick(e)) return;
     e.preventDefault();
     const href = a.getAttribute('href')!;
-    // A native tap can run the dismissal microtask before this event reaches document.
-    if (href === '#/talk' && e.composedPath().includes(notices.el)) {
-      showScoutThreads(app);
-      if (parse().route === 'talk' && !parse().args.length) { app.refresh(); return; }
-    }
     // A page's own back link that points at the step right behind this one steps back, as a swipe does: no new step is added.
     if (a.closest('p.back') !== null && !app.busy && trail.at > 0 && trail.list[trail.at - 1]?.where === href.replace(/^#\/?/, '')) { stepTrail(-1); return; }
     app.go(href);
@@ -453,7 +454,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
   async function start(): Promise<void> {
     (opts.root ?? document.body).append(
       h('a', { class: 'skip', href: '#main', onclick: (e: Event) => { e.preventDefault(); main.focus(); } }, 'Skip to content'),
-      bar.rail, bar.el, bar.bbar, engineEl, noticeEl, statusHome, main, notices.el);
+      bar.rail, bar.el, notices.el, engineEl, noticeEl, statusHome, main, bar.bbar);
     bar.update(null, '');
     main.append(h('p', { class: 'muted loading' }, 'Loading the league…'));
     try {

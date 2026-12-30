@@ -37,7 +37,7 @@ async function start(): Promise<void> {
   await until(() => $('#start'));
   $<HTMLInputElement>('input[name=club][value=VAN]')!.click();
   $<HTMLButtonElement>('#start')!.click();
-  await until(() => $('.home-grid'));
+  await until(() => $('.front'));
 }
 async function walk(): Promise<void> {
   $<HTMLAnchorElement>('.nav a[href="#/standings"]')!.click();

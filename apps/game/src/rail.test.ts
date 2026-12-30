@@ -29,7 +29,7 @@ async function newGame(club = 'VAN'): Promise<void> {
   await until(() => $('#start'));
   $<HTMLInputElement>(`input[name=club][value=${club}]`)!.click();
   $<HTMLButtonElement>('#start')!.click();
-  await until(() => $('.home-grid'));
+  await until(() => $('.front'));
 }
 const forget = () => { try { localStorage.removeItem('hockey-gm.rail'); } catch { /* none */ } };
 

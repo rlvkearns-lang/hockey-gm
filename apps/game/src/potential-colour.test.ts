@@ -37,7 +37,7 @@ async function forced(): Promise<{ id: string; name: string; sure: 'high' | 'med
   await until(() => $('#start'));
   $<HTMLInputElement>('input[name=club][value=VAN]')!.click();
   $<HTMLButtonElement>('#start')!.click();
-  await until(() => $('.home-grid'));
+  await until(() => $('.front'));
   const st = newLeague(FILE, 'VAN', 3, { growth: true });
   const men = st.clubs.find((c) => c.id === 'VAN')!.players.filter((p) => p.position !== 'G').slice(0, 4);
   const sures = ['high', 'medium', 'low', null] as const;

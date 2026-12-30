@@ -1,30 +1,20 @@
 import type { SimAlerts } from '../protocol';
 import { h, isPlainClick, shortName } from './dom';
-import { boxHref } from './games';
+import { icon } from './icons';
 import { logoMark } from './logos';
 
 const offerLink = (count: number) => count > 1 ? '#/trades/offers/compare' : '#/trades/offers';
 
-// One summary per advance. These links never acknowledge a message or act on a deal.
+// What came up in the days just played: one strip under the bar, there until he opens it, clears it or plays on. These links never acknowledge a message or act on a deal.
 export function notifications() {
   const el = h('aside', { class: 'gm-notices', 'aria-label': 'Notifications', 'aria-live': 'polite' });
-  let timer: ReturnType<typeof setTimeout> | undefined;
   let previous: HTMLElement | null = null;
   let offerCount = 0;
   const pending = new Map<string, SimAlerts['talks'][number]>();
-  const pause = () => clearTimeout(timer);
-  const clear = () => { pause(); pending.clear(); el.replaceChildren(); previous = null; };
-  const resume = () => {
-    pause();
-    if (el.childElementCount && !el.contains(document.activeElement) && !el.matches(':hover')) timer = setTimeout(clear, 12000);
-  };
-  el.addEventListener('mouseenter', pause);
-  el.addEventListener('mouseleave', resume);
+  const clear = () => { pending.clear(); el.replaceChildren(); previous = null; };
   el.addEventListener('focusin', e => {
     if (e.relatedTarget instanceof HTMLElement && !el.contains(e.relatedTarget)) previous = e.relatedTarget;
-    pause();
   });
-  el.addEventListener('focusout', () => queueMicrotask(resume));
 
   function dismiss(row: Element, restore: boolean) {
     if (row.parentElement !== el) return;
@@ -32,8 +22,7 @@ export function notifications() {
     const focused = row.contains(document.activeElement);
     row.remove();
     if (focused && restore) (el.querySelector('a') ?? previous)?.focus();
-    if (!el.childElementCount) { previous = null; pause(); }
-    else if (focused) resume();
+    if (!el.childElementCount) previous = null;
   }
   el.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
@@ -42,7 +31,7 @@ export function notifications() {
   });
 
   function item(group: 'injuries' | 'offers' | 'talks', title: string, detail: string, href: string, team?: string) {
-    const link = h('a', { href }, team ? logoMark(team) : null,
+    const link = h('a', { href }, team ? logoMark(team) : group === 'injuries' ? icon('hurt') : null,
       h('span', null, h('strong', null, title), h('span', null, detail)), h('b', { 'aria-hidden': 'true' }, '›'));
     const row = h('div', { class: 'gm-notice', 'data-group': group }, link,
       h('button', { type: 'button', 'aria-label': 'Dismiss ' + title, onclick: () => dismiss(row, true) }, '×'));
@@ -65,7 +54,7 @@ export function notifications() {
     }
     const title = talks.length === 1 ? first.name : talks.length + ' talks need a reply';
     const detail = talks.length === 1 ? first.about : talks.map(t => t.name).join(' · ');
-    const href = talks.length === 1 ? '#/talk/' + encodeURIComponent(first.who) : '#/talk';
+    const href = talks.length === 1 ? '#/talk/' + encodeURIComponent(first.who) : '#/inbox';
     if (!row) return item('talks', title, detail, href);
     row.querySelector('a')!.setAttribute('href', href);
     row.querySelector('strong')!.textContent = title;
@@ -82,12 +71,10 @@ export function notifications() {
     offerCount = total;
     if (injuries.length === 1) {
       const injury = injuries[0]!;
-      item('injuries', injury.name, injury.departed ? 'Injury · Game' : injury.out ? 'Injury · Still out · Game' : 'Injury · Cleared · Game', boxHref(injury.game));
+      item('injuries', injury.name, injury.departed ? 'Injured' : injury.out ? 'Injured · Out' : 'Injured · Back', '#/inbox');
     } else if (injuries.length > 1) {
       const out = injuries.filter(i => i.out).length;
-      const cleared = injuries.filter(i => !i.out && !i.departed).length;
-      const detail = [out && out + ' still out', cleared && cleared + ' cleared', out ? 'Roster' : 'Calendar'].filter(Boolean).join(' · ');
-      item('injuries', injuries.length + ' injuries', detail, out ? '#/roster' : '#/schedule/club/injuries');
+      item('injuries', injuries.length + ' injuries', injuries.map(i => i.name).slice(0, 3).join(' · ') + (out ? ` · ${out} out` : ''), '#/inbox');
     }
     const first = offers[0];
     if (first) {
@@ -97,7 +84,6 @@ export function notifications() {
     }
     for (const talk of talks) if (!pending.has(talk.who)) pending.set(talk.who, talk);
     updateTalks();
-    resume();
   }
 
   // Summaries have counts only. Once a deal leaves, we no longer know which teams remain.

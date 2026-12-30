@@ -1,0 +1,15 @@
+
+> @hockey/game@0.0.0 build:single
+> vite build --config vite.single.config.ts
+
+vite v5.4.21 building for production...
+transforming...
+✓ 292 modules transformed.
+rendering chunks...
+[plugin vite:singlefile] 
+
+[plugin vite:singlefile] Inlining: index-Cj765hIN.js
+[plugin vite:singlefile] Inlining: style-rfbfgORH.css
+computing gzip size...
+dist-single/index.html  4,982.78 kB │ gzip: 1,565.49 kB
+✓ built in 6.78s

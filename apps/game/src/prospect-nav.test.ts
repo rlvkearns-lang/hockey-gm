@@ -25,7 +25,7 @@ describe('the rail on a prospect card', () => {
     stop = await boot({ file: FILE, prospects: prospectsJson as unknown as ProspectsFile, makeWorker: () => { throw new Error('Worker is blocked'); } });
     await until(() => $('#start'));
     $<HTMLButtonElement>('#start')!.click();
-    await until(() => $('.home-grid'));
+    await until(() => $('.front'));
     location.hash = '#/prospects/TOR';
     await until(() => $('table.prospects tbody a.plink'));
     // A click on the name chooses the row; the panel's name opens the card.

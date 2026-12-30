@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { Summary, TalkThreadView } from '../protocol';
 import { autosave } from '../store';
 import type { App } from './app';
-import { talkPage } from './talk';
+import { talkPage } from './inbox';
 
 vi.mock('../store', () => ({ autosave: vi.fn() }));
 

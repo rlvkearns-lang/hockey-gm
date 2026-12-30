@@ -36,7 +36,7 @@ describe('the trail', () => {
     await until(() => $('#start'));
     $<HTMLInputElement>('input[name=club][value=VAN]')!.click();
     $<HTMLButtonElement>('#start')!.click();
-    await until(() => $('.home-grid'));
+    await until(() => $('.front'));
     expect([...document.querySelectorAll('.rail-group a')].map((a) => a.textContent)).toContain('Talk');
     $<HTMLAnchorElement>('.nav a[href="#/standings"]')!.click();
     await until(() => shown() === 'standings');

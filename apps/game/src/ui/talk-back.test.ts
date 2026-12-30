@@ -39,12 +39,12 @@ async function start(): Promise<void> {
   await until(() => $('#start'));
   $<HTMLInputElement>('input[name=club][value=VAN]')!.click();
   $<HTMLButtonElement>('#start')!.click();
-  await until(() => $('.home-grid'));
+  await until(() => $('.front'));
   // A few weeks in, the scouts have written: threads with a man in them.
   for (let i = 0; i < 6; i++) {
     $<HTMLButtonElement>('.sim button[data-stop="week"]')!.click();
     await until(() => !$('.topbar')!.classList.contains('busy') && /Played \d+ game/.test($('.status')!.textContent ?? ''));
-    await until(() => $('.home-grid'));
+    await until(() => $('.front'));
   }
 }
 
