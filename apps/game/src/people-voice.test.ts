@@ -93,3 +93,59 @@ it('uses separate ready local sessions for writing and checking, and closes both
   expect(await withVoiceTime(s => speak(c, s))).toBe('Where do you want me against the Sharks?');
   expect(destroy).toHaveBeenCalledTimes(2);
 }, 30000);
+
+it('respects a refusal while requesting access even if there is also a ready local writer', async () => {
+  const c = privateLines(exchange(), who)[0]!.context;
+  const use = vi.fn(async () => { throw { code: 'not_granted' }; });
+  const availability = vi.fn(async () => 'available');
+  vi.stubGlobal('claude', { use });
+  vi.stubGlobal('LanguageModel', { availability });
+  expect(await withVoiceTime(s => speak(c, s))).toBeUndefined();
+  expect(isRefused()).toBe(true);
+  expect(await withVoiceTime(s => speak(c, s))).toBeUndefined();
+  expect(use).toHaveBeenCalledTimes(1);
+  expect(availability).not.toHaveBeenCalled();
+}, 30_000);
+
+it('cancels a pending private turn on reload before sending the record for a second call', async () => {
+  const game = new Client({ file: FILE, prospects: PROS });
+  const saved = saveToJson(exchange());
+  await game.load(saved);
+  let finish!: (value: { text: string; truncated: boolean }) => void;
+  let begun!: () => void;
+  const writing = new Promise<void>(resolve => { begun = resolve; });
+  const sample = vi.fn(() => new Promise<{ text: string; truncated: boolean }>(resolve => {
+    finish = resolve;
+    begun();
+  }));
+  vi.stubGlobal('claude', { use: async () => sample });
+  const abandoned = expect(game.get({ kind: 'talkThread', who })).rejects.toThrow('Game changed');
+  await writing;
+  await game.load(saved);
+  await abandoned;
+  finish({ text: 'Am I dressing against the Sharks?', truncated: false });
+  await game.get({ kind: 'save' });
+  expect(sample).toHaveBeenCalledTimes(1);
+  const again = host('Do I get the Sharks game?', 'YES', 'I only got three games. Why?', 'YES');
+  expect((await game.get({ kind: 'talkThread', who })).lines.at(-1)?.text).toBe('I only got three games. Why?');
+  expect(again).toHaveBeenCalledTimes(4);
+}, 60_000);
+
+it('does not wait again on a stalled writer when reopening the same private thread', async () => {
+  const game = new Client({ file: FILE, prospects: PROS });
+  const original = exchange();
+  const last = original.talk!.messages.at(-1)!;
+  await game.load(saveToJson({ ...original, talk: { ...original.talk!, messages: [last] } }));
+  const sample = vi.fn(() => new Promise(() => {}));
+  vi.stubGlobal('claude', { use: async () => sample });
+  vi.useFakeTimers();
+  const thread = () => game.get({ kind: 'talkThread', who });
+  const first = thread();
+  await vi.advanceTimersByTimeAsync(15_100);
+  expect((await first).lines.at(-1)?.text).toBe(last.text);
+  const again = thread();
+  await vi.advanceTimersByTimeAsync(100);
+  expect(vi.getTimerCount()).toBe(0);
+  expect(await again).toEqual(await first);
+  expect(sample).toHaveBeenCalledTimes(1);
+}, 60_000);

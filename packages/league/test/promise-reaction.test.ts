@@ -1,6 +1,6 @@
 import { beforeAll, expect, it } from 'vitest';
 import { loadFromJson, moodOf, newLeague, saveToJson, simUntil, standingWith, type LeagueState } from '../src/index';
-import { promiseReaction, roleMood, type RolePromise } from '../src/role-promise';
+import { carryRoles, promiseReaction, roleMood, type RolePromise } from '../src/role-promise';
 import { arrive } from '../src/rookies';
 import { fakeSim, leagueFile } from './helpers';
 
@@ -71,4 +71,23 @@ it('weighs earlier conduct by this GM and the size of the miss, without applying
   expect(react({ ...previous, season: '2028-29' })).toEqual(base);
   expect(promiseReaction(settled, { ...r, dressed: 5 }).weight).toBeGreaterThan(base.weight);
   expect(promiseReaction(settled, { ...r, dressed: 0 }).seasons).toBeGreaterThan(base.seasons);
+});
+
+it('does not reset a repeat disappointment when the first record ages out of an older save', () => {
+  const first = settled.talk!.roles![0]!;
+  const second = { ...first, season: '2028-29', date: '2028-10-01', settled: '2028-11-01' };
+  const summer = { ...settled, season: '2030-31', talk: { ...settled.talk!, roles: [first, second] } };
+  const before = promiseReaction(summer, second);
+  expect(before.seasons).toBe(4);
+  const roles = carryRoles(summer, 2031);
+  expect(roles).toEqual([{ ...second, previousPromise: 'broken' }]);
+  const next = loadFromJson(saveToJson({ ...summer, talk: { ...summer.talk, roles } }));
+  const retained = next.talk!.roles![0]!;
+  expect(promiseReaction(next, retained)).toEqual(before);
+  expect(roleMood({ ...next, season: '2031-32' }, first.id)).toBe(-1);
+  expect(carryRoles(next, 2032)).toEqual([]);
+  // Without the first record there is no basis to reconstruct it.
+  const single = { ...summer, talk: { ...summer.talk, roles: [second] } };
+  expect(carryRoles(single, 2031)).toEqual([second]);
+  expect(roleMood({ ...single, season: '2031-32' }, first.id)).toBe(0);
 });

@@ -74,6 +74,12 @@ export function todayOf(st: LeagueState): string {
 /** The summer: from the season's close (`openSummer`) until the next season starts. */
 const offSeason = (st: LeagueState): boolean => st.offseason !== null;
 
+/** Recompute the original subject and event key before preparing a private reply.
+ * A consistency check for stale/mixed records, not authentication of imported saves. */
+export function privateVoiceKey(st: LeagueState, msg: Message): string {
+  return ['private', st.seed, st.userClub, msg.who, msg.id, msg.date, hashString(JSON.stringify([msg.voice, msg.prospect]))].join('|');
+}
+
 /**
  * A message from a person, dated today and given the next id; the oldest go past `TUNING.talk.cap`, a GM's thread's past `TUNING.talk.gm.cap` on their own (ids are never reused). One from the GM is born read; one said in the summer is
  * marked `off`. The choices are copied.
@@ -86,7 +92,7 @@ export function say(st: LeagueState, m: Omit<Message, 'id' | 'date'>): LeagueSta
     ...(m.from === 'me' ? { read: true as const } : {}), ...(offSeason(st) ? { off: true as const } : {}),
   };
   if (msg.voice && msg.kind === 'role' && msg.from === 'them') {
-    msg.k = ['private', st.seed, st.userClub, msg.who, msg.id, msg.date, hashString(JSON.stringify([msg.voice, msg.prospect]))].join('|');
+    msg.k = privateVoiceKey(st, msg);
   }
   return { ...st, talk: { ...t, next: t.next + 1, messages: capped([...t.messages, msg]) } };
 }

@@ -104,3 +104,13 @@ describe('giving a young skater a run', () => {
     expect(settleRoles(traded)).toBe(traded);
   });
 });
+
+it('uses the prior verdict at both ends of a new promise without needing the earlier conversation', () => {
+  const first = { ...role(play(promise(st), 10))!, season: '2026-27', date: '2026-10-10', settled: '2026-11-05' };
+  const second = promise({ ...st, talk: { ...st.talk!, roles: [first] } });
+  expect(second.talk!.roles!.at(-1)?.previousPromise).toBe('broken');
+  const again = play(reload(second), 10);
+  expect(thread(again).filter(m => m.voice).map(m => m.voice!.facts.previousPromise)).toEqual(['broken', 'broken']);
+  const other = promise({ ...st, talk: { ...st.talk!, roles: [{ ...first, team: 'NYI' }] } });
+  expect(thread(other).at(-1)?.voice?.facts).not.toHaveProperty('previousPromise');
+}, 60_000);

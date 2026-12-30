@@ -56,3 +56,36 @@ it('keeps other prospects, the scout and the live draft out of the room and reje
   expect(interviewVoice(closed, b!.id, other)).toBeUndefined();
   expect(interviewTurn(closed, b!.id, other, 0, { k: second.k, text })).toBe(closed);
 }, 30_000);
+
+it('gives the writer the individual job he wants before his first game, without handing over a script or a promise', () => {
+  const st = start();
+  const ambitions = new Set<string>();
+  for (const p of st.prospects!.filter(p => /^p2027-\d+$/.test(p.id) && !p.club).slice(0, 40)) {
+    const key = interviewView(st, p).choices.find(c => c.key.startsWith('game.0.'))!.key;
+    const facts = interviewVoice(st, p.id, key)!.facts;
+    const job = facts.assignmentHeWantsToEarn!;
+    expect(job).toBeTruthy();
+    expect(facts.games).toEqual([]);
+    expect(JSON.stringify(facts)).not.toContain(interviewOptions(st, p.id, key)[0]!);
+    if (p.position === 'G') expect(job).toMatch(/starts|five-on-three/);
+    else expect(job).not.toMatch(/starts|five-on-three/);
+    ambitions.add(job);
+  }
+  expect(ambitions.size).toBeGreaterThan(4);
+}, 60_000);
+
+it('does not send an impossible earlier conversation from a mixed save to the writer', () => {
+  const st = start();
+  const p = st.prospects!.find(q => /^p2027-\d+$/.test(q.id) && !q.club)!;
+  const key = interviewView(st, p).choices[0]!.key;
+  const met = interviewTurn(st, p.id, key);
+  const record = interviewFor(met, p.id)!;
+  expect(interviewVoice(met, p.id, key + '.next')).toBeDefined();
+  const turn = record.turns[0]!;
+  const imported = (year: number, date: string) => ({ ...met, talk: { ...met.talk!,
+    interviews: [{ ...record, year, turns: [{ ...turn, date }] }] } });
+  for (const mixed of [imported(2026, turn.date), imported(2027, '2099-11-12')]) {
+    expect(interviewVoice(mixed, p.id, key + '.next')).toBeUndefined();
+    expect(interviewFor(mixed, p.id)!.turns[0]!.reply).toBe(turn.reply);
+  }
+}, 60_000);

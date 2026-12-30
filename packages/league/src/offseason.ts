@@ -6,6 +6,7 @@ import { agePlayer } from './size';
  * older and sets up the next schedule. Every draw comes from a named stream on the save's seed, the season label and the
  * player id, so the same save always has the same summer.
  */
+import { carryRoles } from './role-promise';
 import { seasonAwards } from './awards';
 import { seasonLines, seasonSplits } from './careers';
 import { firstYear, flatContract, nextSeasonLabel } from './labels';
@@ -696,7 +697,7 @@ export function startNextSeason(input: LeagueState): LeagueState {
     }
   }
   if (next.talk?.roles) {
-    const roles = next.talk.roles.filter(r => year - firstYear(r.season) < 4);
+    const roles = carryRoles(next, year);
     next.talk = { ...next.talk, roles };
   }
   // The viewings of a class member nobody picked (gone with the class) are dropped; this season's month-by-month marks start empty.

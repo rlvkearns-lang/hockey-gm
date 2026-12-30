@@ -19,14 +19,22 @@ type Host = { use?: (name: string) => Promise<unknown> };
 
 /** The host's `sample` function; null when the page has no host, no such capability, or asking for it throws. */
 export async function sampleOf(): Promise<Sample | null> {
+  if (isRefused()) return null;
   try {
     const host = (globalThis as { claude?: Host }).claude;
     if (host === undefined || host === null || typeof host.use !== 'function') return null;
     const s = await host.use('sample');
+    if (isRefused()) return null;
     if (typeof s === 'function') return s as Sample;
     asking.dry = true;
     return null;
-  } catch { asking.dry = true; return null; }
+  } catch (error) {
+    // Permission can be declined before the host even returns a sampler.
+    // Treat that like a refusal during generation, including local fallbacks.
+    if ((error as { code?: unknown } | null)?.code === 'not_granted') setRefused();
+    else asking.dry = true;
+    return null;
+  }
 }
 
 const TONE: Record<Tone, string> = { hedge: 'You are careful and hedge.', sure: 'You are certain and never hedge.', even: '' };

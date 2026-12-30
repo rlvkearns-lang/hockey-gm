@@ -23,6 +23,24 @@ export function interviewFor(st: LeagueState, id: string): InterviewRecord | und
   return st.talk?.interviews?.find(r => r.id === id && r.team === st.userClub);
 }
 
+/** Only the part of this GM's exchange known on the date of the reply.
+ * Old notes can stay readable without being suitable input for a model. */
+export function privateInterviewTurns(st: LeagueState, id: string, through: string): InterviewTurn[] {
+  const record = interviewFor(st, id);
+  if (!record || !Array.isArray(record.turns) || !/^p\d{4}-\d+$/.test(id)
+      || record.year !== Number(id.slice(1, 5))) return [];
+  const text = (v: unknown) => typeof v === 'string' && v.length <= SAID_MAX && v.trim() && !/[<>{}\x00-\x1f]/.test(v);
+  const known: InterviewTurn[] = [];
+  for (const t of record.turns) {
+    if (!t || typeof t.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(t.date)
+      || t.date > through || t.date < (known.at(-1)?.date ?? '') || !text(t.question) || !text(t.reply)
+      || typeof t.key !== 'string' || !/^(game|type|character)\.\d+\.\d+(\.next)?$/.test(t.key)
+      || t.focus !== t.key.split('.')[0] || (t.key.endsWith('.next') && t.key !== known.at(-1)?.key + '.next')) break;
+    known.push(t);
+  }
+  return known;
+}
+
 type Focus = InterviewTurn['focus'];
 type Question = { question: string; replies: string[]; angles?: Angles };
 type Topic = { subject: string; first: Question; next: Question };
@@ -101,6 +119,29 @@ function unheard(st: LeagueState, p: Prospect, options: Option[]): Option[] {
   });
 }
 
+// The same junior ambition informs the live writer and offline reply. It
+// describes an opportunity he wants, never ice time the coach has given him.
+const aspirations = {
+  'both weekend starts': 'I want both starts on a weekend.',
+  'five-on-three penalty kill': 'I want the guys to trust me killing a five-on-three.',
+  'road starts': 'I’d like to get the road starts.',
+  'defending a late lead': 'I want to be out there late protecting a lead.',
+  'top-line matchup': 'I’d like the other team’s top line.',
+  'first shift after conceding': 'I’d like the first shift after we give one up.',
+  'last-minute offensive draw': 'I want the draw in their end with a minute left.',
+  'first power play': 'I’d like a spot on the first power play.',
+  'first overtime shift': 'I want to be the first guy over the boards in overtime.',
+  'extra attacker unit': 'I want to be out there when we pull our goalie.',
+};
+
+function assignment(p: Prospect, self: ReturnType<typeof personalityOf>, tools: Record<string, number>): keyof typeof aspirations {
+  if (p.position === 'G') return self.ego > 0 ? 'both weekend starts' : self.lead > 0 ? 'five-on-three penalty kill' : 'road starts';
+  if (p.position === 'LD' || p.position === 'RD') return tools.stamina! > 0 ? 'defending a late lead'
+    : self.team > 0 ? 'top-line matchup' : 'first shift after conceding';
+  if (p.position === 'C' && tools.faceoffs! > 0 && self.lead > 0.2) return 'last-minute offensive draw';
+  return self.ego > 0 ? 'first power play' : tools.speed! > 0 ? 'first overtime shift' : 'extra attacker unit';
+}
+
 /** A game's line is evidence, not play by play. Ask what he'd do or look for,
  * never assume who made a mistake or how a goal went in. */
 function topics(st: LeagueState, p: Prospect, played: number): Record<Focus, Topic> {
@@ -123,12 +164,7 @@ function topics(st: LeagueState, p: Prospect, played: number): Record<Focus, Top
   const gameRead = (): Topic => {
     const goal = self.ego > 0.75 ? `What do you want to earn at ${p.team}, and how?`
       : self.quiet > 0 ? `What are you working on this year with ${p.team}?` : `If we come and watch ${p.team} in March, what should look different?`;
-    const wish = goalie
-      ? self.ego > 0 ? 'I want both starts on a weekend.' : self.lead > 0 ? 'I want the guys to trust me killing a five-on-three.' : 'I’d like to get the road starts.'
-      : defender
-        ? tools.stamina! > 0 ? 'I want to be out there late protecting a lead.' : self.team > 0 ? 'I’d like the other team’s top line.' : 'I’d like the first shift after we give one up.'
-        : p.position === 'C' && tools.faceoffs! > 0 && self.lead > 0.2 ? 'I want the draw in their end with a minute left.'
-          : self.ego > 0 ? 'I’d like a spot on the first power play.' : tools.speed! > 0 ? 'I want to be the first guy over the boards in overtime.' : 'I want to be out there when we pull our goalie.';
+    const wish = aspirations[assignment(p, self, tools)];
     const target = (aim: string): Question => {
       const full = self.lead > 0.5 ? `${wish} ${aim}` : `${aim} ${wish}`;
       return self.quiet > 0.8 ? ask(goal, aim, full) : ask(goal, full, aim);
@@ -739,7 +775,7 @@ function optionFor(st: LeagueState, id: string, key: string): Option | undefined
 /** Give the writer the prospect's perspective, not the fallback dialogue,
  * private reports, ability scores or the GM's other interviews. The question
  * fixes the hockey decision, including the outlet the follow-up challenges. */
-function voiceFacts(st: LeagueState, p: Prospect, option: Option) {
+function voiceFacts(st: LeagueState, p: Prospect, option: Option, turns: InterviewTurn[]) {
   const { name, team, league, position, shoots } = p;
   const { subject, question, key } = option;
   const goalie = position === 'G';
@@ -778,9 +814,10 @@ function voiceFacts(st: LeagueState, p: Prospect, option: Option) {
     return goalie ? { ...fixture, shotsAgainst: g.sa, goalsAgainst: g.ga }
       : { ...fixture, iceTime: g.toi, goals: g.g, assists: g.a, shots: g.s };
   });
-  const history = (interviewFor(st, p.id)?.turns ?? []).map(({ question, reply, date }) => ({ question, reply, date }));
+  const history = turns.map(({ question, reply, date }) => ({ question, reply, date }));
   return {
     speaker: { name, team, league, position, ...(goalie ? { catches: side } : { shoots: side }) },
+    ...(option.focus === 'game' && !played ? { assignmentHeWantsToEarn: assignment(p, self, tools) } : {}),
     disposition, approach: approach(), subject, question, followUp: key.endsWith('.next'), history, games,
   };
 }
@@ -791,7 +828,18 @@ export function interviewVoice(st: LeagueState, id: string, key: string): Interv
   const p = st.prospects?.find(x => x.id === id);
   const option = optionFor(st, id, key);
   if (!p || !option) return;
-  const facts = voiceFacts(st, p, option);
+  // Don't turn an imported question key into a future game or write a
+  // follow-up to an answer the speaker cannot safely recall.
+  const played = p.lines.find(l => l[0] === p.year - 1)?.[2] ?? 0;
+  const turns = privateInterviewTurns(st, id, todayOf(st));
+  if (turns.length !== (interviewFor(st, id)?.turns.length ?? 0)) return;
+  let previous = 0;
+  for (const turn of turns) {
+    const count = Number(turn.key.split('.')[1]);
+    if (count < previous || count > played) return;
+    previous = count;
+  }
+  const facts = voiceFacts(st, p, option, turns);
   const stamp = JSON.stringify([st.seed, st.userClub, id, todayOf(st), key, facts]);
   return { k: 'interview:' + hashString(stamp), facts };
 }
