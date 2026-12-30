@@ -87,3 +87,49 @@ it('uses the original deadline and never reviews a late rewrite', async () => {
   await vi.advanceTimersByTimeAsync(1);
   expect(sample).toHaveBeenCalledTimes(2);
 });
+
+it('distinguishes the first fixture and the two seasons even with an approving reviewer', async () => {
+  const again = { ...role, date: '2028-11-12', event: 'promise-kept',
+    facts: { promised: 6, games: 10, dressed: 6, playedOpener: false, openingOpponent: 'Ducks',
+      previousPromise: 'broken', previousDressed: 3, previousSeason: '2027-28' } };
+  for (const bad of ['Last time I played six of ten.', 'I played three this time.', 'You came through last season.',
+    'I played the opener.', 'You promised me the first game.']) {
+    const sample = host(bad, 'YES');
+    expect(await withVoiceTime(s => speak(again, s)), bad).toBeUndefined();
+    expect(sample).toHaveBeenCalledTimes(1);
+  }
+  for (const good of ['Last time I played three of ten. I played six this time.',
+    'I sat the first game. You came through this time.', 'I sat seven of ten last time.']) {
+    host(good, 'YES');
+    expect(await withVoiceTime(s => speak(again, s)), good).toBe(good);
+  }
+  const older = { ...again, date: '2030-11-12' };
+  const sample = host('Last season I played three of ten.', 'YES');
+  expect(await withVoiceTime(s => speak(older, s))).toBeUndefined();
+  expect(sample).toHaveBeenCalledTimes(1);
+});
+
+it('lets the reviewer distinguish an exposed motive or a dodged follow-up from a factual rejection', async () => {
+  for (const [context, flat, reply] of [
+    [role, 'My priority is establishing myself and I feel deeply disappointed.', 'What changed after my third game?'],
+    [interview, 'I try to do whatever the team needs.', 'If he cuts off my centre I can still go off the glass.'],
+    [{ ...role, event: 'coachRequest', speaker: 'Head coach', history: [], draftConversation: undefined,
+      facts: { player: 'Pat Bell', accepted: false, incumbent: 'Phil Lake', priorTrialPlay: 'goal', priorTrialOpponent: 'Ducks', priorTrialDate: '2027-04-20' } },
+    'I feel a strong need to protect the unit.', 'I remember Bell scoring against the Ducks. I’m keeping Lake in tonight.'],
+  ] satisfies [Parameters<typeof speak>[0], string, string][]) {
+    const sample = host(flat, 'REWRITE', reply, 'YES');
+    expect(await withVoiceTime(s => speak(context, s))).toBe(reply);
+    expect(sample.mock.calls.map(([, opts]) => opts?.modelTier)).toEqual(['default', 'quick', 'default', 'quick']);
+    const inputs = sample.mock.calls.map(([input]) => input);
+    expect(inputs[1]).toContain('REWRITE');
+    expect(inputs[2]).toContain(inputs[0]!);
+    expect(inputs[2]).not.toContain(flat);
+    expect(inputs[3]).toContain(reply);
+    const twice = host(flat, 'REWRITE', reply, 'REWRITE');
+    expect(await withVoiceTime(s => speak(context, s))).toBeUndefined();
+    expect(twice).toHaveBeenCalledTimes(4);
+    const denied = host(flat, 'NO', reply, 'YES');
+    expect(await withVoiceTime(s => speak(context, s))).toBeUndefined();
+    expect(denied).toHaveBeenCalledTimes(2);
+  }
+});

@@ -7,7 +7,7 @@ import { rolePartner } from './role-partner';
 import { firstYear } from './labels';
 import { personalityOf } from './makeup';
 import { TWO_WORD_NICKS } from './scout-draft';
-import { remember, say, todayOf } from './talk';
+import { privateVoiceKey, remember, say, todayOf } from './talk';
 import type { GameSlot, LeagueState } from './types';
 import { addDays } from './util';
 
@@ -95,7 +95,7 @@ export function promiseRole(st: LeagueState, id: string, key: string): LeagueSta
   const reaction = promiseReaction(st, role);
   return say(proposed, { from: 'them', who, prospect, kind: 'role', text, voice: {
     event: 'promise-made',
-    facts: { opponent, promised: 6, games: 10, ...(prior && { previousPromise: prior }), ...(limited ? { recentGames: total, recentDressed: dressed } : {}) },
+    facts: { opponent, promised: 6, games: 10, ...previousFacts(st, role), ...(limited ? { recentGames: total, recentDressed: dressed } : {}) },
     intent: reaction.feeling + '. ' + reaction.concern,
   } });
 }
@@ -118,6 +118,30 @@ function previousPromise(st: LeagueState, r: RolePromise) {
       && (old.outcome === 'kept' || old.outcome === 'broken');
   }).at(-1)?.outcome;
   return verdict === 'kept' || verdict === 'broken' ? verdict : undefined;
+}
+
+// Game IDs repeat after rollover. Only the completed promise can supply the
+// old tally. Keep the remembered verdict alone when its record is gone or unclear.
+function previousFacts(st: LeagueState, r: RolePromise): Record<string, string | number> {
+  const verdict = previousPromise(st, r);
+  if (!verdict) return {};
+  const facts = { previousPromise: verdict };
+  const year = firstYear(r.season);
+  const history = st.talk?.roles?.filter(old => old.team === r.team && old.id === r.id
+    && firstYear(old.season) >= year - 3 && firstYear(old.season) < year) ?? [];
+  const old = history.filter(x => x.outcome === 'kept' || x.outcome === 'broken')
+    .sort((a, b) => firstYear(b.season) - firstYear(a.season))[0];
+  if (!old || old.name !== r.name || old.outcome !== verdict || old.played !== 10
+    || old.games.length !== 10 || new Set(old.games).size !== 10 || old.games.some(g => !g.trim())
+    || !Number.isInteger(old.dressed) || old.dressed < 0 || old.dressed > 10
+    || (old.dressed >= 6) !== (old.outcome === 'kept')) return facts;
+  const start = firstYear(old.season);
+  if (history.filter(x => firstYear(x.season) === start).length !== 1
+    || start < Number(r.id.slice(1, 5)) || old.season !== `${start}-${String(start + 1).slice(-2)}`
+    || !old.settled || addDays(old.date, 0) !== old.date || addDays(old.settled, 0) !== old.settled
+    || old.date < `${start}-07-01` || old.settled >= `${start + 1}-07-01`
+    || old.settled < addDays(old.date, 9) || old.settled >= r.date) return facts;
+  return { ...facts, previousSeason: old.season, previousDressed: old.dressed };
 }
 
 /** Older saves computed the reaction from two full records. Capture just the
@@ -280,6 +304,28 @@ function continuity(st: LeagueState, r: RolePromise) {
   if (count === r.dressed) return { openingRunDressed, longestRunDressed, gamesBeforeFirstAppearance };
 }
 
+// A medical deferral moves the window, but it cannot change which game the
+// player meant when he answered the offer. Check his own dated reply and box.
+function opener(st: LeagueState, r: RolePromise) {
+  const offers = st.talk!.messages.filter(m => m.kind === 'role' && m.who === 'player:' + r.id
+    && m.from === 'them' && m.date === r.date && m.voice?.event === 'promise-made');
+  const offer = offers[0];
+  if (offers.length !== 1 || !offer || offer.prospect?.id !== r.id || offer.prospect.name !== r.name
+    || offer.k !== privateVoiceKey(st, offer) || offer.voice?.facts?.promised !== 6 || offer.voice.facts.games !== 10) return;
+  const game = r.games[0]!;
+  const slot = st.schedule.find(g => g.id === game);
+  if (!slot || !regular(r.team, slot) || slot.day > st.day || slot.date < r.date || slot.date !== addDays(st.start, slot.day)
+    || st.schedule.filter(g => g.id === game || (regular(r.team, g) && g.date >= r.date && g.day <= slot.day)).length !== 1
+    || r.games.length !== 10 || new Set(r.games).size !== 10 || missed(st, r.id, game)) return;
+  const openingOpponent = opponentOf(st, slot);
+  const box = st.results[game];
+  if (openingOpponent !== offer.voice.facts.opponent || !box || box.id !== game || box.trimmed) return;
+  const lines = box.result.skaters.filter(s => s.id === r.id);
+  if (lines.length > 1 || (lines[0] && slot[lines[0].side] !== r.team)
+    || !box.result.skaters.some(s => slot[s.side] === r.team)) return;
+  return { openingOpponent, playedOpener: lines.length === 1 };
+}
+
 function respond(st: LeagueState, r: RolePromise): LeagueState {
   const who = 'player:' + r.id;
   const prospect = { id: r.id, name: r.name };
@@ -306,8 +352,7 @@ function respond(st: LeagueState, r: RolePromise): LeagueState {
     : r.dressed === 0 ? `I was still out against the ${opponent}. I sat all ten since we talked. You said I’d get at least six. What changed?`
       : played ? `Even counting the ${opponent} game, I only got ${r.dressed}. I thought we’d agreed on six.`
         : `I sat against the ${opponent}. That left me at ${r.dressed} out of ten. What changed?`;
-  const prior = previousPromise(st, r);
-  const facts = { opponent, promised: 6, ...(prior && { previousPromise: prior }), games: r.played, dressed: r.dressed, playedLast: !!played,
+  const facts = { opponent, promised: 6, ...previousFacts(st, r), ...opener(st, r), games: r.played, dressed: r.dressed, playedLast: !!played,
     ...lastAppearance(st, r), ...continuity(st, r), ...(partner ? { partner: partner.name, shared: partner.games } : {}) };
   const request = !partner ? '' : me.team > me.ego ? '. Wants to stay with that partner' : '. Wants to review their shifts together';
   const reply = say(out, { who, from: 'them', prospect, kind: 'role', text, voice: {

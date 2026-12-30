@@ -240,3 +240,29 @@ it('rewrites private direction without censoring the hockey read itself', async 
   }, s))).toBe('I’m working on shooting in stride so the goalie can’t get set.');
   expect(sample).toHaveBeenCalledTimes(6);
 });
+
+it('keeps only complete, earlier tallies and separates the player’s promise from the coach’s trial', () => {
+  const remembered = { previousSeason: '2025-26', previousPromise: 'broken', previousDressed: 3 };
+  const trial = { priorTrialPlay: 'block', priorTrialOpponent: 'Sharks', priorTrialDate: initial.start };
+  const now = { ...initial, day: 7 };
+  const player = (facts: typeof voice.facts & Record<string, string | number | boolean>) =>
+    privateLines(line(now, { voice: { ...voice, facts } }), who);
+  const bench = (facts: Record<string, string | number | boolean>, st = now) =>
+    privateLines(line(st, { who: coach, voice: { ...request, facts: { ...request.facts, ...facts } } }), coach);
+  expect(player({ ...voice.facts, ...remembered, ...trial })[0]!.context.facts).toEqual({ ...voice.facts, ...remembered });
+  expect(bench({ ...trial, ...remembered })[0]!.context.facts).toEqual({ ...request.facts, ...trial });
+  for (const bad of [{ previousDressed: 3.5 }, { previousDressed: 6 }, { previousSeason: '2026-27' },
+    { previousSeason: '2025-27' }, { previousSeason: '2022-23' }]) {
+    expect(player({ ...voice.facts, ...remembered, ...bad })).toEqual([]);
+  }
+  for (const bad of [{ priorTrialDate: '2099-03-01' }, { priorTrialDate: '2026-02-30' },
+    { priorTrialDate: '2023-03-01' }, { priorTrialPlay: 'assist and contract details' }]) {
+    expect(bench({ ...trial, ...bad })).toEqual([]);
+  }
+  const old = line(initial, { who: coach, text: 'That block against the Sharks mattered.', voice: {
+    event: 'coachReview', facts: { player: prospect.name, opponent: 'Sharks', play: 'block' }, intent: 'Review the game' } });
+  const current = { ...markRead(old, coach), day: 7 };
+  expect(bench(trial, current)[0]!.context.history.map(h => h.text)).toEqual(['That block against the Sharks mattered.']);
+  expect(bench({}, current)[0]!.context.history).toEqual([]);
+  expect(bench({ ...trial, priorTrialPlay: 'goal' }, current)[0]!.context.history).toEqual([]);
+});

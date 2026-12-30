@@ -2,9 +2,10 @@
  * words don't go to the bench. Only a GM asking the coach can change the plan. */
 import type { BlockPlay } from '@hockey/sim';
 import { coachSetup, lockKey } from './coach';
+import { firstYear } from './labels';
 import { availableTeam } from './medical-roster';
 import { personalityOf } from './makeup';
-import { remember, say, standingWith, todayOf, type Message } from './talk';
+import { privateVoiceKey, remember, say, standingWith, todayOf, type Message } from './talk';
 import { TUNING } from './tuning';
 import { addDays } from './util';
 import type { RolePromise } from './role-promise';
@@ -109,6 +110,53 @@ function benchExperience(st: LeagueState, who: string) {
   }
 }
 
+// Older reviews may contain fewer totals. Reject a play contradicted by
+// any recorded totals, using the same order as reviewTrial below.
+function consistentPlay({ play, goals, assists, giveaways, takeaways }: NonNullable<Message['voice']>['facts']) {
+  for (const count of [goals, assists, giveaways, takeaways]) {
+    if (count !== undefined && (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0)) return;
+  }
+  if (goals !== undefined && Boolean(goals) !== (play === 'goal')) return;
+  if (play === 'goal') return play;
+  if (assists !== undefined && Boolean(assists) !== (play === 'assist')) return;
+  if (play === 'assist') return play;
+  const costly = typeof giveaways === 'number' && giveaways >= 2;
+  if (play === 'giveaways' && (giveaways === undefined || costly) && !takeaways) return play;
+  if (play === 'block' && !(costly && takeaways === 0)) return play;
+}
+
+// One request per player per season. After summer the old box is gone.
+// The coach can recall a specific play only if his review and memory
+// still agree on the night of his own substitution.
+function priorTrial(st: LeagueState, who: string, kid: { id: string; name: string }) {
+  const talk = st.talk;
+  if (!talk) return;
+  const previous = talk.roles?.filter(r => r.team === st.userClub && r.id === kid.id
+    && firstYear(r.season) === firstYear(st.season) - 1);
+  const role = previous?.[0];
+  if (previous?.length !== 1 || !role?.coach?.accepted || role.name !== kid.name || !role.dressed
+    || !role.games.slice(0, role.played).includes(role.coach.game) || !role.settled || role.settled >= st.start) return;
+  const settled = role.settled;
+  const inWindow = (night: string) => night >= role.date && night <= settled;
+  const memos = (talk.memory[who] ?? []).filter(m => m.about === kid.id && inWindow(m.date)
+    && (m.what === 'trial' || m.what === 'overruled'));
+  const memo = memos[0];
+  if (memos.length !== 1 || memo?.what !== 'trial' || typeof memo.date !== 'string'
+    || addDays(memo.date, 0) !== memo.date || memo.date < addDays(todayOf(st), -TUNING.talk.fade.halfDays)) return;
+  const reviews = talk.messages.filter(m => m.who === who && m.prospect?.id === kid.id && inWindow(m.date)
+    && (m.voice?.event === 'coachReview' || m.voice?.event === 'coachOverride'));
+  const review = reviews[0];
+  if (reviews.length !== 1 || review?.voice?.event !== 'coachReview' || review.kind !== 'role' || review.from !== 'them'
+    || review.date !== memo.date || review.off || review.interviewCheck || review.prospect?.name !== kid.name
+    || !Number.isSafeInteger(review.id) || review.id <= 0 || review.k !== privateVoiceKey(st, review)) return;
+  const facts = review.voice.facts;
+  if (facts?.player !== kid.name || typeof facts.opponent !== 'string'
+    || !st.clubs.some(c => c.id !== st.userClub && facts.opponent === 'the ' + c.name)) return;
+  const play = consistentPlay(facts);
+  if (!play || !Number.isFinite(memo.weight) || (play === 'giveaways' ? memo.weight >= 0 : memo.weight <= 0)) return;
+  return { priorTrialDate: memo.date, priorTrialOpponent: facts.opponent, priorTrialPlay: play };
+}
+
 export function askCoach(st: LeagueState, id: string, key: string): LeagueState {
   const o = option(st, id);
   if (!o || o.key !== key || !st.talk) return st;
@@ -123,6 +171,7 @@ export function askCoach(st: LeagueState, id: string, key: string): LeagueState 
   const fit = out.position === kid.position ? 0 : 2;
   const trust = standingWith(st, who);
   const priorBenchExperience = benchExperience(st, who);
+  const trial = role.name === kid.name ? priorTrial(st, who, kid) : undefined;
   const patience = 4 + fit + 5 * tilt - coach.loyal + 3 * trust;
   const accepted = out.overall - kid.overall <= patience;
   const coachRequest = { game, out: out.id, accepted };
@@ -147,6 +196,7 @@ export function askCoach(st: LeagueState, id: string, key: string): LeagueState 
         player: kid.name, incumbent: out.name, opponent, unit: pair, accepted,
         requestedPosition: kid.position, incumbentPosition: out.position,
         ...(priorBenchExperience ? { priorBenchExperience } : {}),
+        ...trial,
         // The GM can hear a counterargument too. These are the incumbent
         // unit's shifts, never the reserve's individual results.
         ...(evidence ? {
@@ -157,7 +207,8 @@ export function askCoach(st: LeagueState, id: string, key: string): LeagueState 
       intent: (accepted ? 'Approve a one-game look in the named spot.' : 'Decline the change and protect the existing unit.')
         + (evidence ? citeUnit ? ' The current unit’s attempts support that call.' : ' Treat the current unit’s attempts as context, not justification.' : '')
         + (trust < -0.25 ? ' Wary of interference in lineup decisions.' : trust > 0.25 ? ' Respect the GM’s judgment.' : '')
-        + (priorBenchExperience ? ' Let that earlier experience with the GM inform the tone only. Do not attribute it to either player.' : ''),
+        + (priorBenchExperience ? ' Let that earlier experience with the GM inform the tone only. Do not attribute it to either player.' : '')
+        + (trial ? ' You can draw on the dated trial of this player. One play does not settle today’s choice.' : ''),
     },
   });
   return remember(answer, who, { what: 'asked', about: id, weight: -0.2 });
