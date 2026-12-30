@@ -314,15 +314,19 @@ function verifiedSheet(st: LeagueState, r: RolePromise, slot: GameSlot) {
 
 // A medical deferral moves the window, but it cannot change which game the
 // player meant when he answered the offer. Check his own dated reply and box.
-function opener(st: LeagueState, r: RolePromise, slot: GameSlot, playedOpener: boolean) {
+function openingOffer(st: LeagueState, r: RolePromise) {
   const offers = st.talk!.messages.filter(m => m.kind === 'role' && m.who === 'player:' + r.id
     && m.from === 'them' && m.date === r.date && m.voice?.event === 'promise-made');
   const offer = offers[0];
-  const openingOpponent = opponentOf(st, slot);
   if (offers.length !== 1 || !offer || offer.prospect?.id !== r.id || offer.prospect.name !== r.name
-    || offer.k !== privateVoiceKey(st, offer) || offer.voice?.facts?.promised !== 6 || offer.voice.facts.games !== 10
-    || (offer.voice.facts.gameDate !== undefined && offer.voice.facts.gameDate !== slot.date)
-    || openingOpponent !== offer.voice.facts.opponent || (playedOpener ? !r.dressed : r.dressed === 10)) return;
+    || offer.k !== privateVoiceKey(st, offer) || offer.voice?.facts?.promised !== 6 || offer.voice.facts.games !== 10) return;
+  return offer.voice.facts;
+}
+
+function opener(st: LeagueState, r: RolePromise, offer: ReturnType<typeof openingOffer>, slot: GameSlot, playedOpener: boolean) {
+  const openingOpponent = opponentOf(st, slot);
+  if (!offer || (offer.gameDate !== undefined && offer.gameDate !== slot.date)
+    || openingOpponent !== offer.opponent || (playedOpener ? !r.dressed : r.dressed === 10)) return;
   return { openingOpponent, openingDate: slot.date, playedOpener };
 }
 
@@ -338,6 +342,14 @@ function fixtureFacts(st: LeagueState, r: RolePromise): Record<string, string | 
     || st.schedule.filter(g => games.has(g.id)).length !== 10) return {};
   const slots = st.schedule.filter(g => regular(r.team, g) && g.date >= r.date && g.day <= st.day)
     .sort((a, b) => a.day - b.day);
+  const offer = openingOffer(st, r);
+  // Other teams can still be playing when the GM makes a promise after
+  // our game. Exclude that completed sheet only when the saved offer names
+  // the next fixture. An older undated offer cannot resolve the ambiguity.
+  const [prior, next] = slots;
+  if (prior?.date === r.date && !games.has(prior.id) && next && next.day > prior.day
+    && next.id === r.games[0] && next.date === offer?.gameDate && opponentOf(st, next) === offer.opponent
+    && verifiedSheet(st, r, prior)) slots.shift();
   let opening: ReturnType<typeof opener>;
   let count = 0, run = 0, openingRunDressed = 0, longestRunDressed = 0, gamesBeforeFirstAppearance = 0;
   let last: Record<string, string | number> | undefined;
@@ -346,7 +358,7 @@ function fixtureFacts(st: LeagueState, r: RolePromise): Record<string, string | 
     const sheet = verifiedSheet(st, r, slot);
     if (!sheet) return opening ?? {};
     const { line } = sheet;
-    if (i === 0 && slot.day <= st.day - 9) opening = opener(st, r, slot, !!line);
+    if (i === 0 && slot.day <= st.day - 9) opening = opener(st, r, offer, slot, !!line);
     if (i === 9 && line && slot.day !== st.day) return opening ?? {};
     if (!line) { run = 0; continue; }
     if (i === openingRunDressed) openingRunDressed++;

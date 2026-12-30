@@ -52,6 +52,32 @@ it('dates the next matchup on an off day without promising the player that game'
   }
 });
 
+it('starts a postgame promise with the Kings even while another team is still playing', () => {
+  const [first, ...rest] = start.schedule;
+  const other = { ...first!, id: 'other', home: 'OTT', away: 'BUF' };
+  const open = play({ ...start, schedule: [first!, other, ...rest] }, false);
+  const closed = simUntil(open, fakeSim(), 'day');
+  const offer = (s: LeagueState) => promiseRole(s, id, roleOffer(s, id)!.key);
+  const settle = (s: LeagueState) => reload(play(reload(s), false, 10));
+  const now = offer(open), tomorrow = offer(closed);
+  expect(reply(now).date).toBe('2027-10-07');
+  expect(reply(tomorrow).date).toBe('2027-10-08');
+  const sameDay = settle(now), nextDay = settle(tomorrow);
+  expect(sameDay.talk!.roles![0]!.games).toEqual(nextDay.talk!.roles![0]!.games);
+  expect(facts(sameDay)).toEqual(facts(nextDay));
+  expect(facts(sameDay)).toMatchObject({
+    openingDate: '2027-10-10', openingOpponent: 'Kings', playedOpener: false, healthyGamesOutSince: 10,
+  });
+
+  const legacy = reload(now);
+  delete facts(legacy).gameDate;
+  reply(legacy).k = privateVoiceKey(legacy, reply(legacy));
+  const old = settle(legacy);
+  expect(old.talk!.roles![0]).toEqual(sameDay.talk!.roles![0]);
+  expect(facts(old)).not.toHaveProperty('openingDate');
+  expect(facts(old)).not.toHaveProperty('healthyGamesOutSince');
+});
+
 it('omits an unavailable or ambiguous fixture date while keeping the six-in-ten offer', () => {
   const [first, ...rest] = start.schedule;
   for (const schedule of [

@@ -362,6 +362,14 @@ In the controlled Vancouver schedule, Porter dressed once after approval and onc
 
 **Checkpoint.** Verified the completed 07:09 run before recovering its lock. Local parent `8092a16587043b60747406a1400b0598a6d0072c` and PR 2 parent `3eb291ebdbeb2e2ed90ceded10357acb02e47fc9` both had tree `be72862747b85d85bb7e62d8fea943e8be2565e0`. Native pull failed TLS verification. Check the connector child's recorded local counterpart and both trees on resume. Retain both histories. See the [checklist](redesign.md) for test limits.
 
+### December 30 · A promise after the final horn
+
+**Director, people and career workers.** If the GM offers six games in ten after Vancouver has played and other games are still going, the player's reply can identify the next game. Previously the earlier game on that date hid his entire opening sequence at settlement. Require a completed team sheet outside the ten and a unique keyed offer matching the first counted fixture by opponent and date. Keep ambiguous legacy evidence out. No change to selection, settlement or health rules.
+
+**Decision and evidence.** Asking the coach gave Porter a chance to play against Colorado. A controlled assist and hit put him out after his first appearance. The coach remembers the assist. The player remembers getting the start of his opportunity on October 14. Neither receives a diagnosis. The eight absences did not count as healthy scratches. Skipping the request meant no appearance, no injury and no coach memory. The same promise broke on different dates. No inference about injury rates. The [checklist](redesign.md) records the two timelines and limits.
+
+**Branch checkpoint.** Verified local `05194f98bfa3bbeeba15ef356b5bb1131549164c` and remote `14a0d35df41142062035295ccfa4a349434108a6` with identical tree `9bcb5f2cd8f0586e0bbefcd8a3b7f4c246e7af9e` before local `22bc083`. Check the next connector commit's local tip and tree before continuing. Preserve both histories.
+
 ## Ordered work for the next run
 
 Keep all screen work on hold until the new design arrives. Treat 2+ as repeated handoffs. Recheck locks and private commits first. Work on the next independent task during any PR dependency.
@@ -370,7 +378,7 @@ Keep all screen work on hold until the new design arrives. Treat 2+ as repeated 
 |---|---|---|
 | Director · branch sync | 0 | Upload access restored. Compare the connector child and the local tree as described above before resuming. Preserve local ancestry. |
 | Director and people · voice quality | 2+ | Scout overlap, skipped trip and off-day player responses checked. Live wording, refusal and latency still need a consenting host or installed model. Keep offline and quick sim independent. |
-| People and career workers · injury during a trial | 0 | Next trace a rookie who leaves during a coach trial. Compare his credited appearance, subsequent unavailable games, return and settlement against skipping the request. Check neither speaker treats medical absence as a discretionary scratch. Preserve privacy, original schedule and verified sheets. |
+| People and career workers · injury during a trial | 1 | Checked trial and skip through clearance and settlement. The short spring replay excused an impossible window but Porter left the roster. Next follow a returning skater into a fresh offer after an excused spring versus a completed miss. Check private reaction and contract mood after rollover. Keep PR 8 terms separate. |
 | Director · Lineup verification | 1 | The Contract test expects salary or a dash on every chip. A medical recall displays Emergency recall. Keep the screen and assertion untouched during the design hold. |
 | Director and trade worker · outgoing fixed offers | 2+ | PRs 1, 4 and 5 overlap the redesign. Compare Shop and Acquire on the same fixed retained splits after reconciliation. Do not duplicate the solver. |
 | People worker · negotiations | 2+ | PR 8 owns prior terms. Identity and delegation mapped above. After reconciliation, verify mixed-thread order, prior terms and stale Auto commands against the same Tessier fork. |
