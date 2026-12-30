@@ -123,6 +123,36 @@ it('keeps the opening answer with a follow-up through reload, without leaking th
   expect(privateLines(loaded, coach)[0]!.context.draftConversation).toBeUndefined();
 }, 30000);
 
+it('lets only the player recall his original goal when a later draft question changed the subject', () => {
+  const goal = { date: '2026-07-01', question: 'What are you working on?', reply: 'Shooting with my feet moving.' };
+  const first = { ...goal, key: 'game.0.5', focus: 'game' as const, subject: 'private assignment', scout: 'private read' };
+  const changed = { date: '2026-11-12', key: 'character.4.2', focus: 'character' as const, subject: 'a mistake',
+    question: 'What if you turn it over?', reply: 'I want the next shift.' };
+  const record = { id: prospect.id, team: 'NYI', year: 2027, turns: [first, changed] };
+  const now = { ...initial, season: '2027-28', start: '2027-10-01', day: 20 };
+  for (const event of ['promise-made', 'promise-broken', 'promise-kept']) {
+    const facts = { ...voice.facts, ...(event === 'promise-made' ? {} : { dressed: event === 'promise-kept' ? 6 : 4 }) };
+    const st = line(line(now, { voice: { ...voice, event, facts } }), { who: coach, voice: request });
+    st.talk!.interviews = [record];
+    const c = privateLines(st, who)[0]!.context;
+    expect(c).toHaveProperty('earlierGoal', goal);
+    expect(c.draftConversation).toEqual({ question: changed.question, reply: changed.reply });
+    expect(JSON.stringify(c)).not.toMatch(/private assignment|private read/);
+    expect(privateLines(st, coach)[0]!.context).not.toHaveProperty('earlierGoal');
+  }
+  const st = line(now);
+  for (const candidate of [
+    { ...record, team: 'VAN' }, { ...record, turns: [first] },
+    { ...record, turns: [first, { ...first, key: 'game.0.6', reply: 'A different goal.' }, changed] },
+    { ...record, turns: [{ ...first, key: 'game.1.5' }, changed] },
+    ...['2026-06-30', '2027-02-30', '2027-07-01'].map(date => ({ ...record,
+      turns: [{ ...first, date }, { ...changed, date: date > '2027-06-30' ? '2027-07-02' : '2027-05-01' }] })),
+  ]) {
+    st.talk!.interviews = [candidate];
+    expect(privateLines(st, who)[0]!.context).not.toHaveProperty('earlierGoal');
+  }
+});
+
 it('checks runs separately from totals and preserves both sides of a named substitution', async () => {
   const facts = { games: 10, promised: 6, dressed: 3, openingRunDressed: 0, longestRunDressed: 2, healthyGamesOutSince: 3, gamesBeforeFirstAppearance: 2 };
   const st = line(line(initial, { voice: { ...voice, event: 'promise-broken', facts } }), { who: coach, voice: request });

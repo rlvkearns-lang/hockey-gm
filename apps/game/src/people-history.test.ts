@@ -62,6 +62,32 @@ it.each([opening.question, opening.reply, followup.question])('catches a copied 
   expect(sample.mock.calls.map(([, opts]) => opts?.modelTier)).toEqual(['default', 'default', 'quick']);
 });
 
+it('uses a junior goal as private background without repeating it or treating it as a promise', async () => {
+  const earlierGoal = { date: '2026-10-01', question: 'What are you working on this fall?',
+    reply: 'I want to earn a spot on the penalty kill.' };
+  const sample = host(earlierGoal.reply, fresh, 'YES');
+  expect(await withVoiceTime(signal => speak({ ...role, earlierGoal }, signal))).toBe(fresh);
+  const [writer, retry, review] = sample.mock.calls.map(([prompt]) => {
+    expect(prompt).toContain('neither a current preference nor a commitment');
+    return JSON.parse(prompt.split('\n').at(-1)!);
+  });
+  expect(writer.earlierGoal).toEqual(earlierGoal);
+  expect(retry).toEqual(writer);
+  expect(review).toEqual({ record: writer, line: fresh });
+});
+
+it('allows a request for special teams but no guarantee even with a permissive reviewer', async () => {
+  const earlierGoal = { date: '2026-10-01', question: 'What are you working on this fall?',
+    reply: 'I want to earn a spot on the penalty kill.' };
+  const context = { ...role, earlierGoal };
+  const invalid = host('You promised me a spot on the penalty kill.', 'YES');
+  expect(await withVoiceTime(signal => speak(context, signal))).toBeUndefined();
+  expect(invalid).toHaveBeenCalledTimes(1);
+  const question = 'How can I earn time on the penalty kill if I only dress three times?';
+  host(question, 'YES');
+  expect(await withVoiceTime(signal => speak(context, signal))).toBe(question);
+});
+
 it('stops after a second copy and requires approval of a fresh answer', async () => {
   const twice = host(copy, opening.reply, 'YES');
   expect(await withVoiceTime(signal => speak(role, signal))).toBeUndefined();

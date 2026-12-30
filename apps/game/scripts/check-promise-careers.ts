@@ -1,5 +1,6 @@
 // node --import tsx apps/game/scripts/check-promise-careers.ts
 // Use --spring alone for the same injury with a late, early or skipped promise.
+// Use --topic alone to ask about character after the rookie's first goal or instead of it.
 // Add --prompt to inspect the second missed commitment without calling a model.
 // Add --gap-prompt to inspect replies after a season without a commitment.
 // Add --kept-prompt to inspect a later miss after an earlier six of ten.
@@ -38,9 +39,18 @@ function roll(s: LeagueState) {
   return reload(setAutoContracts(startNextSeason(s), false));
 }
 
-function openingNight() {
+function openingNight(topic?: 'both' | 'character') {
   let s = newLeague(leagueFile, team, 7, { growth: true, market: true, talk: true, prospects: prospectsFile });
   for (const id of ids) {
+    if (topic && id === ids[0]) {
+      for (const focus of topic === 'both' ? ['game', 'character'] : ['character']) {
+        const p = s.prospects!.find(x => x.id === id)!;
+        const ask = interviewView(s, p).choices.find(q => q.key.startsWith(focus + '.0.'));
+        assert.ok(ask);
+        s = reload(interviewTurn(s, id, ask.key));
+      }
+      continue;
+    }
     const prospect = s.prospects!.find(p => p.id === id)!;
     s = interviewTurn(s, id, interviewView(s, prospect).choices[0]!.key);
   }
@@ -107,6 +117,24 @@ function delegate(s: LeagueState) {
   }
 }
 
+if (process.argv.includes('--topic')) {
+  const id = ids[0]!;
+  const compare = (topic: 'both' | 'character') => {
+    const s = openingNight(topic);
+    const turns = interviewFor(s, id)!.turns;
+    assert.equal(turns.length, topic === 'both' ? 2 : 1);
+    const current = turns.at(-1)!;
+    const after = reload(promiseRole(s, id, roleOffer(s, id)!.key));
+    const { context } = privateLines(after, 'player:' + id)[0]!;
+    assert.deepEqual(context.draftConversation, { question: current.question, reply: current.reply });
+    const { question, reply, date } = turns[0]!;
+    assert.deepEqual(context.earlierGoal, topic === 'both' ? { question, reply, date } : undefined);
+    console.log(context.speaker, topic, context.earlierGoal, context.draftConversation);
+    return { facts: context.facts, records: s.records, posts: socialPosts(after, 100) };
+  };
+  assert.deepEqual(compare('both'), compare('character'));
+  process.exit(0);
+}
 const night = openingNight();
 const tessier = 'p2027-12', gill = 'p2027-48', who = 'player:' + tessier;
 
