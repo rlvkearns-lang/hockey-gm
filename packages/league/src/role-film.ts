@@ -1,5 +1,6 @@
 import { injuryFor } from './injuries';
 import { personalityOf } from './makeup';
+import { currentRole } from './role-history';
 import type { RolePromise } from './role-promise';
 import { rolePartner } from './role-partner';
 import { say, todayOf, type Message } from './talk';
@@ -13,7 +14,7 @@ function filmSession(role: RolePromise, veteran: string) {
 // Only the rookie's actual request opens the door. A past line combination
 // on its own, or a veteran who has since left and returned, doesn't.
 function option(st: LeagueState, id: string) {
-  const role = st.talk?.roles?.find(r => r.id === id && r.team === st.userClub && r.season === st.season);
+  const role = currentRole(st, id);
   if (!role?.partner || role.partner.asked || role.played !== 10 || role.dressed < 6 || role.partner.games > role.dressed
       || !role.settled || role.settled > todayOf(st) || injuryFor(st, id)) return;
   const partner = rolePartner(st, role);
@@ -89,7 +90,7 @@ function total(nights: Night[]): Sample {
 // The unit book counts attempts, not puck locations, passes or individual
 // mistakes. Only a complete original run can anchor a review.
 function evidence(st: LeagueState, id: string) {
-  const role = st.talk?.roles?.find(r => r.id === id && r.team === st.userClub && r.season === st.season);
+  const role = currentRole(st, id);
   const partner = role?.partner;
   if (st.phase !== 'regular' || st.offseason || role?.outcome !== 'kept' || !partner?.asked?.yes) return;
   const requested = partner.asked.date;

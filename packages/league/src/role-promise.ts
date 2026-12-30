@@ -3,6 +3,7 @@
 import { requestedGameDate, reviewTrial, type CoachRequest, type TrialWatch } from './coach-request';
 import { injuryFor } from './injuries';
 import { interviewFor } from './interviews';
+import { lastDecision, singleRole } from './role-history';
 import { rolePartner } from './role-partner';
 import { firstYear } from './labels';
 import { personalityOf } from './makeup';
@@ -28,7 +29,6 @@ export type RolePromise = {
 };
 
 const teamOf = (st: LeagueState) => st.clubs.find(c => c.id === st.userClub);
-const latest = (st: LeagueState, id: string) => st.talk?.roles?.filter(r => r.team === st.userClub && r.id === id).at(-1);
 const regular = (team: string, g: GameSlot) => g.round === undefined && (g.home === team || g.away === team);
 
 function opponentOf(st: LeagueState, slot: GameSlot): string {
@@ -50,7 +50,8 @@ function missed(st: LeagueState, id: string, game: string): boolean {
 
 function opportunity(st: LeagueState, id: string) {
   if (injuryFor(st, id)) return;
-  if (!/^p\d{4}-\d+$/.test(id) || st.phase !== 'regular' || st.offseason || latest(st, id)?.season === st.season) return;
+  if (!/^p\d{4}-\d+$/.test(id) || st.phase !== 'regular' || st.offseason
+    || st.talk?.roles?.some(r => r.team === st.userClub && r.id === id && r.season === st.season)) return;
   const team = teamOf(st), player = team?.players.find(p => p.id === id);
   if (!team || !player || player.position === 'G' || player.nhlId !== 0 || player.real !== null || player.age > 24) return;
   if ((st.gamesBefore[id] ?? 0) + (st.stats.regular.skaters[id]?.gp ?? 0) >= 100) return;
@@ -130,8 +131,11 @@ export function promiseRole(st: LeagueState, id: string, key: string): LeagueSta
 }
 
 export function roleStatus(st: LeagueState, id: string): string | undefined {
-  const r = latest(st, id);
-  if (!r || r.season !== st.season) return;
+  const r = singleRole(st, id);
+  if (!r) return;
+  const player = r.outcome === 'traded' ? st.clubs.flatMap(c => c.players).find(p => p.id === id)
+    : teamOf(st)?.players.find(p => p.id === id);
+  if (player?.name !== r.name) return;
   if (r.outcome === 'excused') return 'Injury · ' + r.dressed + ' GP';
   if (r.outcome === 'traded') return 'Traded · ' + r.dressed + ' GP';
   return r.played ? `${r.dressed} of ${r.played} GP · 6 promised` : '6 GP promised · 10 left';
@@ -141,11 +145,7 @@ export function roleStatus(st: LeagueState, id: string): string | undefined {
 // subsequent negotiation must not rewrite the reasons for an older reply.
 function previousPromise(st: LeagueState, r: RolePromise) {
   if (r.previousPromise === 'kept' || r.previousPromise === 'broken') return r.previousPromise;
-  const verdict = st.talk?.roles?.filter(old => {
-    const gap = firstYear(r.season) - firstYear(old.season);
-    return old.team === r.team && old.id === r.id && gap > 0 && gap <= 3
-      && (old.outcome === 'kept' || old.outcome === 'broken');
-  }).at(-1)?.outcome;
+  const verdict = lastDecision(st, r, r.team, firstYear(r.season), false)?.outcome;
   return verdict === 'kept' || verdict === 'broken' ? verdict : undefined;
 }
 
@@ -177,8 +177,7 @@ function previousFacts(st: LeagueState, r: RolePromise): Record<string, string |
   const verdict = previousPromise(st, r);
   if (!verdict) return facts;
   facts.previousPromise = verdict;
-  const old = history.filter(x => x.outcome === 'kept' || x.outcome === 'broken')
-    .sort((a, b) => firstYear(b.season) - firstYear(a.season))[0];
+  const old = lastDecision(st, r, r.team, year, false);
   if (!old || old.outcome !== verdict || old.played !== 10 || !knownRun(history, old, r)
     || (old.dressed >= 6) !== (old.outcome === 'kept')) return facts;
   const start = firstYear(old.season);
@@ -273,8 +272,10 @@ export function promiseReaction(st: LeagueState, r: RolePromise) {
  * this memory once. Even a strong immediate reaction cools with time. */
 export function roleMood(st: LeagueState, id: string): number {
   const roles = st.talk?.roles;
-  if (!roles?.length || !teamOf(st)?.players.some(p => p.id === id)) return 0;
-  const r = roles.filter(x => x.id === id && x.team === st.userClub && (x.outcome === 'kept' || x.outcome === 'broken')).at(-1);
+  if (!roles?.length) return 0;
+  const player = teamOf(st)?.players.find(p => p.id === id);
+  if (!player) return 0;
+  const r = lastDecision(st, player, st.userClub, firstYear(st.season), true);
   if (!r) return 0;
   const age = firstYear(st.season) - firstYear(r.season);
   if (age < 0) return 0;
@@ -290,7 +291,12 @@ export function settleRoles(st: LeagueState, watch?: TrialWatch): LeagueState {
   if (!team) return st;
   const changes: { role: RolePromise; before: number }[] = [];
   const next = roles.map(r => {
-    if (r.outcome || r.team !== team.id || r.season !== st.season) return r;
+    if (r.outcome || r.team !== team.id || r.season !== st.season || singleRole(st, r.id) !== r) return r;
+    const player = team.players.find(p => p.id === r.id);
+    // A keyed offer to the rostered player can corroborate an old counter
+    // despite a stale name. Finish the tally without speaking for either name.
+    const disputed = player && player.name !== r.name;
+    if (disputed && !openingOffer(st, { ...r, name: player.name })) return r;
     let { played, dressed, games, coach } = r;
     let excused = false;
     while (played < games.length) {
@@ -310,7 +316,7 @@ export function settleRoles(st: LeagueState, watch?: TrialWatch): LeagueState {
       played++;
       if (on) dressed++;
     }
-    const gone = !team.players.some(p => p.id === r.id);
+    const gone = !player;
     if (played === r.played && games === r.games && !gone && !excused) return r;
     const updated: RolePromise = { ...r, played, dressed, games };
     if (!coach) delete updated.coach;
@@ -318,10 +324,10 @@ export function settleRoles(st: LeagueState, watch?: TrialWatch): LeagueState {
       updated.outcome = gone && played < 10 ? 'traded' : dressed >= 6 ? 'kept' : excused ? 'excused' : 'broken';
       updated.settled = todayOf(st);
     }
-    changes.push({ role: updated, before: r.played });
+    if (!disputed) changes.push({ role: updated, before: r.played });
     return updated;
   });
-  if (!changes.length) return st;
+  if (!changes.length && next.every((r, i) => r === roles[i])) return st;
   let out: LeagueState = { ...st, talk: { ...st.talk!, roles: next } };
   for (const { role: r, before } of changes) {
     if (r.coach && r.games.slice(before, r.played).includes(r.coach.game)) out = reviewTrial(out, r, watch);

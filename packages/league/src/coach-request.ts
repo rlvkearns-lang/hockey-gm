@@ -8,6 +8,7 @@ import { personalityOf } from './makeup';
 import { privateVoiceKey, remember, say, standingWith, todayOf, type Message } from './talk';
 import { TUNING } from './tuning';
 import { addDays } from './util';
+import { currentRole } from './role-history';
 import type { RolePromise } from './role-promise';
 import type { ClubState, GameSlot, LeagueState } from './types';
 
@@ -41,10 +42,11 @@ function opening(team: ClubState, id: string) {
 function option(st: LeagueState, id: string) {
   if (st.phase !== 'regular' || st.offseason) return;
   const roles = st.talk?.roles;
-  const role = roles?.find(r => r.id === id && r.team === st.userClub && r.season === st.season && !r.outcome);
-  if (!role || role.coach || role.dressed >= 6) return;
+  const role = currentRole(st, id);
+  if (!role || role.outcome || role.coach || role.dressed >= 6) return;
   const game = role.games[role.played];
-  if (!game || roles!.some(r => r.team === role.team && r.season === role.season && r.coach?.game === game && r.coach.accepted && !r.outcome)) return;
+  if (!game || roles!.some(r => r.team === role.team && r.season === role.season && r.coach?.game === game && r.coach.accepted && !r.outcome
+    && currentRole(st, r.id) === r)) return;
   const slot = st.schedule.find(g => g.id === game && !g.round && (g.home === role.team || g.away === role.team));
   const team = st.clubs.find(t => t.id === role.team);
   if (!team || team.lineControl === 'manual' || !slot || st.results[game]) return;
@@ -269,7 +271,7 @@ export function coachRoster(st: LeagueState, team: ClubState, game?: string, wat
   if (team.id !== st.userClub || team.lineControl === 'manual' || st.phase !== 'regular') return team;
   if (watch && game) watch.set(game, { bench: team, blocks: [] });
   const r = st.talk?.roles?.find(x => x.team === team.id && !x.outcome && x.season === st.season
-    && x.coach?.accepted && x.coach.game === x.games[x.played]);
+    && x.coach?.accepted && x.coach.game === x.games[x.played] && currentRole(st, x.id) === x);
   if (!r?.coach || (game !== undefined && r.coach.game !== game) || st.results[r.coach.game]) return team;
   const spot = opening(team, r.id);
   if (!spot || spot.out.id !== r.coach.out) return team;

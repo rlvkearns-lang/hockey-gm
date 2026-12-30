@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { forgetAsked, isRefused, type Sample } from './ai-voice';
+import { askScout, forgetAsked, isRefused, type Sample } from './ai-voice';
 import { canSpeak, speak, type PrivateLine } from './people-voice';
 
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); forgetAsked(); });
@@ -7,6 +7,46 @@ afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); forgetAsked(); });
 const record = (speaker: string): PrivateLine['context'] => ({
   speaker, date: '2027-10-25', manner: [], history: [], event: 'promise-broken',
   facts: { dressed: 3, promised: 6, games: 10 }, intent: 'Ask what changed',
+});
+
+it.each(['access', 'writing', 'local'])('does not switch providers after a browser denial during %s', async stage => {
+  const denied = new DOMException('Permission denied', 'NotAllowedError');
+  const sample = vi.fn<Sample>().mockRejectedValue(denied);
+  const use = vi.fn(async () => {
+    if (stage === 'access') throw denied;
+    return sample;
+  });
+  const availability = vi.fn(async () => 'available');
+  const create = vi.fn(async () => { throw denied; });
+  if (stage !== 'local') vi.stubGlobal('claude', { use });
+  vi.stubGlobal('LanguageModel', { availability, create });
+  const signal = new AbortController().signal;
+  expect(await speak(record('Pat'), signal)).toBeUndefined();
+  expect(isRefused()).toBe(true);
+  expect(await speak(record('Lee'), signal)).toBeUndefined();
+  expect(use).toHaveBeenCalledTimes(stage === 'local' ? 0 : 1);
+  expect(sample).toHaveBeenCalledTimes(stage === 'writing' ? 1 : 0);
+  expect(availability).toHaveBeenCalledTimes(stage === 'local' ? 1 : 0);
+  expect(create).toHaveBeenCalledTimes(stage === 'local' ? 1 : 0);
+});
+
+it('distinguishes a scout permission denial from a cancelled request', async () => {
+  const fail = (name: string) => askScout(async () => { throw new DOMException('', name); }, 'Scout');
+  expect(await fail('AbortError')).toBeNull();
+  expect(await fail('NotAllowedError')).toEqual({ refused: true });
+});
+
+it('discards a pending scout answer and leaves queued notes unsent after a private refusal', async () => {
+  let finish!: (reply: { text: string; truncated: boolean }) => void;
+  const scout = vi.fn<Sample>().mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const pending = askScout(scout, 'First viewing');
+  vi.stubGlobal('claude', { use: async () => async () => { throw { code: 'not_granted' }; } });
+  expect(await speak(record('Pat'), new AbortController().signal)).toBeUndefined();
+  expect(isRefused()).toBe(true);
+  finish({ text: 'He took the middle away.', truncated: false });
+  expect(await pending).toEqual({ refused: true });
+  expect(await askScout(scout, 'Second viewing')).toEqual({ refused: true });
+  expect(scout).toHaveBeenCalledTimes(1);
 });
 
 it.each(['writing', 'checking'])('honours a late denial even with another reply still %s', async stage => {

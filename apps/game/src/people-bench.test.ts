@@ -1,8 +1,9 @@
-import { beforeAll, expect, it } from 'vitest';
+import { beforeAll, expect, it, vi } from 'vitest';
 import { loadFromJson, markRead, newLeague, saveToJson, say, TUNING, type LeagueState, type Message } from '@hockey/league';
 import { emptyTalk } from '@hockey/league/src/talk';
 import { addDays } from '@hockey/league/src/util';
-import { privateLines } from './people-voice';
+import { privateLines, speak } from './people-voice';
+import { forgetAsked, type Sample } from './ai-voice';
 import { FILE } from './ui/test-rig';
 
 let initial: LeagueState;
@@ -12,6 +13,49 @@ const subject = { who: 'coach:VAN', kind: 'role', prospect: { id: 'p2027-6', nam
 const player = subject.prospect.name, opponent = 'the Colorado Avalanche', incumbent = 'Paul Cotter';
 const question = 'Could you give Porter a look in Cotter’s spot?';
 const answer = (yes: boolean) => yes ? 'I’ll try Porter there.' : 'I’m sticking with Cotter.';
+
+it('lets a coach cite the actual turnovers from the earlier trial even if the unit has different numbers', async () => {
+  const night = '2028-03-04', today = '2028-10-07';
+  function reviewed(play: string, stats: NonNullable<Message['voice']>['facts']) {
+    const spring = say({ ...initial, season: '2027-28', start: night, day: 0 }, {
+      ...subject, from: 'them', text: 'He struggled with the puck.', voice: {
+        event: 'coachReview', intent: 'Review his trial', facts: { player, opponent, play, ...stats },
+      },
+    });
+    const fall = say({ ...markRead(spring, subject.who), season: '2028-29', start: today }, {
+      ...subject, from: 'them', text: answer(true), voice: {
+        event: 'coachRequest', intent: 'Approve a new look', facts: { player, incumbent, accepted: true,
+          priorTrialDate: night, priorTrialOpponent: opponent, priorTrialPlay: play, recentFiveOnFiveGames: 5, priorTrialGoals: 99,
+          opponent: 'the New Jersey Devils' },
+      },
+    });
+    return privateLines(loadFromJson(saveToJson(fall)), subject.who)[0]!.context;
+  }
+  const request = (count?: number) => reviewed('giveaways', count === undefined ? {} : { giveaways: count, takeaways: 0 });
+  const facts = request(3);
+  expect(facts.facts).not.toHaveProperty('priorTrialGoals');
+  const points = reviewed('goal', { goals: 1, assists: 2, giveaways: 6 });
+  expect(points.facts).toMatchObject({ priorTrialGoals: 1, priorTrialAssists: 2 });
+  expect(points.facts).not.toHaveProperty('priorTrialGiveaways');
+  const block = { shooter: 'Morgan Smith', situation: 'in overtime' };
+  expect(reviewed('block', block).facts).toMatchObject({ priorTrialShooter: block.shooter, priorTrialSituation: block.situation });
+  expect(reviewed('block', { ...block, situation: 'unknown' }).facts).not.toHaveProperty('priorTrialShooter');
+  expect(reviewed('assist', { assists: 1, ...block }).facts).not.toHaveProperty('priorTrialShooter');
+  expect(facts.facts.priorTrialGiveaways).toBe(3);
+  expect(request().facts).not.toHaveProperty('priorTrialGiveaways');
+  expect(request(1).facts).not.toHaveProperty('priorTrialGiveaways');
+  try {
+    for (const [line, ok] of [
+      ['I remember his 3 giveaways. I’ll give him another look.', true],
+      ['Those five giveaways still bother me. He’s in.', false],
+      ['He had three assists. I’ll play him.', false],
+    ] as const) {
+      const sample: Sample = async prompt => ({ text: prompt.startsWith('Write only') ? line : 'YES', truncated: false });
+      vi.stubGlobal('claude', { use: async () => sample });
+      expect(await speak(facts, new AbortController().signal), line).toBe(ok ? line : undefined);
+    }
+  } finally { vi.unstubAllGlobals(); forgetAsked(); }
+});
 
 type Request = {
   accepted: boolean; opponent?: string; game?: number | null; incumbent?: string; requestedPosition?: string;

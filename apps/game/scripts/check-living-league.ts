@@ -286,6 +286,7 @@ if (returningCoach) {
     assert.equal(next.facts.priorTrialDate, trial ? '2028-03-02' : undefined);
     assert.equal(next.facts.priorTrialOpponent, trial ? 'the Utah Mammoth' : undefined);
     assert.equal(next.facts.priorTrialPlay, trial ? 'giveaways' : undefined);
+    assert.equal(next.facts.priorTrialGiveaways, line?.giveaways);
     assert.equal(next.facts.priorOverrideDate, undefined);
     const current = messages().at(-2)!;
     assert.deepEqual(next.history, [...spring, current].map(m => ({

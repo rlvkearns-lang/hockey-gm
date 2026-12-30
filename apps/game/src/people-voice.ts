@@ -3,7 +3,7 @@ import { privateInterviewTurns } from '@hockey/league/src/interviews';
 import { repeatsReply } from '@hockey/league/src/said';
 import { privateVoiceKey } from '@hockey/league/src/talk';
 import { addDays } from '@hockey/league/src/util';
-import { clean, isRefused, mayAsk, sampleOf, setRefused, WRITING_MS, type Sample } from './ai-voice';
+import { clean, isRefused, mayAsk, sampleOf, setRefused, voiceDenied, WRITING_MS, type Sample } from './ai-voice';
 
 type Moment = NonNullable<Message['voice']>;
 type Exchange = { question: string; reply: string };
@@ -187,9 +187,26 @@ function trialRequest(messages: Message[], review: Message, voice: Moment) {
   return answer;
 }
 
+// Retain just the evidence the coach used in that review. A block only
+// identifies one play, not the player's total blocks. Keep unknowns absent.
+function trialDetails({ play, goals, assists, giveaways, takeaways, shooter, situation }: Moment['facts']): Moment['facts'] {
+  const count = (n: unknown, min: number): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= min;
+  if (play === 'goal' && count(goals, 1)) {
+    return { priorTrialGoals: goals, ...(count(assists, 0) && { priorTrialAssists: assists }) };
+  }
+  if (play === 'assist' && !goals && count(assists, 1)) return { priorTrialAssists: assists };
+  if (play === 'giveaways' && !goals && !assists && !takeaways && count(giveaways, 2)) return { priorTrialGiveaways: giveaways };
+  if (play === 'block' && !goals && !assists && !giveaways && words(shooter)
+    && (situation === 'in overtime' || situation === 'late with a one-goal lead' || situation === 'late in a tie game')) {
+    return { priorTrialShooter: shooter, priorTrialSituation: situation };
+  }
+  return {};
+}
+
 // The game decides which trial still matters. The coach can remember
 // what he saw even when the original lineup request has left the inbox.
-function recalledTrial(st: LeagueState, messages: Message[], current: Message, facts: Moment['facts']) {
+function recalledTrial(st: LeagueState, messages: Message[], current: Message, facts: Moment['facts']):
+  { review: Message; answer?: Message; details: Moment['facts'] } | undefined {
   const night = facts.priorTrialDate ?? facts.priorOverrideDate;
   if (!night) return;
   const reviews = messages.filter(x => x.id < current.id && x.date === night
@@ -202,9 +219,10 @@ function recalledTrial(st: LeagueState, messages: Message[], current: Message, f
     || (facts.priorTrialDate ? voice.event !== 'coachReview' || voice.facts.play !== facts.priorTrialPlay
       : voice.event !== 'coachOverride')) return;
   const answer = trialRequest(messages, review, voice);
+  const prior = { review, details: voice.event === 'coachReview' ? trialDetails(voice.facts) : {} };
   if (!answer || answer.voice?.facts.gameDate !== night || answer.date < addDays(current.date, -TUNING.talk.fade.halfDays)
-    || (voice.event === 'coachOverride' && answer.date !== facts.priorRefusalDate)) return { review };
-  return { review, answer };
+    || (voice.event === 'coachOverride' && answer.date !== facts.priorRefusalDate)) return prior;
+  return { ...prior, answer };
 }
 
 /** Select only private messages about to be read. Rebuild between turns so a
@@ -241,6 +259,7 @@ export function privateLines(st: LeagueState, thread?: string, skip: readonly nu
     const subject = m.prospect!;
     const postgame = coach && (voice.event === 'coachReview' || voice.event === 'coachOverride');
     const trial = voice.event === 'coachRequest' ? recalledTrial(st, messages, m, voice.facts) : undefined;
+    if (trial) Object.assign(voice.facts, trial.details);
     const decision = postgame ? trialRequest(messages, m, voice) : trial?.answer;
     // A GM question is saved immediately before the answer, without its own
     // topic. Use the matching answer to distinguish private film from promises.
@@ -317,7 +336,7 @@ function privateDirection({ event, facts }: Moment): string {
     case 'coachRequest': return 'Say who gets the spot for this game. Attempts are for the existing unit. General bench experience is for tone alone. You do not know what the GM told a player.'
       + (facts.gameDate ? ' The decision is for gameDate. Compare it to date before referring to tonight.' : ' Do not assume the game is tonight.')
       + (facts.priorOverrideDate ? ' You declined a request for this player. On priorOverrideDate the GM put him in that spot anyway. The refusal may have been earlier. You cannot infer who sat or how he played.'
-        : facts.priorTrialDate ? ' You agreed to that earlier trial. priorTrialDate is the game, which may be later than the request. Your current decision applies only to this game.'
+        : facts.priorTrialDate ? ' You agreed to that earlier trial. priorTrialDate is the game, which may be later than the request. Use only priorTrial fields for that play. Never borrow numbers from the current unit or infer the result of a game. Your current decision applies only to this game.'
           : ' No specific earlier trial is on record for this player.');
     case 'coachOverride': return 'You declined. The GM put the reserve in that spot anyway. You do not know from that alone if the incumbent sat out.';
     case 'coachReview': return 'You agreed to the GM’s request and gave the player this game. It just ended on the date of this reply. React to the trial you saw. Separate what happened from what you think it means. One night does not settle the next lineup.';
@@ -475,6 +494,11 @@ function contradictsDecision(text: string, { event, facts, date, history }: Priv
     return /\bi (?:refused|declined|turned down) (?:that|the|this|your) (?:move|change|swap|request)\b|\byou (?:overruled me|went over my head)\b/.test(line);
   }
   if (event === 'coachRequest') {
+    for (const m of withCounts(line).matchAll(/\b(?:his|those|he had|he recorded|he finished with) (\d+) (giveaways?|goals?|assists?)\b/g)) {
+      const count = m[2]!.startsWith('goal') ? facts.priorTrialGoals
+        : m[2]!.startsWith('assist') ? facts.priorTrialAssists : facts.priorTrialGiveaways;
+      if (count !== Number(m[1])) return true;
+    }
     if (facts.priorOverrideDate === undefined && /\byou (?:overruled me|went over my head) (?:on him|last time|against)\b/.test(line)) return true;
     if (facts.priorTrialDate === undefined && /\bi (?:agreed|approved|signed off|gave him the nod) (?:last time|against|back then)\b/.test(line)) return true;
     if (facts.priorTrialDate !== undefined && /\bi (?:refused|declined|said no|turned (?:him|you) down) (?:last time|against|back then)\b/.test(line)) return true;
@@ -541,7 +565,9 @@ function contradictsDecision(text: string, { event, facts, date, history }: Priv
     if (which === 'season' && /\b(?:promised|commitment|promise|your word|you came through|you delivered)\b/.test(clause)) return true;
     const outcome = which === 'earlier' ? facts.previousPromise : which === 'current' ? event.slice('promise-'.length) : undefined;
     if (outcome === 'broken' && /\b(?:you (?:kept (?:your|the) (?:word|promise|deal)|honou?red|delivered)|you came through|got all 6|played all 10)\b/.test(clause)) return true;
-    if (outcome === 'kept' && /\byou (?:broke your (?:word|promise)|didn't come through)\b/.test(clause)) return true;
+    if (outcome === 'kept' && /\byou (?:broke your (?:word|promise)|didn't come through|came up short|let me down)\b/.test(clause)) return true;
+    // The earlier record has totals, never the order of appearances.
+    if (which !== 'current' && /\bi (?:never )?(?:played|dressed(?: for)?|got(?: into)?|sat(?: out)?|missed) (?:\d+ (?:straight|consecutive|(?:games? )?in a row)|(?:the )?(?:first|last) \d+)\b/.test(clause)) return true;
   }
   // A run of games isn't the total dressed. A player can truthfully say
   // he played two straight even when he appeared three times overall.
@@ -572,9 +598,10 @@ function contradictsDecision(text: string, { event, facts, date, history }: Priv
       continue;
     }
     const earlier = which === 'earlier';
-    if (!earlier && event === 'promise-made') continue;
-    const dressed = earlier ? facts.previousDressed : facts.dressed;
-    const games = earlier ? 10 : facts.games;
+    const recent = !earlier && event === 'promise-made';
+    if (recent && (!match[4] || /\bif $/.test(normalized.slice(0, match.index)))) continue;
+    const dressed = earlier ? facts.previousDressed : recent ? facts.recentDressed : facts.dressed;
+    const games = earlier ? 10 : recent ? facts.recentGames : facts.games;
     const expected = match[2]!.startsWith('sat') ? Number(games) - Number(dressed) : dressed;
     if (Number(match[3]) !== expected || (match[4] && Number(match[4]) !== games)) return true;
   }
@@ -685,7 +712,7 @@ async function draftLine(context: Context, signal: AbortSignal, fresh: boolean) 
   } catch (e) {
     // The turn can expire before the host replies. Its permission decision
     // still applies to the next private conversation.
-    if ((e as { code?: string } | null)?.code === 'not_granted') setRefused();
+    if (voiceDenied(e)) setRefused();
   }
 }
 

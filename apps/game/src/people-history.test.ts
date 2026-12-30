@@ -366,6 +366,36 @@ it.each(['promise-made', 'promise-broken'] as const)('uses an undated verdict wi
   expect(sample.mock.calls[0]![0]).toContain('Only the outcome of that promise is known');
 });
 
+it.each([
+  ['You came up short last time. How is this any different?', false],
+  ['You let me down last time. What changed?', false],
+  ['I played six of ten. Are we doing that again?', false],
+  ['I sat four of ten.', false],
+  ['I played two of six.', false],
+  ['You came through last time. I played two of ten.', true],
+  ['I sat eight of ten.', true],
+  ['If I played six of ten, could I stay up?', true],
+] as const)('separates short spring credit from recent ice and a new offer — %s', async (reply, ok) => {
+  const offer = { ...role, event: 'promise-made', intent: 'Ask about the first game', history: [],
+    facts: { promised: 6, games: 10, opponent: 'Ducks', previousPromise: 'kept', recentGames: 10, recentDressed: 2 } };
+  const sample = host(reply, 'YES');
+  expect(await withVoiceTime(s => speak(offer, s))).toBe(ok ? reply : undefined);
+  expect(sample).toHaveBeenCalledTimes(ok ? 2 : 1);
+});
+
+it('does not lend this run’s streak to a previous promise with no game sheets', async () => {
+  const settled = { ...role, history: [], facts: { ...role.facts, previousPromise: 'kept', longestRunDressed: 3 } };
+  for (const [reply, ok] of [
+    ['Last time I played three straight. What happened?', false],
+    ['I played three straight last time.', false],
+    ['You came through last time. I played three straight this time.', true],
+  ] as const) {
+    const sample = host(reply, 'YES');
+    expect(await withVoiceTime(s => speak(settled, s)), reply).toBe(ok ? reply : undefined);
+    expect(sample).toHaveBeenCalledTimes(ok ? 2 : 1);
+  }
+});
+
 it('keeps recent usage separate from the six games now on offer', async () => {
   const offer = { ...role, event: 'promise-made', intent: 'Ask about the first game', history: [],
     facts: { promised: 6, games: 10, opponent: 'Ducks', gameDate: '2027-12-12', recentGames: 10, recentDressed: 2 } };

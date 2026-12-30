@@ -85,6 +85,27 @@ it('requires the same day, both current skaters and unchanged evidence', () => {
   expect(askFilm(st, id, key)).toBe(st);
 });
 
+it('does not carry a disputed rookie identity into an invitation or a private review', () => {
+  const before = run();
+  const invite = filmOffer(before, id)!.key;
+  const accepted = reload(askFilm(before, id, invite));
+  const meeting = filmOptions(accepted, veteran)[0]!.key;
+  for (const reason of ['duplicate', 'wrong name']) {
+    function disputed(st: LeagueState) {
+      const r = role(st);
+      const roles = reason === 'duplicate' ? [r, r] : [{ ...r, name: 'Another rookie' }];
+      return reload({ ...st, talk: { ...st.talk!, roles } });
+    }
+    const waiting = disputed(before);
+    expect(filmOffer(waiting, id)).toBeUndefined();
+    expect(askFilm(waiting, id, invite)).toBe(waiting);
+    const booked = disputed(accepted);
+    expect(filmReport(booked, id)).toBeUndefined();
+    expect(filmOptions(booked, veteran)).toEqual([]);
+    expect(reviewFilm(booked, veteran, meeting)).toBe(booked);
+  }
+});
+
 it('keeps earlier saves quiet and rejects damaged partner records', () => {
   const st = run();
   const r = role(st), partner = r.partner!;
