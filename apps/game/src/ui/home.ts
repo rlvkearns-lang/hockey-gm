@@ -406,6 +406,8 @@ function ticker(v: HomeView, me: string): HTMLElement | null {
     h('a', { class: 'tk-all', href: `#/schedule/${n.date}` }, 'All scores'));
 }
 
+// Keep the selected table through Advance and player detours.
+const homeTables = new WeakMap<App, 'standings' | 'scoring'>();
 export async function homePage(app: App, root: HTMLElement): Promise<void> {
   const v: HomeView = await app.client.get({ kind: 'home' });
   const me = v.summary.userClub;
@@ -434,11 +436,34 @@ export async function homePage(app: App, root: HTMLElement): Promise<void> {
     newsPanel.scrollIntoView?.();
     newsPanel.querySelector('h2')?.focus({ preventScroll: true });
   });
+  const next = headline(v);
+  if (v.out) {
+    const line = next.querySelector('.lineup-link');
+    const medical = h('a', { class: 'home-medical', href: '#/lines/injuries' }, v.out + ' injured  ›');
+    if (line) {
+      const links = h('div', { class: 'home-team-links' });
+      line.replaceWith(links);
+      links.append(line, medical);
+    }
+    else next.append(medical);
+  }
+  const standings = division(v, me), scores = scoring(v, me);
+  function select(table: 'standings' | 'scoring') {
+    homeTables.set(app, table);
+    standings.hidden = table !== 'standings';
+    scores.hidden = table !== 'scoring';
+    standingButton.setAttribute('aria-pressed', String(!standings.hidden));
+    scoringButton.setAttribute('aria-pressed', String(!scores.hidden));
+  }
+  const standingButton = h('button', { type: 'button', onclick: () => select('standings') }, 'Standings');
+  const scoringButton = h('button', { type: 'button', onclick: () => select('scoring') }, 'Team scoring');
+  select(homeTables.get(app) ?? 'standings');
   root.append(weekStrip(app, v, me),
-    h('div', { class: 'home-grid' },
-      h('div', { class: 'col' }, headline(v)),
-      h('div', { class: 'col' }, division(v, me)),
-      h('div', { class: 'col' }, scoring(v, me)),
+    h('div', { class: 'home-grid home-overview' },
+      h('div', { class: 'col' }, next),
+      h('div', { class: 'col home-tables' },
+        h('div', { class: 'home-table-switch', role: 'group', 'aria-label': 'Team overview' }, standingButton, scoringButton),
+        standings, scores),
       h('details', { class: 'club-rates' },
         h('summary', { title: 'Regular season totals' }, ...rates.map(([k,n,rank]) =>
           h('span', null, k, rank ? h('small', { class: 'league-rank', title: 'League rank', 'aria-label': ord(rank) + ' in the league' }, ord(rank)) : null,

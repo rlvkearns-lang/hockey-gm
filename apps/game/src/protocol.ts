@@ -251,6 +251,7 @@ export type GameLine = {
 export type Leader = { id: string; name: string; club: string; position: string; gp: number; value: string };
 
 export type HomeView = {
+  out?: number;
   summary: Summary;
   /** The user club's last game played. */
   last: GameLine | null;

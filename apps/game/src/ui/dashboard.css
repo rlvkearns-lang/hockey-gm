@@ -3686,3 +3686,64 @@ html:has(.page-playoffs,.page-records) {scroll-padding-block:86px}
 @media (pointer:coarse) {
   .tl-meta .tl-earlier,.call-man > a.plink {display:inline-flex;align-items:center;min-height:44px}
 }
+
+/* One team table at a time. Keep the matchup and team health within reach. */
+.home-table-switch {display:flex;gap:22px;align-items:center;margin-bottom:14px;border-bottom:1px solid var(--line)}
+.home-table-switch button {background:none;color:var(--muted);border:0;border-radius:0;border-bottom:2px solid transparent;padding:0 0 9px;min-height:38px;font:600 15px var(--sans)}
+.home-table-switch button[aria-pressed=true] {border-color:var(--accent);color:var(--accent)}
+.home-table-switch button:hover {color:var(--text)}
+.home-overview .home-tables > [hidden] {display:none}
+.home-overview .form-five:not(:has(a)),.home-overview .last-game:has(.no-result) {display:none}
+.home-team-links {display:flex;align-items:center;gap:8px 20px;justify-content:space-between;flex-wrap:wrap}
+.home-medical {color:var(--accent);display:inline-flex;align-items:center;min-height:44px;font-weight:600}
+.home-medical::before,.gm-notice[data-group=injuries] a::before {
+  content:"";display:inline-block;width:14px;height:14px;flex:none;
+  background:linear-gradient(currentColor,currentColor) center/100% 4px no-repeat,linear-gradient(currentColor,currentColor) center/4px 100% no-repeat;
+  color:var(--accent)
+}
+.home-medical::before {margin-right:8px}
+.gm-notice[data-group=injuries] a {padding-block:13px;gap:13px}
+.gm-notice[data-group=injuries] a span span {white-space:normal;overflow-wrap:anywhere;color:var(--muted);margin-top:2px}
+.gm-notice[data-group=injuries] strong {overflow-wrap:anywhere}
+.home-overview .club-rates summary strong {font-size:clamp(20px,2vw,28px)}
+.home-overview .club-rates summary span {background:transparent;padding:12px 0}
+.home-overview .club-rates summary {gap:8px;border-bottom:1px solid var(--line);padding-right:16px}
+.home-overview .club-rates summary::after {right:2px}
+.home-overview .club-rates .league-rank {display:inline-block}
+@media(min-width:851px) {
+  .page-home .week-wrap ~ .home-grid.home-overview:not(.more-home) {
+    display:grid;grid-template-columns:minmax(0, 4fr) minmax(0, 6fr);
+    grid-template-rows:auto auto auto;gap:12px clamp(24px,4vw,60px)
+  }
+  .home-grid.home-overview > .col:first-child {grid-row:1/3;grid-column:1;align-self:stretch}
+  .home-grid.home-overview > .home-tables {grid-column:2;grid-row:1}
+  .home-overview .club-rates {grid-column:2;grid-row:2}
+  .home-overview .home-jumps {grid-column:1/-1;grid-row:3}
+  .home-grid.home-overview .fixture {margin-block:8px}
+  .home-overview .club-rates :is(summary,.rate-detail) {grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(max-width:850px) {
+  .page-home .week-wrap ~ .home-grid.home-overview:not(.more-home) {display:flex;flex-direction:column;gap:20px}
+  .home-overview > * {width:100%;min-width:0}
+  .home-grid.home-overview .fixture {margin-block:4px}
+  .home-table-switch button {min-height:44px;padding-bottom:4px}
+  .home-overview .club-rates summary span {padding:4px 0}
+}
+.medical-list {margin:8px 0 14px;border-block:1px solid var(--line);font-size:14px}
+.medical-list summary {cursor:pointer;line-height:1.4;padding:12px 0;color:var(--muted)}
+.medical-list summary span {color:var(--accent);font-weight:600}
+.medical-row {display:grid;align-items:center;gap:8px;padding:10px 0;border-top:1px solid var(--line);grid-template-columns:1fr 1fr auto}
+.medical-row > :last-child {color:var(--muted);font-size:13px}
+@media(max-width:600px) {
+  .medical-row {grid-template-columns:minmax(0,1fr) auto;gap:4px 10px}
+  .medical-row > a {grid-column:1/-1}
+}
+/* On the even-strength sheet, reserve the full scoring breakdown for Details. */
+.compact-lines .even-board .slot-body .line-totals:not(.keeper) {grid-template-columns:auto 1fr;gap:14px}
+.compact-lines .even-board .slot-body .line-totals:not(.keeper) .line-stat:not(:first-child):not(:last-child) {display:none}
+.compact-lines .even-board .slot-body .line-totals:not(.keeper) .line-stat strong {font:500 12px var(--mono);color:var(--muted)}
+.compact-lines .even-board .slot-body .line-totals:not(.keeper) .line-stat {flex-direction:row;flex-wrap:nowrap;gap:4px}
+.compact-lines .even-board .slot-body .line-totals:not(.keeper) .line-stat small {order:1}
+.injury-history {display:inline-flex;align-items:center;min-height:44px}
+.home-overview .scoring-empty[aria-hidden=true] {border-color:transparent}
+.medical-list .injury-history {color:var(--accent)}

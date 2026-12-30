@@ -154,6 +154,7 @@ export function statsIdentity(st: LeagueState) {
 }
 
 export function home(st: LeagueState): HomeView {
+  const out = st.health && st.clubs.find(c => c.id === st.userClub)?.players.filter(p => injuryFor(st, p.id)).length;
   const sum = summary(st);
   const mine = st.schedule.filter((s) => isUser(st, s));
   const played = mine.filter((s) => st.results[s.id] !== undefined);
@@ -200,7 +201,7 @@ export function home(st: LeagueState): HomeView {
   const teamGk = mineGk.filter(g => g.gp >= teamMinGp).sort(bySave).slice(0, 5);
   const goalieRow = (g: GoalieTotal): Leader => ({ ...line(g), value: pct3(g.savePct) });
   return {
-    summary: sum,
+    summary: sum, ...(out ? { out } : {}),
     last: played.length > 0 ? gameLine(st, played[played.length - 1]!) : null,
     week: week.map((s) => gameLine(st, s)),
     matchup: ahead === undefined ? null : { game: gameLine(st, ahead), homeRecord: rec(ahead.home), awayRecord: rec(ahead.away) },

@@ -10,6 +10,7 @@ import { keepCardTaps } from './profile-taps';
 import type { ClubPatch } from '@hockey/league';
 import type { LineGroup, LineGroupKey, LineOption, LinesView } from '../protocol';
 import { playerThumbnail } from './portrait';
+import { injuryHistory, medicalRow } from './medical-list';
 import { initialName, money, toi, yrs } from '../format';
 import { autosave } from '../store';
 import type { App } from './app';
@@ -152,7 +153,7 @@ export async function linesPage(app: App, root: HTMLElement, args: string[] = []
   let unitView = units.find(([id]) => id === args[0])?.[0] ?? 'even';
   let expanded = readDetails(app);
   const details = h('button', {
-    type: 'button', class: 'line-details', 'aria-pressed': String(expanded), title: 'Full names, age, hand, style and potential',
+    type: 'button', class: 'line-details', 'aria-pressed': String(expanded), title: 'Full names, stats, age, hand, style and potential',
     onclick: () => {
       if (busy) return;
       expanded = !expanded;
@@ -555,6 +556,21 @@ export async function linesPage(app: App, root: HTMLElement, args: string[] = []
   }
   body.addEventListener('toggle', rememberBenches, true);
 
+  let reportOpen = args[0] === 'injuries';
+  function report(recalls: LineOption[]) {
+    const out = v.injured ?? [];
+    if (!out.length && !recalls.length) return null;
+    const existing = body.querySelector<HTMLDetailsElement>('.medical-list');
+    if (existing) reportOpen = existing.open;
+    const caption = out.length ? out.length + ' injured' : 'Injury report';
+    return h('details', { class: 'medical-list', open: reportOpen },
+      h('summary', null, h('span', null, caption), recalls.length ? ' · ' + recalls.length + (recalls.length === 1 ? ' recall' : ' recalls') : null),
+      ...out.map(p => medicalRow(p.id, p.name, p.medical, true)),
+      ...recalls.map(p => h('div', { class: 'medical-row' }, playerLink(p.id, p.name, p.position),
+        h('span', null, 'Emergency recall'), h('span', null, p.position))),
+      injuryHistory());
+  }
+
   function draw(disabledAction?: HTMLButtonElement): void {
     details.disabled = unitView !== 'even' && unitView !== 'all';
     body.classList.toggle('compact-lines', !expanded);
@@ -583,10 +599,7 @@ export async function linesPage(app: App, root: HTMLElement, args: string[] = []
     if (results && body.querySelector<HTMLDetailsElement>('details.unit-results')?.open) results.open = true;
     body.replaceChildren(
       notes ?? '',
-      v.injured?.length ? h('p', { class: 'small' }, h('b', null, 'Injured　'),
-        ...v.injured.flatMap((p, i) => [i ? '　' : '', playerLink(p.id, p.name), ' · ', p.medical])) : '',
-      recalls.length ? h('p', { class: 'small' }, h('b', null, 'Emergency recall　'),
-        ...recalls.flatMap((p, i) => [i ? ', ' : '', playerLink(p.id, p.name, p.position)])) : '',
+      report(recalls) ?? '',
       ...v.skaters.flatMap(p => p.roleStatus ? [roleLink(p, true)!] : []),
       unitView === 'scratches' ? scratches() : scratched.length === 0 ? '' : h('p', { class: 'small' }, h('b', null, 'Scratched: '), ...scratched.flatMap((o, i) => [i > 0 ? ', ' : '', playerLink(o.id, o.name, o.position)])),
       even, special, results ?? '');

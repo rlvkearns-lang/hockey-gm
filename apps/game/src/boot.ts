@@ -101,7 +101,11 @@ export async function boot(opts: BootOptions): Promise<() => void> {
   const statusHome = h('div', { class: 'status-home' }, statusEl);
   /** The home takes room only while there is something to say. */
   const syncStatusHome = () => statusHome.classList.toggle('has-status', statusEl.parentElement === statusHome && statusEl.textContent !== '');
-  const setStatusText = (text: string) => { statusEl.textContent = text; syncStatusHome(); };
+  const setStatusText = (text: string) => {
+    statusEl.textContent = text;
+    statusEl.classList.toggle('sr-only', /^Played \d+ games? in /.test(text));
+    syncStatusHome();
+  };
   const noticeEl = h('div', { class: 'notice', hidden: true });
   const notices = notifications();
   const engineEl = h('div', { class: 'notice engine', role: 'status', hidden: true });

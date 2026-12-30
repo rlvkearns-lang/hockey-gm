@@ -2,6 +2,7 @@
  * Roster (#/roster: the user's team) and a team page (#/club/<id>: any club, read-only):
  * the record, then skaters (goals, assists, points, the contract, the other stats) and goalies, each with position, age, overall, where he plays and the season line.
  */
+import { injuryHistory, medicalRow } from './medical-list';
 import { positionLabel } from '../positions';
 import { dateShort, decimal, money, ord, pct3, record, signed, toi } from '../format';
 import type { LineGroupKey, LinesView, RosterRow, RosterStats, RosterView } from '../protocol';
@@ -172,9 +173,10 @@ export async function rosterPage(app: App, root: HTMLElement, args: string[], ro
       : h('ul', { class: 'list' }, ...v.next.map((g) => h('li', { class: g.label ? 'has-label' : null }, h('span', { class: 'when' }, dateShort(g.date)), opponent(g, v.club), g.label ? h('span', { class: 'muted small game-label' }, g.label) : null)))) : null);
   root.append(head, summary);
   const absent = v.rows.filter(r => r.medical);
-  if (absent.length) root.append(h('p', { class: 'small' }, h('b', null, 'Injured　'),
-    ...absent.flatMap((r, i) => [i ? '　' : '', playerLink(r.id, r.name), ' · ', r.medical]),
-    editable ? h('a', { class: 'btn', href: '#/schedule/club/injuries' }, 'Injury log') : null));
+  if (absent.length) root.append(h('details', { class: 'medical-list', open: editable },
+    h('summary', null, h('span', null, absent.length + ' injured')),
+    ...absent.map(r => medicalRow(r.id, r.name, r.medical!, v.mine)),
+    editable ? injuryHistory() : null));
   if (lineBoard) {
     if (phaseSwitch) root.append(phaseSwitch);
     root.append(lineBoard);
