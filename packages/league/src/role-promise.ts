@@ -61,12 +61,34 @@ function opportunity(st: LeagueState, id: string) {
   if (games.length !== 10) return;
   const arrival = st.trade?.got[id];
   const after = arrival?.season === st.season ? arrival.day : -1;
-  const recent = schedule.filter(g => g.day > after && st.results[g.id] && !missed(st, id, g.id)).slice(-10).map(g => appearance(st, g, id));
+  const completed = schedule.filter(g => g.day > after && st.results[g.id]);
+  const available = completed.filter(g => !missed(st, id, g.id)).slice(-10);
+  const recent = available.map(g => appearance(st, g, id));
   const dressed = recent.filter(Boolean).length;
   const limited = recent.length >= 3 && !recent.includes(undefined) && dressed * 10 < recent.length * 6;
   if (!team.scratches.includes(id) && !limited) return;
   const key = [team.id, id, st.season, todayOf(st), games[0], team.scratches.includes(id)].join('|');
-  return { player, games, key, limited, dressed, total: recent.length };
+  return { player, games, key, limited, dressed, available, completed, schedule, after };
+}
+
+// The offer remains available even when the save can't back up a particular
+// recollection. A missed game is neither a scratch nor evidence of a decision.
+function recentUsage(st: LeagueState, r: RolePromise, offer: NonNullable<ReturnType<typeof opportunity>>) {
+  const { available, completed, limited, dressed, schedule, after } = offer;
+  if (!limited) return;
+  const since = available.length === 10 ? available[0]!.day : after + 1;
+  if (schedule.some(g => g.day >= since && g.day < st.day && !st.results[g.id])) return;
+  const sheets = available.map(g => verifiedSheet(st, r, g));
+  if (available.some((g, i) => g.day > st.day || !sheets[i] || (i > 0 && g.day <= available[i - 1]!.day))) return;
+  const last = available.at(-1)!;
+  const uninterrupted = available[0] === completed.at(-available.length);
+  return {
+    uninterrupted,
+    facts: { recentGames: available.length, recentDressed: dressed,
+      ...(last === completed.at(-1) ? {
+        recentLastDate: last.date, recentLastOpponent: opponentOf(st, last), recentPlayedLast: !!sheets.at(-1)?.line,
+      } : {}) },
+  };
 }
 
 const label = 'I’ll play you in at least six of our next ten.';
@@ -78,7 +100,7 @@ export function roleOffer(st: LeagueState, id: string): { key: string; label: st
 export function promiseRole(st: LeagueState, id: string, key: string): LeagueState {
   const offer = opportunity(st, id);
   if (!st.talk || !offer || key !== offer.key) return st;
-  const { games, player, limited, dressed, total } = offer;
+  const { games, player, dressed } = offer;
   const role: RolePromise = { id, name: player.name, team: st.userClub, season: st.season, date: todayOf(st), games, played: 0, dressed: 0 };
   const prior = previousPromise(st, role);
   if (prior) role.previousPromise = prior;
@@ -91,7 +113,9 @@ export function promiseRole(st: LeagueState, id: string, key: string): LeagueSta
   // The team schedule is shared. The coach's choice is private, and the
   // first scheduled game may not end up counting towards the promise.
   const gameDate = requestedGameDate(st, first);
-  const text = limited
+  const usage = recentUsage(st, role, offer);
+  const total = offer.available.length;
+  const text = usage?.uninterrupted
     ? dressed === 0 ? `I’ve watched the last ${total}. Any chance I’m in against the ${opponent}?`
       : `I got into ${dressed} of the last ${total}. Can I get a couple in a row this time?`
     : me.quiet > me.ego ? `All right. Am I still sitting against the ${opponent}?`
@@ -100,7 +124,7 @@ export function promiseRole(st: LeagueState, id: string, key: string): LeagueSta
   return say(proposed, { from: 'them', who, prospect, kind: 'role', text, voice: {
     event: 'promise-made',
     facts: { opponent, ...(gameDate ? { gameDate } : {}), promised: 6, games: 10, ...previousFacts(st, role),
-      ...(limited ? { recentGames: total, recentDressed: dressed } : {}) },
+      ...usage?.facts },
     intent: reaction.feeling + '. ' + reaction.concern,
   } });
 }
@@ -125,27 +149,39 @@ function previousPromise(st: LeagueState, r: RolePromise) {
   return verdict === 'kept' || verdict === 'broken' ? verdict : undefined;
 }
 
-// Game IDs repeat after rollover. Only the completed promise can supply the
-// old tally. Keep the remembered verdict alone when its record is gone or unclear.
+// Game IDs repeat after rollover. Only use the original record, never
+// this year's boxes, to identify what the two people agreed to.
+function knownRun(history: RolePromise[], old: RolePromise, r: RolePromise) {
+  const start = firstYear(old.season);
+  return old.name === r.name && history.filter(x => firstYear(x.season) === start).length === 1
+    && start >= Number(r.id.slice(1, 5)) && old.season === `${start}-${String(start + 1).slice(-2)}`
+    && old.games.length === 10 && new Set(old.games).size === 10 && old.games.every(g => g.trim())
+    && Number.isInteger(old.played) && old.played >= 0 && old.played <= 10
+    && Number.isInteger(old.dressed) && old.dressed >= 0 && old.dressed <= old.played
+    && !!old.settled && addDays(old.date, 0) === old.date && addDays(old.settled, 0) === old.settled
+    && old.date >= `${start}-07-01` && old.settled < `${start + 1}-07-01`
+    && old.settled >= addDays(old.date, Math.max(0, old.played - 1)) && old.settled < r.date;
+}
+
 function previousFacts(st: LeagueState, r: RolePromise): Record<string, string | number> {
-  const verdict = previousPromise(st, r);
-  if (!verdict) return {};
-  const facts = { previousPromise: verdict };
   const year = firstYear(r.season);
   const history = st.talk?.roles?.filter(old => old.team === r.team && old.id === r.id
     && firstYear(old.season) >= year - 3 && firstYear(old.season) < year) ?? [];
+  const facts: Record<string, string | number> = {};
+  // He remembers the unfinished opportunity, even if the last promise
+  // he can judge is older. No reason for the interruption goes to the writer.
+  const last = history.find(x => firstYear(x.season) === year - 1);
+  if (last?.outcome === 'excused' && last.played < 10 && last.dressed < 6 && knownRun(history, last, r)) {
+    facts.unfinishedSeason = last.season;
+  }
+  const verdict = previousPromise(st, r);
+  if (!verdict) return facts;
+  facts.previousPromise = verdict;
   const old = history.filter(x => x.outcome === 'kept' || x.outcome === 'broken')
     .sort((a, b) => firstYear(b.season) - firstYear(a.season))[0];
-  if (!old || old.name !== r.name || old.outcome !== verdict || old.played !== 10
-    || old.games.length !== 10 || new Set(old.games).size !== 10 || old.games.some(g => !g.trim())
-    || !Number.isInteger(old.dressed) || old.dressed < 0 || old.dressed > 10
+  if (!old || old.outcome !== verdict || old.played !== 10 || !knownRun(history, old, r)
     || (old.dressed >= 6) !== (old.outcome === 'kept')) return facts;
   const start = firstYear(old.season);
-  if (history.filter(x => firstYear(x.season) === start).length !== 1
-    || start < Number(r.id.slice(1, 5)) || old.season !== `${start}-${String(start + 1).slice(-2)}`
-    || !old.settled || addDays(old.date, 0) !== old.date || addDays(old.settled, 0) !== old.settled
-    || old.date < `${start}-07-01` || old.settled >= `${start + 1}-07-01`
-    || old.settled < addDays(old.date, 9) || old.settled >= r.date) return facts;
   return { ...facts, previousSeason: old.season, previousDressed: old.dressed,
     ...(start < year - 1 ? interveningGames(st, r, year - 1) : {}) };
 }

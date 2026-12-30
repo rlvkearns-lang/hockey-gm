@@ -6,6 +6,7 @@ import { privateVoiceKey } from '../src/talk';
 import { fakeSim, leagueFile } from './helpers';
 
 let id: string, start: LeagueState, offered: LeagueState, ninth: LeagueState, finished: LeagueState;
+let reserve: LeagueState;
 const reload = (st: LeagueState) => loadFromJson(saveToJson(st));
 const reply = (st: LeagueState) => st.talk!.messages.at(-1)!;
 const facts = (st: LeagueState) => reply(st).voice!.facts;
@@ -28,10 +29,14 @@ beforeAll(() => {
     ...team.players.filter(q => q.position !== 'G' && !q.position.endsWith('D')).slice(0, 11)];
   const clubs = st.clubs.map(c => c === team ? { ...c, players, scratches: [id] } : c);
   // Open against Anaheim, then play a home-and-home with them to close the ten.
-  const schedule = st.schedule.filter(g => g.home === team.id || g.away === team.id).slice(0, 12);
+  const teamGames = st.schedule.filter(g => g.home === team.id || g.away === team.id);
+  const schedule = teamGames.slice(0, 12);
   schedule[8] = { ...schedule[8]!, home: 'ANA', away: team.id };
   schedule[9] = { ...schedule[9]!, home: team.id, away: 'ANA' };
   start = { ...st, schedule, clubs, talk };
+  // Keep October 11 open after Vancouver plays and leave ten games after the fourth.
+  const other = { ...teamGames[2]!, id: 'other', home: 'OTT', away: 'BUF' };
+  reserve = { ...start, schedule: [...teamGames.slice(0, 3), other, ...teamGames.slice(3, 14)] };
   offered = promiseRole(start, id, roleOffer(start, id)!.key);
   ninth = reload(play(play(offered, false, 4), true, 5));
   finished = play(ninth, false);
@@ -76,6 +81,66 @@ it('starts a postgame promise with the Kings even while another team is still pl
   expect(old.talk!.roles![0]).toEqual(sameDay.talk!.roles![0]);
   expect(facts(old)).not.toHaveProperty('openingDate');
   expect(facts(old)).not.toHaveProperty('healthyGamesOutSince');
+});
+
+it('distinguishes one recent appearance tonight from one earlier when considering the same offer', () => {
+  for (const dressed of [true, false]) {
+    const postgame = play(play(play(reserve, !dressed), false), dressed);
+    const made = reload(promiseRole(postgame, id, roleOffer(postgame, id)!.key));
+    expect(reply(made)).toMatchObject({ date: '2027-10-11', who: 'player:' + id, voice: { event: 'promise-made' } });
+    expect(reply(made).k).toBe(privateVoiceKey(made, reply(made)));
+    expect(facts(made)).toMatchObject({
+      recentGames: 3, recentDressed: 1, recentPlayedLast: dressed, recentLastDate: '2027-10-11',
+      recentLastOpponent: 'Flyers',
+      gameDate: '2027-10-14', opponent: 'Avalanche', promised: 6, games: 10,
+    });
+    const later = reload(play(made, !dressed));
+    expect(later.talk!.roles![0]).toMatchObject({ played: 1, dressed: Number(!dressed) });
+    expect(later.talk!.messages.find(m => m.id === reply(made).id)).toEqual(reply(made));
+  }
+});
+
+it('leaves a limited player eligible when recent evidence cannot support his words', () => {
+  const postgame = play(play(reserve, false, 2), true);
+  const slot = reserve.schedule[2]!, box = postgame.results[slot.id]!;
+  if (box.trimmed) throw new Error('Expected full third game');
+  const key = roleOffer(postgame, id)!.key;
+  for (const changes of [
+    { schedule: postgame.schedule.map(g => g.id === slot.id ? { ...g, date: '2027-10-09' } : g) },
+    { results: { ...postgame.results, [slot.id]: { ...box, result: { ...box.result, seed: box.result.seed + 1 } } } },
+  ]) {
+    const st = { ...postgame, ...changes };
+    expect(roleOffer(st, id)?.key).toBe(key);
+    const made = promiseRole(st, id, key);
+    expect(facts(made)).toEqual({ promised: 6, games: 10, gameDate: '2027-10-14', opponent: 'Avalanche' });
+  }
+});
+
+it('does not call Philadelphia the last game if the later Colorado sheet is missing', () => {
+  const after = play(play(play(reserve, false, 2), true), false);
+  const key = roleOffer(after, id)!.key;
+  expect(facts(promiseRole(after, id, key))).toMatchObject({
+    recentGames: 4, recentDressed: 1, recentLastOpponent: 'Avalanche', recentLastDate: '2027-10-14', recentPlayedLast: false,
+  });
+  const results = { ...after.results };
+  delete results[reserve.schedule[4]!.id];
+  const gap = { ...after, results };
+  expect(roleOffer(gap, id)?.key).toBe(key);
+  expect(facts(promiseRole(gap, id, key))).toEqual({ promised: 6, games: 10, opponent: 'Jets', gameDate: '2027-10-15' });
+});
+
+it('does not move an earlier appearance onto the medically missed game before the offer', () => {
+  const cleared = play(play(play(reserve, false, 2), true), false);
+  const third = reserve.schedule[2]!, fourth = reserve.schedule[4]!;
+  const st: LeagueState = { ...cleared, health: { latest: { [id]: 0 }, reserves: {}, cases: [{
+    id, name: reply(offered).prospect!.name, team: 'VAN', season: cleared.season, game: third.id,
+    day: third.day, period: 1, elapsed: 24, other: 'rival', kind: 'block', region: 'Upper body',
+    diagnosis: 'Bruise', cleared: fourth.day + 1, missed: [fourth.id],
+  }] } };
+  const made = promiseRole(st, id, roleOffer(st, id)!.key);
+  expect(facts(made)).toMatchObject({ recentGames: 3, recentDressed: 1 });
+  for (const key of ['recentLastOpponent', 'recentLastDate', 'recentPlayedLast']) expect(facts(made)).not.toHaveProperty(key);
+  expect(JSON.stringify(reply(made).voice)).not.toMatch(/Bruise|Upper body/);
 });
 
 it('omits an unavailable or ambiguous fixture date while keeping the six-in-ten offer', () => {

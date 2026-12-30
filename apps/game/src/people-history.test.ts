@@ -164,6 +164,49 @@ it('keeps the first ten games, the year between offers and the new run distinct'
   expect(await withVoiceTime(s => speak(again, s))).toBeUndefined();
 });
 
+it.each([
+  ['promise-made', 'We didn’t finish that run last year. Am I in against the Ducks?'],
+  ['promise-kept', 'Last year we didn’t get through the ten. You kept your word this time.'],
+  ['promise-broken', 'We didn’t finish last season’s run. Why did I only get five this time?'],
+] as const)('does not turn an unfinished spring into a verdict or a diagnosis — %s', async (event, reply) => {
+  const context = { ...role, date: '2029-11-02', event, history: [],
+    facts: { promised: 6, games: 10, opponent: 'Ducks', unfinishedSeason: '2028-29',
+      ...(event === 'promise-made' ? { gameDate: '2029-11-03' } : { dressed: event === 'promise-kept' ? 6 : 5 }) } };
+  for (const bad of ['You broke your promise last year.', 'Last season you kept your word.',
+    'You came through in 2028-29.', 'I played three of ten last season.', 'I was injured last year.',
+    'You broke your word last spring.', 'Last spring you kept your promise.']) {
+    const sample = host(bad, 'YES');
+    expect(await withVoiceTime(s => speak(context, s)), bad).toBeUndefined();
+    expect(sample).toHaveBeenCalledTimes(1);
+  }
+  const sample = host(reply, 'YES');
+  expect(await withVoiceTime(s => speak(context, s))).toBe(reply);
+  const [draft, check] = sample.mock.calls.map(([prompt]) => JSON.parse(prompt.split('\n').at(-1)!));
+  expect(draft.facts).toEqual(context.facts);
+  expect(check.record).toEqual(draft);
+
+  const earlier = { ...context, facts: { ...context.facts, previousPromise: 'broken',
+    previousSeason: '2027-28', previousDressed: 3 } };
+  const remembered = 'In 2027-28 I played three of ten. We didn’t finish last year’s run.';
+  host(remembered, 'YES');
+  expect(await withVoiceTime(s => speak(earlier, s))).toBe(remembered);
+  host('You broke your word last season.', 'YES');
+  expect(await withVoiceTime(s => speak(earlier, s))).toBeUndefined();
+});
+
+it('keeps a season total separate from the unfinished run even when it matches this year’s tally', async () => {
+  const end = { ...role, date: '2029-11-02', facts: { ...role.facts, dressed: 5,
+    previousSeason: '2027-28', previousPromise: 'broken', previousDressed: 3,
+    unfinishedSeason: '2028-29', interveningSeason: '2028-29', interveningGP: 5 } };
+  const good = 'I played five games last season. I got five of ten this time.';
+  host(good, 'YES');
+  expect(await withVoiceTime(s => speak(end, s))).toBe(good);
+  for (const bad of ['I played five of ten last season.', 'I sat five last season.', 'I played five last time.']) {
+    host(bad, 'YES');
+    expect(await withVoiceTime(s => speak(end, s)), bad).toBeUndefined();
+  }
+});
+
 it('lets a player mention his last goal without moving it to a game he sat out', async () => {
   const end = { ...role, facts: { ...role.facts, playedLast: false, opponent: 'Canadiens',
     lastAppearanceOpponent: 'Blackhawks', lastAppearanceGoals: 1, healthyGamesOutSince: 1 } };
@@ -252,6 +295,58 @@ it.each([
   const sample = host(reply, 'YES');
   expect(await withVoiceTime(s => speak(offer, s))).toBe(ok ? reply : undefined);
   expect(sample).toHaveBeenCalledTimes(ok ? 2 : 1);
+});
+
+it('keeps recent usage separate from the six games now on offer', async () => {
+  const offer = { ...role, event: 'promise-made', intent: 'Ask about the first game', history: [],
+    facts: { promised: 6, games: 10, opponent: 'Ducks', gameDate: '2027-12-12', recentGames: 10, recentDressed: 2 } };
+  for (const [reply, ok] of [
+    ['I got two of the last ten.', true],
+    ['I got six of the last ten.', false],
+    ['I got two of the last six.', false],
+    ['Can I get six of the next ten?', true],
+  ] as const) {
+    const sample = host(reply, 'YES');
+    expect(await withVoiceTime(s => speak(offer, s)), reply).toBe(ok ? reply : undefined);
+    expect(sample).toHaveBeenCalledTimes(ok ? 2 : 1);
+  }
+  const early = { ...offer, facts: { ...offer.facts, recentGames: 3, recentDressed: 1 } };
+  const good = 'I got one of the last three. Am I in against the Ducks?';
+  host(good, 'YES');
+  expect(await withVoiceTime(s => speak(early, s))).toBe(good);
+  host('I got one of the last ten.', 'YES');
+  expect(await withVoiceTime(s => speak(early, s))).toBeUndefined();
+});
+
+it.each([true, false])('keeps the last game separate from a request for the rematch, dressed %s', async recentPlayedLast => {
+  const offer = { ...role, event: 'promise-made', intent: 'Ask about the first game', history: [],
+    facts: { promised: 6, games: 10, opponent: 'Ducks', gameDate: '2027-12-11', recentGames: 10, recentDressed: 2,
+      recentLastOpponent: 'Ducks', recentLastDate: '2027-12-09', recentPlayedLast } };
+  for (const [reply, ok] of [
+    ['I sat out the last game.', !recentPlayedLast],
+    ['I played the last game.', recentPlayedLast],
+    ['I was scratched last night.', !recentPlayedLast],
+    ['I played tonight.', false],
+    ['Am I playing against the Ducks tomorrow?', true],
+    ['I got two of the last ten. Am I playing tomorrow?', true],
+  ] as const) {
+    const sample = host(reply, 'YES');
+    expect(await withVoiceTime(s => speak(offer, s)), reply).toBe(ok ? reply : undefined);
+    expect(sample).toHaveBeenCalledTimes(ok ? 2 : 1);
+  }
+});
+
+it('allows a postgame reply to distinguish tonight from tomorrow’s lineup', async () => {
+  const offer = { ...role, event: 'promise-made', date: '2027-10-14', history: [],
+    facts: { promised: 6, games: 10, opponent: 'Jets', gameDate: '2027-10-15', recentGames: 4, recentDressed: 1,
+      recentLastOpponent: 'Avalanche', recentLastDate: '2027-10-14', recentPlayedLast: false } };
+  const reply = 'I was scratched tonight. Am I in tomorrow?';
+  host(reply, 'YES');
+  expect(await withVoiceTime(s => speak(offer, s))).toBe(reply);
+  for (const bad of ['I played tonight.', 'I was scratched last night.', 'I sat tonight. Am I in tonight?']) {
+    host(bad, 'YES');
+    expect(await withVoiceTime(s => speak(offer, s)), bad).toBeUndefined();
+  }
 });
 
 it('distinguishes asking a coach on a day off from asking on game day', async () => {

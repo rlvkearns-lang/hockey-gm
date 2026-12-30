@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { loadFromJson, markRead, newLeague, saveToJson, say, type LeagueState, type Message } from '@hockey/league';
+import { privateVoiceKey } from '@hockey/league/src/talk';
 import { forgetAsked, setRefused } from './ai-voice';
 import { privateLines, speak, withVoiceTime } from './people-voice';
 import { FILE, PROS } from './ui/test-rig';
@@ -277,6 +278,46 @@ it('requires an older commitment and a complete last season before comparing usa
   for (const bad of [year, { ...past, interveningGP: 84 }, { ...past, interveningSeason: '2025-26' },
     { ...past, ...year, previousSeason: '2025-26' }, { ...past, ...year, interveningSeason: '2026-27' },
     ...[0, 2.5, 85].map(interveningGP => ({ ...year, ...past, interveningGP }))]) expect(read(bad)).toEqual([]);
+});
+
+it('keeps an unfinished run private and rejects conflicting seasons even on a matching key', () => {
+  const past = { previousPromise: 'broken', previousDressed: 3, previousSeason: '2024-25' };
+  const extra = { unfinishedSeason: '2025-26', diagnosis: 'private detail', missedGames: 7 };
+  const player = line(initial, { voice: { ...voice, facts: { ...voice.facts, ...past, ...extra } } });
+  const saved = loadFromJson(saveToJson(line(player, { who: coach,
+    voice: { ...request, facts: { ...request.facts, ...past, ...extra } } })));
+  expect(privateLines(saved, who)[0]!.context.facts).toEqual({ ...voice.facts, ...past, unfinishedSeason: '2025-26' });
+  expect(privateLines(saved, coach)[0]!.context.facts).toEqual(request.facts);
+  const message = saved.talk!.messages.find(m => m.who === who)!;
+  const original = message.voice!.facts;
+  const invalid: Record<string, string>[] = [{ unfinishedSeason: '2023-24' }, { unfinishedSeason: '2026-27' },
+    { unfinishedSeason: '2025-27' }, { previousSeason: '2025-26' }];
+  for (const bad of invalid) {
+    message.voice!.facts = { ...original, ...bad };
+    message.k = privateVoiceKey(saved, message);
+    expect(privateLines(saved, who), JSON.stringify(bad)).toEqual([]);
+  }
+}, 30_000);
+
+it('distinguishes the last completed game from the next one and preserves older usage totals', () => {
+  const day = (n: number) => line({ ...initial, day: n }).talk!.messages.at(-1)!.date;
+  const offer = { ...voice.facts, gameDate: day(32) };
+  const totals = { recentGames: 10, recentDressed: 2 };
+  const last = { recentLastDate: day(30), recentLastOpponent: 'Sharks', recentPlayedLast: true };
+  const read = (extra: Record<string, string | number | boolean>) => privateLines(line({ ...initial, day: 30 }, {
+    voice: { ...voice, facts: { ...offer, ...extra } },
+  }), who);
+  expect(read(totals)[0]!.context.facts).toEqual({ ...offer, ...totals });
+  expect(read({ ...totals, ...last })[0]!.context.facts).toEqual({ ...offer, ...totals, ...last });
+  const invalid: Record<string, string | number | boolean>[] = [
+    { recentGames: 10 }, { recentDressed: 2 }, { recentGames: 3, recentDressed: 4 },
+    { ...totals, recentLastDate: day(29), recentLastOpponent: 'Sharks' },
+    { ...totals, recentLastDate: day(29), recentPlayedLast: false },
+    { ...totals, recentLastOpponent: 'Sharks', recentPlayedLast: true },
+    { ...totals, ...last, recentLastDate: day(31) }, { ...totals, ...last, gameDate: day(30) },
+    { ...totals, ...last, recentDressed: 0 },
+  ];
+  for (const bad of invalid) expect(read(bad), JSON.stringify(bad)).toEqual([]);
 });
 
 it('uses the same coach’s actual override reply only for the recorded player, night and opponent', () => {

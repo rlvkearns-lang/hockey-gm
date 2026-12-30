@@ -1,4 +1,5 @@
 // node --import tsx apps/game/scripts/check-promise-careers.ts
+// Use --spring alone for the same injury with a late, early or skipped promise.
 // Add --prompt to inspect the second missed commitment without calling a model.
 // Add --gap-prompt to inspect replies after a season without a commitment.
 // Add --kept-prompt to inspect a later miss after an earlier six of ten.
@@ -12,6 +13,7 @@ import {
   revealLottery, roleOffer, saveToJson, setAutoContracts, setClub, setDraftAuto, simUntil, standingWith,
   startNextSeason, talkResign, TUNING, upperFor, type LeagueState,
 } from '@hockey/league';
+import { assessGame, newHealth } from '@hockey/league/src/injuries';
 import { flatContract } from '@hockey/league/src/labels';
 import { arrive, arrivalDev } from '@hockey/league/src/rookies';
 import { recap } from '@hockey/league/src/market-gm';
@@ -106,6 +108,103 @@ function delegate(s: LeagueState) {
 }
 
 const night = openingNight();
+const tessier = 'p2027-12', gill = 'p2027-48', who = 'player:' + tessier;
+
+// Same schedule and lineup in every fork. Only the timing of the promise
+// changes. Seed 69 controls the injury draw on Tessier’s first actual contact
+// in the final ten. The sim still owns the play and the withdrawal. From then
+// on, normal league health takes over. This is not an injury-rate sample.
+function spring(start: LeagueState, when: 'early' | 'late' | 'skip') {
+  const games = start.schedule.filter(g => g.home === team || g.away === team).slice(-20);
+  let s = reload(start);
+  const offer = () => promiseRole(s, tessier, roleOffer(s, tessier)!.key);
+  if (when === 'early') s = offer();
+  s = simUntil(s, simulateQuick, { date: games[10]!.date });
+  if (when === 'late') s = offer();
+  s = setClub(s, team, { scratches: [], locks: { 'forwards:3:2': tessier } });
+  assert.ok(!s.health);
+  const health = newHealth();
+  for (const slot of games.slice(10)) {
+    s = simUntil(s, setup => {
+      if (setup.home.abbr !== team && setup.away.abbr !== team) return simulateQuick(setup);
+      const check = assessGame({ ...s, health }, slot, 69, setup.home, setup.away);
+      const result = simulateQuick({ ...setup, withdrawals: check.withdrawals,
+        onContact: play => { if (play.id === tessier) check.observe(play); } });
+      check.finish();
+      return result;
+    }, 'nextUserGame');
+    if (health.cases.length) break;
+  }
+  const hit = health.cases[0]!;
+  assert.ok(hit?.exit);
+  assert.equal(hit.game, games[11]!.id);
+  s = reload(simUntil(reload({ ...s, health }), simulateQuick, 'nextUserGame'));
+  const absence = s.health!.cases[0]!;
+  assert.equal(absence.id, tessier);
+  assert.deepEqual(absence.missed, [games[12]!.id]);
+  const role = s.talk!.roles?.find(r => r.id === tessier);
+  assert.equal(role?.outcome, when === 'late' ? 'excused' : when === 'early' ? 'broken' : undefined);
+  if (role) {
+    assert.equal(role.played, when === 'late' ? 2 : 10);
+    assert.equal(role.dressed, when === 'late' ? 2 : 0);
+  }
+  const trust = standingWith(s, who);
+  console.log(when, games[11]!.date, hit.kind, hit.exit, games[12]!.date, role?.outcome, role?.settled, trust);
+  s = reload(windowOf(draft(setClub(s, team, { lineControl: 'coach', scratches: [], locks: {} }))));
+  const season = s.season;
+  s = roll(reload(marketSim(s)));
+  assert.equal(s.season, '2029-30');
+  assert.deepEqual(s.talk!.roles?.find(r => r.id === tessier), role);
+  s = setClub(markRead(s, who), team, { lineControl: 'manual', scratches: [tessier] });
+  const mood = moodOf(s, tessier);
+  const again = reload(offer());
+  const [line] = privateLines(again, who);
+  assert.equal(line?.context.event, 'promise-made');
+  const { facts } = line.context;
+  const prompt = peoplePrompt(line.context);
+  const payload = JSON.parse(prompt.split('\n').at(-1)!);
+  assert.deepEqual(payload.facts, facts);
+  assert.equal(payload.speaker, rookie(s, tessier).name);
+  assert.equal(facts.previousDressed, when === 'early' ? 0 : undefined);
+  assert.equal(facts.unfinishedSeason, when === 'late' ? season : undefined);
+  assert.equal(facts.previousSeason, when === 'early' ? season : undefined);
+  if (role) {
+    const original = s.talk!.messages.find(m => m.who === who && m.voice?.event === 'promise-made')!;
+    assert.ok(line.context.history.some(h => h.date === original.date && h.text === original.text));
+  }
+  console.log(when, season, mood, facts);
+  assert.equal(facts.previousPromise, when === 'early' ? 'broken' : undefined);
+  assert.equal(moodOf(again, tessier), mood);
+  assert.ok(!prompt.includes(hit.diagnosis) && !prompt.includes(hit.region));
+
+  // Leave the fresh offer unsaid for the contract control.
+  s = reload(windowOf(draft(setClub(s, team, { lineControl: 'coach', scratches: [] }))));
+  const terms = contractsView(s).expiring.find(row => row.id === tessier)!;
+  const control = { absence, records: s.records, posts: socialPosts(s, 100) };
+  console.log(when, terms.mood, terms.ask, terms.closed);
+  assert.equal(terms.closed, when === 'early' ? 'fa' : null);
+  if (terms.closed === 'fa') assert.throws(() => offerResign(s, tessier, terms.ask), /until free agency/);
+  else {
+    s = reload(offerResign(s, tessier, terms.ask));
+    assert.deepEqual(contractsView(s).expiring.find(row => row.id === tessier)!.signed, terms.ask);
+  }
+  return { trust, mood, terms, control };
+}
+
+if (process.argv.includes('--spring')) {
+  const first = setClub(night, team, { lineControl: 'coach', scratches: [] });
+  const opening = roll(reload(marketSim(windowOf(draft(first)))));
+  const games = opening.schedule.filter(g => g.home === team || g.away === team);
+  const start = simUntil(setClub(opening, team, { lineControl: 'manual', scratches: [tessier] }),
+    simulateQuick, { date: games.at(-20)!.date });
+  const late = spring(start, 'late'), early = spring(start, 'early'), skip = spring(start, 'skip');
+  assert.deepEqual(late, skip);
+  assert.ok(early.trust < late.trust && early.mood < late.mood);
+  assert.deepEqual(early.terms.ask, late.terms.ask);
+  assert.deepEqual(early.control, late.control);
+  process.exit(0);
+}
+
 function replay(promise: boolean) {
   let s = reload(night);
   const regular = veteranForwards(s);
@@ -213,8 +312,6 @@ assert.equal(new Set(broken.first.map(p => p.trust)).size, ids.length);
 assert.deepEqual(broken.first.map((p, i) => p.mood < skip.first[i]!.mood), [true, false, true, true, true]);
 assert.deepEqual(broken.offers.map((o, i) => o.mood !== skip.offers[i]!.mood), [true, false, true, true, false]);
 assert.deepEqual(broken.offers.filter(o => o.closed).map(o => o.id), ['p2027-12']);
-
-const tessier = 'p2027-12', gill = 'p2027-48', who = 'player:' + tessier;
 
 // Check the stored decision and the facts actually offered to the writer after
 // loading it. An equally short season without a promise supplies no verdict.

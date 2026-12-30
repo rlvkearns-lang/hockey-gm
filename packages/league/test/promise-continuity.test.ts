@@ -1,6 +1,6 @@
 import { beforeAll, expect, it } from 'vitest';
 import { interviewTurn, interviewView, loadFromJson, newLeague, saveToJson, simUntil, type LeagueState } from '../src/index';
-import { promiseRole, roleOffer, settleRoles, type RolePromise } from '../src/role-promise';
+import { promiseRole, roleMood, roleOffer, settleRoles, type RolePromise } from '../src/role-promise';
 import { arrive } from '../src/rookies';
 import { privateVoiceKey } from '../src/talk';
 import { fakeSim, leagueFile } from './helpers';
@@ -57,6 +57,44 @@ it('uses the most recent completed trial with this player here and shares no ben
   expect(facts(made)).toMatchObject({ previousSeason: '2028-29', previousDressed: 6, previousPromise: 'kept' });
   expect(JSON.stringify(facts(made))).not.toContain('another skater');
   expect(facts(offerWith(kept, { ...first, dressed: 8, outcome: 'kept' }))).toMatchObject({ previousDressed: 6 });
+});
+
+function interrupted(): RolePromise {
+  return { ...first, season: '2029-30', date: '2030-03-21', settled: '2030-04-14',
+    outcome: 'excused', played: 7, dressed: 5, coach: { game: first.games[0]!, out: 'another skater', accepted: true } };
+}
+
+it('remembers the unfinished spring without calling it a miss or sharing why it ended', () => {
+  const spring = interrupted();
+  const made = offerWith(spring), skipped = offerWith();
+  const settle = (st: LeagueState) => play(loadFromJson(saveToJson(st)), 10, 0);
+  expect(roleMood(made, first.id)).toBe(0);
+  expect(made.talk!.roles!.at(-1)).not.toHaveProperty('previousPromise');
+  for (const [returning, control] of [[made, skipped], [settle(made), settle(skipped)]] as const) {
+    expect(facts(returning)).toEqual({ ...facts(control), unfinishedSeason: '2029-30' });
+    expect(returning.talk!.memory).toEqual(control.talk!.memory);
+    expect(roleMood(returning, first.id)).toBe(roleMood(control, first.id));
+  }
+}, 30_000);
+
+it('keeps an earlier completed promise distinct from last spring’s unfinished one', () => {
+  const made = offerWith(first, interrupted());
+  expect(facts(made)).toEqual({ ...facts(offered), unfinishedSeason: '2029-30' });
+  expect(facts(play(made, 10, 0))).toEqual({ ...facts(finished), unfinishedSeason: '2029-30' });
+}, 30_000);
+
+it('omits the unfinished season when the player, timing or available games cannot be established', () => {
+  const spring = interrupted();
+  for (const roles of [
+    [spring, spring], [{ ...spring, team: 'SEA' }], [{ ...spring, name: 'Someone else' }], [{ ...spring, id: 'p2027-999' }],
+    [{ ...spring, season: '2028-29', date: '2029-03-21', settled: '2029-04-14' }], [{ ...spring, season: '2029-31' }],
+    [{ ...spring, date: '2030-02-30' }], [{ ...spring, settled: '2030-04-31' }], [{ ...spring, settled: undefined }],
+    [{ ...spring, settled: '2030-03-20' }], [{ ...spring, settled: '2030-07-01' }], [{ ...spring, outcome: 'traded' }],
+    [{ ...spring, played: 10 }], [{ ...spring, played: 4 }], [{ ...spring, played: 7.5 }], [{ ...spring, dressed: 6 }],
+    [{ ...spring, games: [...spring.games.slice(1), spring.games[1]!] }],
+  ] satisfies RolePromise[][]) {
+    expect(facts(offerWith(...roles)), JSON.stringify(roles)).not.toHaveProperty('unfinishedSeason');
+  }
 });
 
 it('withholds the old numbers for ambiguous, stale, incomplete or contradictory records', () => {
