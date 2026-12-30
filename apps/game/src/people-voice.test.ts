@@ -210,3 +210,85 @@ it('does not wait again on a stalled writer when reopening the same private thre
   expect(await again).toEqual(await first);
   expect(sample).toHaveBeenCalledTimes(1);
 }, 60_000);
+
+it('gives a second prospect a fresh take without passing him the first interview or recording twice', async () => {
+  const st = newLeague(FILE, 'NYI', 7, { growth: true, prospects: PROS, talk: true });
+  const [a, b, c] = st.prospects!.filter(p => !p.club && !isRealProspect(p) && p.position === 'G');
+  const game = new Client({ file: FILE, prospects: PROS });
+  await game.load(saveToJson(st));
+  const question = (p: typeof a) => game.interview(p!.id, interviewView(st, p!).choices[0]!.key);
+  const recycled = 'I want to get across the crease earlier.';
+  const first = recycled + ' My right skate catches sometimes.';
+  const fresh = 'I’d rather cut down the angle before the pass.';
+  const sample = host(first, 'YES', recycled, 'YES', fresh, 'YES', recycled, 'YES', recycled, 'YES');
+  await question(a);
+  expect((await question(b)).interview?.turns.map(t => t.reply)).toEqual([fresh]);
+  const fallback = (await question(c)).interview!.turns;
+  expect(fallback).toHaveLength(1);
+  expect(fallback[0]!.reply).not.toContain(recycled);
+  expect(sample).toHaveBeenCalledTimes(10);
+  const rewrite = sample.mock.calls[4]![0];
+  expect(rewrite).toMatch(/^Take a fresh approach/);
+  expect(rewrite.endsWith(sample.mock.calls[2]![0])).toBe(true);
+  expect(rewrite).not.toContain(a!.name);
+  expect(rewrite).not.toContain(recycled);
+  expect(JSON.stringify(sample.mock.calls.slice(2))).not.toContain('My right skate');
+  const saved = loadFromJson(await game.get({ kind: 'save' }));
+  expect(saved.talk!.interviews!.map(r => r.turns.length)).toEqual([1, 1, 1]);
+}, 60_000);
+
+it('checks a fresh coach answer against the original refusal and shares the deadline across attempts', async () => {
+  const game = new Client({ file: FILE, prospects: PROS });
+  const st = exchange();
+  const coach = st.talk!.messages.find(m => m.who === 'coach:NYI')!;
+  const thread = () => game.get({ kind: 'talkThread', who: coach.who });
+  const saved = saveToJson(st);
+  await game.load(saved);
+  const sample = host(coach.text, 'YES', 'Yes, put him in.', 'YES');
+  expect((await thread()).lines.at(-1)!.text).toBe(coach.text);
+  expect(sample).toHaveBeenCalledTimes(3);
+  expect(sample.mock.calls[2]![0]).toMatch(/^Take a fresh approach/);
+  expect(loadFromJson(await game.get({ kind: 'save' })).talk).toEqual(st.talk);
+
+  await game.load(saved);
+  vi.useFakeTimers();
+  const slow = host(coach.text, 'YES');
+  slow.mockImplementationOnce(() => new Promise(resolve => {
+    setTimeout(() => resolve({ text: coach.text, truncated: false }), 12_000);
+  }));
+  slow.mockResolvedValueOnce({ text: 'YES', truncated: false });
+  slow.mockImplementationOnce(() => new Promise(() => {}));
+  const first = thread();
+  await vi.advanceTimersByTimeAsync(15_100);
+  expect((await first).lines.at(-1)!.text).toBe(coach.text);
+  const again = thread();
+  await vi.advanceTimersByTimeAsync(100);
+  expect(await again).toEqual(await first);
+  expect(slow).toHaveBeenCalledTimes(3);
+  expect(vi.getTimerCount()).toBe(0);
+}, 60_000);
+
+it('lets quick sim move on while a rewrite is pending and never dates a fallback to the new day', async () => {
+  const game = new Client({ file: FILE, prospects: PROS });
+  const st = newLeague(FILE, 'NYI', 7, { growth: true, prospects: PROS, talk: true });
+  const p = st.prospects!.find(q => !q.club && !isRealProspect(q) && q.position === 'G')!;
+  await game.load(saveToJson(st));
+  const { key } = interviewView(st, p).choices[0]!;
+  const opening = await game.interview(p.id, key);
+  const previous = opening.interview!.turns[0]!;
+  let answer!: (value: { text: string; truncated: boolean }) => void;
+  let started!: () => void;
+  const waiting = new Promise<void>(resolve => { started = resolve; });
+  const sample = host();
+  sample.mockResolvedValueOnce({ text: previous.reply, truncated: false });
+  sample.mockImplementationOnce(() => new Promise(resolve => { answer = resolve; started(); }));
+  const turn = expect(game.interview(p.id, key + '.next')).rejects.toThrow('Question no longer available');
+  await waiting;
+  await game.sim('day');
+  answer({ text: '', truncated: true });
+  await turn;
+  expect(sample).toHaveBeenCalledTimes(2);
+  const saved = loadFromJson(await game.get({ kind: 'save' }));
+  expect(saved.day).toBeGreaterThan(st.day);
+  expect(saved.talk!.interviews![0]!.turns).toEqual([previous]);
+}, 60_000);

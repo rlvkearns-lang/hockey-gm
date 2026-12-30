@@ -194,3 +194,49 @@ it('does not swap the line’s attempts or turn the reserve’s giveaways into s
     expect(await withVoiceTime(s => speak(c, s))).toBe(right);
   }
 });
+
+it('keeps unrelated private conversations out of an inbox preview until that thread opens', () => {
+  const older = line(initial, { who: coach, prospect: { id: 'p2027-7', name: 'Other Rookie' },
+    voice: { ...request, facts: { ...request.facts, player: 'Other Rookie' } } });
+  const decision = line(older, { who: coach, voice: request });
+  const st = line(decision, { who: coach, voice: { event: 'coachOverride',
+    facts: { player: prospect.name, incumbent: 'Test Veteran' }, intent: 'Disagree with the change' } });
+  const previous = older.talk!.messages.at(-1)!.id;
+  const first = decision.talk!.messages.at(-1)!.id;
+  const last = st.talk!.messages.at(-1)!.id;
+  expect(privateLines(st, coach)[0]!.msg).toBe(previous);
+  expect(privateLines(st).map(l => l.msg)).toEqual([first]);
+  const preview = privateLines(st, undefined, [first]);
+  expect(preview.map(l => l.msg)).toEqual([last]);
+  expect(JSON.stringify(preview)).not.toContain('Other Rookie');
+  expect(privateLines(st, undefined, [first, last])).toEqual([]);
+  expect(privateLines(ask(st, 'Let me think.', coach))).toEqual([]);
+});
+
+it('defers an unread promise when the inbox previews film with that player', () => {
+  const earlier = line(initial);
+  const st = line(earlier, { voice: { event: 'filmReview',
+    facts: { speaker: 'rookie', rookie: prospect.name, veteran: 'Teammate' }, intent: 'Discuss film' } });
+  expect(privateLines(st)[0]!.context.event).toBe('filmReview');
+  expect(privateLines(st, who)[0]!.context.event).toBe('promise-made');
+  expect(privateLines(st)[0]!.context.history).toEqual([]);
+});
+
+it('rewrites private direction without censoring the hockey read itself', async () => {
+  const promise = privateLines(line(initial, { voice: {
+    event: 'promise-broken', facts: { promised: 6, dressed: 3, games: 10 },
+    intent: 'Angry about losing the opportunity. The lost chance to establish his place',
+  } }), who)[0]!.context;
+  const outputs = ['I’m angry about losing the opportunity. What changed?', 'Why did you stop at three?', 'YES',
+    'I’m careful with an unfamiliar GM and may need a moment to reset.', 'I’m working on shooting in stride so the goalie can’t get set.', 'YES'];
+  const sample = vi.fn(async (_input: string) => ({ text: outputs.shift()!, truncated: false }));
+  vi.stubGlobal('claude', { use: async () => sample });
+  expect(await withVoiceTime(s => speak(promise, s))).toBe('Why did you stop at three?');
+  expect(await withVoiceTime(s => speak({
+    speaker: { name: 'Pat Bell', team: 'Regina', league: 'WHL', position: 'C', shoots: 'left' },
+    disposition: { inConversation: 'careful with an unfamiliar GM', underPressure: 'may need a moment to reset', priority: 'earning a bigger assignment' },
+    approach: 'shooting in stride', games: [], subject: 'his shot selection', history: [], followUp: false,
+    question: 'What are you working on?',
+  }, s))).toBe('I’m working on shooting in stride so the goalie can’t get set.');
+  expect(sample).toHaveBeenCalledTimes(6);
+});

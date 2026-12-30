@@ -240,7 +240,7 @@ function topics(st: LeagueState, p: Prospect, played: number): Record<Focus, Top
           ['I can start skating backward before he’s even got the puck.', 'I’m giving guys too much room to cross over.',
             'I have to trust my partner if they chip it.', 'I’d work on matching his speed through the middle.',
             'I need to get my stick out of my feet sooner.']),
-        next: vary(ask(`He’s got speed down your ${side}. Where do you close?`,
+        next: vary(ask(`Their winger’s flying down your ${side}. Where do you close?`,
           blunt ? 'I want him chipping it by the red line. If I have to turn, at least I know which side he’s going.' :
             'Depends how close my partner is. I’d hate to step up at the red and give up the middle.'),
           [blunt ? 'At centre if I can.' : 'I’d have to see who’s back with me.', 'I’d line him up at the red.', 'By our blue line.',
@@ -288,7 +288,7 @@ function topics(st: LeagueState, p: Prospect, played: number): Record<Focus, Top
             'I need to see where the other guy’s stick is before I make that pass.', 'I’ll try to lift it just high enough to clear a stick.',
             'I have to get the puck out in front of my feet to make that play.', 'I’d try it on my forehand. Backhand, probably not.',
             'I’m looking for the heel of his stick. Harder to tip it away from him there.']),
-        next: vary(ask('Both sticks in the lane. What do you do then?',
+        next: vary(ask('You’ve got a guy open across the slot and two sticks in the way. What do you do?',
           defender ? 'Back down the wall. If that pass gets picked off, nobody’s behind me.' :
             `I’d shoot low off the ${other} pad. Still a way to get him the puck.`),
           [self.ego > 0 ? 'I’d hang on to it.' : 'I’m looking for help.', 'Pull it back in.', 'Take a couple of steps up the wall.',
@@ -335,7 +335,7 @@ function topics(st: LeagueState, p: Prospect, played: number): Record<Focus, Top
           'I’d start with a shorter backswing.', 'I want to keep my head up all the way through the shot.',
           'I’m curious what happens if I choke up on my stick.', 'I’d try a snap shot even if I had room to wind up.',
           'I’d have someone come at me with a stick in the lane.']),
-      next: vary(ask(uncertain ? `Forget ${night}. What’s a shot you turn down?` : 'What gets you to pass it up?',
+      next: vary(ask(uncertain ? `Forget ${night}. What’s a shot you turn down?` : 'What makes you pass up a shot?',
         defender ? 'A winger right in my lane. I’ll fake it and slide it down to the hash marks.' :
           `If I’ve got a guy coming in late on the ${side}, I like leaving it for him and going straight at the goalie.`),
         [defender ? 'A forward flying at me from the wall.' : 'If I’m right out by the boards.', 'If it’s rolling on me.',
@@ -548,7 +548,7 @@ function topics(st: LeagueState, p: Prospect, played: number): Record<Focus, Top
             'I’d start with the shifts after a kill.', 'I’d watch my last few shifts back.', 'I’d want to know what the coach liked that night.'],
           [`I’ve still got to ${job} when I’m tired.`, 'I can’t get caught at the end of a long one.', 'I want to be the first guy back every time.',
             'I have to be in position when we lose it.', 'I don’t want my legs gone halfway through the third.']),
-        next: vary(ask('Who would notice first if you’re late?',
+        next: vary(ask('Who notices first if you’re late getting back?',
           defender ? 'Our goalie. He can’t tie up a stick and stop the shot at the same time.'
             : 'Our D. They’re looking for me to take that extra guy.'),
           [defender ? 'My partner.' : 'The guy back there on his own.', 'Our goalie.', 'The guys on the bench.', 'Whoever’s on the far side.',
@@ -616,7 +616,7 @@ function topics(st: LeagueState, p: Prospect, played: number): Record<Focus, Top
             'I’d try to put it a bit in front of him.', 'I’d look over my shoulder while it’s coming around.',
             'I’d like to know before I even touch it if he’s got a guy on him.', 'I need my feet pointed up ice before I make that pass.',
             'I want it flat so he can play it right back to me.']),
-        next: vary(ask(off ? 'Your centre’s covered. Still try it?' : 'Their D steps down on him. Now what?', pressure),
+        next: vary(ask(off ? 'Your centre’s covered. Where do you go?' : 'Their D pinches on your winger. Now what?', pressure),
           [carry ? 'I’d pull it off the wall.' : 'I’d turn back.', 'That pass is out.', 'I’m hanging on to it.', 'I’d take the hit first.',
             'I’d get my back to the boards.', 'I’d let them come to me.'],
           ['I’d try the other side behind our net.', 'I’d look for my partner.', 'I want the far winger coming across.',
@@ -846,7 +846,9 @@ export function interviewVoice(st: LeagueState, id: string, key: string): Interv
 
 // The live writer is untrusted. Even when a model's wording is accepted,
 // it cannot change the recorded question, subject, scout check or outcome.
-function freshReply(st: LeagueState, text: string): string | undefined {
+// An otherwise valid repeat (null) can be rewritten. Malformed text
+// (undefined) goes straight to the same written fallback.
+function freshReply(st: LeagueState, text: string): string | null | undefined {
   if (typeof text !== 'string' || text.length > SAID_MAX || /[<>\u0000-\u0008\u000e-\u001f]/.test(text)) return;
   const reply = clean(text);
   if (!/\p{L}/u.test(reply)) return;
@@ -854,10 +856,16 @@ function freshReply(st: LeagueState, text: string): string | undefined {
   for (const record of st.talk?.interviews ?? []) {
     if (record.team !== st.userClub) continue;
     for (const previous of record.turns) {
-      if (repeats(previous.reply)) return;
+      if (repeats(previous.reply)) return null;
     }
   }
   return reply;
+}
+
+/** Check locally so a rewrite never needs another prospect's words. */
+export function isRepeatedInterviewReply(st: LeagueState, id: string, key: string, k: string, text: string): boolean {
+  const voice = interviewVoice(st, id, key);
+  return voice !== undefined && voice.k === k && freshReply(st, text) === null;
 }
 
 /** Offline and older clients can still choose a written alternative. */

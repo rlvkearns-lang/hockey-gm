@@ -11,6 +11,8 @@ import type { CompsFile } from '@hockey/data';
 import { rememberPublicPicks } from './social';
 import { holdDay } from './today';
 import { privateLines } from './people-voice';
+import { isRepeatedInterviewReply } from '@hockey/league/src/interviews';
+import { isRepeatedRoleReply } from '@hockey/league/src/talk';
 import { interviewVoice, reviewFilm, askFilm, askCoach, promiseRole, checkInterview, interviewOptions, interviewTurn, lotteryShown, answerOfferTalk, askTalk, bestOffersFor, enableTrades, gmId, movingTalk, offersNow, proposeTalk, setBlock, threadOf, draftVoices, isThinLine, answerLetter, askScoutAbout, keepAi, markRead, withTalk, keepSaid, saidFor, advanceMarket, talkResign, bid, buyOut, cancelSend, closeSeason, enableMarket, marketProblems, marketSim, offerResign, setAutoContracts, setQualify, signFreeAgent, withdrawBid, draftPick, sendScout, setSendFocus, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setAutoScout, setDraftAuto, simUntil, nextGameDay, startNextSeason, type GameSlot, type CareersFile, type PicksFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
 import { simulateQuick, type GameSimulator } from '@hockey/sim';
 import type { TalkAiReply, TalkReply, SaidAiReply, AutoScoutReply, DraftReply, FromWorker, MarketReply, Request, ScratchReply, SendScoutReply, SimReply, StarReply, ToWorker, TradeReply, ViewRequest } from './protocol';
@@ -222,6 +224,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       }
       case 'privateLines': return privateLines(need(), msg.who, msg.skip);
       case 'interviewVoice': return interviewVoice(need(), msg.prospect, msg.key);
+      case 'interviewRepeat': return isRepeatedInterviewReply(need(), msg.prospect, msg.key, msg.k, msg.text);
       case 'interviewOptions': return interviewOptions(need(), msg.prospect, msg.key);
       case 'interview': {
         const st = need();
@@ -284,6 +287,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
         const held = need();
         state = keepAi(held, msg.msg, msg.k, msg.text);
         const reply: TalkAiReply = { kept: state !== held };
+        if (!reply.kept && isRepeatedRoleReply(held, msg.msg, msg.k, msg.text)) reply.repeated = true;
         return reply;
       }
       case 'talkAnswer': case 'talkAsk': {
