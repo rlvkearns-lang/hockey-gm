@@ -3,7 +3,7 @@
  * scoring, the league leaders and last night's finals.
  */
 import { mayAsk, sampleOf, setRefused } from '../ai-voice';
-import { addDays, dateLong, dayHead, ord, initialName, monthDay } from '../format';
+import { addDays, dateLong, dateShort, dayHead, ord, initialName, isDraftNews, monthDay } from '../format';
 import { writeHeadline } from '../headline';
 import type { HomeView, Leader, ScorerRow, Story } from '../protocol';
 import { autosave } from '../store';
@@ -83,7 +83,8 @@ function weekStrip(app: App, v: HomeView, me: string): HTMLElement {
 function summerStrip(v: HomeView): HTMLElement {
   const steps: [string, string, string][] = [['lottery', 'Lottery', '#/lottery'], ['draft', 'Draft', '#/draft'], ...(v.summary.market ? [['resign', 'Re-signing', '#/contracts'], ['fa', 'Free agency', '#/free-agents']] as [string, string, string][] : []), ['ready', v.summary.nextSeason ?? 'Season', '#/home']];
   const at = steps.findIndex(([k]) => k === v.summary.summer);
-  return h('ol', { class: 'summer-strip' }, ...steps.map(([k, label, href], i) => h('li', { class: i < at ? 'done' : i === at ? 'now' : null },
+  // The year just played, with its awards and who came and went, is where the summer starts.
+  return h('ol', { class: 'summer-strip' }, h('li', { class: 'review' }, h('a', { href: '#/offseason' }, v.summary.season)), ...steps.map(([k, label, href], i) => h('li', { class: i < at ? 'done' : i === at ? 'now' : null },
     i === at && k !== 'ready' ? h('a', { href, 'aria-current': 'step' }, label) : h('span', null, label))));
 }
 
@@ -149,7 +150,7 @@ function nextGame(v: HomeView): HTMLElement | null {
   return h('section', { class: 'box next-game', 'aria-label': 'Next game' },
     h('a', { class: 'ng-teams', href: `#/schedule/${m.game.date}`, 'aria-label': `${clubName(m.game.away)} ${m.awayRecord} at ${clubName(m.game.home)} ${m.homeRecord}, ${dateLong(m.game.date)}` },
       side(m.game.away, m.awayRecord),
-      h('span', { class: 'ng-when' }, h('strong', null, m.game.date === v.summary.date ? 'Tonight' : dayHead(m.game.date)), h('span', null, m.game.label ?? `at ${shortName(m.game.home)}`)),
+      h('span', { class: 'ng-when' }, h('strong', null, m.game.date === v.summary.date ? 'Tonight' : dateShort(m.game.date)), h('span', null, m.game.label ?? `at ${shortName(m.game.home)}`)),
       side(m.game.home, m.homeRecord)),
     h('div', { class: 'ng-foot' },
       form.length ? h('span', { class: 'ng-form' }, h('span', null, 'Last five'), ...form) : null,
@@ -168,7 +169,7 @@ function news(v: HomeView): HTMLElement {
     v.news.length === 0 ? h('p', { class: 'empty' }, 'Nothing yet') : h('ul', { class: 'news' }, ...v.news.map((n) => h('li', { class: `news-${n.kind}` },
       h('span', { class: 'when' }, monthDay(n.date)),
       h('span', { class: 'news-text' }, ...newsText(n)),
-      h('span', { class: 'kind' }, KIND[n.kind] ?? n.kind[0]!.toUpperCase() + n.kind.slice(1))))));
+      h('span', { class: 'kind' }, isDraftNews(n.kind, n.text) ? 'Draft' : KIND[n.kind] ?? n.kind[0]!.toUpperCase() + n.kind.slice(1))))));
 }
 
 /** A heading that is a link: the Stats page set up for what the heading says (the href is the real route, so middle-click works). */
@@ -226,8 +227,7 @@ function scoring(v: HomeView, me: string): HTMLElement {
     recent.setAttribute('aria-hidden', String(scoringMode !== 'last5'));
   };
   draw();
-  const title = po ? `${shortName(me, true)} playoff scoring`
-    : h('span', null, shortName(me), h('span', { class: 'sr-only' }, ' scoring'));
+  const title = `${shortName(me, true)} ${po ? 'playoff ' : ''}scoring`;
   return h('section', { class: 'panel' },
     h('div', { class: 'panel-head' }, statsHead(title, { who: 'skaters', club: me, sort: 'p' }, po), h('div', { class: 'seg', role: 'group', 'aria-label': 'Games counted' }, ...buttons.map(([, b]) => b))),
     h('div', { class: 'scoring-views' }, season, recent),

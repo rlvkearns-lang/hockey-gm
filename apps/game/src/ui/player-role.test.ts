@@ -67,12 +67,12 @@ it('sends a promise only on request, then follows the same progress and private 
   expect(screen.querySelector('h1 a')?.getAttribute('href')).toBe('#/player/' + id);
   expect(screen.querySelector('.tl-them .tl-text')?.textContent).toBe(thread.lines[1]!.text);
   expect(screen.querySelector('.tl-choices,.tl-meta')).toBeNull();
-  const choose = (filter: string) => [...screen.querySelectorAll<HTMLButtonElement>('.talk-filters button')].find(b => b.textContent === filter)!.click();
+  const choose = (filter: string) => [...screen.querySelectorAll<HTMLButtonElement>('.in-filters button')].find(b => b.textContent === filter)!.click();
   const visible = () => [...screen.querySelectorAll<HTMLElement>('li:not([hidden]) .in-row')].map(a => a.dataset.who);
-  choose('Scouts');
+  choose('Trades');
   expect(visible()).not.toContain(who);
-  choose('Players');
-  expect(visible()).toEqual([who]);
+  choose('People');
+  expect(visible()).toContain(who);
   const profile = await page(playerPage, app, [id, 'notes']);
   expect(profile.querySelector('[data-panel="notes"] button')).toBeNull();
   const progress = (el: HTMLElement) => el.querySelector(`a[href="${href}"]`)?.textContent;

@@ -9,18 +9,17 @@ import { market } from './market-rig';
 const sel = <T extends Element = HTMLElement>(root: ParentNode, q: string) => root.querySelector(q) as T;
 
 describe('the menu', () => {
-  it('Contracts follows Roster in TEAM; Free agents follows Draft in LEAGUE', () => {
+  it('Contracts follows Roster in TEAM; Trades, Free agents and the Draft are the MOVES', () => {
     const team = NAV.filter((n) => n.group === 'TEAM').map((n) => n.route);
-    expect(team.slice(0, 2)).toEqual(['roster', 'contracts']);
-    const league = NAV.filter((n) => n.group === 'LEAGUE').map((n) => n.route);
-    expect(league[league.indexOf('draft') + 1]).toBe('free-agents');
+    expect(team.slice(0, 3)).toEqual(['lines', 'roster', 'contracts']);
+    expect(NAV.filter((n) => n.group === 'MOVES').map((n) => n.route)).toEqual(['trades', 'free-agents', 'draft']);
     expect(NAV.find((n) => n.route === 'contracts')!.label).toBe('Contracts');
     expect(NAV.find((n) => n.route === 'free-agents')!.label).toBe('Free agents');
   });
 });
 
 describe('the top bar through the summer', () => {
-  const bar = (s: Summary, route = 'home') => { const b = topBar(() => {}, () => {}); b.update(s, route); return b.el.querySelector('.sim')!; };
+  const bar = (s: Summary, route = 'home') => { const b = topBar(() => {}, () => {}); b.update(s, route); return b.el.querySelector('.quick-play')!; };
   it('Re-signing, then Free agency · Day n, then Start; the first problem when the team is not legal', () => {
     const r = market('resign');
     let s = r.sum();

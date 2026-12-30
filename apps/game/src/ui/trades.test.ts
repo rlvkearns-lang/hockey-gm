@@ -1044,17 +1044,17 @@ describe('looks and marks', () => {
     expect(tt).not.toMatch(/\b\d{6,}\b/);
   });
 
-  it('the nav has Trades after Lineup and the bottom bar has it', () => {
+  it('the nav has Trades first of the MOVES and the bottom bar has it', () => {
     const i = NAV.findIndex((n) => n.route === 'trades');
-    expect(NAV[i]).toMatchObject({ label: 'Trades', group: null });
-    expect(NAV[i - 1]!.route).toBe('lines');
-    expect(TABS.map((t) => t.label)).toEqual(['Home', 'Calendar', 'Lineup', 'Trades', 'Menu']);
+    expect(NAV[i]).toMatchObject({ label: 'Trades', group: 'MOVES' });
+    expect(NAV[i - 1]!.group).not.toBe('MOVES');
+    expect(TABS.map((t) => t.label)).toEqual(['Home', 'Inbox', 'Lineup', 'Trades', 'Menu']);
     const o = open('start');
     const bar = topBar(() => {}, () => {});
     bar.update(o.app.summary, 'trades');
-    expect([...bar.bbar.querySelectorAll('a')].map((a) => [text(a), a.getAttribute('href')])).toEqual([['Home', '#/home'], ['Calendar', '#/schedule'], ['Lineup', '#/lines'], ['Trades', '#/trades'], ['Menu', '#/menu']]);
+    expect([...bar.bbar.querySelectorAll('a')].map((a) => [text(a), a.getAttribute('href')])).toEqual([['Home', '#/home'], ['Inbox', '#/inbox'], ['Lineup', '#/lines'], ['Trades', '#/trades'], ['Menu', '#/menu']]);
     expect([...bar.bbar.querySelectorAll('[aria-current="page"]')].map(text)).toEqual(['Trades']);
-    expect([...bar.rail.querySelectorAll('a.rail-top')].map(text)).toEqual(['Home', 'Calendar', 'Lineup', 'Trades']);
+    expect([...bar.rail.querySelectorAll('a.rail-top')].map(text)).toEqual(['Home', 'Inbox', 'Calendar']);
   });
 
   it('the deadline shows in the top bar while the window is open in the season', () => {
@@ -1063,14 +1063,12 @@ describe('looks and marks', () => {
     expect(s.trade!.deadline).toMatch(/^[A-Z][a-z]{2} \d+$/);
     const bar = topBar(() => {}, () => {});
     bar.update(s, 'home');
-    const el = bar.rail.querySelector('.bar-deadline') as HTMLElement;
-    expect(el.hidden).toBe(false);
+    const el = bar.el.querySelector('.bar-deadline') as HTMLElement;
     expect(text(el)).toBe(`Deadline ${s.trade!.deadline} · ${s.trade!.daysLeft} days`);
     // Past the deadline the mark is gone.
     const c = open('closed');
     bar.update(c.app.summary, 'home');
-    expect((bar.rail.querySelector('.bar-deadline') as HTMLElement).hidden).toBe(true);
-    expect(text(bar.rail.querySelector('.bar-deadline')!)).toBe('');
+    expect(bar.el.querySelector('.bar-deadline')).toBeNull();
   });
 });
 

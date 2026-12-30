@@ -1,38 +1,20 @@
 /**
- * The top bar's two tickers. The calendar ticker: the team's next seven days in one row (or OFF-SEASON / the round being
- * played when there are no days). The social ticker: a thin band, one post at a time (one dot each, at most eight), stepping
- * every eight seconds, sliding from one to the next, unless the pointer or focus is on it. Each can be hidden to a small chip; which are hidden is remembered (`hockey-gm.tickers`).
+ * The posts on Home: a thin band, one post at a time (one dot each, at most eight), stepping every eight seconds, sliding from one to the next, unless the
+ * pointer or focus is on it.
  */
 import type { Summary, TickersView } from '../protocol';
 import { h } from './dom';
-import { logoMark } from './logos';
 
-const KEY = 'hockey-gm.tickers';
 const STEP_MS = 8000;
 const SLIDE_MS = 350;
 /** The most posts (and dots) the band has. */
 const MAX_POSTS = 8;
-type Which = 'calendar' | 'social';
 
-function loadHidden(): Set<Which> {
-  try {
-    const v: unknown = JSON.parse(localStorage.getItem(KEY) ?? '[]');
-    return new Set(Array.isArray(v) ? v.filter((x): x is Which => x === 'calendar' || x === 'social') : []);
-  } catch { return new Set(); }
-}
-function saveHidden(s: Set<Which>): void {
-  try { localStorage.setItem(KEY, JSON.stringify([...s])); } catch { /* storage blocked: the choice lasts for this visit */ }
-}
 const reduced = (): boolean => {
   try { return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
 };
 
 export type Tickers = {
-  /** The calendar row, for the bar's main row. */
-  cal: HTMLElement;
-  /** Restore controls follow the social band so they never displace navigation. */
-  chips: HTMLElement;
-  /** The social band, under the main row. */
   band: HTMLElement;
   moveBand(host: HTMLElement): void;
   setSummary(s: Summary | null): void;
@@ -42,7 +24,6 @@ export type Tickers = {
 };
 
 export function tickers(): Tickers {
-  const hidden = loadHidden();
   let summary: Summary | null = null;
   let view: TickersView | null = null;
   let idx = 0;
@@ -54,12 +35,6 @@ export function tickers(): Tickers {
   /** When the last touch began: a tap makes the browser send a mouseenter that is not a pointer resting on the band. */
   let touchAt = -Infinity;
 
-  const label = h('span', { class: 'tkr-label' });
-  const days = h('div', { class: 'tkr-days', role: 'group', 'aria-label': 'Next seven days' });
-  const calMin = h('button', { type: 'button', class: 'tkr-min', 'aria-label': 'Hide calendar ticker', 'aria-expanded': 'true', onclick: (e: Event) => toggle('calendar', true, e) }, '–');
-  const cal = h('div', { class: 'tkr-cal', hidden: true }, days, label, calMin);
-  const chips = h('div', { class: 'tkr-chips' });
-
   /** One post's element: the handle, then the text. */
   const makePost = (i: number): HTMLElement => {
     const p = posts()[i];
@@ -69,8 +44,7 @@ export function tickers(): Tickers {
   const stage = h('div', { class: 'tkr-stage' }, post);
   const dots = h('div', { class: 'tkr-dots', role: 'group', 'aria-label': 'Social posts' });
   const band = h('div', { class: 'tkr-social', role: 'region', 'aria-label': 'Social ticker', hidden: true },
-    stage, dots,
-    h('button', { type: 'button', class: 'tkr-min', 'aria-label': 'Hide social ticker', 'aria-expanded': 'true', onclick: (e: Event) => toggle('social', true, e) }, '–'));
+    stage, dots);
   band.addEventListener('mouseenter', (e) => { hover = e.timeStamp - touchAt > 1000; });
   band.addEventListener('mouseleave', () => { hover = false; });
   band.addEventListener('mousedown', () => { pointer = true; });
@@ -154,80 +128,27 @@ export function tickers(): Tickers {
   function schedule(): void {
     window.clearTimeout(stepTimer);
     stepTimer = window.setTimeout(() => {
-      if (hover || focused || hidden.has('social') || band.hidden || posts().length < 2 || reduced()) { schedule(); return; }
+      if (hover || focused || band.hidden || posts().length < 2 || reduced()) { schedule(); return; }
       move(1);
     }, STEP_MS);
   }
   schedule();
 
-  function toggle(which: Which, hide: boolean, e: Event): void {
-    // detail 0: the key pressed the button; otherwise a pointer did.
-    pointer = (e as MouseEvent).detail > 0;
-    // The band may vanish under the pointer without a mouseleave.
-    hover = false;
-    if (hide) hidden.add(which); else hidden.delete(which);
-    saveHidden(hidden);
-    render();
-    const target = hide
-      ? chips.querySelector<HTMLElement>(`button[data-show="${which}"]`)
-      : (which === 'calendar' ? cal : band).querySelector<HTMLElement>('.tkr-min');
-    try { target?.focus(); } catch { /* ignore */ }
-  }
-
-  /** No days to show: the summer, the end of the season, or a team that is out of the playoffs. */
-  const noDays = (s: Summary): boolean => s.phase === 'offseason' || s.phase === 'done' || (s.phase === 'playoffs' && (!s.userAlive || (view !== null && view.days.every((d) => d.game === null))));
-
-  function drawDays(s: Summary): void {
-    if (noDays(s)) {
-      days.replaceChildren();
-      days.hidden = true;
-      label.hidden = false;
-      label.textContent = s.phase === 'playoffs' ? `ROUND ${s.round ?? ''}`.trim() : 'OFF-SEASON';
-      return;
-    }
-    label.hidden = true;
-    days.hidden = false;
-    days.replaceChildren(...(view?.days ?? []).map((d) => {
-      const g = d.game;
-      const head = h('span', { class: 'tkr-dl' }, d.today ? 'TODAY' : d.label);
-      const inside = g === null
-        ? [head, ' ', h('span', { class: 'tkr-none' }, '—')]
-        : [head, ' ', h('span', { class: 'tkr-opp' }, logoMark(g.opp), g.home ? h('b', null, `vs ${g.opp}`) : `at ${g.opp}`),
-          g.result !== undefined ? ' ' : null, g.result !== undefined ? h('span', { class: 'tkr-res' }, g.result) : null];
-      const cls = `tkr-day${d.today ? ' tkr-today' : ''}${g === null ? ' tkr-idle' : ''}`;
-      return g === null ? h('span', { class: cls }, ...inside) : h('a', { class: cls, href: `#/schedule/${d.date}` }, ...inside);
-    }));
-  }
-
   function render(): void {
-    const s = summary;
-    const shown = s !== null;
-    const calShown = s !== null && !hidden.has('calendar') && (view !== null || noDays(s));
-    const socialHas = shown && posts().length > 0;
-    const socialShown = socialHas && !hidden.has('social');
-    cal.hidden = !calShown;
-    if (calShown && s !== null) drawDays(s); else days.replaceChildren();
+    const socialShown = summary !== null && posts().length > 0;
     band.hidden = !socialShown;
     if (socialShown) { showPost(); drawDots(); } else { endSlide(); post.querySelector('.tkr-handle')!.textContent = ''; post.querySelector('.tkr-text')!.textContent = ''; dots.replaceChildren(); hover = false; }
-    const want: HTMLElement[] = [];
-    if (shown && hidden.has('calendar')) want.push(chip('calendar', 'CALENDAR +', 'Show calendar ticker'));
-    if (socialHas && hidden.has('social')) want.push(chip('social', 'SOCIAL +', 'Show social ticker'));
-    chips.replaceChildren(...want);
-    chips.hidden = want.length === 0;
-  }
-  function chip(which: Which, textContent: string, aria: string): HTMLElement {
-    return h('button', { type: 'button', class: 'tkr-chip', 'data-show': which, 'aria-label': aria, onclick: (e: Event) => toggle(which, false, e) }, textContent);
   }
 
   render();
   return {
-    cal, chips, band,
+    band,
     moveBand(host) {
       if (band.parentElement === host) return;
       endSlide();
       // Detaching a page can skip mouseleave and focusout.
       hover = focused = false;
-      host.append(band, chips);
+      host.append(band);
     },
     setSummary(s) {
       // Another game (new game, a load) or an earlier day: nothing of the old one stays on show.

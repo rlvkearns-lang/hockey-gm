@@ -15,7 +15,7 @@ async function thread(who: string, lines: TalkLine[]) {
   document.body.append(root);
   const client = {
     get: vi.fn(async ({ kind }: { kind: string }) => kind === 'talkThread'
-      ? { who, name: 'Sam Hall', job: 'Head scout', lines } : { threads: [] }),
+      ? { who, name: 'Sam Hall', job: 'Head scout', lines } : { items: [], unread: 0 }),
     talkRead: vi.fn(async () => ({ summary: null })),
     talkAsk: vi.fn(), talkAnswer: vi.fn(),
   };

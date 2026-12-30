@@ -18,6 +18,8 @@ html {overflow-y:scroll;scrollbar-gutter:auto}
 .topbar {position:sticky;top:0;z-index:20;background:var(--team);color:var(--team-ink,#fff)}
 .topbar .bar {display:flex;align-items:center;gap:14px;min-height:var(--bar);padding:8px var(--pad);max-width:none;border:0}
 .tb-crest {display:grid;place-items:center;width:58px;height:44px;flex:none}
+.page-new label[for=injuries] {display:inline-flex;align-items:center;gap:8px;min-height:44px;margin-top:14px}
+.tb-crest:empty,.page-new .nav-settings-link {display:none}
 .tb-crest .logo {width:58px;height:44px;object-fit:contain;filter:drop-shadow(0 0 1px rgba(255,255,255,.55))}
 .tb-where {min-width:0;flex:1}
 .tb-page {display:block;font:700 24px/1.1 var(--news);letter-spacing:-.01em;color:inherit}
@@ -168,6 +170,7 @@ table.tidy {width:100%;border-collapse:collapse;font-size:15px}
 .summer-strip li > * {display:grid;place-items:center;min-height:54px;padding:4px 8px}
 .summer-strip .now {background:var(--team);color:var(--team-ink,#fff)}
 .summer-strip .now a {color:inherit}
+.summer-strip .review a {color:var(--text);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--dim)}
 .summer-strip .done {color:var(--dim);text-decoration:line-through;text-decoration-thickness:1px}
 
 .front-lower {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;align-items:stretch}
@@ -213,7 +216,6 @@ table.tidy {width:100%;border-collapse:collapse;font-size:15px}
 .tk-side {display:inline-flex;align-items:center;gap:5px}
 .home-jumps:empty,.home-jumps:not(:has(.tkr-social:not([hidden]))) {display:none}
 .home-jumps .tkr-social {padding:10px 18px;max-width:none;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
-.home-jumps .tkr-chips {display:none}
 .news {list-style:none;margin:0;padding:0}
 .news li {display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:12px;align-items:center;min-height:40px;border-top:1px solid var(--line);font-size:15px}
 .news li:first-child {border-top:0}
@@ -337,6 +339,7 @@ table.tidy {width:100%;border-collapse:collapse;font-size:15px}
   .in-facts {grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
   .in-photo {width:84px;height:84px}
   .in-man h1 {font-size:28px}
+  .home-jumps .tkr-stage {flex:1 0 100%}
   .gm-notice {flex:1 1 100%;border-right:0}
   .gm-notice + .gm-notice {border-top:1px solid var(--line)}
   .gm-notice + .gm-notice a {padding-left:0}

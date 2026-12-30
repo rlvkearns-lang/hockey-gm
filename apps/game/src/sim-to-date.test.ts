@@ -214,7 +214,7 @@ describe('Calendar: sim to a date', () => {
     await until(() => /Played/.test($('.status')!.textContent ?? ''));
     await idle();
     $<HTMLButtonElement>('.sim button[data-stop="end"]')!.click();
-    await until(() => $('.bar-date')!.textContent!.startsWith('OFF-SEASON'));
+    await until(() => $('.tb-place')?.textContent === 'Off-season');
     await idle();
     await calendar();
     expect($$('.cell.pickable')).toHaveLength(0);
@@ -242,7 +242,7 @@ describe('Calendar: sim to a date', () => {
     await until(() => /Played/.test($('.status')!.textContent ?? ''));
     await idle();
     $<HTMLButtonElement>('.sim button[data-stop="end"]')!.click();
-    await until(() => $('.bar-date')!.textContent!.startsWith('OFF-SEASON'));
+    await until(() => $('.tb-place')?.textContent === 'Off-season');
     await idle();
     expect($('.status')!.textContent).not.toMatch(/Nothing left/);
   });
@@ -265,7 +265,7 @@ describe('Home: the next seven days', () => {
   it('a future day is selected in place (no change of page) and "Sim to <date>" plays up to it', async () => {
     await newGame();
     const days = $$<HTMLButtonElement>('.week button.wd');
-    expect(days).toHaveLength(6);
+    expect(days).toHaveLength(5);
     expect($('.week .wd.today')!.tagName).toBe('DIV');
     expect($$('.week a')).toHaveLength(0);
     const day = days[2]!, date = day.dataset.date!;

@@ -74,17 +74,17 @@ describe('the page', () => {
     expect(document.body.textContent).not.toContain('games a club');
     $<HTMLButtonElement>('#start')!.click();
     await until(() => $('.front'));
-    expect($('.brand')!.textContent).toContain('Canucks');
+    expect($('.tb-crest')!.title).toContain('Canucks');
     $<HTMLButtonElement>('.sim button[data-stop="nextUserGame"]')!.click();
     await until(() => !$('.topbar')!.classList.contains('busy') && /Played \d+ game/.test($('.status')!.textContent ?? ''));
     // Play next game opens the box score of the game just played (he has just played it).
     await until(() => $('.box-head'));
     expect(location.hash).toMatch(/^#\/game\//);
-    expect($('.brand-rec')!.textContent).toMatch(/^\d+-\d+-\d+, \d+ pts/);
-    // The season is in the header of every page (owner, 2026-12-08: "i need the year to be more around"): in the rail and in the top bar.
-    expect([...document.querySelectorAll('.brand-season')].map((e) => e.textContent)).toEqual(['2026-27', '2026-27']);
+    expect($('.brand-rec')!.textContent).toMatch(/^\d+-\d+-\d+/);
+    // The season is in the header of every page (owner, 2026-12-08: "i need the year to be more around"): in the top bar.
+    expect([...document.querySelectorAll('.brand-season')].map((e) => e.textContent)).toEqual(['2026-27']);
     $<HTMLAnchorElement>('.nav a[href="#/home"]')!.click();
-    await until(() => $('.front') && $('.lastline'));
+    await until(() => $('.front') && $('.week a .res'));
     // The other sim buttons do not navigate.
     $<HTMLButtonElement>('.sim button[data-stop="day"]')!.click();
     await until(() => !$('.topbar')!.classList.contains('busy') && /Played \d+ game/.test($('.status')!.textContent ?? ''));
@@ -132,7 +132,7 @@ describe('the page', () => {
     await until(() => location.hash === '#/home' && $('.front'));
     const after = await client().get({ kind: 'save' });
     expect(loadFromJson(after)).toEqual(loadFromJson(before));
-    expect($('.brand')!.textContent).toContain('Canucks');
+    expect($('.tb-crest')!.title).toContain('Canucks');
   });
 
   it('a bad paste is refused with a message and the game kept', async () => {
@@ -359,7 +359,7 @@ describe('the Trades address', () => {
 });
 
 describe('the owner\'s pages', () => {
-  it.each(['Advance', 'Tickers'])('finishing a page load keeps focus in %s if it was opened during the wait', async control => {
+  it('finishing a page load keeps focus in Skip ahead if it was opened during the wait', async () => {
     await start();
     await newGame();
     const c = client();
@@ -377,20 +377,6 @@ describe('the owner\'s pages', () => {
     try {
       location.hash = '#/trades';
       await until(() => waiting);
-      if (control === 'Tickers') {
-        const toggle = $<HTMLButtonElement>('.topbar .ticker-toggle')!;
-        toggle.focus();
-        toggle.click();
-        const panel = $('#ticker-panel')!;
-        expect(document.activeElement === panel).toBe(true);
-        resume();
-        await until(() => $('main .page-trades .tr-deal'));
-        expect(document.activeElement === panel).toBe(true);
-        panel.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-        expect(toggle.getAttribute('aria-expanded')).toBe('false');
-        expect(document.activeElement).toBe(toggle);
-        return;
-      }
       const advance = $<HTMLDetailsElement>('.topbar .advance')!;
       const summary = advance.querySelector('summary')!;
       summary.click();
@@ -787,7 +773,7 @@ describe('the off-season', () => {
     let o = await client().get({ kind: 'offseason' });
     expect($$('.sim button').map((b) => b.textContent)).toEqual(['Start 2027-28']);
     expect($('.sim button')!.classList.contains('primary')).toBe(true);
-    expect($('.bar-date')!.textContent).toBe('OFF-SEASON');
+    expect($('.tb-place')!.textContent).toBe('Off-season');
     // The champion over the finalist as the headline.
     const head = $('.page-offseason h1')!.textContent!;
     expect(head).toContain(o.champion.name.split(' ').slice(-1)[0]!);
@@ -828,7 +814,7 @@ describe('the off-season', () => {
     location.hash = '#/home';
     await until(() => $('.front'));
     expect($$('.week button')).toHaveLength(0);
-    expect($('.headline')!.getAttribute('href')).toBe('#/offseason');
+    expect($('.summer-strip a[href="#/offseason"]')).not.toBeNull();
     expect(document.body.textContent).not.toContain('Sim to');
     location.hash = '#/schedule';
     await until(() => $('.cal-grid'));
@@ -858,8 +844,7 @@ describe('the off-season', () => {
     (await until(() => $<HTMLButtonElement>('.draft-bar button[data-start]'))).click();
     await until(() => $('.front') && location.hash === '#/home');
     await until(() => !$('.topbar')!.classList.contains('busy'));
-    expect($('.season-tag')!.textContent).toBe('2027-28');
-    expect($('.brand-rec')!.textContent).toBe('0-0-0, 0 pts');
+    expect($('.brand-rec')!.textContent).toBe('0-0-0');
     expect($('.brand-season')!.textContent).toBe('2027-28');
     expect($('.sim button[data-stop="day"]')).not.toBeNull();
     expect($('.sim button[data-start]')).toBeNull();
@@ -1088,10 +1073,8 @@ describe('the player page back link', () => {
       await open(pl, '.page-player .ratings');
       expect(back().textContent).toBe(`‹ ${label}`);
       expect(back().getAttribute('href')).toBe(hash);
-      const section = hash === '#/home' ? hash : hash === '#/lines' || hash === '#/roster' ? '#/lines' : '#/menu';
-      for (const nav of ['.mast', '.bbar']) {
-        expect($(nav + ' a[aria-current="page"]')?.getAttribute('href')).toBe(section);
-      }
+      if (hash !== '#/club/TOR') expect($('.rail a[aria-current="page"]')?.getAttribute('href')).toBe(hash);
+      expect($('.bbar a[aria-current="page"]')?.getAttribute('href')).toBe(hash === '#/home' || hash === '#/lines' ? hash : '#/menu');
     }
     // Player to player: the origin stays.
     await open('#/stats', '.stats-out table');

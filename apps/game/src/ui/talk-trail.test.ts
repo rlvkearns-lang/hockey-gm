@@ -30,23 +30,23 @@ beforeEach(() => {
 afterEach(() => { stop?.(); stop = null; });
 
 describe('the trail', () => {
-  it('Back from a thread goes to the list, and from the list to the page before it; the menu lists Talk', async () => {
+  it('Back from a thread goes to the list, and from the list to the page before it; the menu lists the Inbox', async () => {
     document.body.replaceChildren();
     stop = await boot({ file: leagueJson as unknown as LeagueFile, careers: careersJson as unknown as CareersFile, prospects: prospectsJson as unknown as ProspectsFile, makeWorker: () => { throw new Error('blocked'); } });
     await until(() => $('#start'));
     $<HTMLInputElement>('input[name=club][value=VAN]')!.click();
     $<HTMLButtonElement>('#start')!.click();
     await until(() => $('.front'));
-    expect([...document.querySelectorAll('.rail-group a')].map((a) => a.textContent)).toContain('Talk');
+    expect([...document.querySelectorAll('.rail-group a')].map((a) => a.textContent)).toContain('Inbox');
     $<HTMLAnchorElement>('.nav a[href="#/standings"]')!.click();
     await until(() => shown() === 'standings');
-    $<HTMLAnchorElement>('.nav a[href="#/talk"]')!.click();
-    await until(() => shown() === 'talk' && heading() === 'Talk');
-    expect(document.title).toBe('Talk · Hockey GM');
+    $<HTMLAnchorElement>('.nav a[href="#/inbox"]')!.click();
+    await until(() => shown() === 'inbox' && heading() === 'Inbox');
+    expect(document.title).toBe('Inbox · Hockey GM');
     follow('#/talk/scout1');
-    await until(() => shown() === 'talk' && heading() !== 'Talk');
+    await until(() => shown() === 'talk' && heading() !== 'Inbox');
     back();
-    await until(() => shown() === 'talk' && heading() === 'Talk');
+    await until(() => shown() === 'inbox' && heading() === 'Inbox');
     back();
     await until(() => shown() === 'standings');
   });

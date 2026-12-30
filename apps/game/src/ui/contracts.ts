@@ -152,7 +152,7 @@ function expiringTable(v: ContractsView, act: (ask: () => Promise<MarketReply>) 
   }
   function showTalk(tr: HTMLElement, r: ExpiringRow): void {
     talking.add(r.id);
-    tr.parentElement?.querySelector(`tr.in-row[data-for="${r.id}"]`)?.remove();
+    tr.parentElement?.querySelector(`tr.talk-row[data-for="${r.id}"]`)?.remove();
     tr.after(talkRow(r));
   }
   function closeTalk(tr: HTMLElement | null): void {
@@ -160,7 +160,7 @@ function expiringTable(v: ContractsView, act: (ask: () => Promise<MarketReply>) 
     const id = tr.dataset.id;
     if (id === undefined) return;
     talking.delete(id);
-    tr.parentElement?.querySelector(`tr.in-row[data-for="${id}"]`)?.remove();
+    tr.parentElement?.querySelector(`tr.talk-row[data-for="${id}"]`)?.remove();
   }
   function toggleTalk(btn: HTMLElement, r: ExpiringRow): void {
     const tr = btn.closest('tr') as HTMLElement;

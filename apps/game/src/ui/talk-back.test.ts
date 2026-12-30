@@ -57,29 +57,29 @@ async function ask(): Promise<{ prospect: string; who: string }> {
     const btn = $<HTMLButtonElement>('button[data-act="ask"]');
     if (btn === null) continue;
     btn.click();
-    await until(() => shown() === 'talk' && heading() !== 'Talk');
+    await until(() => shown() === 'talk' && heading() !== 'Inbox');
     return { prospect: row.id, who: decodeURIComponent(location.hash.replace('#/talk/', '')) };
   }
   throw new Error('no prospect with an Ask');
 }
 
 describe('the thread\'s way back', () => {
-  it('opened from the list it reads ‹ Talk and goes to the list; opened from a prospect\'s Ask it names the prospect\'s page', async () => {
+  it('opened from the list it reads ‹ Inbox and goes to the list; opened from a prospect\'s Ask it names the prospect\'s page', async () => {
     await start();
     const { prospect, who } = await ask();
     expect(backLink().textContent).toBe('‹ Prospect');
     expect(backLink().getAttribute('href')).toBe(`#/prospect/${encodeURIComponent(prospect)}`);
     follow('#/standings');
     await until(() => shown() === 'standings');
-    follow('#/talk');
-    await until(() => shown() === 'talk' && heading() === 'Talk');
+    follow('#/inbox');
+    await until(() => shown() === 'inbox' && heading() === 'Inbox');
     follow(`#/talk/${encodeURIComponent(who)}`);
-    await until(() => shown() === 'talk' && heading() !== 'Talk');
-    expect(backLink().textContent).toBe('‹ Talk');
-    expect(backLink().getAttribute('href')).toBe('#/talk');
+    await until(() => shown() === 'talk' && heading() !== 'Inbox');
+    expect(backLink().textContent).toBe('‹ Inbox');
+    expect(backLink().getAttribute('href')).toBe('#/inbox');
     // Pressing it steps back: the list, and the next Back is the page before the list.
     backLink().click();
-    await until(() => shown() === 'talk' && heading() === 'Talk');
+    await until(() => shown() === 'inbox' && heading() === 'Inbox');
     back();
     await until(() => shown() === 'standings');
   });
@@ -89,14 +89,14 @@ describe('the thread\'s way back', () => {
     const { prospect, who } = await ask();
     follow('#/standings');
     await until(() => shown() === 'standings');
-    follow('#/talk');
-    await until(() => shown() === 'talk' && heading() === 'Talk');
+    follow('#/inbox');
+    await until(() => shown() === 'inbox' && heading() === 'Inbox');
     follow(`#/talk/${encodeURIComponent(who)}`);
-    await until(() => shown() === 'talk' && heading() !== 'Talk');
+    await until(() => shown() === 'talk' && heading() !== 'Inbox');
     const thread = heading();
     $<HTMLAnchorElement>('a.tl-man')!.click();
     await until(() => shown() === 'prospect' && $('.prospect-grid'));
-    expect(backLink().textContent).toBe('‹ Talk');
+    expect(backLink().textContent).toBe('‹ Inbox');
     expect(backLink().getAttribute('href')).toBe(`#/talk/${encodeURIComponent(who)}`);
     backLink().click();
     await until(() => shown() === 'talk' && heading() === thread);
@@ -108,7 +108,7 @@ describe('the thread\'s way back', () => {
     backLink().click();
     await until(() => shown() === 'talk' && heading() === thread);
     back();
-    await until(() => shown() === 'talk' && heading() === 'Talk');
+    await until(() => shown() === 'inbox' && heading() === 'Inbox');
     back();
     await until(() => shown() === 'standings');
   });
@@ -117,8 +117,8 @@ describe('the thread\'s way back', () => {
     await start();
     follow('#/standings');
     await until(() => shown() === 'standings');
-    follow('#/talk');
-    await until(() => shown() === 'talk' && heading() === 'Talk');
+    follow('#/inbox');
+    await until(() => shown() === 'inbox' && heading() === 'Inbox');
     const p = document.createElement('p');
     p.className = 'back';
     p.innerHTML = '<a href="#/stats">‹ Stats</a>';
@@ -126,7 +126,7 @@ describe('the thread\'s way back', () => {
     p.querySelector('a')!.click();
     await until(() => shown() === 'stats');
     back();
-    await until(() => shown() === 'talk' && heading() === 'Talk');
+    await until(() => shown() === 'inbox' && heading() === 'Inbox');
     back();
     await until(() => shown() === 'standings');
   });
@@ -137,7 +137,7 @@ describe('the thread\'s way back', () => {
     follow('#/club/TOR');
     await until(() => shown() === 'club');
     follow(`#/talk/${encodeURIComponent(who)}`);
-    await until(() => shown() === 'talk' && heading() !== 'Talk');
+    await until(() => shown() === 'talk' && heading() !== 'Inbox');
     expect(backLink().textContent).toBe('\u2039 Toronto Maple Leafs');
     expect(backLink().getAttribute('href')).toBe('#/club/TOR');
   });

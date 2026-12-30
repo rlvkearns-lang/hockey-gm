@@ -72,13 +72,11 @@ a[data-draft-link] { display: flex; align-items: center; justify-content: space-
   body main { padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px) + 32px); }
   .bar .id { order: 0; }
   .bar .sim { order: 1; }
-  .bar .tkr-chips { order: 2; }
   .tkr-social .tkr-post { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; min-height: 2.7em; }
   .tkr-social { align-items: flex-start; }
   /* The dots go on their own line under the post (left under the handle); the minimise button stays top right. */
   .tkr-social { flex-wrap: wrap; row-gap: 0; }
   .tkr-social .tkr-stage { order: 1; }
-  .tkr-social .tkr-min { order: 2; }
   .tkr-social .tkr-dots { order: 3; flex: 1 0 100%; margin-left: -8px; }
   .tkr-dot { width: 24px; height: 28px; }
 }
@@ -90,12 +88,8 @@ a[data-draft-link] { display: flex; align-items: center; justify-content: space-
 .progress .fill { height: 100%; width: 0; background: var(--accent); transition: width .12s linear; }
 
 /* The two tickers in the top bar: the calendar row beside the sim buttons, the social band under the bar's main row. */
-.tkr-social,.tkr-chips { min-width: 0; }
-.tkr-social[hidden],.tkr-chips[hidden] { display: none; }
-.tkr-chips { display: flex; gap: 6px; flex: none; }
-.tkr-chip, .tkr-min { font: 600 11px/1 var(--mono); letter-spacing: .06em; color: var(--muted); }
-.tkr-chip { padding: 7px 9px; }
-.tkr-min { flex: none; min-width: 30px; height: 28px; padding: 0 8px; font-size: 14px; }
+.tkr-social { min-width: 0; }
+.tkr-social[hidden] { display: none; }
 .tkr-social { display: flex; align-items: center; gap: 6px; box-sizing: border-box; max-width: 1440px; padding: 6px var(--pad); background: var(--band); border-bottom: 1px solid var(--line); }
 .tkr-stage { flex: 1 1 0; min-width: 0; position: relative; overflow: hidden; }
 .tkr-stage.tkr-sliding .tkr-post { position: absolute; left: 0; right: 0; top: 0; }

@@ -1,4 +1,5 @@
 /** The front page, its headline writer and the Inbox: what they say is what happened, and what he read stays read. */
+import { isDraftNews } from './format';
 import { beforeAll, describe, expect, it } from 'vitest';
 import leagueJson from '@hockey/data/league.json';
 import prospectsJson from '@hockey/data/prospects.json';
@@ -105,5 +106,10 @@ describe('the Inbox', () => {
     const r = call<{ summary: Summary }>({ type: 'inboxRead', ids: [], all: true });
     expect(r.summary.inbox).toBe(0);
     expect(inbox().unread).toBe(0);
+  });
+  it('calls news of the draft the draft, and a milestone a milestone', () => {
+    for (const t of ['Vancouver Canucks win the draft lottery', 'Vancouver Canucks select Leo Berg first overall', 'Vancouver Canucks select Leo Berg (C), round 2, pick 40'])
+      expect(isDraftNews('milestone', t)).toBe(true);
+    expect(isDraftNews('milestone', 'Filip Chytil reaches 20 goals')).toBe(false);
   });
 });

@@ -69,23 +69,16 @@ it('links each final to its own box and All scores to the date, skipping unfinis
   expect(root.querySelector('.ticker > .tk-all')?.getAttribute('href')).toBe('#/schedule/' + date);
 });
 
-it('opens the exact upcoming game day from either team, even across months', async () => {
+it('opens the exact upcoming game day, even across months, naming both teams', async () => {
   const game = { id: 'next', date: '2026-11-02', away: 'SEA', home: 'VAN' };
   const matchup = { game, homeRecord: '6-3-1', awayRecord: '4-5-1' };
   const root = document.createElement('div');
   const client = { get: async () => ({ ...home, summary: { ...home.summary, date: '2026-10-31' }, matchup }) };
   await homePage({ ...app, client } as unknown as App, root);
-  const sides = [...root.querySelectorAll('.matchup-marks a.fixture')];
-  expect(sides).toHaveLength(2);
-  for (const [i, side] of sides.entries()) {
-    expect(side.getAttribute('href')).toBe('#/schedule/' + game.date);
-    const label = side.getAttribute('aria-label');
-    expect(label).toContain(dateLong(game.date));
-    expect(label).toContain(i ? 'home' : 'away');
-    expect(label).toContain(i ? matchup.homeRecord : matchup.awayRecord);
-    expect(label).toContain('SEA');
-    expect(label).toContain('VAN');
-  }
+  const link = root.querySelector('.next-game .ng-teams')!;
+  expect(link.getAttribute('href')).toBe('#/schedule/' + game.date);
+  const label = link.getAttribute('aria-label');
+  for (const part of [dateLong(game.date), matchup.homeRecord, matchup.awayRecord, 'SEA', 'VAN']) expect(label).toContain(part);
 });
 
 it('distinguishes namesakes by position and club on scoring and leader links without widening rows', async () => {
@@ -137,29 +130,18 @@ describe('Home headings', () => {
     a.click();
     expect(await statsAfter('goalies')).toMatchObject({ who: 'goalies', club: undefined, sort: 'savePct', desc: true, page: 0 });
   });
-  it.each([1, 4, 8])('shows five neighbours around rank %i and expands to the whole division', async (rank) => {
+  it.each([1, 4, 8])('lists the whole division in order with the team at rank %i marked', async (rank) => {
     const team = home.division.find(r => r.club === 'VAN')!;
     const division = home.division.filter(r => r !== team);
     division.splice(rank - 1, 0, team);
     const root = document.createElement('div');
     const client = { get: async () => ({ ...home, division }) };
     await homePage({ ...app, client } as unknown as App, root);
-    const ranks = () => [...root.querySelectorAll('a.r-div:not([hidden]) .rank')].map(n => Number(n.textContent));
-    const initial = rank === 1 ? [1,2,3,4,5] : rank === 4 ? [2,3,4,5,6] : [4,5,6,7,8];
-    expect(ranks()).toEqual(initial);
-    expect(root.querySelector('a.r-div.mine:not([hidden]) .rank')?.textContent).toBe(String(rank));
-    const button = root.querySelector<HTMLButtonElement>('.division-toggle')!;
-    button.click();
-    expect(button.getAttribute('aria-expanded')).toBe('true');
-    expect(ranks()).toEqual([1,2,3,4,5,6,7,8]);
-    const links = [...root.querySelectorAll<HTMLAnchorElement>('a.r-div')];
-    expect(links.map(a => a.querySelector('.division-record')?.textContent)).toEqual(
-      division.map(r => `${r.gp} GP · ${r.w}-${r.l}-${r.otl}`));
-    expect(links.map(a => a.querySelector('.b')?.textContent)).toEqual(division.map(r => String(r.pts)));
-    expect(new Set(links.map(a => a.href)).size).toBe(division.length);
-    button.click();
-    expect(button.getAttribute('aria-expanded')).toBe('false');
-    expect(ranks()).toEqual(initial);
+    const rows = [...root.querySelectorAll('.home-division tbody tr')];
+    expect(rows.map(r => [...r.querySelectorAll('td')].filter((_, i) => i !== 1).map(c => Number(c.textContent)))).toEqual(
+      division.map((r, i) => [i + 1, r.gp, r.w, r.l, r.otl, r.pts]));
+    expect(rows.map(r => r.classList.contains('mine'))).toEqual(division.map(r => r === team));
+    expect(new Set(rows.map(r => r.querySelector('a')!.href)).size).toBe(division.length);
   });
   it('the division name goes to Standings', async () => {
     const a = link(await drawHome(), home.divisionName);
@@ -174,12 +156,10 @@ describe('Home results and week strip', () => {
       const client = { get: async () => ({ ...home, last: games.at(-1) ?? null, last5: { ...home.last5, games } }) };
       const root = document.createElement('div');
       await homePage({ ...app, client } as unknown as App, root);
-      expect(root.querySelectorAll('.form-empty')).toHaveLength(5 - n);
-      expect(root.querySelectorAll('.form-five a')).toHaveLength(n);
+      expect(root.querySelectorAll('.ng-form a')).toHaveLength(n);
       expect(root.querySelectorAll('.l5-empty[aria-hidden="true"]')).toHaveLength(5 - n);
       expect([...root.querySelectorAll('.l5 a')].map(a => a.getAttribute('href')))
-        .toEqual([...root.querySelectorAll('.form-five a')].map(a => a.getAttribute('href')));
-      expect(root.querySelectorAll('.last-game a')).toHaveLength(n ? 1 : 0);
+        .toEqual([...root.querySelectorAll('.ng-form a')].map(a => a.getAttribute('href')));
       expect(root.querySelector('.lineup-link')?.getAttribute('href')).toBe('#/lines');
     }
   });
@@ -197,44 +177,35 @@ describe('Home results and week strip', () => {
     expect(recent!.querySelectorAll('.r-pl a')).toHaveLength(2);
   });
 
-  it.each([true, false])('keeps the user team first in a shootout loss, home game %s', async (atHome) => {
-    const last = { ...home.last!, home: atHome ? 'VAN' : 'SEA', away: atHome ? 'SEA' : 'VAN',
+  it.each([true, false])('a shootout loss in the week reads from the team\'s side, home game %s', async (atHome) => {
+    const last = { ...home.last!, date: home.from, home: atHome ? 'VAN' : 'SEA', away: atHome ? 'SEA' : 'VAN',
       score: atHome ? { home: 2, away: 3 } : { home: 3, away: 2 }, decidedIn: 'shootout' as const };
     const root = document.createElement('div');
-    const client = { get: async () => ({ ...home, last }) };
+    const client = { get: async () => ({ ...home, strip: [last] }) };
     await homePage({ ...app, client } as unknown as App, root);
-    const score = root.querySelector('.lastline')!;
-    expect(score.getAttribute('href')).toBe('#/game/' + encodeURIComponent(last.id));
-    expect(score.querySelector('time')?.getAttribute('datetime')).toBe(last.date);
-    expect(score.querySelector('.venue')?.textContent).toBe(atHome ? 'vs' : '@');
-    expect(score.querySelector('.decision')?.textContent).toBe('SO');
-    expect(score.getAttribute('aria-label')).toMatch(/^Last game/);
-    expect([...score.querySelectorAll('.fin')].map(el => el.textContent)).toEqual(['VAN 2', 'SEA 3']);
-    expect(score.querySelector('.rl')?.textContent).toBe('OTL');
-    expect(score.getAttribute('aria-label')).toContain(atHome ? '2 vs ' : '2 at ');
-    expect(score.getAttribute('aria-label')).toMatch(/3 SO$/);
+    const day = root.querySelector('.week a.wd')!;
+    expect(day.getAttribute('href')).toBe('#/game/' + encodeURIComponent(last.id));
+    expect(day.querySelector('time')?.getAttribute('datetime')).toBe(last.date);
+    expect(day.querySelector('b')?.textContent).toBe(atHome ? 'vs SEA' : 'at SEA');
+    expect(day.querySelector('.rl')?.textContent).toBe('OTL');
+    expect(day.querySelector('.score')?.textContent).toBe(' 2-3');
+    expect(day.querySelector('.decision')?.textContent).toContain('SO');
   });
 
-  it('keeps the final and the last five playable after the last fixture', async () => {
+  it('with no game to come the stories take its place and the last five stay', async () => {
     const root = document.createElement('div');
-    const last = { ...home.last!, home: 'VAN', away: 'SEA', score: { home: 2, away: 4 } };
-    const client = { get: async () => ({ ...home, matchup: null, last }) };
+    const client = { get: async () => ({ ...home, matchup: null }) };
     await homePage({ ...app, client } as unknown as App, root);
-    const link = root.querySelector('.final-matchup')!;
-    expect(link.getAttribute('href')).toBe('#/game/' + encodeURIComponent(last.id));
-    expect([...link.querySelectorAll('.fixture strong')].map(e => e.textContent)).toEqual(['SEA', '4', 'VAN', '2']);
-    expect(root.querySelector('.ng-top .rl')?.textContent).toBe('L');
-    expect(root.querySelector('.last-game .lastline')?.getAttribute('href')).toBe(link.getAttribute('href'));
-    expect(root.querySelector('.last-game + .lineup-link')?.getAttribute('href')).toBe('#/lines');
-    expect(root.querySelectorAll('.form-five a')).toHaveLength(home.last5.games.length);
-    expect(root.querySelector('.lineup-link')?.getAttribute('href')).toBe('#/lines');
+    expect(root.querySelector('.next-game')).toBeNull();
+    expect(root.querySelector('.front-main .story-row .story')).not.toBeNull();
+    expect(root.querySelectorAll('.l5 a')).toHaveLength(home.last5.games.length);
   });
 
   it('keeps Sim to outside the scrolling days and clears it on Escape', async () => {
     const root = await drawHome();
-    const strip = root.querySelector('.week-days')!;
-    expect(strip.querySelectorAll('.wd')).toHaveLength(7);
-    const day = strip.querySelectorAll<HTMLButtonElement>('button.wd')[5]!;
+    const strip = root.querySelector('.week')!;
+    expect(strip.querySelectorAll('.wd')).toHaveLength(8);
+    const day = strip.querySelectorAll<HTMLButtonElement>('button.wd')[4]!;
     day.click();
     expect(day.getAttribute('aria-pressed')).toBe('true');
     expect(strip.querySelector('.week-act')).toBeNull();

@@ -128,3 +128,6 @@ export function capM(dollars: number, places = 3): string {
 
 /** A deal as "4 yrs \u00B7 $6.5M". */
 export const termsText = (t: { years: number; capHit: number }): string => `${t.years} ${t.years === 1 ? 'yr' : 'yrs'} \u00B7 ${capM(t.capHit)}`;
+
+/** News of the draft is kept with the milestones: whether a line is about the draft. */
+export const isDraftNews = (kind: string, text: string): boolean => kind === 'milestone' && /win the draft lottery$| select .+ (first overall|round \d)/.test(text);

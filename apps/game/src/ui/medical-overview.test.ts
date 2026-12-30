@@ -9,20 +9,13 @@ import { linesPage } from './lines';
 import { rosterPage } from './roster';
 import { FILE } from './test-rig';
 
-it('keeps one Home table visible, including on the next visit, and hides health when nobody is out', async () => {
+it('shows the division and the team scoring together, and hides health when nobody is out', async () => {
   const view = home(newLeague(FILE, 'VAN', 7));
-  const app = { client: { get: async () => view } } as unknown as App;
   const root = document.createElement('div');
-  await homePage(app, root);
+  await homePage({ client: { get: async () => view } } as unknown as App, root);
   expect(root.querySelector('.home-medical')).toBeNull();
-  const pressed = () => root.querySelector('.home-table-switch button[aria-pressed=true]')?.textContent;
-  expect(pressed()).toBe('Standings');
-  root.querySelector<HTMLButtonElement>('.home-table-switch button:last-child')!.click();
-  expect(pressed()).toBe('Team scoring');
-  root.replaceChildren();
-  await homePage(app, root);
-  expect(pressed()).toBe('Team scoring');
-  expect(root.querySelectorAll('.home-tables > :not(.home-table-switch):not([hidden])')).toHaveLength(1);
+  expect(root.querySelectorAll('.home-division tbody tr')).toHaveLength(view.division.length);
+  expect(root.querySelector('.scoring-views')).not.toBeNull();
 });
 
 it('keeps Home, the lineup report and roster in agreement after reloading a week with injuries', async () => {
@@ -40,7 +33,7 @@ it('keeps Home, the lineup report and roster in agreement after reloading a week
   const root = document.createElement('div');
   await homePage(app, root);
   expect(root.querySelector('.home-medical')?.getAttribute('href')).toBe('#/lines/injuries');
-  expect(root.textContent).not.toContain(c.diagnosis);
+  expect(root.querySelector('.home-inbox')!.textContent).toContain(c.name);
   root.replaceChildren();
   await linesPage(app, root);
   expect(root.querySelector('.medical-list[open]')).toBeNull();

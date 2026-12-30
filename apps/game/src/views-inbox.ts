@@ -3,7 +3,7 @@
  * team did that is worth a line. Built from the league as it stands; only which rows he has opened is kept (`st.inboxRead`).
  */
 import { injuryFor, medicalReport, unreadCount, type LeagueState } from '@hockey/league';
-import { addDays, monthDay } from './format';
+import { addDays, isDraftNews, monthDay } from './format';
 import type { InboxItem, InboxView } from './protocol';
 import { clubInjuries, players } from './views';
 import { talkListView } from './views-talk';
@@ -57,7 +57,7 @@ export function inboxView(st: LeagueState): InboxView {
     };
   });
   const team: InboxItem[] = st.news.filter((n) => n.club === st.userClub && TEAM_NEWS[n.kind] !== undefined && !(n.kind === 'lineup' && / · /.test(n.text))).slice(0, 60).map((n, i) => ({
-    id: `team-${n.day}-${i}`, kind: 'team', title: TEAM_NEWS[n.kind]!, sub: n.text.replace(/\bclub(s?)\b/g, 'team$1'), date: n.date, day: monthDay(n.date), unread: false,
+    id: `team-${n.day}-${i}`, kind: 'team', title: isDraftNews(n.kind, n.text) ? 'Draft' : TEAM_NEWS[n.kind]!, sub: n.text.replace(/\bclub(s?)\b/g, 'team$1'), date: n.date, day: monthDay(n.date), unread: false,
     href: n.game !== undefined ? `#/game/${encodeURIComponent(n.game)}` : n.kind === 'trade' ? '#/trades/history' : n.kind === 'lineup' ? '#/lines' : n.player !== undefined ? `#/player/${encodeURIComponent(n.player)}` : '#/standings',
   }));
   // The same day keeps what needs him first: people, then the injured, then the rest.

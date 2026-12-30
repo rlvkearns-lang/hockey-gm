@@ -14,7 +14,7 @@ function setup() {
   const onTalkRead = vi.fn();
   const talkRead = vi.fn(async (_who: string) => ({ summary: null }));
   const get = async ({ kind }: { kind: string }) => kind === 'talkThread' ? thread : {
-    threads: [{ who, name: thread.name, job: thread.job, last: thread.lines[0]!.text, date: 'Nov 9', unread: 1 }],
+    items: [{ id: who, kind: 'person', who, title: thread.name, sub: thread.lines[0]!.text, day: 'Nov 9', unread: true }], unread: 1,
   };
   const app = { client: { get, talkRead }, onTalkRead, summary: null, setSummary: vi.fn() } as unknown as App;
   return { root, app, onTalkRead, talkRead };

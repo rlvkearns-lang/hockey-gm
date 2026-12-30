@@ -46,7 +46,7 @@ describe('the league side the page stands on', () => {
     expect(lists(rg)).toEqual([]);
     expect(summaryOf(rg).unread).toBe(0);
     const root = await page(talkPage, rg.app);
-    expect(text(root)).toBe('TalkNo messages');
+    expect(root.querySelector('a.in-row[data-who]')).toBeNull();
   });
   it('a new game has talk on (the first month step writes letters), and the mid-season save has threads', () => {
     const rg = ready();
@@ -65,52 +65,48 @@ describe('a new game', () => {
 });
 
 describe('the list', () => {
-  it('filters conversations across the inbox and sidebar without opening a hidden thread or changing the reader', async () => {
+  it('filters the Inbox beside a conversation without opening another thread or changing the reader', async () => {
     const rg = ready();
     rg.call({ type: 'whoMoving', team: 'TOR' });
     const unread = summaryOf(rg).unread;
     const inbox = await page(talkPage, rg.app);
     const visible = (root: HTMLElement) => $$(root, '.in-list li a').map((a) => a.dataset.who);
     const choose = (root: HTMLElement, label: string) =>
-      $$(root, '.talk-filters button').find((b) => text(b) === label)!.click();
-    choose(inbox, 'GMs');
+      $$(root, '.in-filters button').find((b) => text(b) === label)!.click();
+    choose(inbox, 'Trades');
     expect(visible(inbox)).toContain('gm:TOR');
     expect(visible(inbox).every((who) => who?.startsWith('gm:'))).toBe(true);
     expect(summaryOf(rg).unread).toBe(unread);
     const root = await page(talkPage, rg.app, ['gm:TOR']);
     expect(visible(root)).toEqual(visible(inbox));
     const heading = $(root, 'h1');
-    choose(root, 'Scouts');
+    choose(root, 'People');
     expect(visible(root)).not.toContain('gm:TOR');
     expect(visible(root).length).toBeGreaterThan(0);
     expect($(root, 'h1')).toBe(heading);
-    expect(text($(root, '.talk-filters [aria-pressed=true]'))).toBe('Scouts');
+    expect(text($(root, '.in-filters [aria-pressed=true]'))).toBe('People');
     choose(root, 'All');
-    expect(visible(root)).toEqual(lists(rg).map((t) => t.who));
+    // Everybody who has written is in the one list.
+    expect(new Set(visible(root).filter((x) => x !== undefined))).toEqual(new Set(lists(rg).map((t) => t.who)));
   });
 
-  it('shows each person newest first: name, job, the start of his last line, its date, a dot and the count when unread', async () => {
+  it('shows each person newest first: name, the start of his last line, its date, and what is new marked', async () => {
     const rg = ready();
-    const all = lists(rg);
+    const v = lists(rg);
     const root = await page(talkPage, rg.app);
-    expect(text($(root, 'h1'))).toBe('Talk');
-    expect($$(root, 'a.in-row')).toHaveLength(all.length);
-    // The scouts' threads by who they are (another team's GM has a thread of his own now, `gm:<team>`).
-    const v = all.filter((t) => !t.who.startsWith('gm:'));
-    const rows = $$(root, 'a.in-row').filter((a) => !a.getAttribute('href')!.startsWith('#/talk/gm'));
-    expect(rows).toHaveLength(v.length);
+    expect(text($(root, 'h1'))).toBe('Inbox');
+    const rows = $$(root, 'a.in-row[data-who]');
+    expect(rows.map((a) => a.dataset.who)).toEqual(v.map((t) => t.who));
     rows.forEach((a, i) => {
       const t = v[i]!;
-      expect(a.getAttribute('href')).toBe(`#/talk/${t.who}`);
-      expect(text($(a, '.talk-name'))).toBe(t.name);
-      expect(text($(a, '.talk-job'))).toMatch(/^(Scout, |Head scout)/);
-      expect(text($(a, '.talk-last'))).toBe(t.last);
-      expect(text($(a, '.talk-date'))).toBe(t.date);
+      expect(a.getAttribute('href')).toBe(`#/talk/${encodeURIComponent(t.who)}`);
+      expect(text($(a, '.in-title'))).toBe(t.name);
+      expect(text($(a, '.in-sub'))).toBe(t.last);
+      expect(text($(a, '.in-day'))).toBe(t.date);
       expect(a.classList.contains('unread')).toBe(t.unread > 0);
-      expect(a.querySelector('.talk-count')?.textContent ?? null).toBe(t.unread > 0 ? String(t.unread) : null);
+      expect(a.querySelector('.in-new') !== null).toBe(t.unread > 0);
     });
     expect(text(root)).not.toMatch(/\bclubs?\b/i);
-    expect($$(root, 'p')).toHaveLength(0);
   });
 });
 
@@ -346,11 +342,10 @@ describe('what the screens show of who said it', () => {
     rg.call({ type: 'talkAnswer', msg: line.id, key: 'again' });
     expect(lists(rg).find((x) => x.who === t.who)!.last.startsWith('You: ')).toBe(true);
   });
-  it('an unread row shows the count and no dot; the GM\'s lines are in their own block', async () => {
+  it('an unread row is marked; the GM\'s lines are in their own block', async () => {
     const rg = ready();
     const root = await page(talkPage, rg.app);
-    expect(root.querySelector('.talk-dot')).toBeNull();
-    expect($$(root, 'a.in-row.unread .talk-count').length).toBeGreaterThan(0);
+    expect($$(root, 'a.in-row.unread .in-new').length).toBeGreaterThan(0);
   });
   it('buttons are under a scout\'s newest letter about a man only', () => {
     let st = stateOf(mid);
@@ -467,21 +462,21 @@ describe('promptForMessage', () => {
 
 describe('the number in the menu', () => {
   const s = (unread: number) => ({ unread } as Summary);
-  it('is a filled circle beside Talk in the rail and the Menu page when it is not 0, and nothing at 0', () => {
-    const on = navEntry({ route: 'talk', label: 'Talk' }, s(3), 'home', 'rail-sub');
+  it('is a filled circle beside Inbox in the rail and the Menu page when it is not 0, and nothing at 0', () => {
+    const on = navEntry({ route: 'inbox', label: 'Inbox' }, s(3), 'home', 'rail-sub');
     expect(text($(on, '.unread-badge'))).toBe('3');
-    expect(navEntry({ route: 'talk', label: 'Talk' }, s(0), 'home', 'rail-sub').querySelector('.unread-badge')).toBeNull();
+    expect(navEntry({ route: 'inbox', label: 'Inbox' }, s(0), 'home', 'rail-sub').querySelector('.unread-badge')).toBeNull();
     expect(navEntry({ route: 'staff', label: 'Staff' }, s(3), 'home', 'rail-sub').querySelector('.unread-badge')).toBeNull();
   });
-  it('the bottom bar\'s Menu tab has a dot when something is unread and none otherwise; Talk is in the TEAM group', () => {
+  it('the bottom bar\'s Inbox tab has the number when something is unread and none otherwise', () => {
     const bar = topBar(() => {}, () => {});
     document.body.append(bar.bbar, bar.rail);
     const sum = { season: '2026-27', seed: 1, userClub: 'VAN', record: { gp: 0, w: 0, l: 0, otl: 0, pts: 0 }, date: '2026-10-01', phase: 'regular', nextSeason: null, summer: null, market: true, round: null, rounds: null, userAlive: true, champion: null, stops: [], divisionRank: 1, conferenceRank: 1, unread: 2 } as Summary;
     bar.update(sum, 'home');
-    expect(bar.bbar.querySelector('a[href="#/menu"] .unread-dot')).not.toBeNull();
-    expect(bar.rail.querySelector('a[href="#/talk"] .unread-badge')!.textContent).toBe('2');
+    expect(bar.bbar.querySelector('a[href="#/inbox"] .unread-badge')!.textContent).toBe('2');
+    expect(bar.rail.querySelector('a[href="#/inbox"] .unread-badge')!.textContent).toBe('2');
     bar.update({ ...sum, unread: 0 }, 'home');
-    expect(bar.bbar.querySelector('.unread-dot')).toBeNull();
+    expect(bar.bbar.querySelector('.unread-badge')).toBeNull();
     expect(bar.rail.querySelector('.unread-badge')).toBeNull();
   });
 });
@@ -596,10 +591,10 @@ describe('the panel', () => {
 });
 
 describe('with no talk in the league', () => {
-  it('a league with talk emptied shows No messages', async () => {
+  it('a league with talk emptied has nobody in the Inbox', async () => {
     const st = { ...stateOf(mid), talk: emptyTalk() };
     const rg = ready(saveToJson(st));
     expect(lists(rg)).toEqual([]);
-    expect(text(await page(talkPage, rg.app))).toBe('TalkNo messages');
+    expect((await page(talkPage, rg.app)).querySelector('a.in-row[data-who]')).toBeNull();
   });
 });

@@ -145,7 +145,7 @@ describe('the top bar', () => {
     b.update({ ...midSeason, phase: 'offseason', nextSeason: '2027-28', summer: 'draft', stops: [] }, 'offseason');
     expect(a().getAttribute('aria-current')).toBeNull();
     const css = readFileSync(resolve('index.html'), 'utf8');
-    expect(css).toMatch(/\.topbar\.busy \.sim (button, \.topbar\.busy \.sim \.btn|\.btn, \.topbar\.busy \.sim button)/);
+    expect(readFileSync(resolve('src/ui/front.css'), 'utf8')).toMatch(/\.topbar\.busy \.sim :is\(button,\.btn\)/);
     expect(css).toMatch(/button\.big, a\.btn\.big|a\.btn\.big, button\.big/);
   });
   const bar = (step: Summary['summer']) => {

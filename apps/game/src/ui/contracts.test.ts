@@ -307,7 +307,7 @@ describe('the re-signing days and the talk on the Contracts page', () => {
     let tr = rowOf(root, e.id);
     expect(root.querySelector('button[data-act="say-wants"]')).toBeNull();
     await click(sel(tr, 'button[data-act="talk"]'));
-    const panel = sel(root, 'tr.in-row');
+    const panel = sel(root, 'tr.talk-row');
     expect(all(panel, 'button').map((b) => [b.dataset.act, b.textContent, b.disabled])).toEqual([
       ['say-wants', 'What matters', false], ['say-direction', 'Our direction', false], ['say-stay', 'Stay for less', false], ['say-last', 'Last offer', true]]);
     await click(sel(panel, 'button[data-act="say-wants"]'));
@@ -316,7 +316,7 @@ describe('the re-signing days and the talk on the Contracts page', () => {
     tr = rowOf(root, e.id);
     const after = r.contracts().expiring.find((x) => x.id === e.id)!;
     expect([...tr.querySelectorAll('.wants .chip-want')].map((c) => c.textContent)).toEqual([...after.wants!, `${after.prefer} yrs`].map((x) => x.replace(/^1 yrs$/, '1 yr')));
-    const panel2 = sel(root, 'tr.in-row');
+    const panel2 = sel(root, 'tr.talk-row');
     expect(all(panel2, 'button').every((b) => b.disabled)).toBe(true);
   });
 
@@ -331,11 +331,11 @@ describe('the re-signing days and the talk on the Contracts page', () => {
     // Sorting rebuilds the rows: the panel is still under his row, the form still there.
     const head = [...root.querySelectorAll<HTMLElement>('table.expiring thead button')].find((b) => b.textContent === 'Age')!;
     await click(head);
-    expect(root.querySelectorAll('tr.in-row')).toHaveLength(1);
+    expect(root.querySelectorAll('tr.talk-row')).toHaveLength(1);
     expect(rowOf(root, e.id).nextElementSibling!.classList.contains('talk-row')).toBe(true);
     expect(sel(rowOf(root, e.id), '.offer-wrap').hidden).toBe(false);
     await click(sel(rowOf(root, e.id), 'button[data-act="talk"]'));
-    expect(root.querySelector('tr.in-row')).toBeNull();
+    expect(root.querySelector('tr.talk-row')).toBeNull();
   });
 
   it('the clause choice lists only what the man may be offered, and is absent for a young man', async () => {

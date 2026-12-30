@@ -134,7 +134,7 @@ async function jump(scoring: HomeView['scoring'], modified = false, heading?: st
   presetStats({ who: 'skaters', club: 'VAN', rookies: true, sort: 'g' }, scoring !== 'playoffs');
   const root = document.createElement('div');
   await homePage(app, root);
-  const link = root.querySelector<HTMLAnchorElement>(heading ?? '.home-jumps a[href^="#/stats"]')!;
+  const link = root.querySelector<HTMLAnchorElement>(heading ?? '.leaders .board:first-child h2 a')!;
   if (heading) expect(link.getAttribute('href')).toBe('#/stats/skaters');
   const click = new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: modified, ...keys });
   link.dispatchEvent(click);
@@ -154,7 +154,7 @@ it('a modified League leaders click leaves the current Stats filters untouched',
 });
 
 for (const { title, selector, club, playoffs } of [
-  { title: 'team scoring', selector: '.front .col .panel-head a[href^="#/stats"]', club: 'VAN', playoffs: false },
+  { title: 'team scoring', selector: '.front-lower .panel-head a[href^="#/stats"]', club: 'VAN', playoffs: false },
   { title: 'league scoring', selector: '.leaders .board:first-child h2 a', club: undefined, playoffs: true },
 ]) {
   it.each(['ctrlKey', 'metaKey', 'shiftKey'])(`leaves Stats untouched on a %s click on ${title}`, async key => {

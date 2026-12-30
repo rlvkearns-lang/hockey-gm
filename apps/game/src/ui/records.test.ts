@@ -23,10 +23,9 @@ call({ type: 'new', club: 'VAN', seed: 3 } as never);
 const app = { client: { get: async (view: unknown) => call({ type: 'get', view } as never) }, summary: null, from: { hash: '#/records/awards', label: 'Records' }, setSummary() {}, status() {}, refresh() {} } as unknown as App;
 
 describe('records page', () => {
-  it('is in the menu after Stats', () => {
+  it('is in the menu with the pages about the league', () => {
     const i = NAV.findIndex((x) => x.route === 'records');
     expect(NAV[i]).toMatchObject({ label: 'Records', group: 'LEAGUE' });
-    expect(NAV[i - 1]!.route).toBe('stats');
   });
   it('champions, awards and records tabs', async () => {
     const a = document.createElement('div');

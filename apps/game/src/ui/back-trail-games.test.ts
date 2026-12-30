@@ -112,7 +112,7 @@ describe('a loaded save or a new game starts a fresh trail', () => {
     await until(() => $('#start'));
     $<HTMLInputElement>('input[name=club][value=TOR]')!.click();
     $<HTMLButtonElement>('#start')!.click();
-    await until(() => shown() === 'home' && $('.brand')?.textContent?.includes('Maple Leafs'));
+    await until(() => shown() === 'home' && $('.tb-crest')?.title.includes('Maple Leafs'));
     back();
     await pause();
     expect(shown()).toBe('home');
@@ -146,10 +146,10 @@ describe('a step onto a screen that now redirects', () => {
 });
 
 describe('logos and the box score that is not kept', () => {
-  it('the off-season headline shows the champion\'s mark, a series heading shows both marks, and the Calendar side panel shows the teams\' marks', async () => {
+  it('Home in the summer leads back to the season just played, a series heading shows both marks, and the Calendar side panel shows the teams\' marks', async () => {
     await start();
     await loadPasted(readySave);
-    expect($('.next-game a.headline img.logo')).not.toBeNull();
+    expect($('.summer-strip a[href="#/offseason"]')).not.toBeNull();
     follow('#/playoffs');
     const series = await until(() => $<HTMLAnchorElement>('main a.series'));
     follow(series.getAttribute('href')!);

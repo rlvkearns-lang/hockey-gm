@@ -23,36 +23,35 @@ const links = () => [...notices.el.querySelectorAll('a')].map(a => a.getAttribut
 const injury = { id: 'one', name: 'Pat Smith', game: 'g/1', out: true };
 const cleared = { id: 'two', name: 'Alex Lee', game: 'g/2', out: false };
 
-it('leads with one injury and its game, keeping offers and talks reachable after Escape', () => {
+it('leads with one injury, keeping offers and talks reachable after Escape', () => {
   notices.show({ ...alerts, injuries: [injury] }, 2);
-  expect(links()).toEqual(['#/game/g%2F1', '#/trades/offers/compare', '#/talk/a%2Fb']);
+  expect(links()).toEqual(['#/inbox', '#/trades/offers/compare', '#/talk/a%2Fb']);
   const link = notices.el.querySelector('a')!;
   expect(link.textContent).toContain(injury.name);
-  expect(link.textContent).toContain('Still out');
+  expect(link.textContent).toContain('Out');
   link.focus();
   link.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   expect(links()).toEqual(['#/trades/offers/compare', '#/talk/a%2Fb']);
   expect(document.activeElement).toBe(notices.el.querySelector('a'));
 });
 
-it('keeps a cleared injury tied to its game, independently of unread and offer counts', () => {
+it('keeps an injury he came back from, independently of unread and offer counts', () => {
   notices.show({ offers: [], talks: [], injuries: [cleared] }, 0);
   notices.sync(0, 0);
-  expect(links()).toEqual(['#/game/g%2F2']);
-  expect(notices.el.textContent).toContain('Cleared');
-  vi.advanceTimersByTime(12000);
-  expect(links()).toEqual([]);
+  expect(links()).toEqual(['#/inbox']);
+  expect(notices.el.textContent).toContain('Back');
+  vi.advanceTimersByTime(60000);
+  expect(links()).toEqual(['#/inbox']);
 });
 
-it('groups the advance by status, pointing to the roster only while players are out', () => {
+it('groups more than one by name, with how many are out', () => {
   notices.show({ offers: [], talks: [], injuries: [cleared, injury] }, 0);
-  expect(links()).toEqual(['#/roster']);
+  expect(links()).toEqual(['#/inbox']);
   expect(notices.el.textContent).toContain('2 injuries');
-  expect(notices.el.textContent).toContain('1 still out · 1 cleared');
+  expect(notices.el.textContent).toContain('Alex Lee · Pat Smith · 1 out');
   notices.show({ offers: [], talks: [], injuries: [cleared, { ...injury, out: false }] }, 0);
-  expect(links()).toEqual(['#/schedule/club/injuries']);
-  expect(notices.el.textContent).toContain('2 cleared');
-  expect(notices.el.textContent).not.toContain('still out');
+  expect(links()).toEqual(['#/inbox']);
+  expect(notices.el.textContent).not.toContain(' out');
   notices.show({ offers: [], talks: [], injuries: [] }, 0);
   expect(links()).toEqual([]);
 });
@@ -69,13 +68,13 @@ it('keeps both destinations, then updates the remaining route without re-showing
 
 it('dismisses the clicked group after routing and leaves other notifications available', async () => {
   notices.show({ offers, talks: [scout, { ...scout, name: 'Lee', who: 's2' }] }, 2);
-  expect(links()).toEqual(['#/trades/offers/compare', '#/talk']);
+  expect(links()).toEqual(['#/trades/offers/compare', '#/inbox']);
   notices.el.addEventListener('click', e => e.preventDefault());
   notices.el.querySelector('a')!.click();
   await Promise.resolve();
-  expect(links()).toEqual(['#/talk']);
+  expect(links()).toEqual(['#/inbox']);
   notices.sync(2, 0);
-  expect(links()).toEqual(['#/talk']);
+  expect(links()).toEqual(['#/inbox']);
 });
 
 it('keeps focused alerts when modified or non-primary clicks bypass in-game navigation', async () => {
@@ -91,7 +90,7 @@ it('keeps focused alerts when modified or non-primary clicks bypass in-game navi
   }
 });
 
-it('pauses on keyboard focus, moves to the next row and returns focus after Escape', () => {
+it('moves to the next row and returns focus after Escape', () => {
   const origin = document.createElement('button');
   document.body.prepend(origin);
   origin.focus();
@@ -106,17 +105,11 @@ it('pauses on keyboard focus, moves to the next row and returns focus after Esca
   expect(links()).toEqual([]);
 });
 
-it('pauses under the pointer and cancels the old timeout on replacement', () => {
-  notices.el.dispatchEvent(new MouseEvent('mouseenter'));
-  vi.advanceTimersByTime(15000);
+it('stays until it is dealt with, and a new advance replaces it', () => {
+  vi.advanceTimersByTime(600_000);
   expect(links()).toHaveLength(2);
-  notices.el.dispatchEvent(new MouseEvent('mouseleave'));
-  vi.advanceTimersByTime(11000);
   notices.show({ offers: [], talks: [scout] }, 0);
-  vi.advanceTimersByTime(2000);
-  expect(links()).toHaveLength(1);
-  vi.advanceTimersByTime(10000);
-  expect(links()).toEqual([]);
+  expect(links()).toEqual(['#/talk/a%2Fb']);
 });
 
 const lee = { who: 's2', name: 'Lee', about: 'Alex' };
@@ -130,7 +123,7 @@ it('removes only the read thread, keeping focus and the trade notice when other 
   link.focus();
   notices.readTalk('gm:TOR');
   expect(talk.querySelector('strong')!.textContent).toBe('2 talks need a reply');
-  expect(link.getAttribute('href')).toBe('#/talk');
+  expect(link.getAttribute('href')).toBe('#/inbox');
   notices.readTalk(lee.who);
   notices.readTalk(lee.who);
   notices.sync(6, 2);
@@ -152,24 +145,14 @@ it('updates the grouped count in place and leaves keyboard focus on the dismiss 
   notices.readTalk(scout.who);
   expect(document.activeElement).toBe(dismiss);
   expect(dismiss.getAttribute('aria-label')).toBe('Dismiss 2 talks need a reply');
-  expect(links()).toEqual(['#/talk']);
+  expect(links()).toEqual(['#/inbox']);
   expect(notices.el.textContent).toContain('Lee · Max');
   dismiss.click();
   notices.readTalk(lee.who);
   expect(links()).toEqual([]);
 });
 
-it('does not extend a trade timeout or revive expired, replaced or cleared alerts', () => {
-  notices.show({ offers, talks: [lee, scout] }, 2);
-  vi.advanceTimersByTime(10000);
-  notices.readTalk(lee.who);
-  notices.readTalk(scout.who);
-  vi.advanceTimersByTime(2000);
-  expect(links()).toEqual([]);
-  notices.show({ offers: [], talks: [lee, scout] }, 0);
-  vi.advanceTimersByTime(12000);
-  notices.readTalk(lee.who);
-  expect(links()).toEqual([]);
+it('does not revive replaced or cleared alerts', () => {
   notices.show({ offers: [], talks: [lee, scout] }, 0);
   notices.show(alerts, 2);
   notices.readTalk(lee.who);
@@ -183,9 +166,9 @@ it('does not extend a trade timeout or revive expired, replaced or cleared alert
 it('never infers clearance from a change of club', () => {
   const gone = { ...cleared, departed: true as const };
   notices.show({ offers: [], talks: [], injuries: [gone] }, 0);
-  expect(links()).toEqual(['#/game/g%2F2']);
-  expect(notices.el.textContent).not.toMatch(/cleared|still out/i);
+  expect(links()).toEqual(['#/inbox']);
+  expect(notices.el.textContent).not.toMatch(/back| out/i);
   notices.show({ offers: [], talks: [], injuries: [gone, injury] }, 0);
-  expect(notices.el.textContent).toContain('1 still out');
-  expect(notices.el.textContent).not.toMatch(/cleared/i);
+  expect(notices.el.textContent).toContain('1 out');
+  expect(notices.el.textContent).not.toMatch(/back/i);
 });

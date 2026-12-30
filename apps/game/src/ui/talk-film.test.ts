@@ -18,7 +18,7 @@ async function conversation(who = 'player:young-1', filmOffer: typeof offer | nu
   const app = {
     client: {
       get: async ({ kind }: { kind: string }) => kind === 'talkThread'
-        ? { who, name: 'A. Player', job: '', lines: [], filmOffer, filmOptions } : { threads: [] },
+        ? { who, name: 'A. Player', job: '', lines: [], filmOffer, filmOptions } : { items: [], unread: 0 },
       talkRead: async () => ({ summary: before }), askFilm, reviewFilm,
     },
     summary: before, setSummary: vi.fn(), go: vi.fn(), refresh: vi.fn(), status: vi.fn(),

@@ -3066,3 +3066,11 @@ html:has(.page-playoffs,.page-records) {scroll-padding-block:86px}
 .compact-lines .even-board .slot-body .line-totals:not(.keeper) .line-stat small {order:1}
 .injury-history {display:inline-flex;align-items:center;min-height:44px}
 .medical-list .injury-history {color:var(--accent)}
+
+/* The talk panel under a man on Contracts */
+tr.talk-row td {padding: 6px; background: var(--raised); border-bottom: 1px solid var(--line)}
+tr.talk-row .talk {position: sticky; left: 0; display: flex; flex-wrap: wrap; gap: 6px; width: min(100vw - 56px, 520px); box-sizing: border-box}
+.renewals table.expiring tr.talk-row {display:table-row}
+@container (width < 1170px) {.renewals table.expiring :is(thead,tbody,tr.talk-row,tr.talk-row td) {display:block}}
+@container (width < 1170px) {.renewals table.expiring .talk-row {padding:0; border:0}}
+@container (width < 1170px) {.renewals table.expiring .talk-row td {padding:0 0 12px; border:none}}

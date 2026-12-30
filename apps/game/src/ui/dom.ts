@@ -1,5 +1,5 @@
 /** A small DOM helper: h(tag, attrs, ...children). No framework. */
-import { inkOn, splitClub } from '../format';
+import { dateShort, inkOn, splitClub } from '../format';
 import type { ClubTag, Summary } from '../protocol';
 import { logoMark } from './logos';
 
@@ -9,8 +9,7 @@ export function isPlainClick(e: MouseEvent): boolean {
 }
 
 export function teamDate(date: string, title?: string): HTMLElement {
-  return h('time', { datetime: date, title }, new Date(date + 'T00:00:00Z').toLocaleDateString('en-GB',
-    { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }));
+  return h('time', { datetime: date, title }, dateShort(date));
 }
 
 export function teamHeading(title: string, summary: Summary | null): HTMLElement {

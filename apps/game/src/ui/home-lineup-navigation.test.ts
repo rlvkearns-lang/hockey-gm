@@ -1,7 +1,6 @@
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
-import type { HomeView, LineGroupKey, LinesView } from '../protocol';
+import type { LineGroupKey, LinesView } from '../protocol';
 import type { App } from './app';
-import { homePage } from './home';
 import { linesPage } from './lines';
 import { rig } from './test-rig';
 
@@ -13,36 +12,6 @@ afterEach(() => {
   root.remove();
   root.replaceChildren();
   window.dispatchEvent(new Event('hashchange'));
-});
-
-async function newsJump() {
-  const view = game.call<HomeView>({ type: 'get', view: { kind: 'home' } });
-  await homePage({ client: { get: async () => view } } as unknown as App, root);
-  const link = root.querySelector<HTMLAnchorElement>('.home-jumps a[href="#/home"]')!;
-  const panel = root.querySelector<HTMLElement>('.home-news')!;
-  panel.scrollIntoView = vi.fn();
-  link.focus();
-  return { link, panel };
-}
-
-it('moves keyboard focus to News while keeping the panel scroll target and heading out of the tab order', async () => {
-  const { link, panel } = await newsJump();
-  link.click();
-  expect(panel.scrollIntoView).toHaveBeenCalledOnce();
-  expect(document.activeElement).toBe(panel.querySelector('h2'));
-  expect(panel.querySelector('h2')!.tabIndex).toBe(-1);
-});
-
-it('leaves modified News clicks to the browser', async () => {
-  const { link, panel } = await newsJump();
-  const handled: boolean[] = [];
-  link.addEventListener('click', e => { handled.push(e.defaultPrevented); e.preventDefault(); });
-  for (const modifier of ['ctrlKey', 'metaKey', 'altKey', 'shiftKey']) {
-    link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, [modifier]: true }));
-  }
-  expect(handled).toEqual([false, false, false, false]);
-  expect(panel.scrollIntoView).not.toHaveBeenCalled();
-  expect(document.activeElement).toBe(link);
 });
 
 // Pick a slot first, then the incoming player. The second chip disappears on a successful move.

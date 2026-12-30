@@ -93,7 +93,7 @@ export function topBar(onSim: (stop: SimStop) => void, onStart: () => void): Top
   });
   sims.addEventListener('click', () => { advance.open = false; });
   // The posts live on Home; on any other page they wait here, unseen.
-  const parked = h('div', { hidden: true }, tk.band, tk.chips);
+  const parked = h('div', { hidden: true }, tk.band);
   const el = h('header', { class: 'topbar' }, h('div', { class: 'bar' }, crest, h('div', { class: 'tb-where' }, title, meta), controls), bar, parked);
   const railNav = h('nav', { class: 'nav rail-nav', 'aria-label': 'Pages' });
   const rail = h('div', { class: 'rail' }, h('a', { class: 'wordmark', href: '#/home' }, 'Hockey GM'), railNav);
@@ -114,7 +114,7 @@ export function topBar(onSim: (stop: SimStop) => void, onStart: () => void): Top
     const link = (href: string, step: string, here: string, ...text: (string | HTMLElement)[]): HTMLElement =>
       h('a', { class: 'btn primary', href, 'data-step': step, 'aria-current': route === here ? 'page' : null }, ...text);
     if (s.summer === 'lottery') return link('#/lottery', 'lottery', 'lottery', 'Draft lottery');
-    if (s.summer === 'draft') return link('#/draft', 'draft', 'draft', 'Go to the draft', barClock());
+    if (s.summer === 'draft') return link('#/draft', 'draft', 'draft', 'Draft', barClock());
     if (s.summer === 'resign') return link('#/contracts', 'resign', 'contracts', 'Re-signing');
     if (s.summer === 'fa') return link('#/free-agents', 'fa', 'free-agents', `Free agency \u00B7 Day ${s.faDay ?? 1}`);
     // Ready, but not legal: the reason, and the page that fixes it.
