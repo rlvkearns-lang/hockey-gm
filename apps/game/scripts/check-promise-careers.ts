@@ -2,6 +2,8 @@
 // Use --spring alone for the same injury with a late, early or skipped promise.
 // Use --short-spring for a medical interruption after five or six appearances and matching skips.
 // Use --return-spring to promise six in ten again after an excused spring or a skip.
+// Use --older-kept for a rookie success and the same deployment without a promise.
+// Use --older-miss to compare the same interrupted spring with and without a broken rookie promise.
 // Use --topic alone to compare asking about a goal, following up, or skipping straight to character.
 // Add --prompt to inspect the second missed commitment without calling a model.
 // Add --gap-prompt to inspect replies after a season without a commitment.
@@ -161,7 +163,8 @@ const tessier = 'p2027-12', gill = 'p2027-48', who = 'player:' + tessier;
 // injury draw on Tessier’s first actual contact in the final ten, or in
 // game seven for the short spring. The sim owns the play and withdrawal.
 // Normal league health takes over after that. This is not a rate sample.
-function spring(start: LeagueState, when: 'early' | 'late' | 'skip', short?: 5 | 6) {
+function spring(start: LeagueState, when: 'early' | 'late' | 'skip', short?: 5 | 6,
+    older?: { outcome: 'kept' | 'broken'; dressed: number; reply: { date: string; text: string } }) {
   const games = start.schedule.filter(g => g.home === team || g.away === team).slice(-10);
   const contact = short ? 6 : 1;
   const firstDressed = short ? contact + 1 - short : 0;
@@ -203,7 +206,7 @@ function spring(start: LeagueState, when: 'early' | 'late' | 'skip', short?: 5 |
     });
     assert.deepEqual(usage, played.map((_, i) => i >= firstDressed && i <= contact));
   }
-  const role = s.talk!.roles?.find(r => r.id === tessier);
+  const role = s.talk!.roles?.find(r => r.id === tessier && r.season === s.season);
   if (when === 'skip') assert.equal(role, undefined);
   const outcome = when === 'late' ? (short === 6 ? 'kept' : 'excused') : when === 'early' ? 'broken' : undefined;
   assert.equal(role?.outcome, outcome);
@@ -217,7 +220,7 @@ function spring(start: LeagueState, when: 'early' | 'late' | 'skip', short?: 5 |
   const season = s.season;
   s = roll(reload(marketSim(s)));
   assert.equal(s.season, '2029-30');
-  assert.deepEqual(s.talk!.roles?.find(r => r.id === tessier), role);
+  assert.deepEqual(s.talk!.roles?.find(r => r.id === tessier && r.season === season), role);
   s = setClub(markRead(s, who), team, { lineControl: 'manual', scratches: [tessier] });
   const mood = moodOf(s, tessier);
   const again = reload(offer());
@@ -228,21 +231,33 @@ function spring(start: LeagueState, when: 'early' | 'late' | 'skip', short?: 5 |
   const payload = JSON.parse(prompt.split('\n').at(-1)!);
   assert.deepEqual(payload.facts, facts);
   assert.equal(payload.speaker, rookie(s, tessier).name);
-  assert.equal(facts.previousDressed, when === 'early' ? 0 : undefined);
+  assert.equal(facts.previousDressed, when === 'early' ? 0 : older?.dressed);
   assert.equal(facts.unfinishedSeason, outcome === 'excused' ? season : undefined);
-  assert.equal(facts.previousSeason, when === 'early' ? season : undefined);
+  assert.equal(facts.previousSeason, when === 'early' ? season : older ? night.season : undefined);
+  function checkMemory(context: NonNullable<typeof line>['context']) {
+    const remembered = context.history.filter(h => h.from === 'you' && h.date === '2027-10-25');
+    assert.deepEqual(remembered.map(h => h.text), older ? [older.reply.text] : []);
+    assert.deepEqual(context.priorUsage, older?.outcome === 'kept' ? {
+      openingRunDressed: 0, longestRunDressed: 6, gamesBeforeFirstAppearance: 4, healthyGamesOutSince: 0,
+    } : undefined);
+  }
+  checkMemory(line.context);
+  if (older) {
+    assert.equal(facts.interveningSeason, season);
+    assert.equal(facts.interveningGP, 5);
+  }
   if (role) {
-    const original = s.talk!.messages.find(m => m.who === who && m.voice?.event === 'promise-made')!;
+    const original = s.talk!.messages.find(m => m.who === who && m.date === role.date && m.voice?.event === 'promise-made')!;
     assert.ok(line.context.history.some(h => h.date === original.date && h.text === original.text));
   }
   console.log(when, season, mood, facts);
-  assert.equal(facts.previousPromise, outcome === 'excused' ? undefined : outcome);
+  assert.equal(facts.previousPromise, older?.outcome ?? (outcome === 'excused' ? undefined : outcome));
   assert.equal(moodOf(again, tessier), mood);
   assert.ok(!prompt.includes(hit.diagnosis) && !prompt.includes(hit.region));
 
-  // In a separate replay, follow through on the October offer. Missing
-  // by one now means the same thing whether spring was excused or skipped.
-  if (process.argv.includes('--return-spring') && short === 5) {
+  // Follow through on the October offer. Compare an interrupted spring
+  // with a skip, then check the effect of a genuine miss two seasons ago.
+  if ((process.argv.includes('--return-spring') || process.argv.includes('--older-miss') || process.argv.includes('--older-kept')) && short === 5) {
     s = markRead(again, who);
     for (let i = 0; i < 10; i++) {
       if (i === 5) s = setClub(s, team, { scratches: [], locks: { 'forwards:3:2': tessier } });
@@ -250,23 +265,30 @@ function spring(start: LeagueState, when: 'early' | 'late' | 'skip', short?: 5 |
     }
     s = reload(s);
     const current = s.talk!.roles!.find(r => r.id === tessier && r.season === s.season)!;
-    assert.equal(current.previousPromise, undefined);
+    assert.equal(current.previousPromise, older?.outcome);
     assert.equal(current.outcome, 'broken');
     assert.equal(current.dressed, 5);
     assert.equal(current.played, 10);
     const [answer] = privateLines(s, who);
     assert.equal(answer?.context.event, 'promise-broken');
     const record = answer.context.facts;
-    assert.equal(record.previousPromise, undefined);
+    assert.equal(record.previousPromise, older?.outcome);
+    assert.equal(record.previousSeason, facts.previousSeason);
+    assert.equal(record.previousDressed, facts.previousDressed);
+    assert.equal(record.interveningGP, facts.interveningGP);
+    assert.equal(record.interveningSeason, facts.interveningSeason);
+    checkMemory(answer.context);
     assert.equal(record.unfinishedSeason, facts.unfinishedSeason);
     assert.equal(record.dressed, 5);
     assert.ok(!peoplePrompt(answer.context).includes(hit.diagnosis));
+    assert.ok(!peoplePrompt(answer.context).includes(hit.region));
     const reaction = standingWith(s, who);
+    const october = { records: s.records, posts: socialPosts(s, 100) };
     s = reload(windowOf(draft(setClub(s, team, { lineControl: 'coach', scratches: [], locks: {} }))));
     const terms = contractsView(s).expiring.find(row => row.id === tessier)!;
-    console.log('October miss after', outcome ?? 'skip', reaction, terms.mood, terms.closed, terms.ask);
+    console.log('October miss after', older ? older.outcome + ' then excused' : outcome ?? 'skip', reaction, terms.mood, terms.closed, terms.ask);
     if (terms.closed === 'fa') assert.throws(() => offerResign(s, tessier, terms.ask), /until free agency/);
-    return { trust: reaction, mood: moodOf(s, tessier), terms, control: { absence, records: s.records, posts: socialPosts(s, 100) } };
+    return { trust: reaction, mood: moodOf(s, tessier), terms, control: { absence, october, records: s.records, posts: socialPosts(s, 100) } };
   }
 
   // Leave the fresh offer unsaid for the contract control.
@@ -283,12 +305,54 @@ function spring(start: LeagueState, when: 'early' | 'late' | 'skip', short?: 5 |
   return { trust, mood, terms, control };
 }
 
-if (process.argv.includes('--spring') || process.argv.includes('--short-spring') || process.argv.includes('--return-spring')) {
-  const first = setClub(night, team, { lineControl: 'coach', scratches: [] });
+function lastTwenty(first: LeagueState) {
   const opening = roll(reload(marketSim(windowOf(draft(first)))));
   const games = opening.schedule.filter(g => g.home === team || g.away === team);
-  const start = simUntil(setClub(opening, team, { lineControl: 'manual', scratches: [tessier] }),
+  return simUntil(setClub(opening, team, { lineControl: 'manual', scratches: [tessier] }),
     simulateQuick, { date: games.at(-20)!.date });
+}
+
+if (process.argv.includes('--older-miss') || process.argv.includes('--older-kept')) {
+  const delivered = process.argv.includes('--older-kept');
+  const expected = delivered ? 'kept' : 'broken';
+  const replayFirst = (promise: boolean) => {
+    let s = promise ? promiseRole(night, tessier, roleOffer(night, tessier)!.key) : night;
+    s = setClub(s, team, delivered ? { lineControl: 'manual', scratches: [tessier] } : { lineControl: 'coach', scratches: [] });
+    const fixtures = s.schedule.filter(g => g.home === team || g.away === team).slice(0, 10);
+    for (const [i, g] of fixtures.entries()) {
+      if (delivered && i === 4) s = setClub(s, team, { scratches: [], locks: { 'forwards:3:2': tessier } });
+      s = simUntil(s, simulateQuick, 'nextUserGame');
+      const box = s.results[g.id]!;
+      assert.ok(box && !box.trimmed);
+      assert.equal(box.result.skaters.some(p => p.id === tessier), delivered && i >= 4);
+    }
+    s = reload(s);
+    const role = s.talk!.roles?.find(r => r.id === tessier);
+    const reply = s.talk!.messages.find(m => m.who === who && m.voice?.event === 'promise-' + expected);
+    assert.equal(role?.outcome, promise ? expected : undefined);
+    assert.equal(reply?.date, promise ? fixtures[9]!.date : undefined);
+    if (promise) {
+      assert.deepEqual(role!.games, fixtures.map(g => g.id));
+      assert.equal(role!.dressed, delivered ? 6 : 0);
+      assert.equal(role!.played, 10);
+      assert.equal(role!.settled, '2027-10-25');
+      console.log('Rookie', expected, role!.settled, reply!.text);
+    }
+    s = setClub(markRead(s, who), team, { lineControl: 'coach', scratches: [], locks: {} });
+    return spring(lastTwenty(s), 'late', 5, role ? { outcome: expected, dressed: role.dressed, reply: reply! } : undefined);
+  };
+  const prior = replayFirst(true), skip = replayFirst(false);
+  assert.deepEqual(prior.control, skip.control);
+  assert.deepEqual(prior.terms.ask, skip.terms.ask);
+  if (delivered) assert.ok(prior.trust > skip.trust && skip.trust < 0);
+  else assert.ok(prior.trust < skip.trust && skip.trust < 0);
+  assert.equal(prior.terms.closed, 'fa');
+  assert.equal(skip.terms.closed, 'fa');
+  process.exit(0);
+}
+
+if (process.argv.includes('--spring') || process.argv.includes('--short-spring') || process.argv.includes('--return-spring')) {
+  const start = lastTwenty(setClub(night, team, { lineControl: 'coach', scratches: [] }));
   if (process.argv.includes('--return-spring')) {
     const late = spring(start, 'late', 5), skip = spring(start, 'skip', 5);
     assert.ok(late.trust < 0);
@@ -455,6 +519,9 @@ function checkReply(s: LeagueState, id: string, missed: boolean, event: string, 
   assert.equal(prompt.speaker, rookie(s, id).name);
   assert.equal(prompt.event, event);
   assert.deepEqual(prompt.facts, facts);
+  assert.deepEqual(prompt.priorUsage, missed ? {
+    openingRunDressed: 3, longestRunDressed: 3, gamesBeforeFirstAppearance: 0, healthyGamesOutSince: 7,
+  } : undefined);
   if (!gap && missed && dressed === 5 && process.argv.includes('--prompt')) console.log(input);
   if (gap && missed && process.argv.includes('--gap-prompt')) console.log(input);
 }

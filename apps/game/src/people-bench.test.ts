@@ -57,6 +57,38 @@ it('lets a coach cite the actual turnovers from the earlier trial even if the un
   } finally { vi.unstubAllGlobals(); forgetAsked(); }
 });
 
+it('keeps the turnovers recalled in an approval separate from tonight’s shots and giveaways after reload', async () => {
+  const night = '2028-03-04', today = '2028-10-07', gameDate = '2028-10-08';
+  const next = 'the New Jersey Devils', approval = 'I remember his three giveaways. I’ll give him another look.';
+  let st = say({ ...initial, season: '2027-28', start: night, day: 0 }, {
+    ...subject, from: 'them', text: 'He struggled with the puck.', voice: { event: 'coachReview',
+      facts: { player, opponent, play: 'giveaways', giveaways: 3, takeaways: 0 }, intent: 'Review his trial' },
+  });
+  st = say({ ...markRead(st, subject.who), season: '2028-29', start: today }, { ...subject, from: 'me', text: question });
+  st = say(st, { ...subject, from: 'them', text: answer(true), ai: approval, voice: { event: 'coachRequest',
+    facts: { player, incumbent, opponent: next, accepted: true, gameDate,
+      priorTrialDate: night, priorTrialOpponent: opponent, priorTrialPlay: 'giveaways' }, intent: 'Approve a new look' } });
+  st = say({ ...markRead(st, subject.who), day: 1 }, { ...subject, from: 'them', text: 'About tonight.', voice: {
+    event: 'coachReview', facts: { player, opponent: next, play: 'giveaways', giveaways: 2, takeaways: 0, shots: 3 },
+    intent: 'Review his puck management' } });
+  const context = privateLines(loadFromJson(saveToJson(st)), subject.who)[0]!.context;
+  expect(context).toMatchObject({ event: 'coachReview', date: gameDate, facts: { giveaways: 2, shots: 3 } });
+  expect(context.history).toContainEqual({ date: today, from: 'you', text: approval });
+  try {
+    for (const [line, ok] of [
+      ['His three giveaways tonight bother me.', false],
+      ['Those 3 giveaways tonight bother me.', false],
+      ['His two giveaways tonight bother me.', true],
+      ['Those three shots were good. I still worry about the puck.', true],
+      ['I gave him another look. He had two giveaways tonight.', true],
+    ] as const) {
+      const sample: Sample = async prompt => ({ text: prompt.startsWith('Write only') ? line : 'YES', truncated: false });
+      vi.stubGlobal('claude', { use: async () => sample });
+      expect(await speak(context, new AbortController().signal), line).toBe(ok ? line : undefined);
+    }
+  } finally { vi.unstubAllGlobals(); forgetAsked(); }
+});
+
 type Request = {
   accepted: boolean; opponent?: string; game?: number | null; incumbent?: string; requestedPosition?: string;
   missing?: 'question' | 'answer' | 'reply text';

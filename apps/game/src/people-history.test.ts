@@ -234,6 +234,36 @@ it.each([
   expect(await withVoiceTime(s => speak(earlier, s))).toBeUndefined();
 });
 
+it.each([
+  ['You broke your word two years in a row.', false],
+  ['That’s two straight seasons you’ve let me down.', false],
+  ['You’ve missed two promises in a row.', false],
+  ['You didn’t keep your word last spring either.', false],
+  ['Two years ago you gave me five of ten. Did I do something wrong?', false],
+  ['Two years ago you gave me five of ten. This time I got three.', false],
+  ['You gave me three of ten again. How do I earn the sixth game?', false],
+  ['That’s twice you’ve told me six and come up short. What changed?', true],
+  ['Two years ago you gave me three of ten. This time I got five.', true],
+  ['You gave me five of ten. What happened to the sixth?', true],
+  ['Last spring we ran out of games. This time you came up short.', true],
+  ['Can I get two games in a row next time?', true],
+] as const)('distinguishes two misses from consecutive misses across an unfinished spring — %s', async (reply, ok) => {
+  const second = { ...role, history: [], date: '2029-11-02', facts: { ...role.facts, dressed: 5,
+    previousPromise: 'broken', previousSeason: '2027-28', previousDressed: 3, unfinishedSeason: '2028-29' } };
+  const sample = host(reply, 'YES');
+  expect(await withVoiceTime(s => speak(second, s))).toBe(ok ? reply : undefined);
+  expect(sample).toHaveBeenCalledTimes(ok ? 2 : 1);
+});
+
+it('allows a player to call out consecutive misses when the two broken promises are a season apart', async () => {
+  const second = { ...role, history: [], date: '2029-11-02', facts: { ...role.facts, dressed: 5,
+    previousPromise: 'broken', previousSeason: '2028-29', previousDressed: 3 } };
+  for (const reply of ['You broke your word two years in a row.', 'You’ve missed two promises in a row.']) {
+    host(reply, 'YES');
+    expect(await withVoiceTime(s => speak(second, s)), reply).toBe(reply);
+  }
+});
+
 it('keeps a season total separate from the unfinished run even when it matches this year’s tally', async () => {
   const end = { ...role, date: '2029-11-02', facts: { ...role.facts, dressed: 5,
     previousSeason: '2027-28', previousPromise: 'broken', previousDressed: 3,
@@ -480,4 +510,35 @@ it('dates the review to the game even when the request was earlier', async () =>
   expect(await withVoiceTime(s => speak(asked, s))).toBe(callback);
   host(wrong, 'YES');
   expect(await withVoiceTime(s => speak(asked, s))).toBeUndefined();
+});
+
+it.each([
+  ['Two years ago I played the first three. This time I sat the first four.', true],
+  ['Two years ago I played the first four. This time I sat the first three.', false],
+  ['Two years ago I sat the first four.', false],
+  ['Two years ago I sat the last seven.', true],
+  ['Two years ago I played three straight. This time I played five straight.', true],
+  ['Two years ago I played five straight.', false],
+  ['Two years ago I played the last three.', false],
+  ['Two years ago I got into the first four.', false],
+  ['Two years ago I sat the last one.', true],
+  ['Two years ago I sat the last eight.', false],
+  ['This time I sat the last seven.', false],
+] as const)('keeps prior usage separate from this run — %s', async (reply, ok) => {
+  const context = { ...role, history: [], date: '2029-11-02',
+    priorUsage: { openingRunDressed: 3, longestRunDressed: 3, gamesBeforeFirstAppearance: 0, healthyGamesOutSince: 7 },
+    facts: { ...role.facts, previousSeason: '2027-28', previousDressed: 3, previousPromise: 'broken',
+      dressed: 5, openingRunDressed: 0, longestRunDressed: 5, gamesBeforeFirstAppearance: 4, healthyGamesOutSince: 1 } };
+  const sample = host(reply, 'YES');
+  expect(await withVoiceTime(s => speak(context, s))).toBe(ok ? reply : undefined);
+  expect(sample).toHaveBeenCalledTimes(ok ? 2 : 1);
+});
+
+it.each([3, 5])('only allows a repeated five of ten when the earlier count matches — was %i', async previousDressed => {
+  const context = { ...role, history: [], date: '2029-11-02', facts: { ...role.facts,
+    previousSeason: '2027-28', previousDressed, previousPromise: 'broken', dressed: 5 } };
+  const reply = 'You gave me five of ten again.';
+  const sample = host(reply, 'YES');
+  expect(await withVoiceTime(s => speak(context, s))).toBe(previousDressed === 5 ? reply : undefined);
+  expect(sample).toHaveBeenCalledTimes(previousDressed === 5 ? 2 : 1);
 });

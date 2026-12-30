@@ -46,6 +46,38 @@ it('keeps film exchanges specific to both the speaker and the pairing', () => {
   expect(privateLines(st, who)[0]!.context.history.map(x => x.text)).toEqual(['A?', 'First answer']);
 });
 
+it('remembers deployment only from one matching settled promise and its own verified message', () => {
+  const old = { ...prospect, team: 'NYI', season: '2027-28', date: '2027-10-05', settled: '2027-10-25',
+    played: 10, dressed: 3, outcome: 'broken' as const, games: Array.from({ length: 10 }, (_, i) => String(i)) };
+  const usage = { openingRunDressed: 3, longestRunDressed: 3, gamesBeforeFirstAppearance: 0, healthyGamesOutSince: 7 };
+  const prior = line({ ...initial, start: old.settled, day: 0, season: old.season }, {
+    voice: { event: 'promise-broken', facts: { ...usage, games: 10, promised: 6, dressed: 3, playedLast: false,
+      lastAppearanceGame: 3, lastAppearanceDate: '2027-10-10', lastAppearanceOpponent: 'Jets', privateNote: 'GM only' },
+    intent: 'Ask about sitting' } });
+  const returning = line({ ...markRead(prior, who), start: '2029-10-01', season: '2029-30' },
+    { voice: { ...voice, facts: { ...voice.facts, previousPromise: 'broken', previousSeason: old.season, previousDressed: 3 } } });
+  const talk = returning.talk!;
+  const messages = talk.messages;
+  const then = messages.find(m => m.voice?.event === 'promise-broken')!;
+  const read = (roles = [old], thread = messages) => privateLines({ ...returning,
+    talk: { ...talk, messages: thread, roles } }, who)[0]!.context;
+  expect(read().priorUsage).toEqual(usage);
+  expect(JSON.stringify(read())).not.toContain('GM only');
+  expect(read([]).priorUsage).toBeUndefined();
+  expect(read([old, old]).priorUsage).toBeUndefined();
+  expect(read([{ ...old, games: Array(10).fill('duplicate') }]).priorUsage).toBeUndefined();
+  const contradictory = { ...then, voice: { ...then.voice!, facts: { ...then.voice!.facts, longestRunDressed: 2 } } };
+  contradictory.k = privateVoiceKey(returning, contradictory);
+  expect(read([old], messages.map(m => m === then ? contradictory : m)).priorUsage).toBeUndefined();
+  for (const change of [{ team: 'BOS' }, { name: 'Different Rookie' }, { settled: '2027-10-26' }, { dressed: 2 }]) {
+    expect(read([{ ...old, ...change }]).priorUsage).toBeUndefined();
+  }
+  for (const change of [{ k: 'stale' }, { off: true }, { interviewCheck: true }, { who: coach }] as const) {
+    expect(read([old], messages.map(m => m === then ? { ...m, ...change } : m)).priorUsage).toBeUndefined();
+  }
+  expect(read([old], messages.filter(m => m !== then)).priorUsage).toBeUndefined();
+});
+
 it('isolates the coach from private promises and other players, preserving only the named request', () => {
   let st = line(initial);
   st = line(st, { who: coach, prospect: { id: 'p2027-7', name: 'Another Rookie' }, text: 'Another reason',
