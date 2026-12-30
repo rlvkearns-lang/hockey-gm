@@ -13,7 +13,11 @@ import type { GameSlot, LeagueState } from './types';
 export type RolePromise = {
   coach?: CoachRequest;
   /** Only the partner named by the rookie. No suggestion is inferred on load. */
-  partner?: { id: string; name: string; games: number; seconds: number; asked?: { date: string; yes: boolean } };
+  partner?: {
+    id: string; name: string; games: number; seconds: number; asked?: { date: string; yes: boolean; opener?: string };
+    // When meeting before puck drop, remember which game had yet to be played.
+    review?: { date: string; game: string; focus: 'for' | 'against'; opener?: string; checked?: string; pending?: string };
+  };
   id: string; name: string; team: string; season: string; date: string;
   /** A medically missed slot rolls forward. Only available games count toward played. */
   games: string[]; played: number; dressed: number;

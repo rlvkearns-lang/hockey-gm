@@ -45,19 +45,23 @@ export function seasonAwards(st: LeagueState): AwardYear {
   const final = po.series.find((s) => s.round === po.rounds)!;
   const finalists = new Set([final.high, final.low]);
   const made = new Set(po.order);
-  const who = new Map<string, { name: string; position: string; age: number }>();
-  for (const c of st.clubs) for (const p of c.players) who.set(p.id, { name: p.name, position: p.position, age: p.age });
+  const roster = new Map<string, { name: string; position: string; age: number }>();
+  for (const c of st.clubs) for (const p of c.players) roster.set(p.id, p);
+  // A recall can be back in the minors by the final. Use his team and
+  // appearances in this competition, even if he only played in relief.
+  const who = (id: string, line: SkaterSums | GoalieSums) =>
+    roster.get(id) ?? (line.gp > 0 ? st.health?.reserves[line.club]?.find(p => p.id === id) : undefined);
   const reg = st.stats.regular, ply = st.stats.playoffs;
   const lgReg = leagueSv(reg.goalies), lgPly = leagueSv(ply.goalies);
 
   const skaters = (book: Record<string, SkaterSums>): Cand<SkaterSums>[] => {
     const out: Cand<SkaterSums>[] = [];
-    for (const [id, s] of Object.entries(book)) { const p = who.get(id); if (p !== undefined && p.position !== 'G') out.push({ id, name: p.name, position: p.position, age: p.age, sums: s }); }
+    for (const [id, s] of Object.entries(book)) { const p = who(id, s); if (p !== undefined && p.position !== 'G') out.push({ id, name: p.name, position: p.position, age: p.age, sums: s }); }
     return out;
   };
   const goalies = (book: Record<string, GoalieSums>): Cand<GoalieSums>[] => {
     const out: Cand<GoalieSums>[] = [];
-    for (const [id, g] of Object.entries(book)) { const p = who.get(id); if (p !== undefined && p.position === 'G') out.push({ id, name: p.name, position: p.position, age: p.age, sums: g }); }
+    for (const [id, g] of Object.entries(book)) { const p = who(id, g); if (p !== undefined && p.position === 'G') out.push({ id, name: p.name, position: p.position, age: p.age, sums: g }); }
     return out;
   };
   const S = skaters(reg.skaters);

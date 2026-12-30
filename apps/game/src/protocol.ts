@@ -135,12 +135,14 @@ export type Request =
   /** Answer a letter by one of its choices (`key` is the choice's key); a refused answer changes nothing and the reply says why in a few words. */
   | { type: 'talkAnswer'; msg: number; key: string }
   /** Ask the scout who knows a man best what he makes of him; a refusal says why in a few words. `who` is the scout asked. */
+  | { type: 'reviewFilm'; player: string; key: string }
   | { type: 'askFilm'; player: string; key: string }
   | { type: 'askCoach'; player: string; key: string }
   | { type: 'promiseRole'; player: string; key: string }
   | { type: 'startDraft' }
   | { type: 'interviewOptions'; prospect: string; key: string }
   | { type: 'interview'; prospect: string; key: string; check?: boolean; choice?: number }
+  /** Ask the scout who knows a man best what he makes of him; a refusal says why in a few words. */
   | { type: 'talkAsk'; prospect: string }
   /** (The message is `msg`, not `id`: `id` is the request's own.) What the AI wrote for message `msg`, for the facts `k` (stored cleaned, silently refused when the message or its facts moved). */
   | { type: 'talkAi'; msg: number; k: string; text: string }
@@ -213,8 +215,10 @@ export type Summary = {
 
 /** `game`: after Play next game, the id of the user's game it just played (the page opens its box score). */
 export type SimReply = { summary: Summary; played: number; ms: number; game?: string; alerts?: SimAlerts };
-/** New, still actionable items at the end of this advance only. */
+export type ClubInjury = { id: string; name: string; game: string; out: boolean; departed?: true };
+/** New notices for this advance only. A player may have recovered during a long sim. */
 export type SimAlerts = {
+  injuries?: ClubInjury[];
   offers: { id: number; team: string }[];
   talks: { who: string; name: string; about: string }[];
 };
@@ -294,7 +298,10 @@ export type DayView = { date: string; prev: string | null; next: string | null; 
 export type KeyKind = 'opener' | 'deadline' | 'seasonEnd' | 'playoffs' | 'lottery' | 'draft' | 'resign' | 'freeAgency';
 /** `date` is null for a date the game does not have (a summer step; the playoffs before the bracket exists). `done`: already past. */
 export type KeyDate = { kind: KeyKind; label: string; date: string | null; done: boolean };
-export type ClubScheduleView = { club: string; games: GameLine[]; keyDates: KeyDate[] };
+export type ClubScheduleView = {
+  club: string; games: GameLine[]; keyDates: KeyDate[];
+  injuries?: (ClubInjury & { missed: number })[];
+};
 
 export type BoxSkater = { id: string; name: string; number: number; position: string; g: number; a: number; p: number; plusMinus: number; pim: number; s: number; hits: number; blocks: number; fow: number; fol: number; toi: number; ppToi: number; shToi: number };
 /** One line of the box score's penalties. `playerId` is '' for a bench penalty; `minutes` is m:ss (`<n> min` for a penalty from a save with no kind, '' for a penalty shot). */
@@ -451,7 +458,7 @@ export type GameLogRow = {
 export type CareerRow = { label: string; team: string; kind: 'real' | 'part' | 'sim' | 'now' | 'split' | 'total'; cells: string[] };
 type FilmSample = { games: number; seconds: number; for: number; against: number };
 export type PlayerView = {
-  film?: { veteran: string; name: string; requested: string; run: FilmSample; since?: FilmSample };
+  film?: { veteran: string; name: string; requested: string; run: FilmSample; since?: FilmSample; review?: { date: string; game: string; opponent: string; played: string; focus: 'for' | 'against'; checked?: string; ready?: boolean; after?: FilmSample } };
   medical?: string;
   assignment?: 'Emergency recall' | 'Minors';
   injuryGame?: { game: string; date: string };
@@ -814,7 +821,9 @@ export type TalkLine = {
   /** A GM's line: what it is (`offer`, `proposal`, `answer`, `ask`, `packages`, `moving`), the trade cards it carries, what he decided, the man asked about, the men he would move. Absent on a scout's line. */
   kind?: string; cards?: CardView[]; yes?: boolean; reason?: string; about?: { id: string; name: string }; men?: { id: string; name: string; wants: string }[];
 };
-export type TalkThreadView = { filmOffer?: { key: string; label: string; veteran: string }; coachOffer?: { key: string; label: string }; who: string; name: string; job: string; lines: TalkLine[] };
+export type TalkThreadView = {
+  filmOptions?: { key: string; label: string; destination: string }[];
+  filmOffer?: { key: string; label: string; veteran: string }; coachOffer?: { key: string; label: string }; who: string; name: string; job: string; lines: TalkLine[] };
 /** After `talkRead`, `talkAnswer`, `talkAsk`: the summary (the unread number), and why nothing was done when it was refused. */
 export type TalkReply = { summary: Summary; refused?: string; /** `talkAsk`: the scout asked. */ who?: string };
 /** After `talkAi`: whether the words were kept. */

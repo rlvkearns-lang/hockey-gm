@@ -1,7 +1,7 @@
 // node --import tsx apps/game/scripts/check-injuries.ts [seed ...]
 // Paired careers, same staff settings and play engine. Count regular season only.
 import assert from 'node:assert/strict';
-import { coachSetup, newLeague, simUntil, skaterTotals, goalieTotals } from '@hockey/league';
+import { coachSetup, groupOf, newLeague, simUntil, skaterTotals, goalieTotals } from '@hockey/league';
 import { simulateQuick } from '@hockey/sim';
 import { leagueFile } from '../src/league-file';
 import { prospectsFile } from '../src/prospects-file';
@@ -20,8 +20,10 @@ function season(seed: number, injuries: boolean) {
     const { lines } = coachSetup(club, { backToBack: false, gameSeed: 0 });
     for (const id of [...lines.forwards.flat(), ...lines.defence.flat()]) starters.add(id);
   }
-  const usage = () => ({ seconds: 0, hits: 0, ppSeconds: 0, pkSeconds: 0, ppGoals: 0 });
+  const usage = () => ({ dressed: 0, usedOnPK: 0, seconds: 0, hits: 0, ppSeconds: 0, pkSeconds: 0, ppGoals: 0 });
   const minutes = { opening: usage(), depth: usage(), emergency: usage() };
+  const teamGames = new Map(st.clubs.map(c => [c.id, { gp: 0, changes: 0, exits: 0 }]));
+  let emergencyStarts = 0, emergencyRelief = 0;
   const start = performance.now();
   const cpu = process.cpuUsage();
   let relief = 0;
@@ -33,6 +35,9 @@ function season(seed: number, injuries: boolean) {
       const line = box.team[side];
       const goalies = box.goalies.filter(g => g.side === side);
       const replacements = goalies.filter(g => g.relief);
+      const team = teamGames.get(setup[side].abbr)!;
+      team.gp++;
+      team.changes += replacements.length;
       relief += replacements.length;
       assert.equal(goalies.filter(g => !g.relief).length, 1);
       assert.ok(replacements.length <= 1 && replacements.every(g => g.toi > 0));
@@ -48,6 +53,8 @@ function season(seed: number, injuries: boolean) {
     }
     for (const p of box.skaters) {
       const group = p.id.startsWith('emergency-') ? minutes.emergency : starters.has(p.id) ? minutes.opening : minutes.depth;
+      group.dressed++;
+      if (p.toiSh > 0) group.usedOnPK++;
       group.seconds += p.toi;
       group.hits += p.hits;
       group.ppSeconds += p.toiPp;
@@ -56,7 +63,13 @@ function season(seed: number, injuries: boolean) {
       totalTime += p.toi;
       if (p.id.startsWith('emergency-')) { reserveHits += p.hits; reserveTime += p.toi; }
     }
-    for (const g of box.goalies) { sa += g.shotsAgainst; sv += g.saves; }
+    for (const g of box.goalies) {
+      sa += g.shotsAgainst; sv += g.saves;
+      if (g.id.startsWith('emergency-')) {
+        if (g.relief) emergencyRelief++;
+        else emergencyStarts++;
+      }
+    }
     for (const p of [...box.skaters, ...box.goalies]) {
       if (p.id.startsWith('emergency-')) { teams.add(setup[p.side].abbr); recalls++; }
     }
@@ -80,12 +93,61 @@ function season(seed: number, injuries: boolean) {
       (c.exit!.period === c.period && c.exit!.elapsed >= c.elapsed)));
   } else assert.equal(cases.length, 0);
   const lost = cases.reduce((a, c) => a + c.missed.length, 0);
+  // Use the player's position, not the event or his last team. A case
+  // can cost his new team games, and a returned recall may miss none.
+  const position = new Map(st.clubs.flatMap(c => c.players.map(p => [p.id, groupOf(p.position)] as const)));
+  for (const pool of Object.values(end.health?.reserves ?? {})) {
+    for (const p of pool) position.set(p.id, groupOf(p.position));
+  }
+  const count = () => ({ gp: 0, cases: 0, exits: 0, noMiss: 0, missed: 0, fivePlus: 0, emergencyGP: 0 });
+  const byPosition = { F: count(), D: count(), G: count() };
+  for (const [id, line] of Object.entries({ ...end.stats.regular.skaters, ...end.stats.regular.goalies })) {
+    const pos = position.get(id);
+    assert.ok(pos, `No position for ${id}`);
+    byPosition[pos].gp += line.gp;
+    if (id.startsWith('emergency-')) byPosition[pos].emergencyGP += line.gp;
+  }
+  for (const c of cases) {
+    const pos = position.get(c.id);
+    assert.ok(pos);
+    assert.equal(pos === 'G', c.kind === 'save');
+    assert.equal(new Set(c.missed).size, c.missed.length);
+    assert.ok(!c.missed.includes(c.game));
+    const group = byPosition[pos];
+    group.cases++;
+    if (c.exit) group.exits++;
+    group.missed += c.missed.length;
+    if (!c.missed.length) group.noMiss++;
+    if (c.missed.length >= 5) group.fivePlus++;
+    if (c.exit?.replacement) teamGames.get(c.team)!.exits++;
+  }
+  assert.equal(teamGames.size, 32);
+  for (const [team, counts] of teamGames) {
+    assert.equal(counts.gp, 84, team);
+    assert.equal(counts.changes, counts.exits, team);
+  }
+  assert.equal(byPosition.F.gp + byPosition.D.gp, games * 36);
+  assert.equal(byPosition.G.gp, games * 2 + relief);
+  assert.equal(byPosition.G.exits, relief);
+  assert.equal(byPosition.G.emergencyGP, emergencyStarts + emergencyRelief);
+  assert.equal(byPosition.F.emergencyGP + byPosition.D.emergencyGP, minutes.emergency.dressed);
+  assert.equal(Object.values(byPosition).reduce((n, p) => n + p.emergencyGP, 0), recalls);
+  assert.equal(Object.values(byPosition).reduce((n, p) => n + p.missed, 0), lost);
+  assert.equal(Object.values(minutes).reduce((n, p) => n + p.dressed, 0), games * 36);
   if (injuries) assert.equal(new Set(cases.filter(c => c.missed.length).map(c => c.team)).size, 32);
   assert.ok([...skaterTotals(end), ...goalieTotals(end)].every(p => !p.name.startsWith('emergency-')));
   assert.equal(Object.values(minutes).reduce((n, group) => n + group.hits, 0), hits);
   assert.equal(Object.values(minutes).reduce((n, group) => n + group.ppGoals, 0), ppg);
   const per = (n: number) => +(n / games).toFixed(3);
+  // PK seconds per game (both benches) = appearances per game × seconds
+  // per dressed skater. Include zeros when a player never joined the kill.
+  const pk = Object.fromEntries(Object.entries(minutes).map(([key, g]) => [key, {
+    dressedPerGame: per(g.dressed), secondsPerGame: per(g.pkSeconds),
+    secondsPerDressed: g.dressed ? +(g.pkSeconds / g.dressed).toFixed(3) : null,
+    secondsPerUser: g.usedOnPK ? +(g.pkSeconds / g.usedOnPK).toFixed(3) : null,
+  }]));
   return { seed, injuries, games, lost, perTeam: lost / 32, perSide: per(lost / 2), cases: cases.length,
+    byPosition, pk, emergencyStarts, emergencyRelief, goalieCasesWithoutChange: byPosition.G.cases - relief,
     relief, exits: departed.length, skaterCases: cases.filter(c => c.kind !== 'save').length,
     exitsByTeam: new Set(departed.map(c => c.team)).size,
     goals: per(goals), shots: per(shots), hits: per(hits), blocks: per(blocks), pim: per(pim),

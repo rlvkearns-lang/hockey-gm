@@ -2,7 +2,7 @@
  * View-model builders: plain functions from a LeagueState to what one page shows (see protocol.ts). Run in the worker,
  * so the main thread only ever receives these trimmed, named, structured-clone-safe objects.
  */
-import { deadlineDay, unreadCount, goalieTotals, lotteryShown, marketProblems, offersNow, skaterTotals, standings, tradeOpen, userGameAhead, type GameSlot, type GoalieTotal, type Injury, type LeaguePlayer, type LeagueState, type NewsItem, type NamedStop, type OffseasonPlayer, type SkaterTotal } from '@hockey/league';
+import { injuryFor, deadlineDay, unreadCount, goalieTotals, lotteryShown, marketProblems, offersNow, skaterTotals, standings, tradeOpen, userGameAhead, type GameSlot, type GoalieTotal, type Injury, type LeaguePlayer, type LeagueState, type NewsItem, type NamedStop, type OffseasonPlayer, type SkaterTotal } from '@hockey/league';
 import { todayOf } from './today';
 import type { SimResult } from '@hockey/sim';
 import { penaltyItem } from './penalty-words';
@@ -356,8 +356,34 @@ export function keyDatesOf(st: LeagueState): KeyDate[] {
   return out;
 }
 
+// Both the advance notification and the calendar use the official game
+// record. A player traded while hurt loses our private clearance report.
+export function clubInjuries(st: LeagueState, start = 0): NonNullable<ClubScheduleView['injuries']> {
+  if (!st.health || start >= st.health.cases.length) return [];
+  const team = st.userClub;
+  const games = new Map(st.schedule.filter(g => isUser(st, g)).map(g => [g.id, g]));
+  const ours = new Set([...(st.clubs.find(t => t.id === team)?.players ?? []),
+    ...(st.health.reserves[team] ?? [])].map(p => p.id));
+  const rows: NonNullable<ClubScheduleView['injuries']> = [];
+  for (const c of st.health.cases.slice(start)) {
+    if (c.team !== team || c.season !== st.season) continue;
+    const { id, name, game } = c;
+    const box = st.results[game];
+    const slot = games.get(game);
+    if (!slot || slot.day !== c.day || !box || box.trimmed || box.id !== game) continue;
+    const lines = c.kind === 'save' ? box.result.goalies : box.result.skaters;
+    if (!lines.some(p => p.id === id && slot[p.side] === team)) continue;
+    const missed = c.missed.filter(key => games.has(key) && st.results[key] && !c.missedElsewhere?.includes(key)).length;
+    const row = { id, name, game, missed };
+    rows.push(ours.has(id) ? { ...row, out: injuryFor(st, id) === c } : { ...row, out: false, departed: true });
+  }
+  return rows;
+}
+
 export function clubScheduleView(st: LeagueState): ClubScheduleView {
-  return { club: st.userClub, games: st.schedule.filter((s) => isUser(st, s)).map((s) => gameLine(st, s)), keyDates: keyDatesOf(st) };
+  const injuries = clubInjuries(st);
+  return { club: st.userClub, games: st.schedule.filter((s) => isUser(st, s)).map((s) => gameLine(st, s)),
+    keyDates: keyDatesOf(st), ...(injuries.length ? { injuries } : {}) };
 }
 
 function strengthOf(g: SimResult['goals'][number]): string {

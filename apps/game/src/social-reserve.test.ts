@@ -5,8 +5,8 @@ import { simulateQuick } from '@hockey/sim';
 import { leagueFile } from './league-file';
 import { socialPosts } from './social';
 
-function shortHanded(goalies: boolean) {
-  const st = newLeague(leagueFile, 'TOR', 43, { injuries: true });
+function shortHanded(goalies: boolean, seed = 43) {
+  const st = newLeague(leagueFile, 'TOR', seed, { injuries: true });
   const team = st.clubs.find(c => c.id === 'TOR')!;
   const out = goalies ? team.players.filter(p => p.position === 'G')
     : team.players.filter(p => ['C', 'LW', 'RW'].includes(p.position)).slice(9);
@@ -20,6 +20,35 @@ function shortHanded(goalies: boolean) {
   prepareReserves(st, team);
   return { st, team, players: recallsFor(st, team) };
 }
+
+it.each([
+  [7, 'fight'], [97, 'ps'], [128, 'eject'],
+] as const)('uses the actual skater from the full game after his return (seed %i, %s)', (seed, kind) => {
+  const { st, team, players } = shortHanded(false, seed);
+  const night = simUntil(st, simulateQuick, 'nextUserGame');
+  const item = night.news.find(n => n.kind === 'result')!;
+  const back = loadFromJson(saveToJson({ ...night, day: 1 }));
+  const box = back.results[item.game!]!;
+  if (box.trimmed) throw new Error('expected the full opener');
+  const r = box.result;
+  const id = kind === 'ps' ? r.goals.find(g => g.penaltyShot)?.scorer
+    : r.penalties.find(p => p.side === 'home' && (kind === 'fight' ? p.kind === 'fight' : p.ejected))?.player;
+  const skater = players.find(p => p.id === id)!;
+  expect(skater).toBeDefined();
+  expect(recallsFor(back, team).map(p => p.id)).not.toContain(id);
+  const event = () => socialPosts(back, 20).find(p => p.id === kind + ':' + item.game);
+  expect(event()?.text).toContain(skater.name);
+  expect(JSON.stringify(event())).not.toMatch(/Private diagnosis|Lower body|emergency-/);
+  expect(socialPosts(back, 20)).toEqual(socialPosts(night, 20));
+
+  // Neither a reserve ID on the wrong team nor a name without a game
+  // appearance gives the ticker permission to attribute the play.
+  const line = r.skaters.find(p => p.id === id)!;
+  line.side = 'away';
+  expect(event()).toBeUndefined();
+  r.skaters = r.skaters.filter(p => p.id !== id);
+  expect(event()).toBeUndefined();
+});
 
 it('keeps the first star and shutout after a goalie returns to the minors and the game reloads', () => {
   const { st, team, players } = shortHanded(true);

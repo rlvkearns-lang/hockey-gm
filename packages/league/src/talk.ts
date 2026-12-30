@@ -246,8 +246,18 @@ export function talkFromSaved(x: unknown): TalkState {
           || !Number.isInteger(p.games) || p.games < 3 || p.games > r.dressed
           || !Number.isFinite(p.seconds) || p.seconds < 600 || !r.settled || !validDate(r.settled)
           || (p.asked !== undefined && (!p.asked || typeof p.asked.yes !== 'boolean'
+            || (p.asked.opener !== undefined && (typeof p.asked.opener !== 'string' || !p.asked.opener))
             || !validDate(p.asked.date) || p.asked.date < r.settled)))) {
         return bad('has an invalid role partner');
+      }
+      const review = p?.review;
+      if (review !== undefined && (!review || !p?.asked?.yes || !validDate(review.date) || review.date < p.asked.date
+          || !Array.isArray(r.games) || !r.games.includes(review.game)
+          || (review.focus !== 'for' && review.focus !== 'against')
+          || (review.opener !== undefined && (typeof review.opener !== 'string' || !review.opener))
+          || (review.pending !== undefined && (!review.checked || typeof review.pending !== 'string' || !review.pending))
+          || (review.checked !== undefined && (!validDate(review.checked) || review.checked <= review.date)))) {
+        return bad('has an invalid shift review');
       }
       if (!r || typeof r.id !== 'string' || !/^p\d{4}-\d+$/.test(r.id) || typeof r.team !== 'string'
           || typeof r.name !== 'string' || typeof r.date !== 'string' || typeof r.season !== 'string'

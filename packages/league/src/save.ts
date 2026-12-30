@@ -102,6 +102,9 @@ export function loadFromJson(text: string, file?: LeagueFile, careers?: CareersF
     } else {
       const slots = new Map((s.schedule as GameSlot[]).map(g => [g.id, g]));
       for (const c of h.cases) {
+        const elsewhere = c.missedElsewhere;
+        if (elsewhere !== undefined && (!Array.isArray(elsewhere) || new Set(elsewhere).size !== elsewhere.length
+          || elsewhere.some(g => !c.missed.includes(g)))) bad('health', 'has invalid absences after a move');
         if (!validExit(c, s.season as string, slots, s.results as Record<string, unknown>)) bad('health', 'has an invalid departure');
       }
       // An edited or stale lookup must never clear a player early.

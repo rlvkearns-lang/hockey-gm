@@ -135,6 +135,7 @@ export class Client {
   nextSeason(): Promise<Summary> { return this.send({ type: 'nextSeason' }); }
   setClub(club: string, patch: ClubPatch): Promise<Summary> { return this.send({ type: 'setClub', club, patch }); }
   scratch(player: string, scratched: boolean): Promise<ScratchReply> { return this.send({ type: 'scratch', player, scratched }); }
+  reviewFilm(player: string, key: string): Promise<Summary> { return this.send({ type: 'reviewFilm', player, key }); }
   askFilm(player: string, key: string): Promise<Summary> { return this.send({ type: 'askFilm', player, key }); }
   askCoach(player: string, key: string): Promise<Summary> { return this.send({ type: 'askCoach', player, key }); }
   promiseRole(player: string, key: string): Promise<void> { return this.send({ type: 'promiseRole', player, key }); }

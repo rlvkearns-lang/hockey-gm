@@ -25,7 +25,11 @@ export function nextHealth(st: LeagueState, start: string): Health {
   const h = newHealth();
   const days = dayNumber(start) - dayNumber(st.start);
   for (const c of st.health!.cases) {
-    if (c.cleared > days) file(h, { ...c, day: c.day - days, cleared: c.cleared - days, missed: [] });
+    if (c.cleared > days) {
+      const carry = { ...c, day: c.day - days, cleared: c.cleared - days, missed: [] };
+      delete carry.missedElsewhere;
+      file(h, carry);
+    }
   }
   return h;
 }
@@ -51,7 +55,10 @@ export function recordAbsences(st: LeagueState, club: ClubState, game: string): 
   const h = st.health!;
   for (const p of club.players) {
     const c = injuryFor(st, p.id);
-    if (c) h.cases[h.latest[p.id]!] = { ...c, missed: [...c.missed, game] };
+    if (!c) continue;
+    const updated = { ...c, missed: [...c.missed, game] };
+    if (club.id !== c.team) updated.missedElsewhere = [...(c.missedElsewhere ?? []), game];
+    h.cases[h.latest[p.id]!] = updated;
   }
 }
 

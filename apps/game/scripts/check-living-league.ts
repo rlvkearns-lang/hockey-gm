@@ -280,6 +280,47 @@ for (const deliver of [false, true]) {
     assert.deepEqual(state().stats, skipped.stats);
     assert.deepEqual(state().records, skipped.records);
     console.log('Shared ice', later);
+    assert.equal(later.review, undefined); // An invitation alone never becomes a meeting.
+    const choices = veteran.filmOptions!;
+    assert.equal(choices.length, 2);
+    const review = (player: string, key: string) => call({ type: 'reviewFilm', player, key });
+    assert.throws(() => review(film.veteran, choices[0]!.key));
+    for (const option of choices.slice().reverse()) {
+      reload(asked);
+      assert.equal(option.destination, rookie);
+      const feed = socialPosts(state(), 100);
+      review(film.veteran, option.key);
+      assert.deepEqual(socialPosts(state(), 100), feed);
+      reload();
+      assert.throws(() => review(film.veteran, option.key));
+      const meeting = profile().film!.review!;
+      assert.ok(done.games.includes(meeting.game));
+      assert.equal(meeting.after, undefined);
+      const view = (who: string) => get({ kind: 'talkThread', who: 'player:' + who });
+      assert.ok(view(rookie).lines.every(l => l.ai === null));
+      assert.equal(view(rookie).filmOptions, undefined);
+      console.log('Reviewed', option.label, view(rookie).lines.at(-1)!.text);
+      advance('2028-01-08');
+      reload();
+      const compared = profile().film!.review!;
+      assert.deepEqual(compared.after, later.since);
+      assert.ok(compared.ready);
+      const question = view(rookie).filmOptions![0]!;
+      assert.equal(question.destination, film.veteran);
+      review(rookie, question.key);
+      reload();
+      assert.throws(() => review(rookie, question.key));
+      assert.ok(profile().film!.review!.checked);
+      assert.ok(!profile().film!.review!.ready);
+      assert.equal(view(rookie).filmOptions, undefined);
+      for (const who of [rookie, film.veteran]) {
+        const message = view(who).lines.at(-1)!;
+        console.log(who, message.text);
+        assert.ok(!message.mine && !message.ai && !JSON.stringify(socialPosts(state(), 100)).includes(message.text));
+      }
+      assert.deepEqual(state().stats, skipped.stats);
+      assert.deepEqual(state().records, skipped.records);
+    }
   } else assert.doesNotMatch(requestText, /Engvall/);
   assert.equal(moodOf(state(), rookie), base + (deliver ? 1 : -1));
   if (!deliver) assert.deepEqual(state().records, normal);
@@ -311,6 +352,8 @@ for (const deliver of [false, true]) {
   console.log(state().season, done.outcome, row?.name, row?.mood);
   assert.ok(row);
   assert.equal(!!state().talk!.roles!.find(r => r.id === rookie && r.season === '2027-28')?.partner?.asked, deliver);
+  const reviewed = state().talk!.roles!.find(r => r.id === rookie && r.season === '2027-28')?.partner?.review;
+  assert.equal(Boolean(reviewed?.checked), deliver);
   assert.equal(row.mood, deliver ? 'Warm' : 'Cool');
   assert.equal(moodOf(state(), rookie), base + (deliver ? 1 : -1));
 }

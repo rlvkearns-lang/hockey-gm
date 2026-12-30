@@ -306,7 +306,7 @@ function events(st: LeagueState): Ev[] {
   const find = (id: string | undefined) => (id === undefined ? undefined : who.get(id) ?? gone.get(id));
   // A returned call-up is still in the season's pool. Only resolve that
   // identity for a public game credit, never as a general roster lookup.
-  function gamePlayer(n: NewsItem, id: string | undefined): { name: string; club: string; goals?: number } | undefined {
+  function gamePlayer(n: NewsItem, id: string | undefined, eventSide?: 'home' | 'away'): { name: string; club: string; goals?: number } | undefined {
     const player = find(id);
     if (player) return player;
     if (!id || !st.health || !n.game) return;
@@ -318,7 +318,10 @@ function events(st: LeagueState): Ev[] {
       const p = st.health.reserves[club]?.find(player => player.id === id);
       if (!p) continue;
       if (n.kind === 'result') {
-        if (n.club !== me || (slot.home !== me && slot.away !== me) || box.result.stars[0] !== id) continue;
+        if (n.club !== me || (slot.home !== me && slot.away !== me)) continue;
+        // Only the first star survives trimming. A goal or a penalty needs
+        // the participant on the same side of that night's full sheet.
+        if (eventSide ? box.trimmed || eventSide !== side : box.result.stars[0] !== id) continue;
         if (!box.trimmed && !(p.position === 'G' ? box.result.goalies : box.result.skaters)
           .some(line => line.side === side && line.id === id)) continue;
       } else if (n.kind === 'hatTrick') {
@@ -409,7 +412,7 @@ function events(st: LeagueState): Ev[] {
         const sv = won && 'goalies' in r ? r.goalies.find((x) => x.side === side && x.decision === 'W')?.saves : undefined;
         out.push({ id: `result:${n.game}`, kind, ...base, mine: true, ctx: { t, o: nickOf(slot[other]), us, them, w: Math.max(us, them), l: Math.min(us, them), m, how: r.decidedIn === 'shootout' ? 'a shootout' : 'overtime', ot: ot ? ` in ${r.decidedIn === 'shootout' ? 'a shootout' : 'overtime'}` : '', r: slot.round ?? '', gm: slot.id.split('-G')[1] ?? '', ...(sv === undefined ? {} : { sv }) } });
         if (rec.trimmed !== true) {
-          const nameOf = (id: string) => find(id)?.name;
+          const nameOf = (id: string, eventSide: 'home' | 'away') => gamePlayer(n, id, eventSide)?.name;
           const pens = rec.result.penalties;
           const fighters = pens.filter((x) => x.kind === 'fight' && x.player !== '');
           const fct = { t, o: nickOf(slot[other]) };
@@ -417,17 +420,17 @@ function events(st: LeagueState): Ev[] {
           if (fighters.length >= 2 && fights >= 2) out.push({ id: `brawl:${n.game}`, kind: 'brawl', ...base, mine: true, ctx: { ...fct, n: fights } });
           else if (fighters.length >= 1) {
             const f = fighters.find((x) => x.side === side) ?? fighters[0]!;
-            const nm = nameOf(f.player);
+            const nm = nameOf(f.player, f.side);
             if (nm !== undefined) out.push({ id: `fight:${n.game}`, kind: 'fight', ...base, mine: true, ctx: { ...fct, p: nm } });
           }
           const ej = pens.find((x) => x.ejected === true && x.player !== '');
-          const ejName = ej === undefined ? undefined : nameOf(ej.player);
+          const ejName = ej === undefined ? undefined : nameOf(ej.player, ej.side);
           if (ej !== undefined && ejName !== undefined) out.push({ id: `eject:${n.game}`, kind: 'ejection', ...base, mine: true, ctx: { ...fct, p: ejName, c: nickOf(slot[ej.side]) } });
           const ps = rec.result.goals.find((g) => g.penaltyShot === true && g.side === side);
-          const psName = ps === undefined ? undefined : nameOf(ps.scorer);
+          const psName = ps === undefined ? undefined : nameOf(ps.scorer, ps.side);
           if (ps !== undefined && psName !== undefined) out.push({ id: `ps:${n.game}`, kind: 'penaltyShot', ...base, mine: true, ctx: { ...fct, p: psName, c: nickOf(slot[ps.side]) } });
           for (const pid of hundred.get(n.game ?? '') ?? []) {
-            const nm = nameOf(pid);
+            const nm = nameOf(pid, side);
             if (nm !== undefined) out.push({ id: `pim:${n.game}:${pid}`, kind: 'pimMark', ...base, mine: true, ctx: { t, p: nm, c: nickOf(me) } });
           }
         }

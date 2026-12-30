@@ -3,11 +3,11 @@
  * a line's words are the AI's when they were kept (`ai ?? text`). A line carries `ai` only while the AI may still be asked for it: a scout's letter whose facts key is today's key, or a
  * line at the draft while that draft is open. A scout's `ability`, `leaning` and `sure` and a person's standing never reach a view.
  */
-import { filmOffer, coachOffer, aroundPick, cardState, earlier, offersNow, gmFrom, isRealProspect, isThinLine, letterReport, personasOf, report, saidKey, staffView, talkToday, threadOf, threads, tradeOpen, type CompPlayer, type LeagueState, type Message, type Prospect, type Region } from '@hockey/league';
+import { filmOptions, filmOffer, coachOffer, aroundPick, cardState, earlier, offersNow, gmFrom, isRealProspect, isThinLine, letterReport, personasOf, report, saidKey, staffView, talkToday, threadOf, threads, tradeOpen, type CompPlayer, type LeagueState, type Message, type Prospect, type Region } from '@hockey/league';
 import { monthDay } from './format';
 import { isGmKind, isScoutKind, promptForMessage, type Before, type Facts } from './ai-voice';
 import type { SimAlerts, TalkLine, TalkListView, TalkThreadView } from './protocol';
-import { retiredOf } from './views';
+import { clubInjuries, retiredOf } from './views';
 import { classYear, ofOlderClass, stepLeft } from './views-prospects';
 import { cardView, gmPromptOf, leftOf } from './views-trade';
 
@@ -77,15 +77,23 @@ export function simAlerts(before: LeagueState, st: LeagueState): SimAlerts {
     }
   }
 
+  const talks: SimAlerts['talks'] = [];
+  const alerts: SimAlerts = { offers, talks };
+  // Missed games replace old case rows. Only appended cases from games
+  // played on this advance can start a notice, even in a long sim.
+  if (before.health && st.health && before.season === st.season && before.userClub === st.userClub) {
+    const injuries = clubInjuries(st, before.health.cases.length)
+      .filter(c => !before.results[c.game]).map(({ missed, ...notice }) => notice);
+    if (injuries.length) alerts.injuries = injuries;
+  }
   // Message IDs increase even when old mail falls out of the history. Only a
   // newer letter can supersede a new one, so the old threads need no scan.
-  const talks: SimAlerts['talks'] = [];
   const messages = st.talk?.messages ?? [];
   const first = before.talk?.next ?? 1;
   let start = messages.length;
   while (start > 0 && messages[start - 1]!.id >= first) start--;
   const letters = messages.slice(start).filter(answerable);
-  if (!letters.length) return { offers, talks };
+  if (!letters.length) return alerts;
   const choices = letterChoices(st, letters);
   const seen = new Set<string>();
   for (const m of letters.reverse()) {
@@ -94,7 +102,7 @@ export function simAlerts(before: LeagueState, st: LeagueState): SimAlerts {
     seen.add(m.who);
     talks.push({ who: m.who, name: who(st, m.who).name, about: m.prospect!.name });
   }
-  return { offers, talks };
+  return alerts;
 }
 
 export function talkListView(st: LeagueState): TalkListView {
@@ -211,7 +219,9 @@ export function talkThreadView(st: LeagueState, id: string, past?: readonly Comp
   // offering it to a writer or treating his reply as a scout's letter.
   const offer = id.startsWith('player:') ? coachOffer(st, id.slice(7)) : undefined;
   const film = id.startsWith('player:') ? filmOffer(st, id.slice(7)) : undefined;
+  const reviews = id.startsWith('player:') ? filmOptions(st, id.slice(7)) : [];
   if (privateThread(id)) return {
+    ...(reviews.length ? { filmOptions: reviews } : {}),
     ...(film ? { filmOffer: film } : {}),
     ...(offer ? { coachOffer: offer } : {}),
     who: id, ...who(st, id, all.at(-1)),

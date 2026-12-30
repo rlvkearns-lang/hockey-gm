@@ -20,6 +20,43 @@ afterEach(() => {
 
 const links = () => [...notices.el.querySelectorAll('a')].map(a => a.getAttribute('href'));
 
+const injury = { id: 'one', name: 'Pat Smith', game: 'g/1', out: true };
+const cleared = { id: 'two', name: 'Alex Lee', game: 'g/2', out: false };
+
+it('leads with one injury and its game, keeping offers and talks reachable after Escape', () => {
+  notices.show({ ...alerts, injuries: [injury] }, 2);
+  expect(links()).toEqual(['#/game/g%2F1', '#/trades/offers/compare', '#/talk/a%2Fb']);
+  const link = notices.el.querySelector('a')!;
+  expect(link.textContent).toContain(injury.name);
+  expect(link.textContent).toContain('Still out');
+  link.focus();
+  link.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  expect(links()).toEqual(['#/trades/offers/compare', '#/talk/a%2Fb']);
+  expect(document.activeElement).toBe(notices.el.querySelector('a'));
+});
+
+it('keeps a cleared injury tied to its game, independently of unread and offer counts', () => {
+  notices.show({ offers: [], talks: [], injuries: [cleared] }, 0);
+  notices.sync(0, 0);
+  expect(links()).toEqual(['#/game/g%2F2']);
+  expect(notices.el.textContent).toContain('Cleared');
+  vi.advanceTimersByTime(12000);
+  expect(links()).toEqual([]);
+});
+
+it('groups the advance by status, pointing to the roster only while players are out', () => {
+  notices.show({ offers: [], talks: [], injuries: [cleared, injury] }, 0);
+  expect(links()).toEqual(['#/roster']);
+  expect(notices.el.textContent).toContain('2 injuries');
+  expect(notices.el.textContent).toContain('1 still out · 1 cleared');
+  notices.show({ offers: [], talks: [], injuries: [cleared, { ...injury, out: false }] }, 0);
+  expect(links()).toEqual(['#/schedule/club/injuries']);
+  expect(notices.el.textContent).toContain('2 cleared');
+  expect(notices.el.textContent).not.toContain('still out');
+  notices.show({ offers: [], talks: [], injuries: [] }, 0);
+  expect(links()).toEqual([]);
+});
+
 it('keeps both destinations, then updates the remaining route without re-showing resolved groups', () => {
   expect(links()).toEqual(['#/trades/offers/compare', '#/talk/a%2Fb']);
   notices.sync(0, 1);
@@ -141,4 +178,14 @@ it('does not extend a trade timeout or revive expired, replaced or cleared alert
   notices.readTalk(scout.who);
   expect(links()).toEqual([]);
   expect(vi.getTimerCount()).toBe(0);
+});
+
+it('never infers clearance from a change of club', () => {
+  const gone = { ...cleared, departed: true as const };
+  notices.show({ offers: [], talks: [], injuries: [gone] }, 0);
+  expect(links()).toEqual(['#/game/g%2F2']);
+  expect(notices.el.textContent).not.toMatch(/cleared|still out/i);
+  notices.show({ offers: [], talks: [], injuries: [gone, injury] }, 0);
+  expect(notices.el.textContent).toContain('1 still out');
+  expect(notices.el.textContent).not.toMatch(/cleared/i);
 });

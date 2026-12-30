@@ -45,7 +45,7 @@ export { proposeTrade, answerOffer, offersNow, setBlock, enableTrades } from './
 export { gmId, gmOf, gmFrom, offerSaid, proposeTalk, answerOfferTalk, askTalk, movingTalk, cardState, type Gm } from './trade-talk';
 export { GM_BITS, ME_BITS, gmLines, type GmKey, type GmTone } from './gm-bits';
 export { coachOffer, coachRoster, askCoach } from './coach-request';
-export { filmOffer, filmReport, askFilm } from './role-film';
+export { filmOptions, reviewFilm, filmOffer, filmReport, askFilm } from './role-film';
 export { roleOffer, roleStatus, promiseRole, type RolePromise } from './role-promise';
 
 export { injuryFor, medicalReport } from './injuries';

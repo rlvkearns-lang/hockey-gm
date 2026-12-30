@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { coachSetup } from '../src/coach';
-import { askFilm, filmOffer, filmReport } from '../src/role-film';
+import { askFilm, filmOffer, filmOptions, filmReport, reviewFilm } from '../src/role-film';
 import { rolePartner } from '../src/role-partner';
 import type { RolePromise } from '../src/role-promise';
 import { loadFromJson, saveToJson } from '../src/save';
@@ -163,4 +163,210 @@ it('stops comparing after a departure, a change of team or the end of the regula
       got: { [player]: { from: 'SEA', day: asked.day, season: asked.season } }, next: 1 } };
     expect(filmReport(returned, id)).toBeUndefined();
   }
+});
+
+// Two very different nights from the same trial. The third skater on the
+// unit can change. His other shifts don't belong to the pair's review.
+function invited(seed = 1) {
+  const st = run(seed);
+  const [defence, offence] = role(st).games;
+  for (const game of [defence!, offence!]) {
+    const box = st.results[game]!;
+    if (box.trimmed) throw Error('Expected full box');
+    const line = box.result.units![0]!;
+    if (game === defence) line.attemptsAgainst = 7;
+    else line.attemptsFor = 6;
+  }
+  return askFilm(st, id, filmOffer(st, id)!.key);
+}
+
+function another(st: LeagueState, seconds: number) {
+  const sim = fakeSim();
+  return simUntil(st, setup => {
+    const box = sim(setup);
+    if (setup.trackUnits) {
+      const wing = setup[setup.trackUnits].lines.forwards.flat().find(p => p !== id && p !== veteran)!;
+      box.units = [{ ids: [id, veteran, wing], seconds, attemptsFor: 1, attemptsAgainst: 2, goalsFor: 0, goalsAgainst: 0 }];
+    }
+    return box;
+  }, 'nextUserGame', undefined, { archiveSpecialTeams: true });
+}
+
+// The calendar stops before puck drop. Advancing only our game can leave
+// the very same date on screen, with the rest of the league still to play.
+function gameMorning(st: LeagueState) {
+  const slot = st.schedule.find(g => !st.results[g.id] && [g.home, g.away].includes(st.userClub)
+    && st.schedule.some(other => other.day === g.day && other.id !== g.id))!;
+  return { slot, morning: simUntil(st, fakeSim(), { date: slot.date }, undefined, { archiveSpecialTeams: true }) };
+}
+
+it('counts the game still ahead of a meeting, never one already played on that date', () => {
+  const { slot, morning } = gameMorning(run());
+  const asked = askFilm(morning, id, filmOffer(morning, id)!.key);
+  const meet = (st: LeagueState) => reload(reviewFilm(st, veteran, filmOptions(st, veteran)[0]!.key));
+  const consentOnly = reload(another(asked, 233));
+  expect(filmReport(consentOnly, id)!.since).toEqual({ games: 1, seconds: 233, for: 1, against: 2 });
+  expect(filmReport(consentOnly, id)!.review).toBeUndefined();
+  const pregame = meet(asked);
+  expect(role(pregame).partner!.review).toMatchObject({ date: slot.date, opener: slot.id });
+  expect(filmReport(pregame, id)!.review!.after).toBeUndefined();
+  const played = reload(another(pregame, 233));
+  expect(filmReport(played, id)!.review!.after).toEqual({ games: 1, seconds: 233, for: 1, against: 2 });
+  const postgame = meet(another(asked, 233));
+  expect(todayOf(postgame)).toBe(slot.date);
+  expect(role(postgame).partner!.review).not.toHaveProperty('opener');
+  expect(filmReport(postgame, id)!.review!.after).toBeUndefined();
+  expect(filmReport(another(postgame, 211), id)!.review!.after).toMatchObject({ games: 1, seconds: 211 });
+});
+
+it('freezes the evidence the rookie actually saw at the check, even on a game day', () => {
+  const st = invited();
+  const reviewed = reviewFilm(st, veteran, filmOptions(st, veteran)[0]!.key);
+  const three = another(another(another(reviewed, 200), 200), 200);
+  const { slot, morning } = gameMorning(three);
+  const check = (s: LeagueState) => reload(reviewFilm(s, id, filmOptions(s, id)[0]!.key));
+  const early = check(morning);
+  expect(role(early).partner!.review).toMatchObject({ checked: slot.date, pending: slot.id });
+  const late = check(another(morning, 319));
+  expect(todayOf(late)).toBe(slot.date);
+  expect(role(late).partner!.review).not.toHaveProperty('pending');
+  const first = reload(another(another(early, 319), 410));
+  const second = reload(another(late, 410));
+  expect(filmReport(first, id)!.review!.after).toEqual({ games: 3, seconds: 600, for: 3, against: 6 });
+  expect(filmReport(second, id)!.review!.after).toEqual({ games: 4, seconds: 919, for: 4, against: 8 });
+});
+
+it('rejects a trial that counts ice from after the request', () => {
+  const st = invited();
+  const after = another(st, 200);
+  const future = { ...after, schedule: after.schedule.map(g => g.id === role(st).games[0] ? { ...g, date: todayOf(after) } : g) };
+  expect(filmReport(future, id)).toBeUndefined();
+  expect(filmOptions(future, veteran)).toEqual([]);
+});
+
+it('refuses malformed in-memory review evidence without relying on the save loader', () => {
+  const st = invited();
+  const reviewed = reviewFilm(st, veteran, filmOptions(st, veteran)[0]!.key);
+  const p = role(reviewed).partner!;
+  const valid = p.review!;
+  for (const change of [
+    { focus: 'seconds' }, // A truthy field of each night, but not an attempt direction.
+    { date: st.start },
+    { checked: todayOf({ ...st, day: st.day + 1 }) },
+  ]) {
+    p.review = Object.assign({ ...valid }, change);
+    expect(filmReport(reviewed, id)).toBeUndefined();
+    expect(filmOptions(reviewed, id)).toEqual([]);
+  }
+});
+
+it('chooses a real shared game in either direction and keeps the private review after reload', () => {
+  const st = reload(invited());
+  const choices = filmOptions(st, veteran);
+  expect(choices).toHaveLength(2);
+  expect(choices.every(c => c.destination === id)).toBe(true);
+  expect(filmOptions(st, id)).toEqual([]);
+  const selected = choices.map(({ key }) => {
+    const reviewed = reviewFilm(st, veteran, key);
+    expect(role(st).partner!.review).toBeUndefined();
+    const review = role(reviewed).partner!.review!;
+    expect(review.date).toBe(todayOf(st));
+    const replies = reviewed.talk!.messages.slice(st.talk!.messages.length).filter(m => m.from === 'them');
+    expect(replies.map(m => m.who).sort()).toEqual(['player:' + veteran, 'player:' + id]);
+    expect(replies.every(m => m.kind === 'role' && !m.ai)).toBe(true);
+    expect({ ...reviewed, talk: st.talk }).toEqual(st);
+    const saved = reload(reviewed);
+    expect(role(saved).partner!.review).toEqual(review);
+    expect(filmOptions(saved, veteran)).toEqual([]);
+    expect(filmOptions(saved, id)).toEqual([]);
+    for (const other of choices) expect(reviewFilm(saved, veteran, other.key)).toBe(saved);
+    return [review.focus, review.game];
+  });
+  expect(Object.fromEntries(selected)).toEqual({ against: role(st).games[0], for: role(st).games[1] });
+});
+
+it('declines stale, refused, injured, missing and mismatched shift selections', () => {
+  const st = invited();
+  const key = filmOptions(st, veteran)[0]!.key;
+  expect(reviewFilm(st, id, key)).toBe(st);
+  const refused = invited(3);
+  expect(filmOptions(refused, veteran)).toEqual([]);
+  expect(reviewFilm(refused, veteran, key)).toBe(refused);
+  const tomorrow = { ...st, day: st.day + 1 };
+  expect(reviewFilm(tomorrow, veteran, key)).toBe(tomorrow);
+  for (const player of [id, veteran]) {
+    const injured: LeagueState = { ...st, health: { cases: [{ id: player, name: player, team: st.userClub, season: st.season,
+      game: role(st).games[9]!, day: st.day, period: 3, elapsed: 800, other: 'opponent', kind: 'hit', region: 'Upper body',
+      diagnosis: 'Bruise', cleared: st.day + 1, missed: [] }], latest: { [player]: 0 }, reserves: {} } };
+    expect(filmOptions(injured, veteran)).toEqual([]);
+    expect(reviewFilm(injured, veteran, key)).toBe(injured);
+    const gone = { ...st, clubs: st.clubs.map(c => ({ ...c, players: c.players.filter(p => p.id !== player) })) };
+    expect(reviewFilm(gone, veteran, key)).toBe(gone);
+  }
+  const edited = reload(st);
+  role(edited).partner!.seconds++;
+  expect(filmOptions(edited, veteran)).toEqual([]);
+  const changed = reload(st);
+  const first = changed.results[role(changed).games[0]!]!;
+  if (first.trimmed) throw Error('Expected full box');
+  first.result.units![0]!.attemptsAgainst++;
+  expect(reviewFilm(changed, veteran, key)).toBe(changed);
+  delete st.results[role(st).games[0]!];
+  expect(filmOptions(st, veteran)).toEqual([]);
+  expect(reviewFilm(st, veteran, key)).toBe(st);
+});
+
+it('counts shared play after the meeting, separates skipping, and lets the rookie answer once', () => {
+  const before = another(invited(), 420);
+  const key = filmOptions(before, veteran)[0]!.key;
+  const reviewed = reviewFilm(before, veteran, key);
+  const two = another(another(reviewed, 310), 310);
+  expect(filmOptions(two, id)).toEqual([]);
+  const short = another(another(another(reviewed, 200), 200), 199);
+  expect(filmOptions(short, id)).toEqual([]);
+  const three = reload(another(another(another(reviewed, 200), 200), 200));
+  const skipped = reload(another(another(another(before, 200), 200), 200));
+  expect(three.stats).toEqual(skipped.stats);
+  expect(three.records).toEqual(skipped.records);
+  expect(filmReport(skipped, id)?.review).toBeUndefined();
+  expect(filmOptions(skipped, id)).toEqual([]);
+  const report = filmReport(three, id)!;
+  expect(report.review!.after).toEqual({ games: 3, seconds: 600, for: 3, against: 6 });
+  expect(report.since).toEqual({ games: 4, seconds: 1020, for: 4, against: 8 });
+  const choices = filmOptions(three, id);
+  expect(choices).toHaveLength(1);
+  expect(choices[0]!.destination).toBe(veteran);
+  const tomorrow = { ...three, day: three.day + 1 };
+  expect(reviewFilm(tomorrow, id, choices[0]!.key)).toBe(tomorrow);
+  const checked = reload(reviewFilm(three, id, choices[0]!.key));
+  expect(role(three).partner!.review!.checked).toBeUndefined();
+  expect(role(checked).partner!.review!.checked).toBe(todayOf(three));
+  expect(filmOptions(checked, id)).toEqual([]);
+  expect(reviewFilm(checked, id, choices[0]!.key)).toBe(checked);
+});
+
+it('only offers a direction in which this pair actually had attempts', () => {
+  const st = invited();
+  for (const game of role(st).games) {
+    const box = st.results[game]!;
+    if (box.trimmed) throw Error('Expected full box');
+    box.result.units![0]!.attemptsFor = 0;
+  }
+  const choices = filmOptions(st, veteran);
+  expect(choices).toHaveLength(1);
+  expect(role(reviewFilm(st, veteran, choices[0]!.key)).partner!.review?.focus).toBe('against');
+});
+
+it('rejects saved reviews without consent, a trial game or the right chronology', () => {
+  const st = invited();
+  const p = role(st).partner!;
+  const date = todayOf(st);
+  p.review = { game: 'wrong', date, focus: 'for' };
+  expect(() => reload(st)).toThrow(/shift review/);
+  p.review.game = role(st).games[1]!;
+  p.review.checked = date;
+  expect(() => reload(st)).toThrow(/shift review/);
+  delete p.review.checked;
+  p.asked!.yes = false;
+  expect(() => reload(st)).toThrow(/shift review/);
 });

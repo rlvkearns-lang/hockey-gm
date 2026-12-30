@@ -10,7 +10,7 @@ import { careersFile } from '../src/careers-file';
 import { picksFile } from '../src/picks-file';
 import { compsFile } from '../src/comps-file';
 import { socialPosts } from '../src/social';
-import type { Request, FromWorker, Views, ViewRequest } from '../src/protocol';
+import type { Request, FromWorker, Views, ViewRequest, SimReply } from '../src/protocol';
 
 const fresh = (sim?: GameSimulator) => createHandler(sim, leagueFile, careersFile, recordsFile, prospectsFile, compsFile, picksFile);
 let h = fresh(), seq = 0;
@@ -32,7 +32,9 @@ const mine = () => state().clubs.find(c => c.id === 'NYI')!;
 let pregame = '';
 for (let n = 0; n < 30; n++) {
   pregame = save();
-  call({ type: 'sim', stop: 'nextUserGame', archiveSpecialTeams: true });
+  const step = call<SimReply>({ type: 'sim', stop: 'nextUserGame', archiveSpecialTeams: true });
+  const injuries = state().health!.cases.filter(c => c.team === 'NYI' && c.game === step.game);
+  assert.deepEqual(step.alerts?.injuries ?? [], injuries.map(({ id, name, game }) => ({ id, name, game, out: true })));
   if (state().health!.cases.some(c => c.team === 'NYI' && c.cleared - state().day > 6)) break;
 }
 const c = state().health!.cases.find(c => c.team === 'NYI' && c.cleared - state().day > 6)!;

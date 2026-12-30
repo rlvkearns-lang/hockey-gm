@@ -321,22 +321,33 @@ function profileViews(app: App, root: HTMLElement, id: string, tab: string | und
   return h('div', { class: 'pl-views' }, nav, strip, content);
 }
 
-function filmNotes(film: NonNullable<PlayerView['film']>): HTMLElement {
+function filmNotes(rookie: string, film: NonNullable<PlayerView['film']>): HTMLElement {
+  const review = film.review;
   const rows = [{ span: 'Trial', ...film.run }];
-  if (film.since) rows.push({ span: 'After ' + monthDay(film.requested), ...film.since });
+  const later = review ? review.after : film.since;
+  if (later) rows.push({ span: 'After ' + monthDay(review?.date ?? film.requested), ...later });
   return h('section', { class: 'panel' },
     h('h2', null, '5v5 · ', h('a', { href: playerTalkHref(film.veteran), 'aria-label': 'Talk with ' + film.name }, film.name)),
+    review ? h('div', { class: 'kvs' },
+      kv('Game', h('a', { href: boxHref(review.game) }, monthDay(review.played), ' · ', review.opponent)),
+      kv('Focus', review.focus === 'for' ? 'Creating attempts' : 'Limiting attempts'),
+      kv('Reviewed', monthDay(review.date)),
+      review.checked ? kv('Follow-up', monthDay(review.checked)) : null) : null,
     sortableTable<typeof rows[number]>([
       { key: 'span', label: 'Span', value: r => r.span, sortable: false },
       { key: 'gp', label: 'GP', title: 'Games together', value: r => r.games, sortable: false },
       { key: 'toi', label: 'TOI', title: 'Time together', value: r => r.seconds, render: r => toi(r.seconds), sortable: false },
       { key: 'attempts', label: 'Attempts F/A', title: 'Shot attempts for / against', align: 'right',
         value: r => r.for + ' / ' + r.against, sortable: false },
-    ], rows, { class: 'compact', scroll: true }));
+    ], rows, { class: 'compact', scroll: true }),
+    review ? h('div', { class: 'row' },
+      h('a', { class: 'btn', href: '#/lines' }, 'Lineup'),
+      review.ready && !review.checked
+        ? h('a', { class: 'btn', href: playerTalkHref(rookie) }, 'Compare in Talk') : null) : null);
 }
 
 function playerNotes(app: App, v: PlayerView): HTMLElement | null {
-  const film = v.film ? filmNotes(v.film) : null;
+  const film = v.film ? filmNotes(v.id, v.film) : null;
   if (!v.interview?.length) return film;
   const transcript = interviewNotes(v.name, v.interview);
   const notes = film ? h('div', { class: 'pl-history' }, film, transcript) : transcript;

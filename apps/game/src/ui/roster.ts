@@ -173,7 +173,8 @@ export async function rosterPage(app: App, root: HTMLElement, args: string[], ro
   root.append(head, summary);
   const absent = v.rows.filter(r => r.medical);
   if (absent.length) root.append(h('p', { class: 'small' }, h('b', null, 'Injured　'),
-    ...absent.flatMap((r, i) => [i ? '　' : '', playerLink(r.id, r.name), ' · ', r.medical])));
+    ...absent.flatMap((r, i) => [i ? '　' : '', playerLink(r.id, r.name), ' · ', r.medical]),
+    editable ? h('a', { class: 'btn', href: '#/schedule/club/injuries' }, 'Injury log') : null));
   if (lineBoard) {
     if (phaseSwitch) root.append(phaseSwitch);
     root.append(lineBoard);

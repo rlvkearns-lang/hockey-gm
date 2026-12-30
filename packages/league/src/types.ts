@@ -307,6 +307,8 @@ export type Injury = {
   /** Actual departure, in seconds from the start of the period. Separate from the contact. */
   exit?: { period: number; elapsed: number; replacement?: string };
   diagnosis: string; cleared: number; missed: string[];
+  /** Subset of missed games spent with a club other than the one at injury. */
+  missedElsewhere?: string[];
 };
 export type Health = {
   cases: Injury[]; latest: Record<string, number>; reserves: Record<string, LeaguePlayer[]>;

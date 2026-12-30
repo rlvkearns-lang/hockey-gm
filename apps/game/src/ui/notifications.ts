@@ -1,5 +1,6 @@
 import type { SimAlerts } from '../protocol';
 import { h, isPlainClick, shortName } from './dom';
+import { boxHref } from './games';
 import { logoMark } from './logos';
 
 const offerLink = (count: number) => count > 1 ? '#/trades/offers/compare' : '#/trades/offers';
@@ -40,7 +41,7 @@ export function notifications() {
     if (row) { e.stopPropagation(); dismiss(row, true); }
   });
 
-  function item(group: 'offers' | 'talks', title: string, detail: string, href: string, team?: string) {
+  function item(group: 'injuries' | 'offers' | 'talks', title: string, detail: string, href: string, team?: string) {
     const link = h('a', { href }, team ? logoMark(team) : null,
       h('span', null, h('strong', null, title), h('span', null, detail)), h('b', { 'aria-hidden': 'true' }, '›'));
     const row = h('div', { class: 'gm-notice', 'data-group': group }, link,
@@ -76,9 +77,18 @@ export function notifications() {
     if (pending.delete(who)) updateTalks();
   }
 
-  function show({ offers, talks }: SimAlerts, total: number) {
+  function show({ offers, talks, injuries = [] }: SimAlerts, total: number) {
     clear();
     offerCount = total;
+    if (injuries.length === 1) {
+      const injury = injuries[0]!;
+      item('injuries', injury.name, injury.departed ? 'Injury · Game' : injury.out ? 'Injury · Still out · Game' : 'Injury · Cleared · Game', boxHref(injury.game));
+    } else if (injuries.length > 1) {
+      const out = injuries.filter(i => i.out).length;
+      const cleared = injuries.filter(i => !i.out && !i.departed).length;
+      const detail = [out && out + ' still out', cleared && cleared + ' cleared', out ? 'Roster' : 'Calendar'].filter(Boolean).join(' · ');
+      item('injuries', injuries.length + ' injuries', detail, out ? '#/roster' : '#/schedule/club/injuries');
+    }
     const first = offers[0];
     if (first) {
       item('offers', offers.length === 1 ? 'Trade offer' : offers.length + ' new trade offers',

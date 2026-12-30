@@ -10,7 +10,7 @@
 import type { CompsFile } from '@hockey/data';
 import { rememberPublicPicks } from './social';
 import { holdDay } from './today';
-import { askFilm, askCoach, promiseRole, checkInterview, interviewOptions, interviewTurn, lotteryShown, answerOfferTalk, askTalk, bestOffersFor, enableTrades, gmId, movingTalk, offersNow, proposeTalk, setBlock, threadOf, draftVoices, isThinLine, answerLetter, askScoutAbout, keepAi, markRead, withTalk, keepSaid, saidFor, advanceMarket, talkResign, bid, buyOut, cancelSend, closeSeason, enableMarket, marketProblems, marketSim, offerResign, setAutoContracts, setQualify, signFreeAgent, withdrawBid, draftPick, sendScout, setSendFocus, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setAutoScout, setDraftAuto, simUntil, nextGameDay, startNextSeason, type GameSlot, type CareersFile, type PicksFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
+import { reviewFilm, askFilm, askCoach, promiseRole, checkInterview, interviewOptions, interviewTurn, lotteryShown, answerOfferTalk, askTalk, bestOffersFor, enableTrades, gmId, movingTalk, offersNow, proposeTalk, setBlock, threadOf, draftVoices, isThinLine, answerLetter, askScoutAbout, keepAi, markRead, withTalk, keepSaid, saidFor, advanceMarket, talkResign, bid, buyOut, cancelSend, closeSeason, enableMarket, marketProblems, marketSim, offerResign, setAutoContracts, setQualify, signFreeAgent, withdrawBid, draftPick, sendScout, setSendFocus, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setAutoScout, setDraftAuto, simUntil, nextGameDay, startNextSeason, type GameSlot, type CareersFile, type PicksFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
 import { simulateQuick, type GameSimulator } from '@hockey/sim';
 import type { TalkAiReply, TalkReply, SaidAiReply, AutoScoutReply, DraftReply, FromWorker, MarketReply, Request, ScratchReply, SendScoutReply, SimReply, StarReply, ToWorker, TradeReply, ViewRequest } from './protocol';
 import { draftOver, boxView, clubScheduleView, clubTags, dayView, home, standingsView, summary, summerStep, tickersView } from './views';
@@ -190,9 +190,10 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
         const reply: ScratchReply = { summary: summary(state), freed: r.freed, dressed: r.dressed };
         return reply;
       }
+      case 'reviewFilm':
       case 'askFilm': {
         const st = need();
-        const next = askFilm(st, msg.player, msg.key);
+        const next = msg.type === 'askFilm' ? askFilm(st, msg.player, msg.key) : reviewFilm(st, msg.player, msg.key);
         if (next === st) throw new Error('Shift review unavailable');
         state = next;
         return summary(state);
@@ -440,7 +441,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
         state = settle(msg.stop === 'week' ? simWeek(before, progress, archiveSpecialTeams) : simUntil(before, sim, msg.stop, progress, { archiveSpecialTeams }));
         const reply: SimReply = { summary: summary(state), played: Object.keys(state.results).length - played0, ms: Math.round(now() - t0) };
         const alerts = simAlerts(before, state);
-        if (alerts.offers.length || alerts.talks.length) reply.alerts = alerts;
+        if (alerts.injuries?.length || alerts.offers.length || alerts.talks.length) reply.alerts = alerts;
         if (msg.stop === 'nextUserGame') {
           // The user's game this stop played: the latest of his that has a result now and had none before.
           let game: GameSlot | undefined;

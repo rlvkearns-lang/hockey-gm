@@ -22,7 +22,7 @@ export async function schedulePage(app: App, root: HTMLElement, args: string[]):
   const a = args[0];
   const view: View = a === 'club' ? 'club' : a === 'day' || (a !== undefined && /^\d{4}-\d\d-\d\d$/.test(a)) ? 'day' : 'month';
   root.append(teamHeading('Calendar', app.summary), h('div', { class: 'league-views' }, tabs(view)));
-  if (view === 'club') return clubSchedule(app, root);
+  if (view === 'club') return clubSchedule(app, root, args[1] === 'injuries');
   if (view === 'month') return monthPage(app, root, a !== undefined && /^\d{4}-\d\d$/.test(a) ? a : undefined);
 
   const v: DayView = await app.client.get(a === 'day' ? { kind: 'day' } : { kind: 'day', date: a });
@@ -295,9 +295,23 @@ async function monthPage(app: App, root: HTMLElement, wanted: string | undefined
   root.append(cal);
 }
 
-async function clubSchedule(app: App, root: HTMLElement): Promise<void> {
+async function clubSchedule(app: App, root: HTMLElement, openInjuries: boolean): Promise<void> {
   const v: ClubScheduleView = await app.client.get({ kind: 'clubSchedule' });
   const me = v.club;
+  if (v.injuries?.length) {
+    const games = new Map(v.games.map(g => [g.id, g]));
+    const entries = v.injuries.flatMap(injury => {
+      const game = games.get(injury.game);
+      return game?.score ? [{ game, injury }] : [];
+    }).sort((a, b) => b.game.date.localeCompare(a.game.date));
+    if (entries.length) root.append(h('details', { class: 'unit-results', open: openInjuries },
+      h('summary', null, 'Injuries · ', entries.length),
+      h('ul', { class: 'list' }, ...entries.map(({ game, injury }) =>
+        h('li', null,
+          h('a', { href: boxHref(game.id), 'aria-label': `${dateLong(game.date)}, ${oppText(game, me)}, ${injury.name}` }, monthDay(game.date)),
+          h('span', null, injury.name, ' · ', injury.missed, injury.missed === 1 ? ' game' : ' games', ' missed for ', me,
+            injury.out && !injury.departed ? h('strong', null, ' · Still out') : null))))));
+  }
   let w = 0, l = 0, o = 0;
   const rec = new Map<string, string>();
   for (const g of v.games) {

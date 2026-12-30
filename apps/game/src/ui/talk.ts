@@ -230,7 +230,7 @@ async function threadPage(app: App, root: HTMLElement, who: string, refreshList:
     if (!player) return;
     const requests: HTMLButtonElement[] = [];
     const followUp = (action: string, label: string, send: () => Promise<Summary>, destination: (s: Summary) => string) => {
-      const ask = h('button', { type: 'button', 'data-act': action, onclick: async () => {
+      const ask = h('button', { type: 'button', class: 'tb', 'data-act': action, onclick: async () => {
         if (ask.disabled || !ask.isConnected) return;
         for (const button of requests) button.disabled = true;
         const before = app.summary;
@@ -247,7 +247,6 @@ async function threadPage(app: App, root: HTMLElement, who: string, refreshList:
         }
       } }, label);
       requests.push(ask);
-      body.append(ask);
     };
     const { coachOffer, filmOffer } = v;
     const id = who.slice(7);
@@ -255,6 +254,11 @@ async function threadPage(app: App, root: HTMLElement, who: string, refreshList:
       summary => '#/talk/' + encodeURIComponent('coach:' + summary.userClub));
     if (filmOffer) followUp('ask-film', filmOffer.label, () => app.client.askFilm(id, filmOffer.key),
       () => playerTalkHref(filmOffer.veteran));
+    for (const option of v.filmOptions ?? []) {
+      followUp('review-film', option.label, () => app.client.reviewFilm(id, option.key),
+        () => playerTalkHref(option.destination));
+    }
+    if (requests.length) body.append(h('div', { class: 'tl-choices' }, ...requests));
   };
   /** A choice: the worker answers, or refuses in a few words that stay beside the buttons; the page stays as it was. */
   const answer = async (l: TalkLine, key: string, status: HTMLElement): Promise<void> => {
