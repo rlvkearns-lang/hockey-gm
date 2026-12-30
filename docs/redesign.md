@@ -1519,3 +1519,9 @@ The Features and Routes lists above track current status. Earlier entries below 
 - [ ] The broad league and game runs overlap edits and remain unfinished. The game run failed on an unsupported Utah assist with missing evidence. The final focused run passed that exact case. Repeat both full suites on an unchanged tree. No tests weakened.
 - [ ] The 100 ms monthly step failed at 123.1 ms before the changes. The single-test reruns while broad suites ran also failed at 163.0 ms and 255.2 ms. Check on an idle host before claiming any improvement.
 - [ ] Rechecked the same eight open PRs into season `96702f394e03742a76804fa4d8af4aed20ffa531`. PRs 1, 4 and 5 overlap trades. PR 8 owns negotiation terms. PR 3 covers planning and 6 and 7 cover screens. No merges. Native fast-forward pull failed TLS verification. PR 2 at `255156b` and local `70d853d` share tree `a2a2799`. Match the new connector child’s message to the exact local tip and tree. No release or publication.
+
+### Later October trials
+
+- [x] Verified PR 2 `ee1227d8e20ff0d30f491901a830eb70f0de2816` and local `bed690a4aac79d63a49e0fc261b6f67027554215` at identical tree `c2dfce672dbaf12e991fff43a6860af673485c1b`. Rechecked that tip after another native TLS failure.
+- [x] A separate game-by-game replay found the first coach reviews after waiting four games in the returning player path and six in the other path. Two giveaways against Edmonton and a Vegas assist came from real games. Each review matched the original decision, and each skipped comparison matched the box, records and feed. Added these dates to `--moved-coach`. No change to the game or interface.
+- [ ] Recheck the expanded script and broad suites on the final tree. The next case is a coach refusal followed by a verified GM override.
