@@ -31,6 +31,13 @@ const idOf = (a: unknown): string => (a as { id: string }).id;
 const saves: Record<string, string> = {};
 const load = (key: string): R => { const r = rig(); r.call({ type: 'load', json: saves[key]! }); return r; };
 
+/** Ask the GM's own men with a clause in the deal; whether each said he would go. */
+const askHis = (r: R, deal: Deal): boolean => deal.gives.every((a) => {
+  if (a.kind !== 'player') return true;
+  const got = r.call<TradeReply>({ type: 'askWaive', player: a.id, to: deal.to });
+  return got.refused !== undefined || got.waive!.yes;
+});
+
 /** The first package any team would make for a man of its that can be asked for. */
 function package1(r: R): { team: string; deal: Deal; asked: string } {
   for (const t of trades(r, null).teams) {
@@ -46,7 +53,10 @@ beforeAll(() => {
   const r = rig();
   r.call({ type: 'new', club: 'VAN', seed: 7 });
   saves.start = r.call<string>({ type: 'get', view: { kind: 'save' } });
-  for (let i = 0; i < 30 && r.handler.state()!.trade!.offers.length === 0; i++) r.call({ type: 'sim', stop: 'week' });
+  // A few weeks in, so the men have played and the scouts have written; then until a team offers something.
+  for (let i = 0; i < 30 && (i < 4 || r.handler.state()!.trade!.offers.length === 0); i++) r.call({ type: 'sim', stop: 'week' });
+  // And a word from a scout, so his thread is on record.
+  for (const p of r.handler.state()!.prospects!) { r.call({ type: 'talkAsk', prospect: p.id }); if (r.handler.state()!.talk!.messages.some((m) => !m.who.startsWith('gm:'))) break; }
   saves.offer = r.call<string>({ type: 'get', view: { kind: 'save' } });
   const c = load('start');
   c.call({ type: 'sim', stop: { date: '2027-03-10' } });
@@ -59,6 +69,7 @@ describe('propose', () => {
     const { team, deal, asked } = package1(r);
     const before = r.handler.state()!;
     const unread = r.call<Summary>({ type: 'get', view: { kind: 'summary' } }).unread;
+    expect(askHis(r, deal)).toBe(true);
     const yes = r.call<TradeReply>({ type: 'proposeTrade', deal });
     expect(yes.yes).toBe(true);
     expect(yes.refused).toBeUndefined();
@@ -274,7 +285,7 @@ describe('the block', () => {
     expect(r.call<TradeReply>({ type: 'tradeBlock', player: 'nobody', on: true }).refused).toBe('Not your player');
     // A man on the block who is traded away leaves it.
     r.call({ type: 'tradeBlock', player: man, on: true });
-    const f = r.call<TradeReply>({ type: 'findTrade', assets: [{ kind: 'player', id: man }] }).found![0]!;
+    const f = r.call<TradeReply>({ type: 'findTrade', assets: [{ kind: 'player', id: man }] }).found!.find((x) => askHis(r, x.card.deal))!;
     expect(r.call<TradeReply>({ type: 'proposeTrade', deal: f.card.deal }).trades.myBlock).toEqual([]);
   });
 });

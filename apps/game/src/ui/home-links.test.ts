@@ -23,7 +23,8 @@ const app = { client: { get: async (view: unknown) => get(view) }, summary: null
 let home: HomeView;
 beforeAll(() => {
   call({ type: 'new', club: 'VAN', seed: 5 } as never);
-  for (let i = 0; i < 3; i++) call({ type: 'sim', stop: 'week' } as never);
+  // Three weeks, more when an offer stops one: five games of his are needed.
+  for (let i = 0; i < 3 || get<HomeView>({ kind: 'home' }).last5.games.length < 5; i++) call({ type: 'sim', stop: 'week' } as never);
   home = get<HomeView>({ kind: 'home' });
 }, 120_000);
 

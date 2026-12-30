@@ -72,9 +72,8 @@ describe('a Week in the worker', () => {
     for (let i = 0; i < 12; i++) {
       const before = handler.state()!;
       const known = new Set(offersNow(before).map((o) => o.id));
-      const whole = simUntil(before, simulateQuick, 'week');
-      const arrives = offersNow(whole).some((o) => !known.has(o.id));
       call({ type: 'sim', stop: 'week' });
+      const arrives = offersNow(handler.state()!).some((o) => !known.has(o.id));
       expect(progress.length).toBeGreaterThan(0);
       expect(new Set(progress.map((p) => p.total)).size).toBe(1);
       expect(progress[0]!.done).toBeLessThan(progress[0]!.total);

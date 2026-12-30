@@ -36,14 +36,21 @@ const KEYS = /"(dev|ceil|level|teamPays|ability)"\s*:/;
 
 const saves: Record<string, string> = {};
 const load = (key: string): R => { const r = rig(); r.call({ type: 'load', json: saves[key]! }); return r; };
+
+/** Ask the GM's own men with a clause in the deal; whether each said he would go. */
+const askHis = (r: R, deal: Deal): boolean => deal.gives.every((a) => {
+  if (a.kind !== 'player') return true;
+  const got = r.call<TradeReply>({ type: 'askWaive', player: a.id, to: deal.to });
+  return got.refused !== undefined || got.waive!.yes;
+});
 const asset = (kind: 'player', id: string): Asset => ({ kind, id });
 
 beforeAll(() => {
   const r = rig();
   r.call({ type: 'new', club: 'VAN', seed: 7 });
   saves.start = r.call<string>({ type: 'get', view: { kind: 'save' } });
-  // Until a team has called with an offer.
-  for (let i = 0; i < 30 && r.handler.state()!.trade!.offers.length === 0; i++) r.call({ type: 'sim', stop: 'week' });
+  // A few weeks in, so the men have played and the scouts have written; then until a team offers a man.
+  for (let i = 0; i < 30 && (i < 4 || !r.handler.state()!.trade!.offers[0]?.deal.gives.some((a) => a.kind === 'player')); i++) r.call({ type: 'sim', stop: 'week' });
   saves.offer = r.call<string>({ type: 'get', view: { kind: 'save' } });
   const c = load('start');
   c.call({ type: 'sim', stop: { date: '2027-03-10' } });
@@ -352,7 +359,7 @@ describe('what else the page shows', () => {
     const star = v.mine.players.find((p) => p.blocked === undefined)!;
     let made = false;
     for (const f of d.call<TradeReply>({ type: 'findTrade', assets: [{ kind: 'player', id: (star.asset as { id: string }).id }] }).found!) {
-      if (d.call<TradeReply>({ type: 'proposeTrade', deal: f.card.deal }).yes === true) { made = true; break; }
+      if (askHis(d, f.card.deal) && d.call<TradeReply>({ type: 'proposeTrade', deal: f.card.deal }).yes === true) { made = true; break; }
     }
     expect(made).toBe(true);
     expect(trades(d, null).recent[0]!.date).toBe('Draft');

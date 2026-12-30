@@ -73,13 +73,15 @@ describe('the close of a season', () => {
     // A summer trade made after the final belongs to neither the year just closed nor the one after.
     let s = closed;
     expect(s.offseason).not.toBeNull();
-    const big = give('PIT', 'WSH', 1);
+    // A team that still has its own first of 2028.
+    const own = s.trade!.picks.find((p) => p.year === 2028 && p.round === 1 && p.owner === p.original && p.original !== 'WSH' && p.original !== s.userClub)!.original;
+    const big = give(own, 'WSH', 1);
     expect(cannotTrade(s, big)).toBeNull();
     s = makeTrade(s, big);
     expect(s.trade!.done[s.trade!.done.length - 1]!.step).not.toBe('season');
     const next = closeSeason(simUntil(startNextSeason(s), fakeSim(), 'end'));
     const texts = next.history[1]!.moves?.trades.map((x) => x.gives.map((g) => g.text).join()) ?? [];
-    expect(texts).not.toContain('2028 1st (PIT)');
+    expect(texts).not.toContain(`2028 1st (${own})`);
   });
   it('the second season lists only its own trades', () => {
     for (const t of secondClosed.history[1]!.moves?.trades ?? []) expect(t.date >= second.start).toBe(true);

@@ -59,8 +59,8 @@ describe('asking the seller for a price on a cap dump', () => {
 
   it('respects a blocked destination and rejects malformed shares without making a call', () => {
     expect(whatItTakes(game('CAR'), player.id)).toBe('He will not waive');
-    for (const keep of [-1, 0.1, 1, NaN]) {
-      const result = askTalk(st, player.id, keep as 0);
+    for (const keep of [-1, 0.105, 0.51, 1, NaN]) {
+      const result = askTalk(st, player.id, keep);
       expect(result.state).toBe(st);
       expect(result.packages).toBe('Not his');
     }

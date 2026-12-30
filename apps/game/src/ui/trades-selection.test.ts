@@ -24,8 +24,8 @@ async function select(route: string) {
   await render();
   const boxes = () => [...document.querySelectorAll<HTMLInputElement>('.tr-add-row input[type=checkbox]:enabled')];
   for (const box of boxes().slice(0, 3)) box.click();
-  const strip = () => document.querySelector<HTMLElement>('.tr-selection .tr-package')!;
-  const buttons = () => [...strip().querySelectorAll('button')];
+  const strip = () => document.querySelector<HTMLElement>('.tr-tray .tr-package')!;
+  const buttons = () => [...strip().querySelectorAll<HTMLButtonElement>('button:not(.tr-tray-keep)')];
   expect(buttons()).toHaveLength(3);
   return { app, render, strip, buttons, boxes };
 }

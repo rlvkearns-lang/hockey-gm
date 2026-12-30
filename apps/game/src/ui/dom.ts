@@ -95,6 +95,9 @@ export function link(href: string, ...children: Child[]): HTMLAnchorElement {
   return h('a', { href }, ...children);
 }
 
+/** The set of marks that reads on a team's own colour, whatever the page's theme. */
+export const markOn = (team: string): 'light' | 'dark' => (inkOn(clubTag(team)?.colour ?? '#000000') === '#111' ? 'light' : 'dark');
+
 export function bannerColour(banner: HTMLElement, team: string): void {
   const colour = clubTag(team)?.colour;
   if (colour) {

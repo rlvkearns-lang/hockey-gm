@@ -178,6 +178,20 @@ describe('a command while a pick by the clock is in flight', () => {
     expect(sims(o)).toHaveLength(1);
     expect(o.handler.state()!.draft!.at).toBe(at + 1);
   });
+  it('"Next pick", and he leaves the page before it lands: the next team\'s clock runs and it picks', async () => {
+    const { o, at } = begun();
+    const root = await page(draftPage, o.app);
+    stop = startDraftClock(o.app);
+    const g = gate(o.app.client.draftSim);
+    o.app.client.draftSim = g.run;
+    root.querySelector<HTMLButtonElement>('button[data-act="next"]')!.click();
+    root.remove();
+    g.release();
+    await tick(0);
+    expect(o.handler.state()!.draft!.at).toBe(at + 1);
+    for (let i = 0; i < 6 && o.handler.state()!.draft!.at === at + 1; i++) await tick(60_000);
+    expect(o.handler.state()!.draft!.at).toBeGreaterThan(at + 1);
+  });
   it('a load sent while it is in flight: its reply is not applied (no summary, no redraw, no wait started)', async () => {
     const { o, wait } = begun();
     const g = gate(o.app.client.draftSim);

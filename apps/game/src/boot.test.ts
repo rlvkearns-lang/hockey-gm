@@ -150,21 +150,24 @@ describe('the page', () => {
 const chip = (g: string, u: number, k: number) => $<HTMLButtonElement>(`.chip[data-group="${g}"][data-unit="${u}"][data-slot="${k}"]`)!;
 
 describe('the Trades address', () => {
+  /** The other team on the deal, and another one from the list its name opens. */
+  const tradeTeam = () => $('.page-trades [data-act="team"]')?.dataset.now;
+  const pickTeam = (id: string) => { $('.page-trades [data-act="team"]')!.click(); $(`.tr-sheet [data-team="${id}"]`)!.click(); };
+
   it('picking a team on the page puts that team in the address: no new history entry, the page is not drawn again, and coming back restores the deal', async () => {
     await start();
     await newGame();
     location.hash = '#/trades/ANA';
-    const sel = await until(() => $<HTMLSelectElement>('.page-trades select[data-act="team"]'));
-    expect(sel.value).toBe('ANA');
+    await until(() => tradeTeam() !== undefined);
+    expect(tradeTeam()).toBe('ANA');
     const rootEl = $('.page-trades')!;
     const len = history.length;
-    sel.value = 'CHI';
-    sel.dispatchEvent(new Event('change'));
+    pickTeam('CHI');
     await until(() => location.hash === '#/trades/CHI');
     await new Promise((r) => setTimeout(r, 150));
     expect(history.length).toBe(len);
     expect($('.page-trades')).toBe(rootEl);
-    expect($<HTMLSelectElement>('.page-trades select[data-act="team"]')!.value).toBe('CHI');
+    expect(tradeTeam()).toBe('CHI');
   });
 
   const shownPage = () => document.querySelector('main .page')?.className.match(/page-([\w-]+)/)?.[1];
@@ -257,13 +260,12 @@ describe('the Trades address', () => {
     location.hash = '#/standings';
     await until(() => shownPage() === 'standings');
     location.hash = '#/trades/CHI';
-    await until(() => $<HTMLSelectElement>('.page-trades select[data-act="team"]')?.value === 'CHI');
+    await until(() => tradeTeam() === 'CHI');
     location.hash = '#/trades/ANA';
-    const sel = await until(() => { const x = $<HTMLSelectElement>('.page-trades select[data-act="team"]'); return x?.value === 'ANA' ? x : null; });
+    await until(() => tradeTeam() === 'ANA');
     const rootEl = $('.page-trades')!;
     const len = history.length;
-    sel.value = 'CHI';
-    sel.dispatchEvent(new Event('change'));
+    pickTeam('CHI');
     await until(() => location.hash === '#/trades/CHI');
     await pause();
     expect(history.length).toBe(len);
@@ -284,7 +286,7 @@ describe('the Trades address', () => {
     backKey();
     await until(() => $(`.page-trades .tr-box.theirs .tr-asset[data-key="${key}"]`));
     expect(location.hash).toBe('#/trades/CHI');
-    expect($<HTMLSelectElement>('.page-trades select[data-act="team"]')!.value).toBe('CHI');
+    expect(tradeTeam()).toBe('CHI');
     await pause();
     backKey();
     await until(() => shownPage() === 'standings');
@@ -320,7 +322,7 @@ describe('the Trades address', () => {
     await start();
     await newGame();
     location.hash = '#/trades/ANA';
-    const sel = await until(() => $<HTMLSelectElement>('.page-trades select[data-act="team"]'));
+    await until(() => tradeTeam() !== undefined);
     const c = client();
     const real = c.get.bind(c);
     const held: (() => void)[] = [];
@@ -328,8 +330,7 @@ describe('the Trades address', () => {
       ? new Promise((res, rej) => { held.push(() => { real(view as never).then(res, rej); }); })
       : real(view as never));
     try {
-      sel.value = 'CHI';
-      sel.dispatchEvent(new Event('change'));
+      pickTeam('CHI');
       await until(() => held.length === 1);
       location.hash = '#/standings';
       await until(() => shownPage() === 'standings');

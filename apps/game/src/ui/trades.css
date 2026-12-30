@@ -1,0 +1,250 @@
+/* The Trades page: tabs, the deal (a card a team), the offers, Find, the block and the history. Square controls are 44px. */
+.page-trades {--sq:44px}
+.page-trades .trades-grid {display:block}
+.page-trades .tr-toolbar {margin:0 0 20px;border-bottom:1px solid var(--line)}
+.page-trades .tr-tabs {display:flex;gap:28px;overflow-x:auto;scrollbar-width:none;font:600 16px/1 var(--sans)}
+.page-trades .tr-tabs a {display:flex;align-items:center;min-height:48px;color:var(--muted);border-bottom:3px solid transparent;white-space:nowrap}
+.page-trades .tr-tabs a:hover {color:var(--text)}
+.page-trades .tr-tabs a[aria-current=page] {color:var(--text);border-color:var(--accent)}
+.page-trades :is(.dl,.tr-offers,.tr-around,.tr-find,.tr-addpage,.tr-block,.tr-others) :is(button:not(.mini,.dl-sq,.dl-team,.tr-col,.tr-chip,.tr-pick-team,.dl-retain,.tr-row,.dl-teams button),.btn) {min-height:44px;padding:0 18px;border-radius:6px;font:600 15px/1.2 var(--sans)}
+.page-trades .btn {display:inline-flex;align-items:center;justify-content:center}
+.page-trades .empty {color:var(--muted);padding:28px 0;font-size:16px}
+
+/* Team colours on a band, square arrows, the team's name as the button between them */
+.dl-head {display:flex;align-items:center;min-height:84px;padding:10px 14px;background:var(--club,var(--raised));color:#fff}
+.dl-head[style*="--club-weight"] {color:#111}
+.dl-who {display:flex;align-items:center;gap:14px;min-width:0;text-align:left}
+.dl-who .logo {width:72px;height:54px;object-fit:contain;flex:none;filter:drop-shadow(0 0 1px rgba(255,255,255,.7))}
+.dl-who > span {display:grid;gap:2px;min-width:0}
+.dl-who small {font:500 13px/1.2 var(--sans);opacity:.9}
+.dl-who strong {font:600 23px/1.1 var(--sans);overflow-wrap:anywhere;text-transform:none;letter-spacing:0}
+.dl-who .tr-standing {font:500 14px/1.2 var(--sans);color:inherit;opacity:.95}
+.dl-sq {display:grid;place-items:center;flex:none;width:var(--sq);height:var(--sq);min-height:0;padding:0;border:1px solid var(--line-strong);border-radius:8px;background:var(--raised);color:var(--text);font:500 24px/1 var(--sans)}
+.dl-sq:enabled:hover {background:var(--hover);border-color:var(--accent)}
+.dl-sq.quiet {background:none;border-color:transparent;color:var(--muted)}
+.dl-picker {display:flex;align-items:center;gap:8px;min-width:0}
+.dl-team {display:flex;align-items:center;gap:10px;min-height:var(--sq);min-width:0;padding:0 14px;border:1px solid var(--line-strong);border-radius:8px;background:var(--raised);color:var(--text);text-transform:none;letter-spacing:0}
+.dl-team:enabled:hover {background:var(--hover);border-color:var(--accent)}
+.dl-team::after {content:"";flex:none;width:8px;height:8px;margin:-4px 2px 0 auto;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.dl-picker .dl-team .logo {width:34px;height:26px}
+.dl-picker .dl-team strong {font-size:16px}
+.dl-head .dl-picker {width:100%;gap:8px}
+.dl-head .dl-team > .dl-who {min-width:0}
+.dl-head .dl-team {flex:1;order:-1;min-height:64px;padding:0 10px 0 0;border:0;background:none;color:inherit}
+.dl-head .dl-team:enabled:hover {background:none;text-decoration:underline;text-underline-offset:4px}
+.dl-head .dl-team .logo {width:72px;height:54px}
+.dl-head .dl-team strong {font-size:23px}
+.dl-head .dl-team::after {margin-left:4px}
+.dl-head .dl-sq {background:rgba(0,0,0,.34);border-color:rgba(255,255,255,.35);color:#fff}
+.dl-head .dl-sq:enabled:hover {background:rgba(0,0,0,.55);border-color:#fff}
+
+/* The deal */
+.dl {display:grid;gap:16px}
+.dl-sides {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:stretch}
+.dl-side {display:flex;flex-direction:column;min-width:0;border:1px solid var(--line);border-radius:12px;background:var(--panel);overflow:hidden}
+.dl-pieces {display:grid;gap:10px;list-style:none;margin:0;padding:14px 14px 0}
+.dl-piece {border:1px solid var(--line);border-radius:10px;background:var(--raised)}
+.dl-row {display:flex;align-items:center;gap:12px;min-height:72px;padding:8px 8px 8px 14px}
+.dl-lead {flex:none;min-width:38px;font:600 28px/1 var(--sans)}
+.dl-lead.small {font-size:21px}
+.dl-row > .tr-portrait {flex:none;width:48px;margin:0;background:var(--panel)}
+.dl-row > .logo {flex:none;width:46px;height:36px;object-fit:contain}
+.dl-main {display:grid;gap:3px;flex:1;min-width:0}
+.dl-main b {font:600 17px/1.2 var(--sans);overflow-wrap:anywhere}
+.dl-main > span {font:500 14px/1.3 var(--sans)}
+.dl-main strong {font-size:13px}
+.dl-worth {display:grid;justify-items:end;flex:none;min-width:44px}
+.dl-worth b {font:600 20px/1.1 var(--sans)}
+.dl-worth small {font-size:12px;color:var(--muted)}
+.dl-retain {display:block;width:100%;min-height:44px;padding:0 14px;border:0;border-top:1px solid var(--line);border-radius:0 0 10px 10px;background:none;color:var(--accent);text-align:left;font:600 14px/1 var(--sans)}
+.dl-retain:enabled:hover {background:var(--hover)}
+.dl-keep {display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:8px 14px 10px;border-top:1px solid var(--line)}
+.dl-keep-k {display:flex;gap:8px;flex:1 1 100%;font:500 14px/1.3 var(--sans);color:var(--muted)}
+.dl-keep output {font-weight:600;color:var(--text)}
+.dl-keep input[type=range] {flex:1;min-width:120px;height:44px;margin:0;padding:0;border:0;background:none;accent-color:var(--accent)}
+.dl-keep .mini {min-height:44px}
+.dl-kept {font-size:13px}
+.dl-add {display:grid;place-items:center;min-height:56px;margin:14px;border:1px dashed var(--line-strong);border-radius:10px;font:600 17px/1 var(--sans);color:var(--accent)}
+.dl-add:hover {background:var(--hover);border-color:var(--accent);color:var(--accent)}
+.dl-foot {margin-top:auto;border-top:1px solid var(--line);padding:4px 16px 8px;font-size:15px}
+.dl-foot > div {display:flex;align-items:center;gap:16px;min-height:38px}
+.dl-foot .tr-cap {justify-content:space-between}
+.dl-foot .tr-cap b {font-size:18px}
+.dl-foot > .dl-needs {align-items:baseline;padding:4px 0 8px;min-height:0}
+.dl-needs > :nth-child(2) {flex:1;min-width:0;text-align:right}
+.dl-sides:has(.dl-side.theirs > .dl-teams) {align-items:start}
+
+.dl-clauses {display:grid;gap:8px;list-style:none;margin:0;padding:0}
+.dl-clauses li {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 14px;min-height:60px;padding:8px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.dl-clauses li.blocks {border-color:var(--bad)}
+.dl-clause-who {display:grid;gap:2px;font:600 16px/1.2 var(--sans)}
+.dl-clause-who small {font-size:13px}
+.dl-his {grid-column:1/-1;font:500 17px/1.45 var(--news);color:var(--text)}
+.page-trades .tr-mark {display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:50%;font:700 16px/1 var(--sans);color:#0c1114;background:var(--good)}
+.page-trades .tr-mark.no {background:var(--bad)}
+
+/* The scale and the button stay in reach while the cards scroll */
+.dl-bar {position:sticky;bottom:12px;z-index:5;display:flex;align-items:center;gap:12px 24px;padding:12px 14px 12px 20px;border:1px solid var(--line-strong);border-radius:12px;background:var(--raised);box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.dl-scale {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:20px;flex:1;min-width:0}
+.dl-scale > div {display:grid;gap:2px}
+.dl-scale > :last-child {text-align:right}
+.dl-scale small {font-size:13px;color:var(--muted)}
+.dl-scale b {font:600 24px/1 var(--sans)}
+.dl-scale-mid {text-align:center}
+.dl-scale-mid .tr-diff {font:600 17px/1.2 var(--sans)}
+.dl-scale .tr-bar {display:flex;height:8px;border-radius:4px;overflow:hidden;background:var(--line)}
+.dl-scale .tr-bar .give {background:var(--dim)}
+.dl-scale .tr-bar .get {background:var(--accent)}
+.dl-bar .tr-problem {margin:0;color:var(--bad);font-weight:600}
+.page-trades .dl-bar .primary {min-height:52px;min-width:190px;font-size:17px}
+.dl-more {display:flex;flex-wrap:wrap;gap:10px}
+.dl-more [data-act=clear] {margin-left:auto}
+
+.dl-answer {display:grid;gap:12px;padding:16px 18px;border-radius:12px;background:var(--panel);border:1px solid var(--line);box-shadow:inset 3px 0 var(--accent)}
+.dl-gm {display:flex;align-items:center;gap:10px;font-size:15px}
+.dl-gm .logo {width:34px;height:26px;object-fit:contain}
+.dl-answer .tr-said {display:flex;align-items:center;gap:12px}
+.dl-answer .tr-line,.of-card .tr-line {margin:0;font:500 18px/1.45 var(--news)}
+.dl-answer .trade-rule {margin:0}
+.dl-answer .tr-counter {display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:16px}
+.dl-answer .tr-counter em {font-style:normal;color:var(--muted)}
+.dl-answer :is(.tr-packages,.tr-men) {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:10px;list-style:none;margin:0;padding:0}
+.dl-answer .tc-foot button {flex:1}
+
+/* The list of teams */
+.dl-teams {display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;list-style:none;margin:0;padding:14px;overflow-y:auto}
+.dl-teams button {display:flex;align-items:center;gap:12px;width:100%;min-height:58px;padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:var(--raised);color:var(--text);text-align:left;text-transform:none;letter-spacing:0}
+.dl-teams button:hover {background:var(--hover);border-color:var(--accent)}
+.dl-teams button[aria-pressed=true] {border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.dl-teams .logo,.dl-none {flex:none;width:42px;height:32px;object-fit:contain}
+.dl-teams button > span:not(.dl-none) {display:grid;gap:2px;min-width:0}
+.dl-teams strong {font:600 16px/1.15 var(--sans)}
+.dl-teams small {font:500 13px/1.2 var(--sans);color:var(--muted)}
+.dl-teams .dl-teams-side {margin-left:auto;justify-items:end;flex:none}
+.dl-teams .dl-teams-side b {font:600 14px/1.15 var(--sans)}
+.dl-side .dl-teams {max-height:620px}
+.tr-sheet .tr-sheet-box:has(.dl-teams) {display:flex;flex-direction:column;width:min(860px,100%)}
+
+/* Offers */
+.of-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr));gap:16px;list-style:none;margin:0;padding:0}
+.tr-offers {display:grid;gap:16px}
+.of-card {display:flex;flex-direction:column;gap:14px;padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.of-card header {display:flex;align-items:center;gap:12px}
+.of-card header > .logo {width:60px;height:46px;object-fit:contain}
+.of-card header > :last-child {margin-left:auto}
+.of-who {display:grid;gap:2px;min-width:0}
+.of-who strong {font:600 18px/1.15 var(--sans)}
+.of-who span {font-size:14px}
+.of-sides {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.of-side {padding:10px 12px;border-radius:10px;background:var(--raised)}
+.of-side-head {display:flex;align-items:center;gap:8px;font:600 14px/1.2 var(--sans);color:var(--muted)}
+.of-side-head .logo {width:30px;height:23px;object-fit:contain}
+.of-side-head b {margin-left:auto;font-size:18px;color:var(--text)}
+.of-side ul {list-style:none;margin:6px 0 0;padding:0}
+.of-side li {display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line);font:500 15px/1.35 var(--sans)}
+.of-side li > :first-child {min-width:0;overflow-wrap:anywhere}
+.of-net {display:flex;justify-content:space-between;font-size:15px}
+.of-net b {font-size:18px}
+.of-acts {display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:auto}
+
+/* The tables: pick from here, and what is picked in the tray */
+.page-trades .tr-selection {display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:0 0 14px}
+.page-trades .tr-selection .tr-standing {font-size:14px}
+.page-trades .tr-selection input[type=search],.page-trades .tr-block-tools input {flex:1 1 220px;min-width:0;max-width:420px;min-height:44px;margin-left:auto;padding:0 14px;border:1px solid var(--line-strong);border-radius:8px;background:var(--raised);font-size:16px}
+.page-trades :is(.tr-find,.tr-addpage) {margin:0;padding:0;border:0;background:none}
+.page-trades .tr-chip {min-height:40px;padding:0 15px;border-radius:20px;font:600 14px/1 var(--sans)}
+.page-trades .tr-add-row input[type=checkbox] {width:24px;height:24px;margin:0;accent-color:var(--accent)}
+.tr-tray {position:sticky;bottom:12px;z-index:5;margin-top:16px;padding:12px 14px;border:1px solid var(--line-strong);border-radius:12px;background:var(--raised);box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.tr-tray-row {display:flex;align-items:center;gap:14px}
+.tr-tray .tr-package {display:flex;flex:1;gap:8px;min-width:0;overflow-x:auto;scrollbar-width:thin}
+.tr-tray .tr-package > * {flex:none}
+.tr-tray .tr-find-retain {display:flex;border:1px solid var(--line-strong);border-radius:8px;overflow:hidden}
+.page-trades .tr-tray .tr-package button {min-height:44px;padding:0 12px;border-radius:8px;font:600 14px/1 var(--sans);text-transform:none;letter-spacing:0}
+.page-trades .tr-tray .tr-find-retain button {border:0;border-radius:0}
+.page-trades .tr-tray .tr-find-retain .tr-tray-keep {border-left:1px solid var(--line-strong);color:var(--accent)}
+.page-trades .tr-tray .primary {flex:none;min-height:52px;font-size:16px}
+.tr-tray-keeps:not(:empty) {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:10px;margin-top:10px}
+.tr-tray-keeps > div {padding:10px 0 0;border:1px solid var(--line);border-radius:10px}
+.tr-tray-keeps > div > b {display:block;padding:0 14px 8px;font:600 15px/1.2 var(--sans)}
+
+/* The block */
+.page-trades #trade-blocks .tr-columns {display:grid;grid-template-columns:minmax(0,1fr);gap:28px}
+.page-trades :is(.tr-block,.tr-others) {display:block;margin:0;padding:0;border:0;background:none}
+.page-trades :is(.tr-block,.tr-others) .panel-head {display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;margin:0 0 10px}
+.page-trades :is(.tr-block,.tr-others) h2 {margin:0;font:600 20px/1.2 var(--news);text-transform:none;letter-spacing:0;color:var(--text)}
+.page-trades .tr-block-tools {display:flex;margin:0 0 12px}
+.page-trades .tr-block-tools input {margin:0}
+.page-trades .tr-market-head [data-metric=team] {display:none}
+.page-trades .tr-market-head button[data-way=up]::after {content:" \2191"}
+.page-trades .tr-market-head button[data-way=down]::after {content:" \2193"}
+
+/* History */
+.hi-list {display:grid;gap:10px;list-style:none;margin:14px 0;padding:0}
+.hi-list > li {display:grid;grid-template-columns:92px repeat(2,minmax(0,1fr));gap:18px;align-items:start;padding:14px 16px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.hi-list > li.mine {box-shadow:inset 3px 0 var(--accent)}
+.hi-date {color:var(--muted);font-size:14px;line-height:26px}
+.hi-side {display:flex;gap:12px;min-width:0}
+.hi-side .logo {flex:none;align-self:start;width:44px;height:34px;object-fit:contain}
+.hi-side strong {font:600 16px/1.3 var(--sans)}
+.hi-side ul {list-style:none;margin:2px 0 0;padding:0}
+.hi-side li {font:500 15px/1.5 var(--sans)}
+.hi-more {width:100%}
+
+@media (max-width:1100px) {
+  .dl-row > .tr-portrait {display:none}
+}
+@media (max-width:760px) {
+  .page-trades .tr-toolbar {margin-bottom:12px}
+  .page-trades .tr-tabs {gap:0;justify-content:space-between;font-size:15px}
+  .page-trades .tr-tabs a {padding:0 5px}
+  .dl-sides {grid-template-columns:minmax(0,1fr);gap:12px}
+  .dl,.tr-offers {gap:12px}
+  .dl-head {min-height:70px;padding:8px 10px}
+  .dl-who {gap:10px}
+  .dl-who .logo,.dl-head .dl-team .logo {width:56px;height:42px}
+  .dl-who strong,.dl-head .dl-team strong {font-size:20px}
+  .dl-head .tr-standing {font-size:12.5px}
+  .dl-pieces {padding:10px 10px 0}
+  .dl-row {gap:10px;padding:8px 2px 8px 12px}
+  .dl-row > .logo {display:none}
+  .dl-add {margin:10px;min-height:52px}
+  .dl-foot {padding-inline:12px}
+  .dl-bar,.tr-tray {bottom:calc(66px + env(safe-area-inset-bottom,0px))}
+  .dl-bar {flex-wrap:wrap;padding:10px 12px}
+  .dl-scale {flex:1 1 100%;gap:14px}
+  .dl-scale b {font-size:20px}
+  .page-trades .dl-bar .primary {flex:1 1 100%;min-height:48px}
+  .dl-more > * {flex:1 1 calc(50% - 5px);margin:0}
+  .dl-more [data-act=clear] {margin:0}
+  .dl-clauses li:has(.dl-ask) {grid-template-columns:minmax(0,1fr)}
+  .dl-teams {grid-template-columns:minmax(0,1fr);padding:10px}
+  .of-card {padding:14px 12px}
+  .of-sides {gap:8px}
+  .of-side {padding:10px}
+  .page-trades .of-acts button {padding:0 6px}
+  .tr-tray-row {flex-wrap:wrap}
+  .tr-tray .tr-package {flex:1 1 100%}
+  .page-trades .tr-tray .primary {flex:1 1 100%;min-height:48px}
+  .page-trades .tr-selection .dl-picker {flex:1 1 100%}
+  .page-trades .tr-selection .dl-team,.tr-others .dl-picker .dl-team {flex:1}
+  .page-trades .tr-selection input[type=search] {flex-basis:100%;max-width:none}
+  .page-trades .tr-block-tools input {max-width:none}
+  .tr-others .panel-head {flex-wrap:wrap}
+  .tr-others .dl-picker {flex:1 1 100%}
+  .hi-list > li {grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 12px;padding:12px}
+  .hi-date {grid-column:1/-1;line-height:1.2}
+  .hi-side {gap:8px}
+  .hi-side .logo {width:32px;height:26px}
+}
+
+.page-trades .tr-addpage .tr-team-big {display:flex;align-items:center;gap:12px;font-size:22px}
+.page-trades .tr-addpage .tr-team-big .logo {width:52px;height:40px;object-fit:contain}
+
+/* Marks and heads */
+.page-trades button.mini:is([data-act=block-remove],[data-act=found-close],[data-act=teams-close]) {font-size:24px;line-height:1}
+.page-trades .tr-market-head button {white-space:nowrap}
+.page-trades .tr-market-head button[data-way]::after {position:static;height:auto;background:none;margin-left:4px}
+.page-trades .tr-block-tools input {max-width:none}
+.page-trades .of-side li a {padding:0;margin:0}
+.page-trades .tr-pick-origin .tr-pick-team {min-width:0;padding:0}
+.page-trades .dl-his:hover {color:var(--text)}

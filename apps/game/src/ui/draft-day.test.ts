@@ -222,7 +222,10 @@ describe('the Draft page on draft day', () => {
   it('with no pick of his left, "Sim to my pick" reads "Sim to end" and runs the rest', async () => {
     const { app, handler } = open();
     const d = handler.state()!.draft!;
-    d.picks = d.picks.map((p) => (p.club === 'VAN' ? { ...p, club: 'BOS' } : p));
+    // Dealt to Boston, in the draft and in the teams' books.
+    d.picks = d.picks.map((p) => (p.club === 'VAN' ? { ...p, club: 'BOS', from: p.from ?? p.club } : p));
+    const books = handler.state()!.trade!;
+    books.picks = books.picks.map((p) => (p.owner === 'VAN' && p.year === d.year ? { ...p, owner: 'BOS' } : p));
     await app.client.lotteryReveal(true);
     const root = await page(draftPage, app);
     expect(btn(root, 'sim-mine')).toBeNull();

@@ -20,7 +20,7 @@ import { readTradeDraft, saveTradeDraft } from '../trade-draft';
 import { lotteryList } from './lottery';
 import { picksPanel } from './draft';
 import { playerPage } from './player';
-import { capM } from '../format';
+import { capM, money } from '../format';
 import { talkPage } from './inbox';
 import { cardOfDeal } from '../views-trade';
 import { capRoom, keepScrolls, keyOf, tradesPage } from './trades';
@@ -51,7 +51,8 @@ beforeAll(() => {
   const r = rig();
   r.call({ type: 'new', club: 'VAN', seed: 7 });
   saves.start = r.call<string>({ type: 'get', view: { kind: 'save' } });
-  for (let i = 0; i < 30 && r.handler.state()!.trade!.offers.length === 0; i++) r.call({ type: 'sim', stop: 'week' });
+  // A few weeks in, so the men have played; then until a team offers something.
+  for (let i = 0; i < 30 && (i < 4 || r.handler.state()!.trade!.offers.length === 0); i++) r.call({ type: 'sim', stop: 'week' });
   saves.offer = r.call<string>({ type: 'get', view: { kind: 'save' } });
   const c = rig();
   c.call({ type: 'load', json: saves.start! });
@@ -85,6 +86,7 @@ function open(key: string) {
       whatItTakes: (player: string) => ask<TradeReply>({ type: 'whatItTakes', player }),
       whoMoving: (team: string) => ask<TradeReply>({ type: 'whoMoving', team }),
       findTrade: (assets: Asset[]) => ask<TradeReply>({ type: 'findTrade', assets }),
+      askWaive: (player: string, to: string) => ask<TradeReply>({ type: 'askWaive', player, to }),
       answerOffer: (offer: number, accept: boolean) => ask<TradeReply>({ type: 'answerOffer', offer, accept }),
       tradeBlock: (player: string, on: boolean) => ask<TradeReply>({ type: 'tradeBlock', player, on }),
       talkRead: (who: string) => ask({ type: 'talkRead', who }),
@@ -105,12 +107,29 @@ const thread = (r: { call: R['call'] }, who: string) => r.call<TalkThreadView>({
 const commands = (o: O, type: string) => o.sent.filter((m) => m.type === type);
 const act = <E extends Element = HTMLElement>(root: ParentNode, name: string) => $$<E>(root, `[data-act="${name}"]`);
 
+/** The team chosen: the button between the arrows names it and opens the list of teams. */
+const teamAt = (root: ParentNode, name = 'team'): string => $(root, `[data-act="${name}"]`)?.dataset.now ?? '';
+const pickTeam = (root: ParentNode, id: string, name = 'team'): void => {
+  $(root, `[data-act="${name}"]`).click();
+  $(root, `.tr-sheet .dl-teams [data-team="${id}"]`).click();
+};
+/** A button of the deal itself (an offer's card on the Offers tab has the same ones). */
+const onDeal = <E extends Element = HTMLElement>(root: ParentNode, name: string) => act<E>($(root, '#trade-build') ?? root, name);
+/** The share of his cap hit kept, in percent: the slider. */
+const keepAt = (root: ParentNode): string => $<HTMLInputElement>(root, '.tr-box.mine [data-act="keep"]').value;
+const slide = (range: HTMLInputElement, to: number): void => { range.value = String(to); range.dispatchEvent(new Event('input')); range.dispatchEvent(new Event('change')); };
+/** A man of the GM's own with a clause has to be asked before this deal can go. */
+const needsAsk = (r: { call: R['call'] }, deal: Deal): boolean => check(r, deal).clause.some((c) => c.ask);
+/** The first offer found that needs no man asked. */
+const ready = (r: { call: R['call'] }, asset: Asset): Deal => r.call<TradeReply>({ type: 'findTrade', assets: [asset] }).found!.map((f) => f.card.deal).find((d) => !needsAsk(r, d))!;
+
 /** The first package any team would make for a man of its that can be asked for. */
 function package1(r: { call: R['call'] }, where: (id: string) => boolean = () => true): { team: string; deal: Deal; asked: string } {
   for (const t of trades(r, null).teams) {
     for (const p of trades(r, t.id).other!.players.filter((x) => x.blocked === undefined && where(idOf(x.asset))).slice(0, 8)) {
       const a = r.call<TradeReply>({ type: 'whatItTakes', player: idOf(p.asset) });
-      if (a.yes === true) return { team: t.id, deal: a.packages![0]!.deal, asked: idOf(p.asset) };
+      const deal = a.packages?.map((c) => c.deal).find((d) => !needsAsk(r, d));
+      if (a.yes === true && deal !== undefined) return { team: t.id, deal, asked: idOf(p.asset) };
     }
   }
   throw new Error('no package found');
@@ -145,17 +164,17 @@ describe('the page lists', () => {
     expect($(root, '#trade-build').hidden).toBe(false);
     expect($(root, '#trade-offers').hidden).toBe(true);
     expect($(root, '[data-tab="build"]').getAttribute('aria-current')).toBe('page');
-    expect($$(root, '.tr-tabs a').map((a) => a.getAttribute('href'))).toEqual(['#/trades/TOR', '#/trades/offers', '#/trades/blocks', '#/trades/find', '#/trades/history']);
+    expect($$(root, '.tr-tabs a').map((a) => a.getAttribute('href'))).toEqual(['#/trades/TOR', '#/trades/offers', '#/trades/find', '#/trades/blocks', '#/trades/history']);
     await click($(root, '[data-tab="history"]'));
     expect(o.went.at(-1)).toBe('#/trades/history');
     expect($(root, '#trade-build').hidden).toBe(true);
     expect($(root, '#trade-history').hidden).toBe(false);
     await click($(root, '[data-tab="build"]'));
     expect(o.went.at(-1)).toBe('#/trades/TOR');
-    expect($<HTMLSelectElement>(root, '[data-act="team"]').value).toBe('TOR');
+    expect(teamAt(root)).toBe('TOR');
     await click($(root, '[data-tab="offers"]'));
     expect($(root, '#trade-offers').hidden).toBe(false);
-    await click($(root, '.tr-offer'));
+    await click($(root, '.of-card [data-act=\"offer-open\"]'));
     expect($(root, '#trade-build').hidden).toBe(false);
     expect($(root, '#trade-offers').hidden).toBe(true);
     expect($(root, '[data-act="accept"]')).not.toBeNull();
@@ -186,10 +205,10 @@ describe('the page lists', () => {
     const shown = $$(root, '.tr-add-group:first-of-type .tr-add-list > li').map((li) => v.other!.players.find((p) => keyOf(p.asset) === li.dataset.key)!.value);
     expect(shown).toEqual([...shown].sort((x, y) => y - x));
     expect(act<HTMLButtonElement>(root, 'add-done')[0]!.disabled).toBe(true);
-    expect(text(act(root, 'add-done')[0]!)).toBe('Add 0');
+    expect(text(act(root, 'add-done')[0]!)).toBe('Add to deal · 0');
     const free = v.other!.players.filter((p) => p.blocked === undefined).slice(0, 2);
     for (const p of free) await click(boxes.find((b) => b.dataset.id === keyOf(p.asset))!);
-    expect(text(act(root, 'add-done')[0]!)).toBe('Add 2');
+    expect(text(act(root, 'add-done')[0]!)).toBe('Add to deal · 2');
     const locked = v.other!.players.find((p) => p.blocked !== undefined);
     if (locked !== undefined) {
       const b = boxes.find((x) => x.dataset.id === keyOf(locked.asset))!;
@@ -222,7 +241,7 @@ describe('the page lists', () => {
     const o = open('start');
     const ids = trades(o, null).teams.map((t) => t.id);
     const root = await tradesAt(o);
-    const sel = () => $<HTMLSelectElement>(root, 'select[data-act="team"]');
+    const sel = () => ({ value: teamAt(root) });
     await click(act(root, 'team-next')[0]!);
     expect(sel().value).toBe(ids[0]);
     expect(o.replaced.at(-1)).toBe(`#/trades/${ids[0]}`);
@@ -237,7 +256,7 @@ describe('the page lists', () => {
     act<HTMLButtonElement>(r2, 'team-next')[0]!.click();
     act<HTMLButtonElement>(r2, 'team-next')[0]!.click();
     await flush();
-    expect($<HTMLSelectElement>(r2, 'select[data-act="team"]').value).toBe(ids[2]);
+    expect(teamAt(r2)).toBe(ids[2]);
     // His side stays; theirs goes.
     const v = trades(o, ids[1]!);
     await click(act(root, 'add-mine')[0]!);
@@ -259,9 +278,9 @@ describe('the page lists', () => {
     const next = ids[(i + 1) % ids.length]!;
     const root = await tradesAt(o, ['TOR']);
     await click(act(root, 'add-theirs')[0]!);
-    expect($<HTMLSelectElement>(root, '#trade-add select[data-act="team"]').value).toBe('TOR');
+    expect(teamAt(root)).toBe('TOR');
     await click(act(root, 'team-next')[0]!);
-    expect($<HTMLSelectElement>(root, '#trade-add select[data-act="team"]').value).toBe(next);
+    expect(teamAt(root)).toBe(next);
     expect(o.replaced.at(-1)).toBe('#/trades/add/theirs');
     const v = trades(o, next);
     const keys = new Set(rowsOf(v).map((r) => keyOf(r.asset)));
@@ -306,7 +325,7 @@ describe('the page lists', () => {
     await click(sort());
     await click($(root, '.tr-find [data-sort=value]'));
     expect(text(sort())).toContain('Trade value ↑');
-    expect($$(root, '.tr-find .tr-package button')).toHaveLength(1);
+    expect($$(root, '.tr-find .tr-package button:not(.tr-tray-keep)')).toHaveLength(1);
   });
 
   it('the page lists offers, blocks, needs and recent trades', async () => {
@@ -315,22 +334,21 @@ describe('the page lists', () => {
     expect(v.offers.length).toBeGreaterThan(0);
     const root = await tradesAt(o);
     expect(text($(root, 'h1'))).toBe('Trades');
-    expect(text($(root, '.tr-offers h2'))).toBe(`Offers to you · ${v.offers.length}`);
-    expect($$(root, '.tr-offers button.tr-offer')).toHaveLength(v.offers.length);
-    const first = $(root, '.tr-offers button.tr-offer');
+    expect(text($(root, '[data-tab="offers"]'))).toBe(`Offers · ${v.offers.length}`);
+    expect($$(root, '.tr-offers li.of-card')).toHaveLength(v.offers.length);
+    const first = $(root, '.tr-offers li.of-card');
     expect(text(first)).toContain(v.offers[0]!.gm);
     expect(text(first)).toContain(v.offers[0]!.said!.text);
-    expect($(first, '.tc-state, .tr-offer-head .badge').textContent).toMatch(/^(Today|1 day|\d days)$/);
+    expect($(first, '.tc-state').textContent).toMatch(/^(Today|1 day|\d days)$/);
     expect(text($(root, '.tr-block h2'))).toBe('Your trade block');
     expect($$(root, '.tr-others .tr-row')).toHaveLength(v.blocks.length);
     expect(v.blocks.length).toBeGreaterThan(0);
-    expect($$(root, '.tr-around .tr-recent li')).toHaveLength(v.recent.length);
-    expect(text($(root, '.tr-around li'))).toContain(v.recent[0]!.date);
-    expect(text($(root, '.tr-needs.me h2'))).toBe('What you need');
-    expect($$(root, '.tr-needs.me li').map(text)).toEqual(v.mine.needs);
-    expect(text($(root, '.tr-needs.me .tr-direction'))).toBe(v.mine.direction);
-    // No team chosen yet: no box of theirs, no needs of theirs.
-    expect($(root, '.tr-needs.them')).toBeNull();
+    expect($$(root, '.tr-around .hi-list > li')).toHaveLength(v.recent.length);
+    expect(text($(root, '.hi-list > li .hi-date'))).toBe(v.recent[0]!.date);
+    expect(text($(root, '.tr-box.mine .dl-needs :last-child'))).toBe(v.mine.needs.join(' · '));
+    expect(text($(root, '.tr-box.mine .tr-standing'))).toContain(v.mine.direction);
+    // No team chosen yet: every team to choose from where theirs will be.
+    expect($$(root, '.tr-box.theirs .dl-teams [data-team]').map((b) => b.dataset.team).sort()).toEqual(v.teams.map((t) => t.id).sort());
     // The page asks for the view once, on entering, and sends no command.
     expect(o.asked).toEqual([{ kind: 'trades', with: null }]);
     expect(o.sent).toEqual([]);
@@ -339,16 +357,15 @@ describe('the page lists', () => {
   it("the other team's box names its GM and links to his thread", async () => {
     const o = open('start');
     const root = await tradesAt(o);
-    pick($(root, 'select[data-act="team"]'), 'TOR');
+    pickTeam(root, 'TOR');
     await flush();
     const v = trades(o, 'TOR');
-    expect($(root, '.tr-other .tc-name').textContent).toBe('Toronto');
-    const a = $<HTMLAnchorElement>(root, '.tr-other a[data-act="gm-thread"]');
-    expect(text(a)).toBe(v.other!.gm!.name);
+    expect($(root, '.tr-box.theirs .tc-name').textContent).toBe('Toronto');
+    const a = $<HTMLAnchorElement>(root, 'a[data-act="gm-thread"]');
+    expect(text(a)).toBe(`Talk to ${v.other!.gm!.name}`);
     expect(a.getAttribute('href')).toBe('#/talk/gm%3ATOR');
-    expect(text($(root, '.tr-needs.them h2'))).toBe('What Toronto needs');
-    expect($$(root, '.tr-needs.them li').map(text)).toEqual(v.other!.needs);
-    expect(text($(root, '.tr-needs.them .tr-direction'))).toBe(v.other!.direction);
+    expect(root.querySelector('.tr-box.theirs .dl-needs :last-child')?.textContent ?? '').toBe(v.other!.needs.join(' · '));
+    expect(text($(root, '.tr-box.theirs .tr-standing'))).toContain(v.other!.direction);
   });
 });
 
@@ -366,17 +383,16 @@ describe('building a deal', () => {
     await click(act(root, 'add-done')[0]!);
     expect($$(root, '.tr-box.mine .tr-asset')).toHaveLength(1);
     expect(text($(root, '.tr-box.mine .tr-asset'))).toContain(mine.text);
-    expect(text($(root, '.tr-box.mine .tr-asset em'))).toBe(String(mine.value));
-    expect(text($(root, '.tr-box.mine .tr-val'))).toBe(String(mine.value));
+    expect(text($(root, '.tr-box.mine .tr-asset .dl-worth b'))).toBe(String(mine.value));
     expect($(root, '[data-give]').textContent).toBe(String(mine.value));
     await click(act(root, 'add-theirs')[0]!);
     await click($$(root, '[data-act="add-theirs"][data-id]').find((b) => text(b.closest("li")!).includes(theirs.text))!);
     await click(act(root, 'add-done')[0]!);
-    expect(text($(root, '.tr-box.theirs .tr-val'))).toBe(String(theirs.value));
+    expect(text($(root, '.tr-box.theirs .tr-asset .dl-worth b'))).toBe(String(theirs.value));
     expect($(root, '[data-get]').textContent).toBe(String(theirs.value));
     const diff = theirs.value - mine.value;
     expect($(root, '.tr-diff').dataset.diff).toBe(String(diff));
-    expect(text($(root, '.tr-diff'))).toBe(diff > 0 ? `+${diff} FOR YOU` : diff < 0 ? `−${-diff}` : '0');
+    expect(text($(root, '.tr-diff'))).toBe(diff > 0 ? `+${diff}` : diff < 0 ? `−${-diff}` : '0');
     // Each change asked the worker what the deal comes to; the view was asked for twice (entering, picking the team) and never again.
     expect(o.asked.filter((a) => a.kind === 'trades')).toHaveLength(2);
     expect(o.asked.filter((a) => a.kind === 'dealCheck')).toHaveLength(2);
@@ -408,32 +424,35 @@ it('keeps checked values beside each player and pick and identifies both totals 
   const deal: Deal = { from: 'VAN', to: 'TOR', gives: assets(v.mine), gets: assets(v.other!) };
   const root = await withDeal(o, deal);
   const { rows } = check(o, deal);
-  expect($$(root, '.tr-box.mine .tr-asset-labels span').map(text)).toEqual(['Player / pick', 'Term', 'Cap hit']);
-  expect($$(root, '.tr-balance .mono-line').map(text)).toEqual(['VAN', 'TOR']);
+  expect($$(root, '.tr-box .tc-name').map(text)).toEqual(['Vancouver', 'Toronto']);
+  expect($$(root, '.dl-scale small').map(text)).toEqual(['You send', 'You get']);
   for (const [box, marks, assets] of [[mineBox(root), rows.gives, deal.gives], [theirBox(root), rows.gets, deal.gets]] as const) {
-    expect(box.map((row) => text($(row, '.tr-piece .tr-worth em')))).toEqual(marks.map((mark) => String(mark.value)));
+    expect(box.map((row) => text($(row, '.dl-worth b')))).toEqual(marks.map((mark) => String(mark.value)));
     const pick = assets[1]!;
-    expect(text($(box[1]!, '.tr-term'))).toBe(pick.kind === 'pick' ? pick.original : '');
-    expect(text($(box[1]!, '.tr-hit'))).toBe('—');
+    expect(text($(box[1]!, '.dl-main'))).toContain(pick.kind === 'pick' ? String(pick.year) : '-');
+    expect(text($(box[0]!, '.dl-main'))).toMatch(/· \$[\d.]+[MK] · \d YR$/);
   }
 });
 
 describe('kept salary and clauses', () => {
-  it('keeps the partner and retained rate visible when the salary controls collapse', async () => {
+  it('any whole percent up to half of a salary can be kept, by the slider or one at a time', async () => {
     const o = open('start');
     const man = o.handler.state()!.clubs.find(c => c.id === 'VAN')!.players.find(p => p.contract !== null && p.contract.capHit >= 3_000_000)!;
     const root = await withDeal(o, { from: 'VAN', to: 'TOR', gives: [{ kind: 'player', id: man.id, keep: 0.25 }], gets: [] });
-    const button = $(root, '[data-act="retention"]');
-    expect($<HTMLSelectElement>(root, '.tr-box.theirs select[data-act="team"]').value).toBe('TOR');
-    expect(button.getAttribute('aria-expanded')).toBe('false');
-    expect($(root, '.tr-retain').hidden).toBe(true);
-    await click(button);
-    expect(button.getAttribute('aria-expanded')).toBe('true');
-    expect($(root, '.tr-retain').hidden).toBe(false);
-    await click(button);
-    expect($(root, '.tr-retain').hidden).toBe(true);
-    expect(text($(root, '.tr-kept'))).toContain('25% retained');
-    expect($<HTMLSelectElement>(root, '[data-act="keep"]').value).toBe('25');
+    expect(teamAt(root)).toBe('TOR');
+    // A share already kept shows its slider; it can be any whole percent.
+    expect(keepAt(root)).toBe('25');
+    expect(text($(root, '.dl-keep output'))).toBe(`25% · ${money(Math.round(man.contract!.capHit * 0.25))}`);
+    await click(act(root, 'keep-more')[0]!);
+    expect(keepAt(root)).toBe('26');
+    slide(act<HTMLInputElement>(root, 'keep')[0]!, 37);
+    await flush();
+    expect(keepAt(root)).toBe('37');
+    expect(readTradeDraft(o.app, `VAN|${o.app.summary!.seed}|${o.app.summary!.season}`)!.gives).toEqual([{ kind: 'player', id: man.id, keep: 0.37 }]);
+    // No more than half.
+    slide(act<HTMLInputElement>(root, 'keep')[0]!, 50);
+    await flush();
+    expect(act<HTMLButtonElement>(root, 'keep-more')[0]!.disabled).toBe(true);
   });
 
   it('scales negative values to the left of the same zero as positive ones', async () => {
@@ -444,20 +463,18 @@ describe('kept salary and clauses', () => {
     expect(parseFloat(left.style.marginLeft) + parseFloat(left.style.width)).toBeCloseTo(parseFloat(right.style.marginLeft));
   });
 
-  it('fills both payroll bars from the checked deal and marks current commitments', async () => {
+  it('shows both teams the room they have and the room the checked deal leaves', async () => {
     const o = open('start');
     const man = o.handler.state()!.clubs.find((c) => c.id === 'VAN')!.players.find((p) => p.contract !== null && p.contract.capHit >= 3_000_000)!;
     const deal: Deal = { from: 'VAN', to: 'TOR', gives: [{ kind: 'player', id: man.id }], gets: [] };
     const root = await withDeal(o, deal);
     const v = trades(o, 'TOR');
     const cap = check(o, deal).cap;
-    for (const [side, team, used] of [['mine', v.mine, cap.mine], ['theirs', v.other!, cap.other]] as const) {
-      const box = $(root, '.tr-box.' + side);
-      const current = team.capLimit - team.capSpace;
-      const projected = current + used[1] - used[0];
-      expect(parseFloat($(box, '.tr-current').style.left)).toBeCloseTo(Math.min(100, current / team.capLimit * 100));
-      expect(parseFloat($(box, '.tr-payroll').style.width)).toBeCloseTo(Math.min(100, projected / team.capLimit * 100));
-      expect($(box, '.tr-meter').classList.contains('over')).toBe(projected > team.capLimit);
+    for (const [team, used] of [[v.mine, cap.mine], [v.other!, cap.other]] as const) {
+      const after = team.capSpace - (used[1] - used[0]);
+      const line = $(root, `.tr-cap[data-team="${team.id}"]`);
+      expect(text(line)).toContain(`${capRoom(team.capSpace)} → ${capRoom(after)}`);
+      expect($(line, 'b').classList.contains('loss')).toBe(after < 0);
     }
   });
 
@@ -479,12 +496,12 @@ describe('kept salary and clauses', () => {
     const c0 = check(o, deal);
     const space = (c: DealCheck) => v.mine.capSpace - (c.cap.mine[1] - c.cap.mine[0]);
     expect(line()).toContain(`${capM(v.mine.capSpace, 1)} → ${capM(space(c0), 1)}`);
-    expect(text($(root, '[data-kept]'))).toBe('Kept contracts0 of 3');
     // Half of his salary kept: the team's room after the deal is smaller by that half.
-    const select = $<HTMLSelectElement>(root, '.tr-box.mine select[data-act="keep"]');
-    expect([...select.options].map(text)).toEqual(['None', '25%', '50%']);
-    expect(select.value).toBe('0');
-    pick(select, '50');
+    await click(act(root, 'retention')[0]!);
+    expect(text($(root, '[data-kept]'))).toBe('0 of 3 used');
+    const range = $<HTMLInputElement>(root, '.tr-box.mine [data-act="keep"]');
+    expect([range.min, range.max, range.step, range.value]).toEqual(['0', '50', '1', '0']);
+    slide(range, 50);
     await flush();
     const kept: Deal = { ...deal, gives: [{ kind: 'player', id: man.id, keep: 0.5 }] };
     const c1 = check(o, kept);
@@ -492,36 +509,46 @@ describe('kept salary and clauses', () => {
     expect(line()).toContain(`${capM(v.mine.capSpace, 1)} → ${capM(space(c1), 1)}`);
     const sentCheck = o.asked.filter((a) => a.kind === 'dealCheck');
     expect(sentCheck.length).toBeGreaterThanOrEqual(2);
-    expect($<HTMLSelectElement>(root, '.tr-box.mine select[data-act="keep"]').value).toBe('50');
+    expect(keepAt(root)).toBe('50');
     // Back to none.
-    pick($(root, '.tr-box.mine select[data-act="keep"]'), '0');
+    slide($(root, '.tr-box.mine [data-act="keep"]'), 0);
     await flush();
     expect(line()).toContain(`${capM(space(c0), 1)}`);
   });
 
-  it('a clause shows its box and blocks Propose', async () => {
-    const o = open('start');
-    const st = o.handler.state()!;
-    const teams = trades(o, null).teams;
-    let found: { man: string; team: string } | null = null;
-    for (const p of st.clubs.find((c) => c.id === 'VAN')!.players) {
-      if (p.contract === null || p.contract.clause === null) continue;
-      for (const t of teams) {
-        const c = check(o, { from: 'VAN', to: t.id, gives: [{ kind: 'player', id: p.id }], gets: [] });
-        if (c.problem === 'He will not waive' && c.clause.length > 0) { found = { man: p.id, team: t.id }; break; }
-      }
-      if (found !== null) break;
+  it('a man with a clause is asked first: his answer is his own words, a no blocks Propose and a yes opens it', async () => {
+    const seen = new Set<boolean>();
+    const teams = trades(open('start'), null).teams;
+    const men = open('start').handler.state()!.clubs.find((c) => c.id === 'VAN')!.players.filter((p) => p.contract?.clause != null);
+    for (const [i, man] of men.flatMap((m) => teams.map((t) => [m, t.id] as const)).entries()) {
+      if (seen.size === 2 || i > 200) break;
+      const [p, to] = man;
+      const o = open('start');
+      const deal: Deal = { from: 'VAN', to, gives: [{ kind: 'player', id: p.id }], gets: [] };
+      const c = check(o, deal);
+      if (c.problem !== null || !needsAsk(o, deal)) continue;
+      const yes = open('start').call<TradeReply>({ type: 'askWaive', player: p.id, to }).waive!.yes;
+      if (seen.has(yes)) continue;
+      seen.add(yes);
+      const root = await withDeal(o, deal);
+      const box = $(root, `[data-clause="${p.id}"]`);
+      expect(text(box)).toMatch(/(No-trade|No-move)/);
+      expect(act<HTMLButtonElement>(root, 'propose')[0]!.disabled).toBe(true);
+      await click(act(root, 'propose')[0]!);
+      expect(commands(o, 'proposeTrade')).toHaveLength(0);
+      await click(act(root, 'ask-waive')[0]!);
+      expect(commands(o, 'askWaive')).toEqual([{ type: 'askWaive', player: p.id, to }]);
+      const lines = thread(o, `player:${p.id}`).lines;
+      expect(lines.at(-1)!.mine).not.toBe(true);
+      expect(text($(root, `[data-clause="${p.id}"] .dl-his`))).toBe(lines.at(-1)!.text);
+      expect(act(root, 'ask-waive')).toHaveLength(0);
+      expect($(root, `[data-clause="${p.id}"] .tr-mark`).classList.contains('yes')).toBe(yes);
+      expect($(root, `[data-clause="${p.id}"]`).classList.contains('blocks')).toBe(!yes);
+      expect(root.querySelector('[data-problem]')?.textContent ?? null).toBe(yes ? null : 'He will not waive');
+      expect(act<HTMLButtonElement>(root, 'propose')[0]!.disabled).toBe(!yes);
     }
-    expect(found).not.toBeNull();
-    const root = await withDeal(o, { from: 'VAN', to: found!.team, gives: [{ kind: 'player', id: found!.man }], gets: [] });
-    const box = $$(root, '.tr-clause');
-    expect(box).toHaveLength(1);
-    expect(text(box[0]!)).toMatch(/(No-trade|No-move)/);
-    expect(text($(root, '[data-problem]'))).toBe('He will not waive');
-    expect(act<HTMLButtonElement>(root, 'propose')[0]!.disabled).toBe(true);
-    await click(act(root, 'propose')[0]!);
-    expect(commands(o, 'proposeTrade')).toHaveLength(0);
-  });
+    expect([...seen].sort()).toEqual([false, true]);
+  }, 60000);
 });
 
 describe('Propose', () => {
@@ -539,7 +566,7 @@ describe('Propose', () => {
     expect(text($(root, '.tr-answer .tr-line'))).toBe(lastSaid(o, team).text);
     // Both sides repainted: the deal is empty, the trade is in the league's last ones and the man is on the GM's team.
     expect(mineBox(root).length + theirBox(root).length).toBe(0);
-    expect(text($(root, '.tr-recent li'))).toContain('Vancouver');
+    expect(text($(root, '.hi-list > li'))).toContain('Vancouver');
     const after = o.handler.state()!;
     expect(after.clubs.find((c) => c.id === 'VAN')!.players.some((p) => p.id === asked)).toBe(true);
     expect(o.app.summary!.unread).toBeGreaterThan(0);
@@ -645,7 +672,7 @@ describe('asking', () => {
     expect(boxes).toHaveLength(v.mine.players.length + v.mine.prospects.length + v.mine.picks.length);
     expect(act<HTMLButtonElement>(root, 'find')[0]!.disabled).toBe(true);
     await click(boxes.find((b) => b.dataset.id === keyOf(star.asset))!);
-    expect(text(act(root, 'find')[0]!)).toBe('Find · 1');
+    expect(text(act(root, 'find')[0]!)).toBe('Find a trade · 1');
     await click(act(root, 'find')[0]!);
     expect(commands(o, 'findTrade')).toEqual([{ type: 'findTrade', assets: [star.asset] }]);
     const want = o.call<TradeReply>({ type: 'findTrade', assets: [{ kind: 'player', id: idOf(star.asset) }] }).found!;
@@ -668,7 +695,7 @@ describe('asking', () => {
     await click($($$(again, '.tr-found > li')[1]!, '[data-act="load"]'));
     expect(root.querySelector('.tr-sheet')).toBeNull();
     expect($(root, '#trade-build').hidden).toBe(false);
-    expect(($(root, 'select[data-act="team"]') as HTMLSelectElement).value).toBe(want[1]!.team);
+    expect(teamAt(root)).toBe(want[1]!.team);
     expect(mineBox(root)).toHaveLength(want[1]!.card.deal.gives.length);
     expect(theirBox(root)).toHaveLength(want[1]!.card.deal.gets.length);
   });
@@ -680,7 +707,7 @@ describe('asking', () => {
     const pick = v.mine.picks[0]!;
     const root = await tradesAt(o, ['find']);
     for (const r of [...men, pick]) await click(act<HTMLInputElement>(root, 'find-pick').find((b) => b.dataset.id === keyOf(r.asset))!);
-    expect(text(act(root, 'find')[0]!)).toBe('Find · 3');
+    expect(text(act(root, 'find')[0]!)).toBe('Find a trade · 3');
     await click(act(root, 'find')[0]!);
     const sent = commands(o, 'findTrade')[0] as { assets: Asset[] };
     expect(sent.assets.map(keyOf).sort()).toEqual([...men, pick].map((r) => keyOf(r.asset)).sort());
@@ -700,9 +727,11 @@ describe('asking', () => {
     const st = trades(o, null).standing.TOR!;
     const root = await tradesAt(o, ['TOR']);
     const line = new RegExp(`^${st.record} · ${st.rank}(st|nd|rd|th)$`);
-    expect(text($(root, '.tr-other .tr-standing'))).toMatch(line);
+    const parts = text($(root, '.tr-box.theirs .tr-standing')).split(' · ');
+    expect(parts.slice(0, 2).join(' · ')).toMatch(line);
+    expect(parts[2]).toBe(trades(o, 'TOR').other!.direction);
     await click(act(root, 'add-theirs')[0]!);
-    expect(text($(root, '.tr-add-team .tr-standing'))).toMatch(line);
+    expect(text($(root, '#trade-add .tr-standing')).split(' · ').slice(0, 2).join(' · ')).toMatch(line);
   });
 });
 
@@ -714,14 +743,14 @@ describe('offers', () => {
     await click($(root, `[data-act="offer-open"][data-offer="${offer.id}"]`));
     expect(mineBox(root)).toHaveLength(offer.card.deal.gets.length);
     expect(theirBox(root)).toHaveLength(offer.card.deal.gives.length);
-    expect(act(root, 'accept')).toHaveLength(1);
+    expect(onDeal(root, 'accept')).toHaveLength(1);
     expect(act(root, 'propose')).toHaveLength(0);
-    expect(act(root, 'decline')).toHaveLength(1);
+    expect(onDeal(root, 'decline')).toHaveLength(1);
     const got = offer.card.deal.gives.filter((a) => a.kind === 'player').map(idOf);
-    await click(act(root, 'accept')[0]!);
+    await click(onDeal(root, 'accept')[0]!);
     expect(commands(o, 'answerOffer')).toEqual([{ type: 'answerOffer', offer: offer.id, accept: true }]);
-    expect($$(root, '.tr-offers button.tr-offer')).toHaveLength(0);
-    expect(text($(root, '.tr-offers h2'))).toBe('Offers to you · 0');
+    expect($$(root, '.tr-offers li.of-card')).toHaveLength(0);
+    expect(text($(root, '[data-tab="offers"]'))).toBe('Offers');
     expect($(root, '.tr-answer .tr-mark.yes')).not.toBeNull();
     expect(text($(root, '.tr-answer .tr-line'))).toBe(lastSaid(o, offer.from).text);
     expect(mineBox(root).length + theirBox(root).length).toBe(0);
@@ -731,9 +760,9 @@ describe('offers', () => {
     const d = open('offer');
     const r2 = await tradesAt(d);
     await click($(r2, '[data-act="offer-open"]'));
-    await click(act(r2, 'decline')[0]!);
+    await click(onDeal(r2, 'decline')[0]!);
     expect(commands(d, 'answerOffer')).toEqual([{ type: 'answerOffer', offer: offer.id, accept: false }]);
-    expect($$(r2, '.tr-offers button.tr-offer')).toHaveLength(0);
+    expect($$(r2, '.tr-offers li.of-card')).toHaveLength(0);
     expect(mineBox(r2).length + theirBox(r2).length).toBe(0);
     expect(thread(d, `gm:${offer.from}`).lines.find((l) => l.kind === 'offer')!.cards![0]!.state).toBe('declined');
   });
@@ -741,7 +770,7 @@ describe('offers', () => {
   it('Accept pressed twice sends one command', async () => {
     const o = open('offer');
     const root = await tradesAt(o, ['offer', String(trades(o, null).offers[0]!.id)]);
-    const accept = act<HTMLButtonElement>(root, 'accept')[0]!;
+    const accept = onDeal<HTMLButtonElement>(root, 'accept')[0]!;
     accept.click();
     accept.click();
     await flush();
@@ -754,16 +783,16 @@ describe('offers', () => {
     const root = await tradesAt(o, ['offer', String(offer.id)]);
     // The man it asks for is traded away after the page was drawn.
     const wanted = offer.card.deal.gets.find((a) => a.kind === 'player')!;
-    const gone = o.call<TradeReply>({ type: 'findTrade', assets: [{ kind: 'player', id: idOf(wanted) }] }).found![0]!;
-    expect(o.call<TradeReply>({ type: 'proposeTrade', deal: gone.card.deal }).yes).toBe(true);
-    await click(act(root, 'accept')[0]!);
+    const gone = ready(o, { kind: 'player', id: idOf(wanted) });
+    expect(o.call<TradeReply>({ type: 'proposeTrade', deal: gone }).yes).toBe(true);
+    await click(onDeal(root, 'accept')[0]!);
     expect(text($(root, '[data-rule]'))).toBe('Not his');
-    expect($(root, '.tr-offer .tc-state').getAttribute('data-state')).toBe('lapsed');
-    expect(text($(root, '.tr-offer .tc-state'))).toBe('Lapsed');
-    expect(act(root, 'accept')).toHaveLength(0);
+    expect($(root, '.of-card .tc-state').getAttribute('data-state')).toBe('lapsed');
+    expect(text($(root, '.of-card .tc-state'))).toBe('Lapsed');
+    expect(onDeal(root, 'accept')).toHaveLength(0);
     // Decline is still there and drops it.
-    await click(act(root, 'decline')[0]!);
-    expect($$(root, '.tr-offers button.tr-offer')).toHaveLength(0);
+    await click(onDeal(root, 'decline')[0]!);
+    expect($$(root, '.tr-offers li.of-card')).toHaveLength(0);
   });
 });
 
@@ -779,7 +808,7 @@ describe('the block', () => {
     const candidates = act(root, 'add-block');
     expect(candidates).toHaveLength(v.mine.players.length);
     await click(candidates.find((b) => b.dataset.id === keyOf(man.asset))!);
-    expect(text(act(root, 'add-done')[0]!)).toBe('Add 1 to block');
+    expect(text(act(root, 'add-done')[0]!)).toBe('Add to block · 1');
     await click(act(root, 'add-done')[0]!);
     expect($(root, '#trade-blocks').hidden).toBe(false);
     expect(commands(o, 'tradeBlock')).toEqual([{ type: 'tradeBlock', player: idOf(man.asset), on: true }]);
@@ -794,12 +823,12 @@ describe('the block', () => {
     expect($$(root, '.tr-block-row')).toHaveLength(0);
     expect(trades(o, null).myBlock).toEqual([]);
     // With a team chosen the other team's box stays when the block changes.
-    pick($(root, 'select[data-act="team"]'), 'TOR');
+    pickTeam(root, 'TOR');
     await flush();
     await click(act(root, 'block-add')[0]!);
     await click(act(root, 'add-block')[0]!);
     await click(act(root, 'add-done')[0]!);
-    expect(text($(root, '.tr-other .tc-name'))).toBe('Toronto');
+    expect(text($(root, '.tr-box.theirs .tc-name'))).toBe('Toronto');
   });
 
   it('a row of another block opens that team with the man on its side', async () => {
@@ -807,12 +836,11 @@ describe('the block', () => {
     const b = trades(o, null).blocks[0]!;
     const root = await tradesAt(o);
     await click($(root, `.tr-others [data-act="load"][data-block="${b.id}"]`));
-    expect(($(root, 'select[data-act="team"]') as HTMLSelectElement).value).toBe(b.team);
+    expect(teamAt(root)).toBe(b.team);
     expect(theirBox(root)).toHaveLength(1);
     expect(text(theirBox(root)[0]!)).toContain(b.name);
     // The filter shows one team's men only.
-    const sel = $<HTMLSelectElement>(root, 'select[data-filter]');
-    pick(sel, b.team);
+    pickTeam(root, b.team, 'block-team');
     expect($$(root, '.tr-others .tr-row').length).toBe(trades(o, null).blocks.filter((x) => x.team === b.team).length);
   });
 });
@@ -860,7 +888,7 @@ describe('Talk', () => {
     await click($(cards[0]!, '[data-act="offer-open"]'));
     expect(o.went).toEqual([`#/trades/offer/${offer.id}`]);
     const loaded = await tradesAt(o, ['offer', String(offer.id)]);
-    expect(act(loaded, 'accept')).toHaveLength(1);
+    expect(onDeal(loaded, 'accept')).toHaveLength(1);
     expect(mineBox(loaded).length + theirBox(loaded).length).toBeGreaterThan(0);
     const missing = await tradesAt(o, ['offer', '9999']);
     expect(text($(missing, 'h1'))).toBe('Trades');
@@ -883,8 +911,8 @@ describe('Talk', () => {
     const offer = trades(o, null).offers[0]!;
     const root = await page(talkPage, o.app, [`gm:${offer.from}`]);
     const wanted = offer.card.deal.gets.find((a) => a.kind === 'player')!;
-    const gone = o.call<TradeReply>({ type: 'findTrade', assets: [{ kind: 'player', id: idOf(wanted) }] }).found![0]!;
-    expect(o.call<TradeReply>({ type: 'proposeTrade', deal: gone.card.deal }).yes).toBe(true);
+    const gone = ready(o, { kind: 'player', id: idOf(wanted) });
+    expect(o.call<TradeReply>({ type: 'proposeTrade', deal: gone }).yes).toBe(true);
     await click($(root, '.tc[data-offer] [data-act="accept"]'));
     const card = $(root, '.tc[data-offer]');
     expect(card.dataset.state).toBe('lapsed');
@@ -930,12 +958,12 @@ describe('the AI', () => {
     host(sample('Mercer for Cotter, if you like.'));
     const root = await tradesAt(o);
     await flush();
-    expect(text($(root, '.tr-offer .tr-line'))).toBe('Mercer for Cotter, if you like.');
+    expect(text($(root, '.of-card .tr-line'))).toBe('Mercer for Cotter, if you like.');
     expect(commands(o, 'talkAi')).toHaveLength(1);
     expect(trades(o, null).offers[0]!.said!.text).toBe('Mercer for Cotter, if you like.');
     // A redraw (open the card) keeps the AI's words.
-    await click($(root, '.tr-offer'));
-    expect(text($(root, '.tr-offer .tr-line'))).toBe('Mercer for Cotter, if you like.');
+    await click($(root, '.of-card [data-act=\"offer-open\"]'));
+    expect(text($(root, '.of-card .tr-line'))).toBe('Mercer for Cotter, if you like.');
 
     // No AI here, a refusing one and a failing one: the built-in words stay and nothing waits.
     for (const h of [null, (): Sample => async () => { throw new Error('down'); }, (): Sample => async () => { throw Object.assign(new Error('no'), { code: 'not_granted' }); }]) {
@@ -944,14 +972,14 @@ describe('the AI', () => {
       const n = open('offer');
       const r = await tradesAt(n);
       await flush();
-      expect(text($(r, '.tr-offer .tr-line'))).toBe(builtin);
+      expect(text($(r, '.of-card .tr-line'))).toBe(builtin);
       expect(commands(n, 'talkAi')).toHaveLength(0);
       expect(act<HTMLButtonElement>(r, 'offer-open')[0]!.disabled).toBe(false);
     }
     delete (globalThis as { claude?: unknown }).claude;
     forgetAsked();
     const bare = await tradesAt(open('offer'));
-    expect(text($(bare, '.tr-offer .tr-line'))).toBe(builtin);
+    expect(text($(bare, '.of-card .tr-line'))).toBe(builtin);
   });
 
   it("an offer's line wears the writing mark while it is written, again after a redraw, and then the AI's words; never the built-in words", async () => {
@@ -961,14 +989,14 @@ describe('the AI', () => {
     host((() => new Promise((ok) => { answer = (t) => ok({ text: t, truncated: false }); })) as Sample);
     const root = await tradesAt(o);
     await flush();
-    expect($(root, '.tr-offer .tr-line .voice-wait')).not.toBeNull();
-    expect(text($(root, '.tr-offer .tr-line'))).toBe('');
-    await click($(root, '.tr-offer'));
-    expect($(root, '.tr-offer .tr-line .voice-wait')).not.toBeNull();
+    expect($(root, '.of-card .tr-line .voice-wait')).not.toBeNull();
+    expect(text($(root, '.of-card .tr-line'))).toBe('');
+    await click($(root, '.of-card [data-act=\"offer-open\"]'));
+    expect($(root, '.of-card .tr-line .voice-wait')).not.toBeNull();
     expect(root.textContent).not.toContain(builtin);
     answer('Mercer for Cotter, if you like.');
     await flush();
-    expect(text($(root, '.tr-offer .tr-line'))).toBe('Mercer for Cotter, if you like.');
+    expect(text($(root, '.of-card .tr-line'))).toBe('Mercer for Cotter, if you like.');
     expect(root.querySelector('.voice-wait')).toBeNull();
   });
 
@@ -1012,7 +1040,7 @@ describe('looks and marks', () => {
   it('keyboard: a block row and an offer card open with Enter', async () => {
     const o = open('offer');
     const root = await tradesAt(o);
-    const rows = [...$$(root, '.tr-others .tr-row'), ...$$(root, '.tr-offer')];
+    const rows = [...$$(root, '.tr-others .tr-row'), ...$$(root, '.of-card button')];
     expect(rows.length).toBeGreaterThan(1);
     for (const r of rows) {
       expect(r.tagName).toBe('BUTTON');
@@ -1020,10 +1048,10 @@ describe('looks and marks', () => {
       expect(r.getAttribute('tabindex')).not.toBe('-1');
     }
     // Lists are lists.
-    for (const l of $$(root, '.tr-list, .tr-recent, .tr-need-list')) expect(l.tagName).toBe('UL');
+    for (const l of $$(root, '.tr-list, .hi-list, .of-list')) expect(l.tagName).toBe('UL');
     for (const l of $$(root, '.tr-list > *')) expect(l.tagName).toBe('LI');
     // A button's activation is a click: the offer opens.
-    await click($(root, '.tr-offer'));
+    await click($(root, '.of-card [data-act=\"offer-open\"]'));
     expect($$(root, '.tr-box.theirs .tr-asset').length).toBeGreaterThan(0);
   });
 
@@ -1120,7 +1148,7 @@ describe('the small changes', () => {
     await click(btn);
     expect(o.went).toEqual(['#/trades']);
     const tp = await tradesAt(o, []);
-    expect(($(tp, 'select[data-act="team"]') as HTMLSelectElement).value).toBe(probe.team);
+    expect(teamAt(tp)).toBe(probe.team);
     expect(theirBox(tp)).toHaveLength(1);
     // One of the GM's own: in his box, no team yet.
     const mine = trades(o, null).mine.players[0]!;
@@ -1128,7 +1156,7 @@ describe('the small changes', () => {
     await click($(mp, 'button[data-act="trade"]'));
     const tm = await tradesAt(o, []);
     expect(mineBox(tm)).toHaveLength(1);
-    expect(($(tm, 'select[data-act="team"]') as HTMLSelectElement).value).toBe('');
+    expect(teamAt(tm)).toBe('');
     // After a trade the man's page lists his teams this season (a save a few weeks into the season: he has a row with his old team).
     const m = open('offer');
     const played = (id: string) => ((m.call<{ regular: { gp: number } | null }>({ type: 'get', view: { kind: 'player', id } })).regular?.gp ?? 0) > 0;
@@ -1153,67 +1181,44 @@ describe('fix round 1', () => {
     const theirs = trades(o, 'TOR').other!.players.find((p) => p.blocked === undefined)!;
     const root = await withDeal(o, { from: 'VAN', to: 'TOR', gives: [{ kind: 'player', id: man.id, keep: 0.25 }], gets: [theirs.asset] });
     expect(theirBox(root)).toHaveLength(1);
-    const sel = $<HTMLSelectElement>(root, 'select[data-act="team"]');
     // Two quick picks: the second wins, nothing of the first is left.
-    pick(sel, 'CHI');
-    pick($(root, 'select[data-act="team"]'), 'EDM');
+    pickTeam(root, 'CHI');
+    pickTeam(root, 'EDM');
     await flush();
-    expect(($(root, 'select[data-act="team"]') as HTMLSelectElement).value).toBe('EDM');
-    expect(text($(root, '.tr-other .tc-name'))).toBe('Edmonton');
+    expect(teamAt(root)).toBe('EDM');
+    expect(text($(root, '.tr-box.theirs .tc-name'))).toBe('Edmonton');
     expect(theirBox(root)).toHaveLength(0);
     expect(mineBox(root)).toHaveLength(1);
-    expect($<HTMLSelectElement>(root, '.tr-box.mine select[data-act="keep"]').value).toBe('25');
-    expect(text($(root, '.tr-needs.them h2'))).toBe('What Edmonton needs');
+    expect(keepAt(root)).toBe('25');
+    expect(root.querySelector('.tr-box.theirs .dl-needs :last-child')?.textContent ?? '').toBe(trades(o, 'EDM').other!.needs.join(' · '));
 
     // A loaded offer is no longer that offer once the team changes.
     const f = open('offer');
     const offer = trades(f, null).offers[0]!;
     const r2 = await tradesAt(f, ['offer', String(offer.id)]);
-    expect(act(r2, 'accept')).toHaveLength(1);
+    expect(onDeal(r2, 'accept')).toHaveLength(1);
     const other = offer.from === 'TOR' ? 'CHI' : 'TOR';
-    pick($(r2, 'select[data-act="team"]'), other);
+    pickTeam(r2, other);
     await flush();
-    expect(act(r2, 'accept')).toHaveLength(0);
+    expect(onDeal(r2, 'accept')).toHaveLength(0);
     expect(act(r2, 'propose')).toHaveLength(1);
     expect(mineBox(r2)).toHaveLength(offer.card.deal.gets.length);
     expect(theirBox(r2)).toHaveLength(0);
   });
 
-  it('Accept is off while a rule forbids the deal as it stands, and a clause that does not block is not red', async () => {
+  it('Accept is off while a rule forbids the deal as it stands', async () => {
     const o = open('offer');
     const offer = trades(o, null).offers[0]!;
     const root = await tradesAt(o, ['offer', String(offer.id)]);
-    expect(act<HTMLButtonElement>(root, 'accept')[0]!.disabled).toBe(false);
+    expect(onDeal<HTMLButtonElement>(root, 'accept')[0]!.disabled).toBe(false);
     const wanted = offer.card.deal.gets.find((a) => a.kind === 'player')!;
-    const gone = o.call<TradeReply>({ type: 'findTrade', assets: [{ kind: 'player', id: idOf(wanted) }] }).found![0]!;
-    expect(o.call<TradeReply>({ type: 'proposeTrade', deal: gone.card.deal }).yes).toBe(true);
-    await click($(root, '.tr-offer'));
+    const gone = ready(o, { kind: 'player', id: idOf(wanted) });
+    expect(o.call<TradeReply>({ type: 'proposeTrade', deal: gone }).yes).toBe(true);
+    await click($(root, '.of-card [data-act=\"offer-open\"]'));
     expect(text($(root, '[data-problem]'))).toBe('Not his');
-    expect(act<HTMLButtonElement>(root, 'accept')[0]!.disabled).toBe(true);
-    await click(act(root, 'accept')[0]!);
+    expect(onDeal<HTMLButtonElement>(root, 'accept')[0]!.disabled).toBe(true);
+    await click(onDeal(root, 'accept')[0]!);
     expect(commands(o, 'answerOffer')).toHaveLength(0);
-
-    // A clause: red when it blocks, neutral when he waives.
-    const s = open('start');
-    const teams = trades(s, null).teams;
-    let blocks: Deal | null = null, waives: Deal | null = null;
-    for (const p of s.handler.state()!.clubs.find((c) => c.id === 'VAN')!.players) {
-      if (p.contract === null || p.contract.clause === null) continue;
-      for (const t of teams) {
-        const d: Deal = { from: 'VAN', to: t.id, gives: [{ kind: 'player', id: p.id }], gets: [] };
-        const c = check(s, d);
-        if (c.clause.length === 0) continue;
-        if (c.problem === 'He will not waive') blocks ??= d; else if (c.problem === null) waives ??= d;
-      }
-      if (blocks !== null && waives !== null) break;
-    }
-    expect(blocks).not.toBeNull();
-    expect(waives).not.toBeNull();
-    const r1 = await withDeal(open('start'), blocks!);
-    expect($(r1, '.tr-clause').classList.contains('blocks')).toBe(true);
-    const r2 = await withDeal(open('start'), waives!);
-    expect($(r2, '.tr-clause').classList.contains('blocks')).toBe(false);
-    expect(act<HTMLButtonElement>(r2, 'propose')[0]!.disabled).toBe(false);
   });
 
   it('Talk: a thrown Accept is shown on the status line and the card repaints', async () => {
@@ -1224,13 +1229,13 @@ describe('fix round 1', () => {
     await click($(root, '.tc[data-offer] [data-act="accept"]'));
     expect(o.statuses).toEqual(['Not done: Boom']);
     expect($(root, '.tc[data-offer]').dataset.state).toBe('open');
-    expect(act<HTMLButtonElement>(root, 'accept')[0]!.disabled).toBe(false);
+    expect(onDeal<HTMLButtonElement>(root, 'accept')[0]!.disabled).toBe(false);
   });
 
   it('a line said on the same stamp in an earlier season is not re-asked with today\'s facts', () => {
     const o = open('offer');
     const st = o.handler.state()!;
-    const m = st.talk!.messages.find((x) => x.kind === 'offer')!;
+    const m = st.talk!.messages.filter((x) => x.kind === 'offer').at(-1)!;
     const stamped = { ...m, k: `trade|${tradeStamp(st)}|offer|${m.id}` };
     delete (stamped as { ai?: string }).ai;
     const now = gmFactsOf(st, { ...stamped, date: talkToday(st) });
@@ -1253,11 +1258,14 @@ describe('fix round 1', () => {
     await click(rows[5]!);
     expect($(root, '.tr-others .tr-scroll').scrollTop).toBe(150);
     // Focus goes back to the same control.
-    const toggle = act(root, 'clear')[0]!;
-    toggle.focus();
-    await click(toggle);
-    const again = act(root, 'clear')[0]!;
-    expect(again).not.toBe(toggle);
+    await click(act(root, 'retention')[0]!);
+    slide(act<HTMLInputElement>(root, 'keep')[0]!, 10);
+    await flush();
+    const more = act(root, 'keep-more')[0]!;
+    more.focus();
+    await click(more);
+    const again = act(root, 'keep-more')[0]!;
+    expect(again).not.toBe(more);
     expect(document.activeElement).toBe(again);
   });
 
@@ -1274,8 +1282,8 @@ describe('fix round 1', () => {
     const offer = v.offers[0]!;
     const root = await tradesAt(o, ['offer', String(offer.id)]);
     expect(text($(root, '[data-problem]'))).toBe('Window closed');
-    expect(act<HTMLButtonElement>(root, 'accept')[0]!.disabled).toBe(true);
-    await click(act(root, 'accept')[0]!);
+    expect(onDeal<HTMLButtonElement>(root, 'accept')[0]!.disabled).toBe(true);
+    await click(onDeal(root, 'accept')[0]!);
     expect(commands(o, 'answerOffer')).toHaveLength(0);
     const t = await page(talkPage, o.app, [`gm:${offer.from}`]);
     const card = $(t, '.tc[data-offer]');
@@ -1346,8 +1354,8 @@ describe('final fixes', () => {
     const kept = check(o, { from: 'VAN', to: 'TOR', gives: [{ kind: 'player', id: idOf(man.asset), keep: 0.5 }], gets: [] });
     expect(kept.rows.gives[0]!.value).not.toBe(plain);
     const root = await withDeal(o, { from: 'VAN', to: 'TOR', gives: [{ kind: 'player', id: idOf(man.asset), keep: 0.5 }], gets: [] });
-    expect(text($(mineBox(root)[0]!, 'em'))).toBe(String(kept.rows.gives[0]!.value));
-    expect(text($(root, '.tr-box.mine .tr-val'))).toBe(String(kept.give));
+    expect(text($(mineBox(root)[0]!, '.dl-worth b'))).toBe(String(kept.rows.gives[0]!.value));
+    expect(text($(root, '[data-give]'))).toBe(String(kept.give));
   });
 
   it('a contract that weighs on him is flagged in the view and marked on the row; a bargain is not', async () => {
@@ -1400,7 +1408,8 @@ describe('final fixes', () => {
     const root = await page(talkPage, o.app, [`gm:${pk.team}`]);
     const cards = $$(root, '.tc[data-state]').length + $$(root, '.tc').length;
     expect(cards).toBeGreaterThan(0);
-    expect($$(root, '.tc [data-act="load"]')).toHaveLength(0);
+    const newest = $$(root, '.tl').filter((l) => l.querySelector('.tc') !== null).at(-1)!;
+    expect($$(newest, '[data-act="load"]')).toHaveLength(0);
   });
 
   it('a delayed first pick does not win over the second', async () => {
@@ -1410,13 +1419,13 @@ describe('final fixes', () => {
     let release!: () => void;
     const gate = new Promise<void>((res) => { release = res; });
     (o.raw.client as { get: unknown }).get = async (view: { kind: string; with?: string }) => { const r = await real(view); if (view.kind === 'trades' && view.with === 'CHI') await gate; return r; };
-    pick($(root, 'select[data-act="team"]'), 'CHI');
-    pick($(root, 'select[data-act="team"]'), 'EDM');
+    pickTeam(root, 'CHI');
+    pickTeam(root, 'EDM');
     await flush();
     release();
     await flush();
-    expect(($(root, 'select[data-act="team"]') as HTMLSelectElement).value).toBe('EDM');
-    expect(text($(root, '.tr-needs.them h2'))).toBe('What Edmonton needs');
+    expect(teamAt(root)).toBe('EDM');
+    expect(root.querySelector('.tr-box.theirs .dl-needs :last-child')?.textContent ?? '').toBe(trades(o, 'EDM').other!.needs.join(' · '));
   });
 
   it('a failed team fetch puts the picker back on the team shown and says so', async () => {
@@ -1424,9 +1433,9 @@ describe('final fixes', () => {
     const root = await tradesAt(o, ['TOR']);
     const real = o.raw.client.get;
     (o.raw.client as { get: unknown }).get = async (view: { kind: string; with?: string }) => { if (view.kind === 'trades' && view.with === 'CHI') throw new Error('Down'); return real(view); };
-    pick($(root, 'select[data-act="team"]'), 'CHI');
+    pickTeam(root, 'CHI');
     await flush();
-    expect(($(root, 'select[data-act="team"]') as HTMLSelectElement).value).toBe('TOR');
+    expect(teamAt(root)).toBe('TOR');
     expect(o.statuses).toEqual(['Not done: Down']);
   });
 
@@ -1554,7 +1563,7 @@ describe('names are links', () => {
     await click(act(root, 'add-done')[0]!);
     expect($(root, '.tr-block-row a.plink').getAttribute('href')).toBe(`#/player/${idOf(man.asset)}`);
     await click($(root, `.tr-others [data-act="load"][data-block="${b.id}"]`));
-    expect(($(root, 'select[data-act="team"]') as HTMLSelectElement).value).toBe(b.team);
+    expect(teamAt(root)).toBe(b.team);
     expect(theirBox(root)).toHaveLength(1);
   });
 
@@ -1600,11 +1609,12 @@ describe('the deal is kept', () => {
     await click(act(root, 'add-theirs')[0]!);
     await click($$(root, '[data-act="add-theirs"][data-id]').find((b) => b.dataset.id === keyOf(theirs.asset))!);
     await click(act(root, 'add-done')[0]!);
-    pick($<HTMLSelectElement>(root, '.tr-box.mine select[data-act="keep"]'), '25');
+    await click($(root, '.tr-box.mine [data-act="retention"]'));
+    slide($(root, '.tr-box.mine [data-act="keep"]'), 25);
     await flush();
     return { root, mine, theirs };
   };
-  const teamOf = (root: HTMLElement) => ($(root, 'select[data-act="team"]') as HTMLSelectElement).value;
+  const teamOf = (root: HTMLElement) => teamAt(root);
 
   it('coming back to #/trades puts the team, the pieces and the kept share back and asks for the check', async () => {
     const o = open('start');
@@ -1614,9 +1624,9 @@ describe('the deal is kept', () => {
     expect(teamOf(again)).toBe('TOR');
     expect(mineBox(again).map((l) => l.dataset.key)).toEqual([keyOf(mine.asset)]);
     expect(theirBox(again).map((l) => l.dataset.key)).toEqual([keyOf(theirs.asset)]);
-    expect($<HTMLSelectElement>(again, '.tr-box.mine select[data-act="keep"]').value).toBe('25');
+    expect(keepAt(again)).toBe('25');
     expect(o.asked.filter((a) => a.kind === 'dealCheck').length).toBe(before + 1);
-    expect(text($(again, '.tr-box.theirs .tr-val'))).not.toBe('0');
+    expect(text($(again, '[data-get]'))).not.toBe('0');
   });
 
   it('Clear drops it; a team in the address, a new game or a hand-off wins over it', async () => {
@@ -1658,8 +1668,8 @@ describe('the deal is kept', () => {
     const d = open('offer');
     const offer = trades(d, null).offers[0]!;
     const root = await tradesAt(d, ['offer', String(offer.id)]);
-    expect(act(root, 'decline')).toHaveLength(1);
-    await click(act(root, 'decline')[0]!);
+    expect(onDeal(root, 'decline')).toHaveLength(1);
+    await click(onDeal(root, 'decline')[0]!);
     const back = await tradesAt(d);
     expect(teamOf(back)).toBe('');
     expect($$(back, '.tr-asset')).toHaveLength(0);
@@ -1672,7 +1682,7 @@ describe('the deal is kept', () => {
     expect(teamOf(same)).toBe('TOR');
     expect(mineBox(same).map((l) => l.dataset.key)).toEqual([keyOf(mine.asset)]);
     expect(theirBox(same).map((l) => l.dataset.key)).toEqual([keyOf(theirs.asset)]);
-    expect($<HTMLSelectElement>(same, '.tr-box.mine select[data-act="keep"]').value).toBe('25');
+    expect(keepAt(same)).toBe('25');
     const other = await tradesAt(o, ['CHI']);
     expect(teamOf(other)).toBe('CHI');
     expect($$(other, '.tr-asset')).toHaveLength(0);
@@ -1706,7 +1716,7 @@ describe('the deal is kept', () => {
   it('the address follows the team the page shows (no navigation); an offer worked on keeps its own address until another team is picked', async () => {
     const o = open('start');
     const root = await tradesAt(o, ['ANA']);
-    pick($(root, 'select[data-act="team"]'), 'CHI');
+    pickTeam(root, 'CHI');
     await flush();
     expect(o.replaced.at(-1)).toBe('#/trades/CHI');
     expect(o.went).toEqual([]);
@@ -1720,7 +1730,7 @@ describe('the deal is kept', () => {
     const r2 = await tradesAt(p, ['offer', String(offer.id)]);
     await click($(r2, '.tr-box.mine [data-act="remove"]'));
     expect(p.replaced.at(-1)).toBe(`#/trades/offer/${offer.id}`);
-    pick($(r2, 'select[data-act="team"]'), offer.from === 'CHI' ? 'TOR' : 'CHI');
+    pickTeam(r2, offer.from === 'CHI' ? 'TOR' : 'CHI');
     await flush();
     expect(p.replaced.at(-1)).toBe(`#/trades/${offer.from === 'CHI' ? 'TOR' : 'CHI'}`);
   });
@@ -1745,7 +1755,7 @@ describe('the deal is kept', () => {
         expect(mineBox(root).length + theirBox(root).length).toBe(0);
       } else {
         if (how === 'clear') await click($(root, '.tr-box.mine [data-act="remove"]'));
-        await click(act(root, how)[0]!);
+        await click(onDeal(root, how)[0]!);
       }
       expect(o.replaced.at(-1), how).toBe(`#/trades/${offer.from}`);
       await addMine(o, root);
@@ -1759,7 +1769,7 @@ describe('the deal is kept', () => {
     const offer = trades(o, null).offers[0]!;
     const root = await tradesAt(o, ['offer', String(offer.id)]);
     expect(mineBox(root).length + theirBox(root).length).toBeGreaterThan(0);
-    await click(act(root, 'accept')[0]!);
+    await click(onDeal(root, 'accept')[0]!);
     expect(commands(o, 'answerOffer')).toEqual([{ type: 'answerOffer', offer: offer.id, accept: true }]);
     const back = await tradesAt(o);
     expect(teamOf(back)).toBe('');
@@ -1770,7 +1780,7 @@ describe('the deal is kept', () => {
 it.each([
   { picker: 'Find', args: ['find'], selector: '.tr-add-name a[href^="#/prospect/"]' },
   { picker: 'Add', args: ['add', 'mine'], selector: '.tr-add-name a[href^="#/player/"]' },
-  { picker: 'Incoming Compare all', args: ['offers', 'compare'], selector: '.tr-offers .tr-compare a.plink' },
+  { picker: 'Offers', args: ['offers'], selector: '.of-card a.plink' },
 ])('$picker restores page scroll after attaching the page on return from a profile', async ({ args, selector }) => {
   const o = open(args[0] === 'offers' ? 'offer' : 'start');
   const root = await tradesAt(o, args);
@@ -1837,7 +1847,7 @@ it('Find keeps a filtered package and the inspected offer across a profile, but 
   search.value = star.text;
   search.dispatchEvent(new Event('input'));
   await click(act(root, 'find-pick').find(b => b.dataset.id === keyOf(star.asset))!);
-  expect(root.querySelectorAll('.tr-package button')).toHaveLength(1);
+  expect(root.querySelectorAll('.tr-package button:not(.tr-tray-keep)')).toHaveLength(1);
   await click(act(root, 'find')[0]!);
   const visit = (a: HTMLElement) => {
     a.addEventListener('click', e => e.preventDefault());
@@ -1890,11 +1900,10 @@ it('incoming offers show every asset from the user perspective before opening th
   const root = await tradesAt(o, ['offers']);
   expect(offers.length).toBeGreaterThan(0);
   for (const offer of offers) {
-    const item = $(root, `.tr-offer[data-offer="${offer.id}"]`);
-    const sides = $$(item, '.tr-offer-side');
-    expect(sides.map(side => text($(side, '.tr-offer-label')))).toEqual(['You receive', 'You send']);
-    expect(sides.map(side => $$(side, '.tr-offer-piece').map(el => el.textContent)))
-      .toEqual([offer.card.gives, offer.card.gets].map(lines => lines.length ? lines : ['—']));
+    const sides = $$($(root, `.of-card[data-offer="${offer.id}"]`), '.of-side');
+    expect(sides.map(side => text($(side, '.of-side-head span')))).toEqual(['You get', 'You send']);
+    expect(sides.map(side => $$(side, 'li > span:first-child').map(text)))
+      .toEqual([offer.card.gives, offer.card.gets].map(lines => lines.length ? lines : []));
   }
 });
 
@@ -1920,16 +1929,16 @@ it('sorts rival listings by player and keeps that order when filtering by team',
   const blocks = trades(o, null).blocks;
   const names = () => $$(root, '.tr-others a.plink').map(text);
   const sorted = blocks.map(b => b.name).sort((a, b) => a.localeCompare(b));
-  pick($<HTMLSelectElement>(root, '[aria-label="Sort other blocks"]'), 'name');
+  await click($(root, '.tr-others [data-metric=name]'));
   expect(names()).toEqual(sorted);
   const team = blocks[0]!.team;
-  pick($<HTMLSelectElement>(root, 'select[data-filter]'), team);
+  pickTeam(root, team, 'block-team');
   expect(names()).toEqual(blocks.filter(b => b.team === team).map(b => b.name).sort((a, b) => a.localeCompare(b)));
 });
 
 describe('Find a trade for another team’s assets', () => {
   const choose = async (root: HTMLElement, team: string) => {
-    pick($(root, 'select[data-act="find-team"]'), team);
+    pickTeam(root, team, 'find-team');
     await flush();
   };
 
@@ -1948,7 +1957,7 @@ describe('Find a trade for another team’s assets', () => {
     link.addEventListener('click', e => e.preventDefault());
     link.click();
     const back = await tradesAt(o, ['find']);
-    expect($<HTMLSelectElement>(back, 'select[data-act="find-team"]').value).toBe(team);
+    expect(teamAt(back, 'find-team')).toBe(team);
     expect($<HTMLInputElement>(back, '.tr-find input:checked').dataset.id).toBe('p:' + asked);
     await click($(back, '.tr-found [data-act="load"]'));
     expect(theirBox(back).map(row => row.dataset.key)).toEqual(['p:' + asked]);
@@ -1975,7 +1984,7 @@ describe('Find a trade for another team’s assets', () => {
     expect(theirBox(root).map(row => row.dataset.key)).toEqual([keyOf(target.asset)]);
     expect(mineBox(root).length).toBeGreaterThan(0);
     await click($(root, '[data-tab="find"]'));
-    await choose(root, '');
+    await choose(root, 'VAN');
     expect($$(root, '.tr-find input:checked')).toHaveLength(0);
     expect(act<HTMLButtonElement>(root, 'find')[0]!.disabled).toBe(true);
     expect(o.sent).toHaveLength(0);
@@ -2001,22 +2010,20 @@ it('starts with teams together, and sorts the block numerically in both directio
   const o = open('start');
   const root = await tradesAt(o, ['blocks']);
   const blocks = trades(o, null).blocks;
-  const sort = $<HTMLSelectElement>(root, '[aria-label="Sort other blocks"]');
-  expect(sort.value).toBe('team');
   const rows = () => $$(root, '.tr-others button[data-block]').map(b => blocks.find(e => e.id === b.dataset.block)!);
   const teams = rows().map(r => r.team);
   expect(teams.filter((t, i) => !i || t !== teams[i - 1])).toEqual([...new Set(teams)]);
-  pick(sort, 'age');
+  await click($(root, '.tr-others [data-metric=age]'));
   const ages = () => rows().map(b => b.row.player!.age);
   expect(ages()).toEqual(ages().sort((a,b) => b-a));
-  await click($(root, '[aria-label="Reverse block order"]'));
+  await click($(root, '.tr-others [data-metric=age]'));
   expect(ages()).toEqual(ages().sort((a,b) => a-b));
 });
 
 it('taps on a stat or crest toggle the player once and leave profile links and locks independent', async () => {
   const o = open('start');
   const root = await tradesAt(o, ['find']);
-  pick($(root, '[data-act="find-team"]'), 'TOR');
+  pickTeam(root, 'TOR', 'find-team');
   await flush();
   const row = $(root, '.tr-find li.tr-add-row:not(.locked)');
   const box = $<HTMLInputElement>(row,'input');
@@ -2078,18 +2085,18 @@ it('a two-wing player stays selected across position filters and only appears on
 it('Trade block headings sort the displayed ratings and a profile visit keeps the filters', async () => {
   const o = open('start');
   const root = await tradesAt(o, ['blocks']);
-  const sort = '.tr-others [aria-label="Sort other blocks"]';
+  const sortOf = (page: ParentNode) => page.querySelector<HTMLElement>('.tr-others .tr-market-head [aria-pressed=true]')?.dataset.metric;
   const search = '.tr-others input[type=search]';
   const ratings = () => $$(root, '.tr-others .tr-market-stats strong').map(el => Number(el.lastChild!.textContent));
   const ovr = $(root, '.tr-others [data-metric=ovr]');
   await click(ovr);
-  expect($<HTMLSelectElement>(root, sort).value).toBe('ovr');
+  expect(sortOf(root)).toBe('ovr');
   const expected = trades(o, null).blocks.map(b => b.row.player!.ovr).sort((a, b) => b - a);
   expect(ratings()).toEqual(expected);
   await click(ovr);
   expect(ratings()).toEqual(expected.reverse());
   const player = trades(o, null).blocks[0]!;
-  pick($(root, 'select[data-filter]'), player.team);
+  pickTeam(root, player.team, 'block-team');
   const input = $<HTMLInputElement>(root, search);
   input.value = player.name;
   input.dispatchEvent(new Event('input'));
@@ -2101,16 +2108,16 @@ it('Trade block headings sort the displayed ratings and a profile visit keeps th
   visit(root);
   const back = await tradesAt(o, ['blocks']);
   expect($<HTMLInputElement>(back, search).value).toBe(player.name);
-  expect($<HTMLSelectElement>(back, 'select[data-filter]').value).toBe(player.team);
-  expect($<HTMLSelectElement>(back, sort).value).toBe('ovr');
-  expect($(back, '[aria-label="Reverse block order"]').title).toBe('Ascending');
+  expect(teamAt(back, 'block-team')).toBe(player.team);
+  expect(sortOf(back)).toBe('ovr');
+  expect($(back, '.tr-others [data-metric=ovr]').title).toBe('Ascending');
   expect($$(back, '.tr-others a.plink').map(text)).toEqual([player.name]);
   expect(o.sent).toEqual([]);
   visit(back);
   o.app.setSummary({ ...o.app.summary! });
   const fresh = await tradesAt(o, ['blocks']);
   expect($<HTMLInputElement>(fresh, search).value).toBe('');
-  expect($<HTMLSelectElement>(fresh, sort).value).toBe('team');
+  expect(sortOf(fresh)).toBe('team');
 });
 
 describe('comparing packages', () => {
@@ -2121,7 +2128,8 @@ describe('comparing packages', () => {
     for (const key of [keyOf(player.asset), 'k:2027:1:VAN']) {
       await click(act(root, 'find-pick').find(b => b.dataset.id === key)!);
     }
-    pick($(root, '.tr-find-retain select'), '50%');
+    await click($(root, '.tr-find-retain [data-act="retention"]'));
+    slide($(root, '.tr-tray [data-act="keep"]'), 50);
     await click(act(root, 'find')[0]!);
     await click(act(root, 'compare')[0]!);
     const quotes = $$(root, '.tr-compare > li').map(text);
@@ -2160,7 +2168,8 @@ describe('comparing packages', () => {
     const star = trades(o, null).mine.players[0]!;
     const root = await tradesAt(o, ['find']);
     await click(act(root, 'find-pick').find(b => b.dataset.id === keyOf(star.asset))!);
-    pick($(root, '.tr-find-retain select'), '50%');
+    await click($(root, '.tr-find-retain [data-act="retention"]'));
+    slide($(root, '.tr-tray [data-act="keep"]'), 50);
     await click(act(root, 'find')[0]!);
     const count = $$(root, '.tr-found > li').length;
     expect(count).toBeGreaterThan(1);
@@ -2176,10 +2185,10 @@ describe('comparing packages', () => {
     }));
     const net = text($(first, '.tr-compare-net'));
     await click($(root, '.tr-compare [data-act="load"]'));
-    expect($<HTMLSelectElement>(root, '.tr-box.mine select[data-act="keep"]').value).toBe('50');
+    expect(keepAt(root)).toBe('50');
     expect(displayed).toEqual([
-      { total: text($(root, '[data-get]')), pieces: theirBox(root).map(row => text($(row, '.tr-worth em'))) },
-      { total: text($(root, '[data-give]')), pieces: mineBox(root).map(row => text($(row, '.tr-worth em'))) },
+      { total: text($(root, '[data-get]')), pieces: theirBox(root).map(row => text($(row, '.dl-worth b'))) },
+      { total: text($(root, '[data-give]')), pieces: mineBox(root).map(row => text($(row, '.dl-worth b'))) },
     ]);
     expect(net).toBe('Net ' + (Number(displayed[0]!.total) - Number(displayed[1]!.total) > 0 ? '+' : '') +
       String(Number(displayed[0]!.total) - Number(displayed[1]!.total)).replace('-', '−'));
@@ -2202,33 +2211,102 @@ describe('comparing packages', () => {
       return result;
     };
     for (stale of [false, true]) {
-      const root = await tradesAt(o, ['offers', 'compare']);
-      const first = $(root, '.tr-compare > li');
-      expect($(first, '.tr-compare-net')).toBeNull();
-      expect($$(first, '.tr-compare-sum').map(text)).toEqual(['—', '—']);
-      expect($<HTMLButtonElement>(first, '[data-act="load"]').disabled).toBe(stale);
+      const root = await tradesAt(o, ['offers']);
+      const first = $(root, '.of-card');
+      expect($(first, '.of-net')).toBeNull();
+      expect($$(first, '.of-side-head b')).toHaveLength(0);
+      expect($<HTMLButtonElement>(first, '[data-act="offer-open"]').disabled).toBe(stale);
       expect(text(first).includes('Unavailable')).toBe(stale);
-      expect(text($$(first, '.tr-compare-side')[1]!).match(/25% retained/g)).toHaveLength(1);
+      expect(text($$(first, '.of-side')[1]!).match(/25% retained/g)).toHaveLength(1);
     }
   });
 
-  it('keeps incoming packages in our perspective and never accepts on Load', async () => {
+  it('an offer reads from our side, and Work on it never accepts', async () => {
     const o = open('offer');
     const offer = trades(o, null).offers[0]!;
-    const root = await tradesAt(o, ['offers', 'compare']);
-    const [back, out] = $$(root, '.tr-compare-side');
-    expect(text(back!)).toContain('You receive');
-    expect(text(out!)).toContain('You send');
-    expect($$(back!, 'li')).toHaveLength(offer.card.gives.length);
-    expect($$(out!, 'li')).toHaveLength(offer.card.gets.length);
+    const root = await tradesAt(o, ['offers']);
+    const [back, out] = $$($(root, '.of-card'), '.of-side');
     const checked = check(o, offer.card.deal);
-    expect($$(back!, '.tr-compare-value').map(text)).toEqual(checked.rows.gives.map(x => String(x.value)));
-    expect($$(out!, '.tr-compare-value').map(text)).toEqual(checked.rows.gets.map(x => String(x.value)));
-    expect(text($(back!, '.tr-compare-sum'))).toBe(String(checked.give));
-    expect(text($(out!, '.tr-compare-sum'))).toBe(String(checked.get));
-    await click($(root, '.tr-compare [data-act="load"]'));
+    for (const [side, lines, rows, sum] of [[back!, offer.card.gives, checked.rows.gives, checked.give], [out!, offer.card.gets, checked.rows.gets, checked.get]] as const) {
+      expect($$(side, 'li')).toHaveLength(lines.length);
+      expect($$(side, 'li > .num').map(text)).toEqual(rows.map((x) => String(x.value)));
+      expect(text($(side, '.of-side-head b'))).toBe(String(sum));
+    }
+    await click($(root, '.of-card [data-act="offer-open"]'));
     expect(mineBox(root)).toHaveLength(offer.card.deal.gets.length);
     expect(theirBox(root)).toHaveLength(offer.card.deal.gives.length);
     expect(commands(o, 'answerOffer')).toHaveLength(0);
+  });
+});
+
+describe('the teams, the offers and the shares', () => {
+  it('the left and right keys step the teams on the deal and on Find; not from a field, a table or an open list', async () => {
+    const o = open('start');
+    const ids = trades(o, null).teams.map((t) => t.id);
+    const root = await tradesAt(o, [ids[0]!]);
+    const press = async (from: Element, key: string) => { from.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); await flush(); };
+    await press($(root, 'h1'), 'ArrowRight');
+    expect(teamAt(root)).toBe(ids[1]);
+    // A redraw can leave the focus on nothing: the next press counts too.
+    await press(document.body, 'ArrowRight');
+    expect(teamAt(root)).toBe(ids[2]);
+    await press(document.body, 'ArrowLeft');
+    await press($(root, 'h1'), 'ArrowLeft');
+    expect(teamAt(root)).toBe(ids[0]);
+    act(root, 'team')[0]!.click();
+    await press($(root, '.tr-sheet button'), 'ArrowRight');
+    expect(teamAt(root)).toBe(ids[0]);
+    await press($(root, '.tr-sheet button'), 'Escape');
+    expect(root.querySelector('.tr-sheet')).toBeNull();
+    expect((document.activeElement as HTMLElement).dataset.act).toBe('team');
+    await click($(root, '[data-tab="find"]'));
+    await press($(root, '.tr-find input[type=search]'), 'ArrowRight');
+    expect(teamAt(root, 'find-team')).toBe('VAN');
+    await press($(root, 'h1'), 'ArrowRight');
+    expect(teamAt(root, 'find-team')).toBe(ids[0]);
+  });
+
+  it('the list of teams says where each stands, its cap room and where it is going', async () => {
+    const o = open('start');
+    const v = trades(o, null);
+    const root = await tradesAt(o, ['TOR']);
+    act(root, 'team')[0]!.click();
+    const rows = $$(root, '.tr-sheet .dl-teams button');
+    expect(rows.map((b) => b.dataset.team).sort()).toEqual(v.teams.map((t) => t.id).sort());
+    const chi = v.teams.find((t) => t.id === 'CHI')!;
+    const row = text(rows.find((b) => b.dataset.team === 'CHI')!);
+    expect(row).toContain(v.standing.CHI!.record);
+    expect(row).toContain(capRoom(chi.space!));
+    expect(row).toContain(chi.direction!);
+    expect(rows.find((b) => b.getAttribute('aria-pressed') === 'true')!.dataset.team).toBe('TOR');
+  });
+
+  it('an offer can be declined on its card, and the deal he was building stays', async () => {
+    const o = open('offer');
+    const offer = trades(o, null).offers[0]!;
+    const man = trades(o, null).mine.players[0]!;
+    const root = await withDeal(o, { from: 'VAN', to: offer.from === 'TOR' ? 'CHI' : 'TOR', gives: [man.asset], gets: [] });
+    await click($(root, '[data-tab="offers"]'));
+    await click($(root, `.of-card[data-offer="${offer.id}"] [data-act="decline"]`));
+    expect(commands(o, 'answerOffer')).toEqual([{ type: 'answerOffer', offer: offer.id, accept: false }]);
+    expect(root.querySelector(`.of-card[data-offer="${offer.id}"]`)).toBeNull();
+    expect(mineBox(root).map((l) => l.dataset.key)).toEqual([keyOf(man.asset)]);
+  });
+
+  it('a share set on Find goes with the question; one not set is left to the other team', async () => {
+    const o = open('start');
+    const men = trades(o, null).mine.players.filter((p) => p.blocked === undefined && p.player!.clause === null).slice(0, 2);
+    const root = await tradesAt(o, ['find']);
+    for (const m of men) await click(act<HTMLInputElement>(root, 'find-pick').find((b) => b.dataset.id === keyOf(m.asset))!);
+    await click($(root, `.tr-tray [data-act="retention"][data-id="${keyOf(men[0]!.asset)}"]`));
+    slide($(root, '.tr-tray [data-act="keep"]'), 15);
+    await flush();
+    await click(act(root, 'find')[0]!);
+    const sent = commands(o, 'findTrade')[0] as { assets: { id: string; keep?: number }[] };
+    expect(sent.assets.map((a) => [a.id, a.keep])).toEqual([[idOf(men[0]!.asset), 0.15], [idOf(men[1]!.asset), undefined]]);
+    // Back to "If needed".
+    await click(act(root, 'found-close')[0]!);
+    await click($(root, '.tr-tray [data-act="keep-auto"]'));
+    expect(text($(root, `.tr-tray [data-act="retention"][data-id="${keyOf(men[0]!.asset)}"]`))).toBe('Retain');
   });
 });

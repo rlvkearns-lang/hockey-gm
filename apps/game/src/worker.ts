@@ -15,7 +15,7 @@ import { holdDay } from './today';
 import { privateLines } from './people-voice';
 import { isRepeatedInterviewReply } from '@hockey/league/src/interviews';
 import { isRepeatedRoleReply } from '@hockey/league/src/talk';
-import { offersForPick, whatPickTakes, clean, interviewVoice, reviewFilm, askFilm, askCoach, promiseRole, checkInterview, interviewOptions, interviewTurn, lotteryShown, answerOfferTalk, askTalk, bestOffersFor, enableTrades, gmId, movingTalk, offersNow, proposeTalk, setBlock, threadOf, draftVoices, isThinLine, answerLetter, askScoutAbout, keepAi, markRead, withTalk, keepSaid, saidFor, advanceMarket, talkResign, bid, buyOut, cancelSend, closeSeason, enableMarket, marketProblems, marketSim, offerResign, setAutoContracts, setQualify, signFreeAgent, withdrawBid, draftPick, sendScout, setSendFocus, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setAutoScout, setDraftAuto, simUntil, nextGameDay, startNextSeason, type GameSlot, type CareersFile, type PicksFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
+import { askWaive, toAsk, offersForPick, whatPickTakes, clean, interviewVoice, reviewFilm, askFilm, askCoach, promiseRole, checkInterview, interviewOptions, interviewTurn, lotteryShown, answerOfferTalk, askTalk, bestOffersFor, enableTrades, gmId, movingTalk, offersNow, proposeTalk, setBlock, threadOf, draftVoices, isThinLine, answerLetter, askScoutAbout, keepAi, markRead, withTalk, keepSaid, saidFor, advanceMarket, talkResign, bid, buyOut, cancelSend, closeSeason, enableMarket, marketProblems, marketSim, offerResign, setAutoContracts, setQualify, signFreeAgent, withdrawBid, draftPick, sendScout, setSendFocus, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setAutoScout, setDraftAuto, simUntil, nextGameDay, startNextSeason, type GameSlot, type CareersFile, type PicksFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
 import { simulateQuick, type GameSimulator } from '@hockey/sim';
 import type { FrontReply, TalkAiReply, TalkReply, SaidAiReply, AutoScoutReply, DraftReply, FromWorker, MarketReply, Request, ScratchReply, SendScoutReply, SimReply, StarReply, ToWorker, TradeReply, ViewRequest } from './protocol';
 import { draftOver, boxView, clubScheduleView, clubTags, dayView, home, standingsView, summary, summerStep, tickersView } from './views';
@@ -386,7 +386,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
         const reply: MarketReply = { summary: summary(state!), contracts: contractsView(state!), freeAgents: freeAgentsView(state!), ...(refused === undefined ? {} : { refused }) };
         return reply;
       }
-      case 'pickDeals': case 'proposeTrade': case 'whatItTakes': case 'whoMoving': case 'findTrade': case 'answerOffer': case 'tradeBlock': {
+      case 'pickDeals': case 'proposeTrade': case 'whatItTakes': case 'askWaive': case 'whoMoving': case 'findTrade': case 'answerOffer': case 'tradeBlock': {
         const before = need();
         let withTeam: string | null = null;
         const extra: Partial<TradeReply> = {};
@@ -394,6 +394,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
           switch (msg.type) {
             case 'proposeTrade': {
               withTeam = msg.deal.to;
+              if (toAsk(before, msg.deal).length > 0) throw new Error('Ask him first');
               const r = proposeTalk(before, msg.deal);
               state = r.state;
               extra.yes = r.answer.yes;
@@ -415,6 +416,15 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
               if (said !== undefined) extra.said = said;
               if (Array.isArray(r.packages)) extra.packages = r.packages.map((d) => cardOfDeal(before, d));
               else if (said === undefined) extra.refused = r.packages;
+              break;
+            }
+            case 'askWaive': {
+              withTeam = msg.to;
+              const r = askWaive(before, msg.player, msg.to);
+              state = r.state;
+              const man = before.clubs.find((c) => c.id === before.userClub)?.players.find((p) => p.id === msg.player);
+              const last = threadOf(state, 'player:' + msg.player).filter((m) => m.from === 'them').pop();
+              extra.waive = { id: msg.player, name: man?.name ?? '', yes: r.yes, text: last?.ai ?? last?.text ?? '' };
               break;
             }
             case 'pickDeals': {
@@ -442,7 +452,9 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
               break;
             }
             case 'answerOffer': {
-              withTeam = offersNow(before).find((o) => o.id === msg.offer)?.from ?? null;
+              const offer = offersNow(before).find((o) => o.id === msg.offer);
+              withTeam = offer?.from ?? null;
+              if (msg.accept && offer !== undefined && toAsk(before, offer.deal).length > 0) throw new Error('Ask him first');
               state = answerOfferTalk(before, msg.offer, msg.accept);
               const said = msg.accept && withTeam !== null ? newSaid(before, state, gmId(withTeam)) : undefined;
               if (said !== undefined) extra.said = said;
@@ -453,7 +465,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
         } catch (e) {
           // The league says no in plain words (a rule, a stale offer, a team that is not there); nothing changed. Anything else is a bug and goes up.
           if (!(e instanceof Error) || Object.getPrototypeOf(e) !== Error.prototype) throw e;
-          delete extra.said; delete extra.yes; delete extra.counter; delete extra.packages;
+          delete extra.said; delete extra.yes; delete extra.waive; delete extra.counter; delete extra.packages;
           extra.refused = e.message;
           state = before;
         }

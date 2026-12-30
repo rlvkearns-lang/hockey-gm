@@ -98,7 +98,7 @@ const clubOf = (st: LeagueState, id: string): ClubState => {
 };
 
 /** The clause that counts: the entry of the contract for `firstSeasonOf` (this season's in the season, and the season just finished at the summer's draft step, where the market has not moved on; the next season's from the re-signing window on), else the contract's own. */
-function clauseOf(st: LeagueState, p: LeaguePlayer): Contract['clause'] {
+export function clauseOf(st: LeagueState, p: LeaguePlayer): Contract['clause'] {
   const c = p.contract;
   if (c === null) return null;
   const y = c.years.find((x) => x.season === firstSeasonOf(st));
@@ -122,6 +122,9 @@ export function noGo(st: LeagueState, p: LeaguePlayer): string[] {
 export function waives(st: LeagueState, p: LeaguePlayer, to: string): boolean {
   const clause = clauseOf(st, p);
   if (clause === null) return true;
+  // Asked by his own GM this season: what he said.
+  const said = st.trade?.asked?.find((a) => a.id === p.id && a.to === to && a.season === st.season);
+  if (said !== undefined) return said.yes;
   if (clause === 'M-NTC' || clause === 'M-NMC') return !noGo(st, p).includes(to);
   const d = directionIn(st, to);
   if (d === 'contending') return true;
@@ -134,6 +137,9 @@ export function waives(st: LeagueState, p: LeaguePlayer, to: string): boolean {
 // ---------------------------------------------------------------------------------------------------------------------
 // What a deal moves
 // ---------------------------------------------------------------------------------------------------------------------
+
+/** A share a team may keep: a whole percent of his cap hit, up to `deal.keepMost`. */
+export const shareOk = (keep: number): boolean => keep >= 0 && keep <= D.keepMost && Math.abs(keep * 100 - Math.round(keep * 100)) < 1e-9;
 
 type Move =
   | { kind: 'player'; p: LeaguePlayer; sender: string; receiver: string; keep: number }
@@ -161,7 +167,7 @@ function gather(st: LeagueState, deal: Deal, a: ClubState, b: ClubState): Move[]
       seen.add(key);
       if (x.kind === 'player') {
         const keep = x.keep ?? 0;
-        if (keep !== 0 && !(D.shares as readonly number[]).includes(keep)) return null;
+        if (!shareOk(keep)) return null;
         const p = sender.players.find((q) => q.id === x.id);
         if (p === undefined || p.contract === null) return null;
         moves.push({ kind: 'player', p, sender: sender.id, receiver: receiver.id, keep });

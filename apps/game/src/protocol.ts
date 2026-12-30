@@ -171,7 +171,8 @@ export type Request =
   | { type: 'signFreeAgent'; player: string }
   /** Trades: put a deal to a team (it answers at once; yes carries it out), ask what a man would take, ask who a team is moving, find every team's best offer for one of the GM's men, answer an offer to the GM, set a man on or off the GM's block. Each replies `TradeReply`. */
   | { type: 'proposeTrade'; deal: Deal }
-  | { type: 'whatItTakes'; player: string; keep?: 0 | 0.25 | 0.5 }
+  | { type: 'whatItTakes'; player: string; /** The share his team is asked to keep: a whole percent, up to 0.5. */ keep?: number }
+  | { type: 'askWaive'; player: string; to: string }
   | { type: 'whoMoving'; team: string }
   | { type: 'findTrade'; assets: Asset[] }
   /** `offer` is the offer's id (a request's own `id` is taken by the message envelope). */
@@ -900,22 +901,23 @@ export type TradeTeam = {
 export type CardView = { gives: string[]; gets: string[]; deal: Deal; /** Current values from our staff, in the order of the pieces, including retained salary. */ values?: { gives: number[]; gets: number[] }; offer?: number; state: 'open' | 'done' | 'declined' | 'lapsed' | null; left?: number; /** A package, counter or found deal that cannot be made as it stands (a piece is no longer where the card has it): no Load. */ stale?: true; /** An open offer while the window is shut: it cannot be accepted. */ shut?: true };
 /** A GM's message: the built-in or kept AI words; `ask` while the AI has not written it yet (its key and the prompt). */
 export type SaidLine = { id: number; who: string; text: string; ask: { k: string; prompt: string } | null };
-export type OfferRow = { id: number; from: string; fromName: string; gm: string; card: CardView; until: string; said: SaidLine | null };
+export type OfferRow = { id: number; from: string; fromName: string; gm: string; card: CardView; until: string; said: SaidLine | null; /** A man of his in it has a clause and has not been asked yet. */ ask?: true };
 export type TradesView = {
   open: boolean; deadline: string | null; daysLeft: number | null;
-  mine: TradeTeam; other: TradeTeam | null; teams: { id: string; name: string }[];
+  mine: TradeTeam; other: TradeTeam | null; teams: { id: string; name: string; /** Room under the cap now, and where the team is going. */ space?: number; direction?: string }[];
   /** Every team's record (W-L-OTL) and its place in the league, by team. */
   standing: Record<string, { record: string; rank: number }>;
   offers: OfferRow[]; myBlock: string[]; blocks: { team: string; row: AssetRow; id: string; name: string; line: string; wants: string }[];
-  /** The league's last ten trades, newest first: `date` is "Mar 5" for a trade in the season and "Draft", "Re-signing", "Free agency" or "Summer" for one in the summer. */
-  recent: { date: string; text: string; sides?: { team: string; name: string; receives: string }[] }[];
+  /** The league's trades still on record, newest first: `date` is "Mar 5" for a trade in the season and "Draft", "Re-signing", "Free agency" or "Summer" for one in the summer. */
+  recent: { date: string; text: string; sides?: { team: string; name: string; receives: string; /** The pieces, for a link to a man. */ pieces: { kind: Asset['kind']; id?: string; text: string }[] }[] }[];
   kept: { used: number; max: 3 };
 };
 export type DealCheck = {
   give: number; get: number;
   problem: string | null;
   cap: { mine: [before: number, after: number]; other: [before: number, after: number] };
-  clause: { name: string; text: string }[];
+  /** The men with a clause. `ask`: the GM's own man, not asked yet; `yes`: whether he would go (his own man once asked, another team's as his GM reads him). */
+  clause: { id: string; name: string; text: string; ask?: true; yes?: boolean; mine?: true }[];
   /** Each piece of the deal in the order given: `gives` and `gets` as they stand (the share kept counted). */
   rows: { gives: RowMark[]; gets: RowMark[] };
 };
@@ -924,4 +926,4 @@ export type DealCheck = {
  * `counter`: the one more piece of the GM's that would make it yes; `packages`: the cards he offered; `found`: each team's best offer (`findTrade`); `refused`: the words of a rule or of the league's no,
  * when nothing was done (a deal a rule forbids, a stale offer, a no the other GM did not say).
  */
-export type TradeReply = { summary: Summary; trades: TradesView; said?: SaidLine; yes?: boolean; counter?: AssetRow; packages?: CardView[]; found?: { team: string; teamName: string; card: CardView }[]; /** `whoMoving`: the men of his message. */ men?: { id: string; name: string; wants: string }[]; refused?: string };
+export type TradeReply = { summary: Summary; trades: TradesView; said?: SaidLine; yes?: boolean; counter?: AssetRow; packages?: CardView[]; found?: { team: string; teamName: string; card: CardView }[]; /** `whoMoving`: the men of his message. */ men?: { id: string; name: string; wants: string }[]; /** `askWaive`: his answer. */ waive?: { id: string; name: string; yes: boolean; text: string }; refused?: string };

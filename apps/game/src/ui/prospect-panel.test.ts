@@ -542,7 +542,7 @@ describe('pre-draft meetings', () => {
       call({ type: 'draftSim', until: 'next' });
       forgetSelections();
       const active = call<DraftBoardView>({ type: 'get', view: { kind: 'draftBoard' } });
-      const another = active.rows.find(row => !row.real)!;
+      const another = active.rows.find(row => !row.real && row.id !== candidate.dataset.id)!;
       const profile = await page(prospectPage, app, [another.id]);
       expect(profile.querySelector('[data-tab=interview]')).toBeNull();
     } finally {

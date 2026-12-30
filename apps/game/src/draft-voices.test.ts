@@ -4,21 +4,41 @@ import type { DraftReply, Summary, TalkThreadView } from './protocol';
 import { rig, saves, withEdgeMan } from './ui/test-rig';
 import { draftDayView as draftDayViewOf } from './views-draft';
 import { promptOf } from './views-talk';
-import { aroundPick, keepAi } from '@hockey/league';
+import { publicRank, aroundPick, keepAi } from '@hockey/league';
 import { offseasonView } from './views-growth';
 
 let closed = '';
 beforeAll(() => { closed = withEdgeMan(saves().closed); }, 120000);
 
 /** A worker on the closed season, the lottery turned over; `mine`: more of the first round's picks go to the GM's team (a pick or two in a row). */
-function table(mine: number[] = []) {
-  const j = JSON.parse(closed) as { draft: { picks: { club: string }[] } };
-  for (const i of mine) j.draft.picks[i]!.club = 'VAN';
+function table(mine: number[] = [], keen = false) {
+  const j = JSON.parse(closed) as { talk: { next: number; messages: Record<string, unknown>[] }; scouts: { id: string }[]; draft: { year: number; picks: { round: number; club: string; from?: string }[] }; trade: { picks: { year: number; round: number; original: string; owner: string }[] } };
+  for (const i of mine) {
+    // Dealt to him, in the draft and in the teams' books.
+    const p = j.draft.picks[i]!, original = p.from ?? p.club;
+    if (p.club === 'VAN') continue;
+    if (original === 'VAN') delete p.from; else p.from = original;
+    p.club = 'VAN';
+    const book = j.trade.picks.find((b) => b.year === j.draft.year && b.round === p.round && b.original === original);
+    if (book !== undefined) book.owner = 'VAN';
+  }
+  // Scouts who each want men from the top of the class: enough of them for more than one pick, and for some to be taken first.
+  if (keen) {
+    const probe = rig();
+    probe.call({ type: 'load', json: JSON.stringify(j) });
+    const st = probe.handler.state()!, date = j.talk.messages.at(-1)!.date;
+    for (const [i, id] of publicRank(st, j.draft.year).slice(0, 14).entries()) {
+      const name = st.prospects!.find((p) => p.id === id)!.name;
+      j.talk.messages.push({ id: j.talk.next++, date, who: j.scouts[i % j.scouts.length]!.id, from: 'them', kind: 'trip', prospect: { id, name }, feeling: 'must', text: `I keep coming back to ${name}.`, off: true });
+    }
+  }
   const r = rig();
   r.call({ type: 'load', json: JSON.stringify(j) });
   r.call({ type: 'lotteryReveal', all: true });
   return r;
 }
+/** An early pick with other teams' picks between it and his own first one. */
+const early = (): number => (own() >= 7 && own() <= 9 ? 4 : 7);
 /** The overall number of the GM's first pick in the closed season's order (it moves with the season the league played), and the next pick after it. */
 const own = (): number => (JSON.parse(closed) as { draft: { picks: { club: string }[] } }).draft.picks.findIndex((k) => k.club === 'VAN') + 1;
 const sim = (r: ReturnType<typeof rig>, until: 'mine' | 'end' | 'next') => r.call<DraftReply>({ type: 'draftSim', until });
@@ -41,8 +61,10 @@ describe('the men around the pick in a line\'s prompt (Task 17)', () => {
     return out;
   };
   it('a draft line and a gone line hand the AI the men around our pick, from the league, and this scout\'s view of the ones he wrote about', () => {
-    const r = table();
-    const d = sim(r, 'mine');
+    const r = table([], true);
+    let d = sim(r, 'mine');
+    // On to a pick of his by which another team has taken a man his scouts wanted.
+    while (!d.board.day!.done && !(r.handler.state()!.talk!.messages.some((m) => m.kind === 'gone') && d.board.day!.voices.some((v) => v.ai !== null))) { r.call({ type: 'draftStaffPick' }); d = sim(r, 'mine'); }
     const st = r.handler.state()!;
     const asked = [...d.board.day!.voices.filter((v) => v.ai !== null).map((v) => st.talk!.messages.find((x) => x.id === v.id)!),
       ...st.talk!.messages.filter((m) => m.kind === 'gone')];
@@ -99,7 +121,7 @@ describe('the voices on the clock', () => {
   });
   it('are the scouts\' words for the pick now on the clock, strongest first, each with the scout, the man and a way to ask the AI', () => {
     const r = table();
-    const letters = unread(r);
+    const letters = unread(r), last = Math.max(...r.handler.state()!.talk!.messages.map((m) => m.id));
     const d = sim(r, 'mine');
     const day = d.board.day!;
     expect(day.onClock).toMatchObject({ club: 'VAN', mine: true });
@@ -123,7 +145,7 @@ describe('the voices on the clock', () => {
     for (const m of msgs.filter((x) => voiceIds.has(x.id))) expect(m).toMatchObject({ kind: 'draft', from: 'them' });
     expect(msgs.filter((m) => voiceIds.has(m.id) && m.read !== true)).toHaveLength(day.voices.length);
     const others = msgs.filter((m) => m.kind !== 'draft' && m.from === 'them' && m.read !== true).length;
-    expect(others).toBe(letters + msgs.filter((m) => (m.kind === 'near' || m.kind === 'gone' || m.kind === 'offer') && m.read !== true).length);
+    expect(others).toBe(letters + msgs.filter((m) => (m.kind === 'near' || m.kind === 'gone' || m.kind === 'offer') && m.id > last && m.read !== true).length);
     expect(unread(r)).toBe(others + day.voices.length);
     expect(d.summary.unread).toBe(others + day.voices.length);
     const heard = r.call<{ summary: Summary }>({ type: 'talkHeard', ids: day.voices.map((x) => x.id) });
@@ -165,7 +187,7 @@ describe('the voices on the clock', () => {
     expect(r.handler.state()!.talk!.messages).toHaveLength(n);
   });
   it('a pick the staff make for him (the clock ran out) leaves his scouts with a word for the next pick he holds', () => {
-    const r = table([own()]);
+    const r = table([own()], true);
     const first = sim(r, 'mine');
     expect(first.board.day!.onClock!.overall).toBe(own());
     const next = r.call<DraftReply>({ type: 'draftStaffPick' });
@@ -180,7 +202,7 @@ describe('the voices on the clock', () => {
     expect(unread(r)).toBe(first.summary.unread + next.board.day!.voices.length);
   });
   it('two picks in a row he makes himself: the second has its own voices', () => {
-    const r = table([own()]);
+    const r = table([own()], true);
     const first = sim(r, 'mine');
     const man = first.board.rows.find((p) => !first.board.day!.voices.some((v) => v.prospect.id === p.id))!;
     const next = r.call<DraftReply>({ type: 'draftPick', prospect: man.id });
@@ -263,7 +285,7 @@ describe('the lines while another team is on the clock', () => {
     expect(seen).toBeGreaterThan(0);
   });
   it('leave the band when his pick comes up and do not come back after he has picked', () => {
-    const r = table([7]);
+    const r = table([early()], true);
     const d = waitFor(r, 12);
     expect(d.waiting.length).toBeGreaterThan(0);
     const on = sim(r, 'mine').board.day!;
@@ -332,17 +354,17 @@ describe('a near line only while its count is true', () => {
     expect(draftDayViewOf(old)!.waiting.map((w) => w.id)).not.toContain(m.id);
   });
   it('a gone line written after his last pick is in the band, and one from before it is not', () => {
-    const r = table([7, 20]);
+    const r = table([early(), 20]);
     sim(r, 'mine');
     r.call<DraftReply>({ type: 'draftStaffPick' });
     sim(r, 'next');
     const st = stateOf(r);
     expect(st.draft!.picks[st.draft!.at]!.club).not.toBe('VAN');
-    const base = st.talk!.messages.find((m) => m.kind === 'draft' && m.from === 'them')!;
+    const base = st.talk!.messages.find((m) => (m.kind === 'draft' || m.kind === 'trip') && m.from === 'them' && m.prospect !== undefined)!;
     const line = (id: number, overall: number) => ({ ...base, id, kind: 'gone' as const, k: `gone|${st.draft!.year}|${overall}|${base.prospect!.id}`, ai: undefined });
     const last = st.draft!.at;
     const held = { ...st, talk: { ...st.talk!, messages: [...st.talk!.messages, line(9001, last - 1), line(9002, last)] } };
-    // His last pick is overall 8 (the index 7); a line for the pick taken after it counts, one for the pick before does not.
+    // His last pick is the early one; a line for the pick taken after it counts, one for the pick before does not.
     expect(draftDayViewOf(held)!.waiting.map((w) => w.id)).toEqual([9002]);
   });
 });

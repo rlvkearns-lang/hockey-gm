@@ -46,6 +46,7 @@ const fields = new Map<string, string[]>([
   ['promise-made', [...promise, 'gameDate', 'recentGames', 'recentDressed', 'recentLastDate', 'recentLastOpponent', 'recentPlayedLast']],
   ['promise-kept', [...result, 'partner', 'shared']],
   ['promise-broken', result],
+  ['waive-asked', ['accepted', 'destination', 'destinationRecord', 'ownRecord', 'age', 'timesAskedBefore']],
   ['coachRequest', ['player', 'incumbent', 'opponent', 'gameDate', 'unit', 'accepted', 'requestedPosition', 'incumbentPosition',
     'priorTrialDate', 'priorTrialOpponent', 'priorTrialPlay', 'priorOverrideDate', 'priorOverrideOpponent', 'priorRefusalDate',
     'recentFiveOnFiveAttemptsFor', 'recentFiveOnFiveAttemptsAgainst', 'recentFiveOnFiveGames', 'recentFiveOnFiveTOI', 'priorBenchExperience']],
@@ -56,7 +57,7 @@ const fields = new Map<string, string[]>([
   ['filmFollowup', [...film, 'reviewedOn', 'gamesTogetherBefore', 'attemptsBefore', 'gamesTogetherSince', 'attemptsSince', 'attemptsPerTenMinutesBefore', 'attemptsPerTenMinutesSince']],
 ]);
 const flags = new Set(['recentPlayedLast', 'playedLast', 'playedOpener', 'accepted', 'reviewedTogether']);
-const labels = new Set(['previousSeason', 'interveningSeason', 'unfinishedSeason', 'openingOpponent', 'priorTrialDate', 'priorTrialOpponent', 'priorTrialPlay',
+const labels = new Set(['destination', 'destinationRecord', 'ownRecord', 'previousSeason', 'interveningSeason', 'unfinishedSeason', 'openingOpponent', 'priorTrialDate', 'priorTrialOpponent', 'priorTrialPlay',
   'priorOverrideDate', 'priorOverrideOpponent', 'priorRefusalDate', 'openingDate', 'lastAppearanceDate', 'gameDate',
   'reviewedOn', 'iceTime', 'recentFiveOnFiveTOI', 'opponent', 'recentLastDate', 'recentLastOpponent', 'lastAppearanceOpponent', 'lastAppearanceTOI', 'partner', 'player', 'incumbent',
   'unit', 'requestedPosition', 'incumbentPosition', 'previousPromise', 'priorBenchExperience', 'play', 'shooter', 'situation', 'position', 'topic', ...film]);
@@ -422,6 +423,7 @@ function privateDirection({ event, facts }: Moment): string {
       + (facts.previousPromise === 'kept' ? ' The GM came through then. A miss now is not a second miss.' : '')
       + (facts.interveningGP === undefined ? '' : ' interveningGP is your full regular season here last year, after that commitment. It is not a promise or evidence of why you were in or out.');
   switch (event) {
+    case 'waive-asked': return 'Your GM asked if you would waive your clause to be traded to destination. accepted is your answer: true means you will go. Say it in your own words. Nobody else has talked to you about it, and you do not know what is coming back. Records are wins-losses-overtime losses.';
     case 'coachRequest': return 'Say who gets the spot for this game. Attempts are for the existing unit. General bench experience is for tone alone. You do not know what the GM told a player.'
       + (facts.gameDate ? ' The decision is for gameDate. Compare it to date before referring to tonight.' : ' Do not assume the game is tonight.')
       + (facts.priorOverrideDate ? ' You declined a request for this player. On priorOverrideDate the GM put him in that spot anyway. The refusal may have been earlier. You cannot infer who sat or how he played.'
@@ -638,6 +640,10 @@ function misplacedTrial(text: string, facts: Moment['facts']) {
 // when a writer and its reviewer make the same mistake.
 function contradictsDecision(text: string, { event, facts, date, history, priorUsage, silentKept }: PrivateFacts): boolean {
   const line = text.toLowerCase().replace(/’/g, "'");
+  if (event === 'waive-asked') {
+    return facts.accepted ? /\b(?:i'm staying|i'm not (?:going|waiving)|i won't (?:go|waive))\b/.test(line)
+      : /\b(?:i'll (?:go|waive|sign off)|i'm in|you can tell them yes)\b/.test(line);
+  }
   if (event.startsWith('coach') && unsupportedCoachTrade(line, facts)) return true;
   if ((event === 'coachReview' || event === 'coachOverride') && misplacedTrial(text, facts)) return true;
   if (event === 'coachOverride') {

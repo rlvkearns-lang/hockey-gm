@@ -14,6 +14,7 @@ import { cannotTrade, deadlineDay, listOf, makeTrade, moved, tradeOpen, tradeSta
 import { answer, assetKey, atLimit, coreOf, dealKey, heldFor, offerFor, ownAssets, plain, untouchable, val } from './trade-ai';
 import { canCover, directionIn, fills, needsOf, playerValue } from './trade-value';
 import { offerSaid } from './trade-talk';
+import { callPlan, callStream, callsMean } from './trade-calls';
 import type { Asset, ClubState, Deal, LeaguePlayer, LeagueState, TradeOffer, TradeRecord } from './types';
 
 const T = TUNING.trade.day;
@@ -333,6 +334,20 @@ function attempt(st: LeagueState, r: () => number, step: Step, staff: boolean): 
   return { ...made, trade: { ...made.trade!, done: [...done.slice(0, -1), record] } };
 }
 
+/** The day's calls to the GM (trade-calls.ts), each an offer; the calls made are kept so the same team does not ask about the same man every day. */
+function phone(st: LeagueState): LeagueState {
+  const C = TUNING.trade.calls, mean = callsMean(st);
+  if (mean === 0) return st;
+  const r = callStream(st);
+  for (let i = countOf(mean, r); i > 0 && st.trade!.offers.length < T.maxOffers; i--) {
+    const call = callPlan(st, r);
+    if (call === null) continue;
+    st = offerTo(st, call.deal);
+    st.trade = { ...st.trade!, calls: [...(st.trade!.calls ?? []), { team: call.team, id: call.id, season: st.season, stamp: tradeStamp(st), fair: call.fair }].slice(-C.kept) };
+  }
+  return st;
+}
+
 /**
  * The day's step: offers that ran out (their `until` is past) or are no longer legal lapse; then, when the window is open and this (season, day, step) has not been run, the day's attempts are
  * made (and an offer the day's trades made illegal lapses). Returns the same state when there is nothing to do. `opts.staff`: the GM's team trades as a computer team (no offers to him).
@@ -352,6 +367,7 @@ export function tradeDay(state: LeagueState, opts?: { staff?: boolean }): League
   const r = dayStream(st, step);
   const n = countOf(meanOf(st, step), r);
   for (let i = 0; i < n; i++) st = attempt(st, r, step, staff);
+  if (opts?.staff !== true) st = phone(st);
   // An offer made earlier in the day that a later trade of the day made illegal (a man in it traded away) lapses at once.
   const still = st.trade!.offers.filter((o) => cannotTrade(st, o.deal) === null);
   st.trade = { ...st.trade!, offers: still, ran: key };

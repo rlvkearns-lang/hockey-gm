@@ -36,6 +36,8 @@ function ready(json = mid) {
   return rg;
 }
 const lists = (rg: ReturnType<typeof open>) => view<TalkListView>(rg, { kind: 'talkList' }).threads;
+/** The scouts' threads, newest first (the other GMs write too). */
+const scouts = (rg: ReturnType<typeof open>) => lists(rg).filter((t) => t.who.startsWith('scout'));
 const thread = (rg: ReturnType<typeof open>, who: string) => view<TalkThreadView>(rg, { kind: 'talkThread', who });
 
 describe('the league side the page stands on', () => {
@@ -111,7 +113,7 @@ describe('the list', () => {
 });
 
 describe('a thread', () => {
-  const first = (rg: ReturnType<typeof open>) => lists(rg)[0]!.who;
+  const first = (rg: ReturnType<typeof open>) => scouts(rg)[0]!.who;
   it('has his lines oldest first, each with its date, and the man as a link; reading it clears the unread number', async () => {
     const rg = ready();
     const who = first(rg), v = thread(rg, who);
@@ -137,7 +139,7 @@ describe('a thread', () => {
   it('a man who can no longer be opened is plain text, not a link', () => {
     const rg = ready();
     const st = stateOf(mid);
-    const who = lists(rg)[0]!.who;
+    const who = scouts(rg)[0]!.who;
     const man = st.talk!.messages.find((m) => m.who === who && m.prospect !== undefined)!.prospect!;
     const gone = { ...st, prospects: st.prospects!.filter((p) => p.id !== man.id) };
     const lines = talkThreadView(gone, who).lines.filter((l) => l.prospect?.name === man.name);
@@ -146,7 +148,7 @@ describe('a thread', () => {
   });
   it('a summer line says Off-season and a line at the draft says Draft and the year, in place of a date', () => {
     let st = stateOf(mid);
-    const who = st.talk!.messages[0]!.who, man = st.talk!.messages[0]!.prospect!;
+    const letter = st.talk!.messages.find((m) => m.prospect !== undefined)!, who = letter.who, man = letter.prospect!;
     st = say({ ...st, offseason: st.offseason ?? ({ next: '2027-28', retired: [] } as never) }, { who, from: 'them', kind: 'trip', prospect: man, text: 'Summer words here.' });
     st = say(st, { who, from: 'them', kind: 'draft', prospect: man, text: 'Draft words here.', k: 'draft|2027|9|x' });
     const lines = talkThreadView(st, who).lines;
@@ -247,7 +249,7 @@ describe('the choices', () => {
 });
 
 describe('the AI for any message', () => {
-  const who = (rg: ReturnType<typeof open>) => lists(rg)[0]!.who;
+  const who = (rg: ReturnType<typeof open>) => scouts(rg)[0]!.who;
   it('is offered for a letter whose facts still stand, and not once its words are stored', () => {
     const rg = ready();
     const v = thread(rg, who(rg));
@@ -285,7 +287,7 @@ describe('the AI for any message', () => {
   it('a refusal by the viewer stops every later ask in the page session, here and in another thread', async () => {
     const rg = ready();
     const { asked } = host(async () => { throw { code: 'not_granted' }; });
-    const ws = lists(rg).map((t) => t.who);
+    const ws = scouts(rg).map((t) => t.who);
     await page(talkPage, rg.app, [ws[0]!]);
     expect(asked).toHaveLength(1);
     for (const w of ws.slice(1)) await page(talkPage, rg.app, [w]);
@@ -336,7 +338,7 @@ describe('the AI for any message', () => {
 describe('what the screens show of who said it', () => {
   it('a thread\'s preview starts "You: " when the last line is the GM\'s own; the scout\'s own do not', () => {
     const rg = ready();
-    const t = lists(rg).find((x) => thread(rg, x.who).lines.at(-1)!.mine === false)!;
+    const t = scouts(rg).find((x) => thread(rg, x.who).lines.at(-1)!.mine === false)!;
     expect(t.last.startsWith('You: ')).toBe(false);
     const line = thread(rg, t.who).lines.find((l) => l.choices.some((c) => c.key === 'again'))!;
     rg.call({ type: 'talkAnswer', msg: line.id, key: 'again' });
@@ -362,7 +364,7 @@ describe('what the screens show of who said it', () => {
 describe('the unread number does not go stale', () => {
   it('opening a thread always reads it, whatever the summary said', async () => {
     const rg = ready();
-    const w = lists(rg)[0]!.who;
+    const w = scouts(rg)[0]!.who;
     (rg.app as { summary: unknown }).summary = { ...summaryOf(rg), unread: 0 };
     await page(talkPage, rg.app, [w]);
     expect(rg.sent.some((m) => m.type === 'talkRead')).toBe(true);
@@ -383,7 +385,7 @@ describe('the unread number does not go stale', () => {
 
 describe('promptForMessage', () => {
   const facts = (rg: ReturnType<typeof open>) => {
-    const w = lists(rg)[0]!.who;
+    const w = scouts(rg)[0]!.who;
     const l = thread(rg, w).lines.find((x) => x.ai !== null)!;
     return { l, w };
   };

@@ -38,9 +38,11 @@ export { wantsOf, moodOf, needOf, askAfterTalks, mayClause, talkResign, teamResi
 export { offerResign, setQualify, buyOut, buyOutCost, bid, withdrawBid, setAutoContracts, signFreeAgent, marketProblems, enableMarket } from './market-gm';
 export { startPicks, ownerOf, picksOf, rollPicks } from './picks';
 export { assetValue, plainValue, needsOf, directionIn, fills, seasonShareLeft, expectedSlot, playerValue, pickValue, prospectValue } from './trade-value';
-export { deadlineDay, tradeOpen, noGo, waives, cannotTrade, makeTrade, assetText, tradeStamp, tradeStep, breaches } from './trade';
+export { deadlineDay, tradeOpen, noGo, waives, shareOk, cannotTrade, makeTrade, assetText, tradeStamp, tradeStep, breaches } from './trade';
 export { untouchable, wontSell, answer, cheaperPickOffer, whatItTakes, whatPickTakes, bestOffers, bestOffersFor, offerForAll, counterFor, blockOf, heldFor } from './trade-ai';
 export { attemptsToday, tradeDay } from './trade-day';
+export { callPlan, callStream, callsMean } from './trade-calls';
+export { askedOf, askWaive, clauseStand, supposeYes, toAsk, waiveChance } from './trade-waive';
 export { summerDays, calendarDate, type SummerDays } from './season-day';
 export { offersForPick, pickGone } from './draft-floor';
 export { proposeTrade, answerOffer, offersNow, setBlock, enableTrades } from './trade-gm';

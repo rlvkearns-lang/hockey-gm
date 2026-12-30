@@ -41,7 +41,9 @@ async function start(): Promise<void> {
   $<HTMLButtonElement>('#start')!.click();
   await until(() => $('.front'));
   // A few weeks in, the scouts have written: threads with a man in them.
-  for (let i = 0; i < 6; i++) {
+  // An offer stops a Week early, so it is the scouts that say when it is long enough.
+  const written = async (): Promise<boolean> => (await client().get({ kind: 'draftBoard' }) as { rows: { scouted: boolean }[] }).rows.some((r) => r.scouted);
+  for (let i = 0; i < 6 || (i < 40 && !(await written())); i++) {
     $<HTMLButtonElement>('.sim button[data-stop="week"]')!.click();
     await until(() => !$('.topbar')!.classList.contains('busy') && /Played \d+ game/.test($('.status')!.textContent ?? ''));
     await until(() => $('.front'));

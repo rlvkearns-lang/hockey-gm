@@ -415,7 +415,7 @@ export type PicksFile = { snapshot: string; picks: OwnedPick[] };
 
 /** One thing in a deal. A player may be sent with part of his cap hit kept by the sender (`keep`, a share of it). */
 export type Asset =
-  | { kind: 'player'; id: string; keep?: 0 | 0.25 | 0.5 }
+  | { kind: 'player'; id: string; /** The share of his cap hit his old team keeps: a whole percent, 0 to 0.5. */ keep?: number }
   | { kind: 'prospect'; id: string }
   | { kind: 'pick'; year: number; round: number; original: string };
 export type Need = 'F1' | 'F2' | 'D1' | 'D2' | 'G1' | 'G2' | 'picks';
@@ -431,6 +431,9 @@ export type Answer = { yes: true } | { yes: false; reason: Refusal | string; cou
 /** A man a team would move: `wants` is "A 1st", "A 2nd", "A pick", "A young F", "A young D", "A goalie", "Cap space" (a burden) or, on the GM's own block, "Anything". */
 export type BlockEntry = { id: string; wants: string };
 
+/** One man asked to go to one team: his answer stands for the season. */
+export type WaiveAsk = { id: string; to: string; season: string; date: string; yes: boolean };
+
 export type TradeState = {
   /** Every pick of the next three drafts (3 x 7 x 32 = 672), sorted by year, round, original. */
   picks: OwnedPick[];
@@ -438,6 +441,10 @@ export type TradeState = {
   block: string[];
   done: TradeRecord[];
   refused: { day: number; keys: string[] };
+  /** The GM's men who were asked to waive a clause for a team, and what they said (trade-waive.ts). */
+  asked?: WaiveAsk[];
+  /** The latest calls other teams made about a man (trade-calls.ts): who, about whom, when (`tradeStamp`), and whether it was a fair offer. */
+  calls?: { team: string; id: string; season: string; stamp: number; fair: boolean }[];
   got: Record<string, { from: string; day: number; season: string }>;
   /** The next trade / offer id. */
   next: number;

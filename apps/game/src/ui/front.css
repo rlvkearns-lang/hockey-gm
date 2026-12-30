@@ -13,6 +13,8 @@ button.mini {min-height:32px;padding:6px 12px;font-size:13px;border-radius:5px}
 .unread-badge {display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--accent);color:var(--accent-ink);font:700 12px/1 var(--sans)}
 
 html {overflow-y:scroll;scrollbar-gutter:auto}
+/* Clip, not hidden: a hidden body is its own scroller and nothing on the page would stick. */
+body {overflow-x:clip}
 
 /* The bar in the team's own colour */
 .topbar {position:sticky;top:0;z-index:20;background:var(--team);color:var(--team-ink,#fff)}

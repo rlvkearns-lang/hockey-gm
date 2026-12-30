@@ -199,7 +199,8 @@ export class Client {
   signFreeAgent(player: string): Promise<MarketReply> { return this.send({ type: 'signFreeAgent', player }); }
   pickDeals(pick: { year: number; round: number; original: string }): Promise<TradeReply> { return this.send({ type: 'pickDeals', pick }); }
   proposeTrade(deal: Deal): Promise<TradeReply> { return this.send({ type: 'proposeTrade', deal }); }
-  whatItTakes(player: string, keep?: 0 | 0.25 | 0.5): Promise<TradeReply> { return this.send({ type: 'whatItTakes', player, keep }); }
+  whatItTakes(player: string, keep?: number): Promise<TradeReply> { return this.send({ type: 'whatItTakes', player, keep }); }
+  askWaive(player: string, to: string): Promise<TradeReply> { return this.send({ type: 'askWaive', player, to }); }
   whoMoving(team: string): Promise<TradeReply> { return this.send({ type: 'whoMoving', team }); }
   findTrade(assets: Asset[]): Promise<TradeReply> { return this.send({ type: 'findTrade', assets }); }
   answerOffer(offer: number, accept: boolean): Promise<TradeReply> { return this.send({ type: 'answerOffer', offer, accept }); }

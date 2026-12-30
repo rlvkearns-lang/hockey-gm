@@ -29,7 +29,7 @@ describe('Home special teams league ranks', () => {
   it('the game client retains rival counts through Week, Day and reload without changing the results', async () => {
     const file = leagueJson as unknown as LeagueFile;
     const client = new Client({ file, makeWorker: () => { throw new Error('Offline'); } });
-    await client.newGame('VAN', 7);
+    await client.newGame('VAN', 3);   // no offer stops these two Weeks
     for (const stop of ['week', 'week', 'day'] as const) {
       const before = loadFromJson(await client.get({ kind: 'save' }));
       const expected = simUntil(before, simulateQuick, stop, undefined, { archiveSpecialTeams: true });

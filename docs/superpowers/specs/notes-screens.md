@@ -256,3 +256,14 @@ Comment on the side menu's "Draft" link: "while the draft is live, add a timer a
 - "Sim to my pick" also stops when a team calls about a pick.
 - The first round's trades, and his own, go into the feed between the picks.
 - A save made at the lottery or the draft opens there, not on Home.
+
+## Trades (owner, 2026-12-30)
+
+"Start trades", after "why can i only choose to retain 50 or 25 percent? why are the buttons so small and terrible", "i dont want a drop down menu" and "i mean like maybe an arrow key to swap to different teams, as well as having the dropdown option". The design is `2026-12-30-trades-stage-design.md`. **[my calls]**
+
+- Five tabs: Deal, Offers, Find, Block, History. One of them on screen at a time.
+- Each side of a deal is headed in its team's colours, with record, place and direction. The arrows either side of the other team, or the left and right keys, step through the league; a press on its name opens all the teams.
+- Salary kept is a slider, any whole percent up to half, with the money beside it.
+- A man with a clause is asked before the deal goes to the other team. He answers in his own words, and his answer stands for the season.
+- Find runs along the bottom while men and picks are added; the offers open over it, one team at a time, or all in a list.
+- Still to come: three-team trades, conditions on picks, how far another GM trusts you.

@@ -220,7 +220,7 @@ describe('the worker', () => {
 
   it('a trimmed game still has its scoring summary; an unknown game is an error', () => {
     const { call, handler } = setup();
-    call({ type: 'new', club: 'VAN', seed: 5 });
+    call({ type: 'new', club: 'VAN', seed: 3 });   // no offer stops these two Weeks
     call({ type: 'sim', stop: 'week' });
     call({ type: 'sim', stop: 'week' });
     const st = handler.state()!;

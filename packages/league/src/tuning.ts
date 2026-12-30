@@ -487,8 +487,8 @@ export const TUNING = {
     need: 0.15, ownProspect: 1.1, pickYear: 0.9, pull: 0.5, paceGames: 30,
     slots: [[1, 136], [3, 93.5], [5, 72.25], [10, 52.7], [16, 42.5], [24, 34], [32, 28.9], [48, 22], [64, 16], [80, 12], [112, 7], [144, 4.5], [176, 3], [208, 2], [224, 1.5]],
     prospectSlot: 0.45,
-    /** A deal: assets a side, kept contracts a team may carry, the shares of a cap hit a team may keep, the teams on a modified clause's list, the trades kept in the record. */
-    deal: { pieces: 5, kept: 3, shares: [0.25, 0.5], noGo: 10, record: 120 },
+    /** A deal: assets a side, kept contracts a team may carry, the largest share of a cap hit a team may keep (any whole percent up to it), the teams on a modified clause's list, the trades kept in the record. */
+    deal: { pieces: 5, kept: 3, keepMost: 0.5, noGo: 10, record: 120 },
     /**
      * A computer team's answer (trade-ai.ts): yes when what it gets, `fade`d by rank (best whole, the rest less; a burden counts as it is) less `spot` points for each man beyond those it sends,
      * is `margin` above what it gives, and by plain values (a man it gets with its own spring) it loses no more than `sanity` (a team at its limit counts a man it values below 0 at that value when it gives him). Not for sale: its `keepBest` men (a rebuilding team: its `youngBest` best of `youngAge` or under, and its
@@ -500,6 +500,7 @@ export const TUNING = {
     ai: {
       margin: 0.05, fade: [1, 0.9, 0.75, 0.5], spot: 3, sanity: 0.2, keepBest: 3, youngAge: 24, youngBest: 5, bestProspects: 2, holdDays: 30, counterGap: 0.25, offerDays: 3,
       starAge: 23, starOverall: 88, starPrice: 1.5, shareLow: 0.5, shareFrom: 0.03, shareTo: 0.06, dust: 0.08, payOld: 28,
+      /** A buyer short of cap room asks for a share rounded up to this. */ keepStep: 0.05,
     },
     /**
      * Computer teams' own trades and their offers to the GM (trade-day.ts): the mean attempts a day, `early` from day 0 rising in a line over the `lastDays` before the deadline to `late`, `deadline` on
@@ -512,6 +513,18 @@ export const TUNING = {
      */
     day: { early: 0.52, late: 5, lastDays: 10, deadline: 16, draft: 14, summer: 0.5, rental: 0.85, hockey: 1.2, cap: 0.8, rentalAge: 27, blockLift: 2, maxOffers: 3,
       afterGames: 50, pairs: 50, hockeyTries: 6, picks: 12, tight: 0.93, takers: 4, capMen: 2, busy: 0.75, like: 4 },
+    /**
+     * The other teams' calls to the GM (trade-calls.ts; none in a league run by its staff): the mean a day, `early` rising over the `lastDays` before the deadline to `late`, `deadline` on the day,
+     * `draft` and `summer` after the season, `block` more for each man on his block (up to `blockMen`). `sell`: the share that offer him one of theirs. `fair`: the share that open with what his own staff
+     * would take; the rest start low. `block` men are asked about `blockWeight` times as often, his best men `starWeight`. The same man is not asked about by the same team for `again` days, but a low
+     * offer may be bettered after `better`. `tries`: how many ideas a caller has before he hangs up.
+     */
+    calls: { early: 0.16, late: 0.7, lastDays: 21, deadline: 2, draft: 0.5, summer: 0.15, block: 0.06, blockMen: 4, sell: 0.35, fair: 0.5, blockWeight: 6, starWeight: 0.3, again: 30, better: 2, tries: 5, kept: 60 },
+    /**
+     * What a man says when his own GM asks him to waive (trade-waive.ts): the chance of a yes by where the other team is going (`to`) and where his own is (`from`); `list`: it is on his modified list;
+     * `loyal` a point of loyalty; `ring`: `ringAge` or older and the team is a contender; `again`: he was asked before this season. `mood`: what being asked does to his mood when his contract is up.
+     */
+    waive: { to: { contending: 0.8, bubble: 0.45, retooling: 0.2, rebuilding: 0.08 }, from: { contending: -0.25, bubble: 0, retooling: 0.12, rebuilding: 0.2 }, list: -0.3, loyal: -0.12, ring: 0.12, ringAge: 31, again: 0.08, low: 0.03, high: 0.96, mood: -1, moodDays: 365 },
   },
   /** The draft clock (draft-wait.ts), in real seconds. */
   draftClock: {

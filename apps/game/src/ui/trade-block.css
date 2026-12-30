@@ -112,35 +112,15 @@
 }
 
 /* Keep the search field and the asset list still as the package grows. */
-.tr-selection {display:grid;grid-template-columns:minmax(240px,30%) minmax(0,1fr);gap:12px;align-items:center;clear:both;margin:8px 0}
-.page-trades .tr-selection input[type=search] {margin:0;min-height:44px}
-.tr-selection .tr-package {
-  display:flex;align-items:center;gap:6px;flex-wrap:nowrap;min-width:0;height:56px;margin:0;
-  overflow-x:auto;scrollbar-width:thin;scroll-snap-type:x proximity
-}
-.tr-selection .tr-package:empty::before {content:"Selected  —";color:var(--muted);font:600 13px var(--sans)}
-.tr-selection .tr-package button.mini {flex:none;scroll-snap-align:start;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media(max-width:700px){
-  .tr-selection {grid-template-columns:minmax(0,1fr);gap:2px;margin-bottom:2px}
   /* Keep rows from showing through the gaps beside the fixed Add button. */
-  .tr-add-top::after {
-    content:"";position:fixed;inset:auto 0 calc(56px + env(safe-area-inset-bottom, 0px));height:72px;
-    z-index:19;background:var(--bg);border-top:1px solid var(--line)
-  }
-  .tr-add-top .tr-add-done {min-height:44px}
   /* The fixed Add bar covers filters and sort headings as well as player rows. */
   html:has(.tr-addpage) {scroll-padding-bottom:calc(132px + env(safe-area-inset-bottom, 0px))}
 }
-@media(min-width:701px){
-  .tr-add-top .tr-add-done {min-width:100px;min-height:44px}
-  .tr-addpage.block .tr-add-top .tr-add-done {min-width:160px}
-}
 
 /* The team selector and Find share a single row above the asset list. */
-.tr-find-team {float:left;display:flex;align-items:center;gap:12px;width:min(440px,100% - 110px);font-weight:600}
-.tr-find-team select {min-height:44px;min-width:0;flex:1;font:inherit}
 .tr-find .panel-head {justify-content:flex-end;margin-bottom:8px}
-.tr-find .panel-head .primary,.tr-find .tr-package button.mini,.tr-addpage .tr-package button.mini {min-height:44px}
+.tr-find .panel-head .primary {min-height:44px}
 .tr-asset-tools {display:none}
 .tr-block .panel-head,.tr-others .panel-head {align-items:center;margin:0}
 :is(.tr-block,.tr-others) .panel-head h2 {font:700 18px var(--serif);text-transform:none;letter-spacing:normal}
@@ -152,10 +132,8 @@
 @media(min-width:980px) {
   /* Let the search and selected players use the gap between Browse and Find.
      A refusal can still take a full line below those controls. */
-  .tr-find-team {width:max(310px,30%);margin:6px 16px 6px 0}
   .tr-find .panel-head {float:right;margin:6px 0 6px 16px}
   .tr-find .trade-rule {clear:both}
-  .tr-find .tr-selection {clear:none;grid-template-columns:minmax(220px,40%) minmax(0,1fr);margin:0 0 8px}
   :is(.tr-others,.tr-block:has(.tr-block-tools)).panel {display:grid;grid-template-columns:minmax(320px,1fr) minmax(460px,1.6fr);gap:8px 16px}
   :is(.tr-others,.tr-block) .tr-block-tools {margin:0}
   :is(.tr-others,.tr-block) :is([role=status],.tr-scroll) {grid-column:1/-1}
@@ -179,9 +157,6 @@
   .tr-add-list .tr-add-row {min-height:60px}
 }
 @media(max-width:960px){
-  .tr-find-team {gap:6px;font-size:14px}
-  .tr-find-team > span {display:none}
-  .tr-find-team .logo {width:36px;height:32px;object-fit:contain}
   :is(.tr-find,.tr-addpage) input[type=search] {min-height:44px;margin-bottom:8px}
   .tr-asset-tools {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:8px;margin-bottom:12px}
   .tr-asset-tools button {min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 10px;color:var(--text);font:600 14px var(--sans)}
@@ -202,9 +177,6 @@
 @media(max-width:365px){
   .tr-asset-tools button {padding-inline:6px;font-size:13px}
   /* Leave room for the full team name and the native dropdown arrow. */
-  .tr-find-team {width:calc(100% - 88px)}
-  .tr-find-team select {padding-inline:7px}
-  .tr-find-team .logo {width:28px}
   .tr-find .panel-head .primary {width:80px;min-width:80px;padding-inline:5px}
   :is(.tr-block,.tr-others) .panel-head h2 {font-size:16px}
 }

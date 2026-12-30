@@ -2,7 +2,7 @@ import { answer, assetValue, capNext } from '@hockey/league';
 import { afterEach, expect, it } from 'vitest';
 import type { TradeReply, Views } from '../protocol';
 import { forgetTradeDraft } from '../trade-draft';
-import { click, flush, open, page, pick, rig } from './test-rig';
+import { click, flush, open, page, rig } from './test-rig';
 import { tradesPage } from './trades';
 
 afterEach(() => {
@@ -25,7 +25,8 @@ it('leads Find and Compare with the picks both teams accept for taking the whole
   expect(preview.cards[0]!.deal.gets).toEqual([player]);
 
   const root = await page(tradesPage, o.app, ['find']);
-  pick(root.querySelector('select[data-act="find-team"]')!, 'ANA');
+  await click(root.querySelector('[data-act="find-team"]')!);
+  await click(root.querySelector('.tr-sheet [data-team="ANA"]')!);
   await flush();
   await click(root.querySelector('[data-act="find-pick"][data-id="p:8478366"]')!);
   await click(root.querySelector('[data-act="find"]')!);
@@ -62,7 +63,8 @@ it('keeps a rival’s injury private while showing his public status in Find', a
   });
   const o = open(start.call<string>({ type: 'get', view: { kind: 'save' } }));
   const root = await page(tradesPage, o.app, ['find']);
-  pick(root.querySelector('select[data-act="find-team"]')!, 'ANA');
+  await click(root.querySelector('[data-act="find-team"]')!);
+  await click(root.querySelector('.tr-sheet [data-team="ANA"]')!);
   await flush();
   const row = root.querySelector('[data-key="p:8478366"]')!;
   expect(row.textContent).toContain('Upper body');

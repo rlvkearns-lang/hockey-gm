@@ -224,7 +224,8 @@ export async function draftPage(app: App, root: HTMLElement, args: string[] = []
     if (day && (day.onClock || day.at > 0 || day.done)) closeInterviews(v.year);
     syncDraftClock(day, Date.now(), true);
     const mineOnClock = day !== undefined && !day.done && day.onClock !== null && day.onClock.mine;
-    const redraw = (b: DraftBoardView): void => paint(b);
+    // He left while his command was on its way: nothing to paint, but the next team's clock still starts.
+    const redraw = (b: DraftBoardView): void => { if (painted && !root.isConnected) syncDraftClock(b.day); else paint(b); };
     const act = async (ask: () => ReturnType<App['client']['draftSim']>): Promise<void> => {
       if (busy) return;
       busy = true;

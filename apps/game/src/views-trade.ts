@@ -5,7 +5,7 @@
  */
 import { positionLabel } from './positions';
 import {
-  lotteryShown, answer, assetText, assetValue, blockOf, cheaperPickOffer, counterFor, offerForAll, whatItTakes, directionIn, cardState, talkToday, cannotTrade, capNext, deadlineDay, firstSeasonOf, gmFrom, gmHeld, gmOf, heldFor, needsOf, noGo, offersNow, picksOf, shownAge, threadOf, tradeOpen, tradeStamp, wontSell, teamPays, upperFor, waives, TUNING,
+  shareOk, clauseStand, supposeYes, toAsk, lotteryShown, answer, assetText, assetValue, blockOf, cheaperPickOffer, counterFor, offerForAll, whatItTakes, directionIn, cardState, talkToday, cannotTrade, capNext, deadlineDay, firstSeasonOf, gmFrom, gmHeld, gmOf, heldFor, needsOf, noGo, offersNow, picksOf, shownAge, threadOf, tradeOpen, tradeStamp, wontSell, teamPays, upperFor, waives, TUNING,
   medicalReport, type Asset, type ClubState, type Deal, type LeaguePlayer, type LeagueState, type TradeOffer, type Message, type MovedAsset, type OwnedPick, type TradeCard, type TradeRecord,
 } from '@hockey/league';
 import { GM_KINDS, isGmKind, promptForGm, type GmFacts } from './ai-voice';
@@ -150,10 +150,10 @@ export function tradeTargets(st: LeagueState, team: string, assets: Asset[]): Vi
       ? b.kind === 'pick' && a.year === b.year && a.round === b.round && a.original === b.original
       : b.kind === a.kind && a.id === b.id));
   if (wanted.length !== assets.length || wanted.some(r => r.blocked)) return { cards: [] };
-  const shares = new Map<string, 0 | 0.25 | 0.5>();
+  const shares = new Map<string, number>();
   for (const a of assets) {
     if (a.kind !== 'player' || a.keep === undefined || a.keep === 0) continue;
-    if (a.keep !== 0.25 && a.keep !== 0.5) return { cards: [], refused: 'Invalid salary share' };
+    if (!shareOk(a.keep)) return { cards: [], refused: 'Invalid salary share' };
     shares.set(a.id, a.keep);
   }
   const targets = wanted.map(({ asset: a }): Asset =>
@@ -293,7 +293,7 @@ export function gmFactsOf(st: LeagueState, m: Message): GmFacts | null {
   const today = m.k.split('|')[1] === String(tradeStamp(st)) && m.date === talkToday(st) && (m.off === true) === (st.offseason !== null);
   const words = (c: TradeCard, side: 'gives' | 'gets'): string[] => c[side].map((x, i) => {
     const a = c.deal[side][i];
-    const share = a?.kind === 'player' && a.keep ? ' (' + a.keep * 100 + '% retained by sender)' : '';
+    const share = a?.kind === 'player' && a.keep ? ' (' + Math.round(a.keep * 100) + '% retained by sender)' : '';
     return lineWords(st, x) + share;
   });
   const base: Omit<GmFacts, 'deal'> = {
@@ -362,13 +362,13 @@ const STEP_WORD: Record<NonNullable<TradeRecord['step']>, string> = { season: ''
 export const listOf = (assets: MovedAsset[]): string =>
   assets.length === 0 ? 'future considerations' : assets.map((m) => (m.kind === 'pick' ? m.text.replace(/ \([^)]*\)$/, '') : m.keep !== undefined ? `${m.text} (${Math.round(m.keep * 100)}% kept)` : m.text)).join(', ');
 
-/** The league's last ten trades, newest first. A summer's trades all share one calendar date, so a summer trade reads as the step of the summer it was made in. */
+/** The league's trades still on record, newest first. A summer's trades all share one calendar date, so a summer trade reads as the step of the summer it was made in. */
 function recentOf(st: LeagueState): TradesView['recent'] {
-  return tradesOrThrow(st).done.slice(-10).reverse().map((r) => ({
+  return tradesOrThrow(st).done.slice().reverse().map((r) => ({
     date: r.step === undefined || r.step === 'season' ? monthDay(r.date) : STEP_WORD[r.step],
     sides: [
-      { team: r.from, name: nameOfTeam(st, r.from), receives: listOf(r.gets) },
-      { team: r.to, name: nameOfTeam(st, r.to), receives: listOf(r.gives) },
+      { team: r.from, name: nameOfTeam(st, r.from), receives: listOf(r.gets), pieces: r.gets.map((x) => ({ ...x })) },
+      { team: r.to, name: nameOfTeam(st, r.to), receives: listOf(r.gives), pieces: r.gives.map((x) => ({ ...x })) },
     ],
     text: `${nameOfTeam(st, r.from)} trade ${listOf(r.gives)} to ${nameOfTeam(st, r.to)} for ${listOf(r.gets)}`,
   }));
@@ -387,6 +387,7 @@ export function offerRow(st: LeagueState, o: TradeOffer): OfferRow {
   return {
     id: o.id, from: o.from, fromName: nameOfTeam(st, o.from), gm: gm.name,
     card: { ...cardOfDeal(st, o.deal, 'open'), offer: o.id, left: leftOf(st, o.until) }, until: untilOf(st, o.until), said: said === undefined ? null : saidLine(st, said),
+    ...(toAsk(st, o.deal).length > 0 ? { ask: true as const } : {}),
   };
 }
 
@@ -410,7 +411,7 @@ export function tradesView(st: LeagueState, withTeam: string | null): TradesView
   return {
     open, deadline: win.deadline, daysLeft: win.daysLeft,
     mine: tradeTeam(st, st.userClub), other: withTeam === null ? null : tradeTeam(st, withTeam),
-    teams: st.clubs.filter((c) => c.id !== st.userClub).map((c) => ({ id: c.id, name: c.name })),
+    teams: st.clubs.filter((c) => c.id !== st.userClub).map((c) => ({ id: c.id, name: c.name, space: upperFor(st) - capNext(st, c.id), direction: DIRECTION_WORD[directionIn(st, c.id)] ?? '' })),
     standing: Object.fromEntries(standings(st).map((r) => [r.club, { record: `${r.w}-${r.l}-${r.otl}`, rank: r.leagueRank }])),
     offers, myBlock: blockOf(st, st.userClub).map((e) => e.id), blocks, recent: recentOf(st),
     kept: { used: keptUsed(st), max: TUNING.trade.deal.kept as 3 },
@@ -450,9 +451,12 @@ export function dealCheck(st: LeagueState, deal: Deal): DealCheck {
       const p = owner.players.find((q) => q.id === x.id);
       const c = p === undefined ? null : clauseOf(st, p);
       if (p === undefined || c === null) continue;
-      if (c === 'M-NTC' || c === 'M-NMC') clause.push({ name: p.name, text: `No-trade list · ${to.name} ${noGo(st, p).includes(to.id) ? 'is' : 'is not'} on it` });
-      else clause.push({ name: p.name, text: `${c === 'NMC' ? 'No-move' : 'No-trade'} · ${waives(st, p, to.id) ? 'will waive' : 'will not waive'}` });
+      const word = c === 'NMC' ? 'No-move' : c === 'NTC' ? 'No-trade' : `No-trade list · ${to.name} ${noGo(st, p).includes(to.id) ? 'is' : 'is not'} on it`;
+      if (owner.id === st.userClub) {
+        const stand = clauseStand(st, p, to.id);
+        clause.push({ id: p.id, name: p.name, text: word, mine: true, ...(stand === 'ask' ? { ask: true as const } : { yes: stand !== 'no' }) });
+      } else clause.push({ id: p.id, name: p.name, text: word, yes: waives(st, p, to.id) });
     }
   }
-  return { give: sum(rows.gives), get: sum(rows.gets), rows, problem: cannotTrade(st, deal), cap: { mine: cap(st.userClub), other: cap(st.userClub === deal.from ? deal.to : deal.from) }, clause };
+  return { give: sum(rows.gives), get: sum(rows.gets), rows, problem: cannotTrade(supposeYes(st, deal), deal), cap: { mine: cap(st.userClub), other: cap(st.userClub === deal.from ? deal.to : deal.from) }, clause };
 }
