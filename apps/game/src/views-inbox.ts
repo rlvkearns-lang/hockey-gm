@@ -28,14 +28,15 @@ export function medicalItems(st: LeagueState): InboxItem[] {
     const man = { id: c.id, name: c.name, number: p?.number, position: p?.position, ...(p !== undefined && p.nhlId > 0 ? { nhlId: p.nhlId } : {}) };
     const isOut = injuryFor(st, c.id) === c;
     const [what = c.region, until] = (isOut ? medicalReport(st, c.id) ?? c.region : `${c.diagnosis} · ${addDays(st.start, c.cleared)}`).split(' · ');
+    const over = c.ending === true;
     const add = (kind: 'injury' | 'back', day: number, sub: string): void => {
       const id = `${kind}-${st.season}-${c.id}-${c.day}`, date = addDays(st.start, day);
       out.push({
         id, kind, title: man.name, sub, date, day: monthDay(date), unread: !read.has(id) && dayNumber(date) >= now - NEW_DAYS, player: man, game: c.game,
-        injury: { what, out: isOut, missed: row.missed, ...(until ? { until: monthDay(until) } : {}) },
+        injury: { what, out: isOut, missed: row.missed, ...(until && !over ? { until: monthDay(until) } : {}), ...(over ? { over: true as const } : {}) },
       });
     };
-    add('injury', c.day, isOut ? `${what}${until ? ` · out until ${monthDay(until)}` : ''}` : what);
+    add('injury', c.day, !isOut ? what : over ? `${what} · his career is over` : `${what}${until ? ` · out until ${monthDay(until)}` : ''}`);
     if (!isOut) add('back', c.cleared, 'Back in the lineup');
   }
   return out;

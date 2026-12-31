@@ -2,17 +2,20 @@
 import { mayExtend } from './market';
 import { gamesPlayed, manOf, situationOf } from './people-read';
 import type { ManPromise } from './people-state';
+import { placeOf } from './people-wants';
 import { talkOf } from './resign-talk';
 import { deadlineDay } from './trade';
 import { TUNING } from './tuning';
 import type { LeagueState } from './types';
 
-const ICE = TUNING.people.ice;
+const ICE = TUNING.people.ice, ROLE = TUNING.people.role;
 export type Stands = {
   /** On the way to being kept, on the way to being broken, or nothing to say yet. */
   going: 'good' | 'bad' | 'even';
   /** `ice`: games of the ten, and minutes a night then, now and as promised. */
   games?: { done: number; of: number }; ice?: { was: number; now: number | null; need: number };
+  /** `pp`, `pk`, `line`: whether he has it tonight; `games` are then the ones he had it in, of those it takes. */
+  on?: boolean;
   /** The season day it must be done by. */
   by?: number;
   /** `deal`: where the talks are. */
@@ -29,6 +32,14 @@ export function promiseStands(st: LeagueState, p: ManPromise): Stands | null {
     return { going: now === null ? 'even' : now >= need ? 'good' : 'bad', games: { done: since.length, of: ICE.games }, ice: { was, now, need } };
   }
   if (p.kind === 'lineup') return { going: situationOf(st, p.id)!.unit !== null || man.position === 'G' ? 'good' : 'bad' };
+  if (p.kind === 'pp' || p.kind === 'pk' || p.kind === 'line') {
+    const on = placeOf(st, man), now = p.kind === 'line' ? on.unit !== null && on.unit < (p.from ?? 5) : on[p.kind] !== null;
+    return { going: now ? 'good' : 'bad', games: { done: Math.min(ROLE.need, p.had ?? 0), of: ROLE.need }, on: now };
+  }
+  if (p.kind === 'net') {
+    const since = situationOf(st, p.id)!.nights.slice(-Math.max(0, gamesPlayed(st) - p.at) || Infinity), need = Math.max(ROLE.starts, (p.from ?? 0) + 1), done = gamesPlayed(st) === p.at ? 0 : since.filter((n) => n.started).length;
+    return { going: done > 0 ? 'good' : 'even', games: { done: Math.min(need, done), of: need } };
+  }
   if (p.kind === 'stay') return { going: st.trade?.block.includes(p.id) === true ? 'bad' : 'good' };
   if (p.kind === 'deal') {
     const t = talkOf(st, p.id);

@@ -2,12 +2,14 @@
 import type { Topic } from './people-read';
 import { TUNING } from './tuning';
 
-/** Something the GM said he would do. `lineup`: in the next game. `ice`: more of it over ten games. `stay`: not traded this season. `help`: a player before the deadline. `move`: a trade found for him. `deal`: signed again before he is free to leave. */
-export type PromiseKind = 'lineup' | 'ice' | 'stay' | 'help' | 'move' | 'deal';
+/** Something the GM said he would do. `lineup`: in the next game. `ice`: more of it over ten games. `stay`: not traded this season. `help`: a player before the deadline. `move`: a trade found for him. `deal`: signed again before he is free to leave. `pp`, `pk`, `line`, `net`: the power play, the penalty kill, a line (or pair) up, more starts, over ten games. */
+export type PromiseKind = 'lineup' | 'ice' | 'stay' | 'help' | 'move' | 'deal' | 'pp' | 'pk' | 'line' | 'net';
 export type ManPromise = {
   id: string; name: string; kind: PromiseKind; date: string; /** The team's games played when it was said. */ at: number; season: string;
-  /** `ice`: his minutes a night when it was said. */
+  /** `ice`: his minutes a night when it was said; `line`: his line; `net`: his starts in the ten games before. */
   from?: number;
+  /** `pp`, `pk`, `line`: the games since in which he had it. */
+  had?: number;
   /** The coach has been told. */
   told?: true;
   outcome?: 'kept' | 'broke' | 'off'; settled?: string;
@@ -17,7 +19,7 @@ export type ManPromise = {
 /** Something learned about a man: a mark and a few words, who said it, and when. */
 export type Known = { key: string; label: string; tone: 'good' | 'bad' | 'even'; by: string; date: string };
 /** What the coach agreed to do with a man: from the team's games played when it was said, for so many more. */
-export type Plan = { id: string; kind: 'up' | 'down' | 'in' | 'out'; at: number; season: string; games: number };
+export type Plan = { id: string; kind: 'up' | 'down' | 'in' | 'out' | 'pp' | 'pk'; at: number; season: string; games: number };
 /** A talk going on: what it is about (`man`: the player the coach is being asked about), the day of the last word, how many times it has gone back and forth, and the message he came in with. */
 export type Open = { topic: string; date: string; turns: number; knock?: number; man?: string };
 export type PeopleState = {

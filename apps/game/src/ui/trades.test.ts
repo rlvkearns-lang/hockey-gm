@@ -1923,17 +1923,22 @@ it('Find can reorder picks without losing the chosen pick', async () => {
   expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
 });
 
+// The goalies stand in a list of their own under the skaters: each list is in the chosen order.
+const net = (b: TradesView['blocks'][number]): boolean => b.row.player!.pos === 'G';
+const inLists = <T,>(blocks: TradesView['blocks'], of: (b: TradesView['blocks'][number]) => T, by: (a: T, b: T) => number): T[] =>
+  [blocks.filter((b) => !net(b)), blocks.filter(net)].flatMap((list) => list.map(of).sort(by));
+
 it('sorts rival listings by player and keeps that order when filtering by team', async () => {
   const o = open('start');
   const root = await tradesAt(o, ['blocks']);
   const blocks = trades(o, null).blocks;
   const names = () => $$(root, '.tr-others a.plink').map(text);
-  const sorted = blocks.map(b => b.name).sort((a, b) => a.localeCompare(b));
+  const az = (a: string, b: string) => a.localeCompare(b);
   await click($(root, '.tr-others [data-metric=name]'));
-  expect(names()).toEqual(sorted);
+  expect(names()).toEqual(inLists(blocks, b => b.name, az));
   const team = blocks[0]!.team;
   pickTeam(root, team, 'block-team');
-  expect(names()).toEqual(blocks.filter(b => b.team === team).map(b => b.name).sort((a, b) => a.localeCompare(b)));
+  expect(names()).toEqual(inLists(blocks.filter(b => b.team === team), b => b.name, az));
 });
 
 describe('Find a trade for another team’s assets', () => {
@@ -2011,13 +2016,15 @@ it('starts with teams together, and sorts the block numerically in both directio
   const root = await tradesAt(o, ['blocks']);
   const blocks = trades(o, null).blocks;
   const rows = () => $$(root, '.tr-others button[data-block]').map(b => blocks.find(e => e.id === b.dataset.block)!);
-  const teams = rows().map(r => r.team);
-  expect(teams.filter((t, i) => !i || t !== teams[i - 1])).toEqual([...new Set(teams)]);
+  for (const list of [rows().filter(b => !net(b)), rows().filter(net)]) {
+    const teams = list.map(r => r.team);
+    expect(teams.filter((t, i) => !i || t !== teams[i - 1])).toEqual([...new Set(teams)]);
+  }
   await click($(root, '.tr-others [data-metric=age]'));
   const ages = () => rows().map(b => b.row.player!.age);
-  expect(ages()).toEqual(ages().sort((a,b) => b-a));
+  expect(ages()).toEqual(inLists(blocks, b => b.row.player!.age, (a, b) => b - a));
   await click($(root, '.tr-others [data-metric=age]'));
-  expect(ages()).toEqual(ages().sort((a,b) => a-b));
+  expect(ages()).toEqual(inLists(blocks, b => b.row.player!.age, (a, b) => a - b));
 });
 
 it('taps on a stat or crest toggle the player once and leave profile links and locks independent', async () => {
@@ -2091,10 +2098,10 @@ it('Trade block headings sort the displayed ratings and a profile visit keeps th
   const ovr = $(root, '.tr-others [data-metric=ovr]');
   await click(ovr);
   expect(sortOf(root)).toBe('ovr');
-  const expected = trades(o, null).blocks.map(b => b.row.player!.ovr).sort((a, b) => b - a);
-  expect(ratings()).toEqual(expected);
+  const listed = trades(o, null).blocks;
+  expect(ratings()).toEqual(inLists(listed, b => b.row.player!.ovr, (a, b) => b - a));
   await click(ovr);
-  expect(ratings()).toEqual(expected.reverse());
+  expect(ratings()).toEqual(inLists(listed, b => b.row.player!.ovr, (a, b) => a - b));
   const player = trades(o, null).blocks[0]!;
   pickTeam(root, player.team, 'block-team');
   const input = $<HTMLInputElement>(root, search);
@@ -2309,4 +2316,27 @@ describe('the teams, the offers and the shares', () => {
     await click($(root, '.tr-tray [data-act="keep-auto"]'));
     expect(text($(root, `.tr-tray [data-act="retention"][data-id="${keyOf(men[0]!.asset)}"]`))).toBe('Retain');
   });
+});
+
+it('goalies have their own columns, and what he is looking at stays when he flips to the next team', async () => {
+  const o = open('start');
+  const root = await tradesAt(o, ['find']);
+  pickTeam(root, 'TOR', 'find-team');
+  await flush();
+  await click($(root, '.tr-find [data-chip=G]'));
+  const heads = () => $$(root, '.tr-find .tr-add-headrow .tr-col').map(text);
+  expect(heads().slice(-4)).toEqual(['GP', 'W', 'SV%', 'GAA']);
+  expect($$(root, '.tr-find .tr-add-list .tr-col-pos').every((e) => text(e) === 'G')).toBe(true);
+  await click($(root, '.tr-find [data-sort=age]'));
+  const before = $$(root, '.tr-find .tr-add-list a.plink').map(text);
+  await click($(root, '[data-act=find-team-next]'));
+  await flush();
+  expect(teamAt(root, 'find-team')).not.toBe('TOR');
+  expect($(root, '.tr-find [data-chip=G]').getAttribute('aria-pressed')).toBe('true');
+  expect($(root, '.tr-find [data-sort=age]').getAttribute('aria-sort')).toBe('descending');
+  expect($$(root, '.tr-find .tr-add-list a.plink').map(text)).not.toEqual(before);
+  expect(heads().slice(-4)).toEqual(['GP', 'W', 'SV%', 'GAA']);
+  // A skater keeps his.
+  await click($(root, '.tr-find [data-chip=C]'));
+  expect(heads().slice(-4)).toEqual(['GP', 'G', 'A', 'P']);
 });

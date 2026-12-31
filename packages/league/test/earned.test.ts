@@ -66,7 +66,7 @@ describe('steps by viewings', () => {
 
   // What a part SAYS is no longer pinned to the text of before (the scouts' words are in `voices/`): the type and the comp are still exactly what they were, a trait is the same finding
   // (the pinned sentence maps to its key, and the report's first strengths are the tags of those keys), and a work or timing word is still there as its own.
-  it('every known part keeps what the code found at that number of viewings before this task: the same type, comp, traits (by tag) and work and timing words', () => {
+  it('every known part keeps what the code found at that number of viewings before this task: the same type, a comp, traits (by tag) and work and timing words', () => {
     // The pinned trait sentences of the first version and the key each one was a wording of.
     const TRAIT_KEY: Record<string, string> = {
       'Reads the play well without the puck': '+defence', 'Shot is a real weapon': '+shot', 'Hard to move off the puck': '+physical', 'Slick with the puck': '+hands', 'Plays a hard, heavy game': '+physical',
@@ -84,7 +84,8 @@ describe('steps by viewings', () => {
           // The timing words of the pins are the first version's; they now read `Early developer` and `Slow to develop`.
           if (timing === 'Early' || timing === 'Late') expect(r.character!.words).toContain(timing === 'Early' ? CHARACTER_WORDS.timing.up : CHARACTER_WORDS.timing.down);
         }
-        if (r.known.comp) expect(r.comp).toEqual(was.comp);
+        // Who it is follows how well known the men are now (the owner: comps "should be a little less niche"); that there is one is as it was.
+        if (r.known.comp) expect(r.comp === null).toBe(was.comp === null);
         if (r.known.type) expect(r.views.every((v) => v.type === was.type || v.type !== null)).toBe(true);
         else expect(r.views.every((v) => v.type === null)).toBe(true);
       }

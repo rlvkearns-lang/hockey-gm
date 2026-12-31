@@ -5,7 +5,9 @@ import type { ClubTag } from '../protocol';
 import { importSave, loadAutosave, autosave, clearAutosave, saveVersion, type SaveMeta } from '../store';
 import type { App } from './app';
 import { opensOn } from './nav';
+import type { LeagueRules } from '@hockey/league';
 import { chip, h, section } from './dom';
+import { ruleRows } from './rules';
 import { logoMark } from './logos';
 
 export async function newGamePage(app: App, root: HTMLElement): Promise<void> {
@@ -30,7 +32,7 @@ export async function newGamePage(app: App, root: HTMLElement): Promise<void> {
             logoMark(c.id, 'm') ?? chip(c.id), h('span', null, c.name)))));
     }
   }
-  const injuries = h('input', { type: 'checkbox', id: 'injuries', checked: true });
+  const rules: LeagueRules = {};
   const seed = h('input', { type: 'number', name: 'seed', id: 'seed', min: 0, step: 1, value: Math.floor(Math.random() * 1e9), inputmode: 'numeric' });
   const start = h('button', { type: 'button', class: 'primary big', id: 'start' }, 'Start the season');
   const warn = app.summary !== null ? h('p', { class: 'note' }, 'Starting a new game replaces the game in progress.') : null;
@@ -50,7 +52,7 @@ export async function newGamePage(app: App, root: HTMLElement): Promise<void> {
   form.append(
     identity,
     grid,
-    h('label', { for: 'injuries' }, injuries, ' Injuries'),
+    h('details', { class: 'new-rules' }, h('summary', null, 'League settings'), ruleRows(rules, (change) => { Object.assign(rules, change); })),
     h('div', { class: 'start-row' },
       h('label', { for: 'seed', class: 'seed' }, 'Seed ', seed),
       start),
@@ -61,7 +63,7 @@ export async function newGamePage(app: App, root: HTMLElement): Promise<void> {
     const picked = (form.querySelector('input[name=club]:checked') as HTMLInputElement | null)?.value ?? preset;
     start.disabled = true;
     try {
-      const s = await app.client.newGame(picked, Math.max(0, Math.floor(Number(seed.value) || 0)), false, injuries.checked);
+      const s = await app.client.newGame(picked, Math.max(0, Math.floor(Number(seed.value) || 0)), false, rules.injuries !== 'off', rules);
       app.setSummary(s);
       await autosave(s);
       app.go('#/home');

@@ -54,6 +54,7 @@ export { coachOffer, coachRoster, askCoach } from './coach-request';
 export { filmOptions, reviewFilm, filmOffer, filmReport, askFilm } from './role-film';
 export { withPeople, peopleOf, setAssistant, sayables, talkTo, knownOf, promisesTo, promiseLeft, promiseWords, peopleDay, settlePromises, isWaiting, type Sayable } from './people';
 export { promiseStands, type Stands } from './people-word';
+export { placeOf, wishesOf, type Place, type Wish } from './people-wants';
 export { talkOf as resignTalkOf, talkDay } from './resign-talk';
 export { feelingOfMan as howHeFeels } from './people-read';
 export { backRows, piecesOf, sayBack, type BackRow } from './trade-back';

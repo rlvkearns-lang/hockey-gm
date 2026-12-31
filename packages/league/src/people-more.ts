@@ -11,6 +11,7 @@ import { seasonDay } from './season-day';
 import { standingWith, todayOf } from './talk';
 import { needsOf } from './trade-value';
 import { TUNING } from './tuning';
+import { wantAnswer } from './people-wants';
 import type { LeaguePlayer, LeagueState } from './types';
 import { dayNumber, hashString } from './util';
 
@@ -78,6 +79,7 @@ const TROUBLE = { score: 'The team does not score enough.', saves: 'The goaltend
 export function moreAnswer(st: LeagueState, s: Situation, key: string, topic?: string): LeagueState {
   const w = who(s), per = personalityOf(st.seed, s.man.id), manner = mannerOf(st.seed, s.man.id), trust = standingWith(st, w), id = s.man.id, name = s.man.name;
   const go = (x: LeagueState, on = 'done'): LeagueState => setOpen(x, w, { topic: on, date: todayOf(x), turns: turnsOf(st, w) + 1 });
+  if (key === 'wants' || key.startsWith('q.')) return wantAnswer(st, s, key, topic);
   const stay = topic ?? 'done', talked = (x: LeagueState): LeagueState => memo(x, w, 'talked', W.talked);
   switch (key) {
     case 'last': {

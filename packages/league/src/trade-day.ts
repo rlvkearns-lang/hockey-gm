@@ -29,8 +29,11 @@ function stepOf(st: LeagueState): Step {
   return s === 'close' ? 'done' : s;
 }
 
-/** The mean attempts of the day: `early` from day 0, a straight line over the `lastDays` before the deadline up to `late`, `deadline` on deadline day, then the summer's steps. */
+/** The mean attempts of the day: `early` from day 0, a straight line over the `lastDays` before the deadline up to `late`, `deadline` on deadline day, then the summer's steps; the league's own rule makes them fewer or more (rules.ts). */
 function meanOf(st: LeagueState, step: Step): number {
+  return usualMean(st, step) * factorOf(st, 'trades');
+}
+function usualMean(st: LeagueState, step: Step): number {
   if (!tradeOpen(st)) return 0;
   if (step === 'draft') return T.draft;
   if (step === 'fa' || step === 'done') return T.summer;
@@ -54,7 +57,7 @@ const countOf = (mean: number, r: () => number): number => {
 export function attemptsToday(st: LeagueState): number {
   const step = stepOf(st);
   const mean = meanOf(st, step);
-  return mean === 0 ? 0 : countOf(mean * factorOf(st, 'trades'), dayStream(st, step));
+  return mean === 0 ? 0 : countOf(mean, dayStream(st, step));
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

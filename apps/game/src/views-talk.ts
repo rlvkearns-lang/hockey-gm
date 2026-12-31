@@ -3,7 +3,7 @@
  * a line's words are the AI's when they were kept (`ai ?? text`). A line carries `ai` only while the AI may still be asked for it: a scout's letter whose facts key is today's key, or a
  * line at the draft while that draft is open. A scout's `ability`, `leaning` and `sure` and a person's standing never reach a view.
  */
-import { backRows, piecesOf, promiseStands, howHeFeels, standingWith, gmOf, isWaiting, knownOf, peopleOf, promisesTo, promiseLeft, sayables, scoutAsks, type LeaguePlayer, type ManPromise, filmOptions, filmOffer, coachOffer, aroundPick, cardState, earlier, offersNow, gmFrom, isRealProspect, isThinLine, letterReport, personasOf, report, saidKey, staffView, talkToday, threadOf, threads, tradeOpen, type CompPlayer, type LeagueState, type Message, type Prospect, type Region } from '@hockey/league';
+import { medicalReport, placeOf, backRows, piecesOf, promiseStands, howHeFeels, standingWith, gmOf, isWaiting, knownOf, peopleOf, promisesTo, promiseLeft, sayables, scoutAsks, type LeaguePlayer, type ManPromise, filmOptions, filmOffer, coachOffer, aroundPick, cardState, earlier, offersNow, gmFrom, isRealProspect, isThinLine, letterReport, personasOf, report, saidKey, staffView, talkToday, threadOf, threads, tradeOpen, type CompPlayer, type LeagueState, type Message, type Prospect, type Region } from '@hockey/league';
 import { addDays, monthDay } from './format';
 import { contractsView } from './views-market';
 import { isGmKind, isScoutKind, promptForMessage, type Before, type Facts } from './ai-voice';
@@ -21,13 +21,27 @@ const privateThread = (id: string) => id.startsWith('player:') || id.startsWith(
 const who = (st: LeagueState, id: string, last?: Message): { name: string; job: string } => {
   // His words and name stay on file even after he leaves the team.
   if (id.startsWith('coach:')) return { name: 'Head coach', job: st.clubs.find((c) => c.id === id.slice(6))?.name ?? id.slice(6) };
-  if (id.startsWith('player:')) return { name: last?.prospect?.name ?? 'Player', job: 'Player' };
+  if (id.startsWith('player:')) return { name: last?.prospect?.name ?? 'Player', job: jobOf(st, id.slice(7)) };
   // Another team's GM: his name and "GM, <his team's name>".
   const gm = gmFrom(st, id);
   if (gm !== null) return { name: gm.name, job: `GM, ${st.clubs.find((c) => c.id === gm.team)?.name ?? gm.team}` };
   const s = (st.scouts ?? []).find((x) => x.id === id);
   return s === undefined ? { name: id, job: '' } : { name: s.name, job: JOB[s.region] };
 };
+
+/** A man of the team as the talk heads him: his position and where he plays tonight ("RW · Line 3 · PP 2"), or why he does not. Somebody who has left is just a player. */
+function jobOf(st: LeagueState, id: string): string {
+  const p = st.clubs.find((c) => c.id === st.userClub)?.players.find((x) => x.id === id);
+  if (p === undefined) return 'Player';
+  const at: string[] = [p.position];
+  if (st.offseason !== null) return at[0]!;
+  const hurt = medicalReport(st, id), on = placeOf(st, p);
+  if (hurt !== undefined) at.push('Injured');
+  else if (p.position === 'G') { const team = st.clubs.find((c) => c.id === st.userClub)!, best = team.players.filter((x) => x.position === 'G').sort((a, b) => b.overall - a.overall)[0]!; at.push((team.goalie ?? best.id) === id ? 'Starter' : 'Backup'); }
+  else if (on.unit === null) at.push('Scratched');
+  else at.push(`${p.position.endsWith('D') ? 'Pair' : 'Line'} ${on.unit}`, ...(on.pp === null ? [] : [`PP ${on.pp}`]), ...(on.pk === null ? [] : [`PK ${on.pk}`]));
+  return at.join(' · ');
+}
 
 /** What the page shows of a line's words: the AI's when kept. */
 const shown = (m: Message): string => privateThread(m.who) && !m.voice ? m.text : m.ai ?? m.text;
@@ -213,12 +227,13 @@ export function promptOf(st: LeagueState, m: Message, past?: readonly CompPlayer
 
 export const faceOf = (p: LeaguePlayer): Face => ({ id: p.id, name: p.name, position: p.position, number: p.number, ...(p.nhlId > 0 ? { nhlId: p.nhlId } : {}) });
 const knownRow = (st: LeagueState, k: ReturnType<typeof knownOf>[number]): KnownRow => ({ label: k.label, tone: k.tone, by: k.by, date: k.date.slice(0, 4) === talkToday(st).slice(0, 4) ? monthDay(k.date) : `${monthDay(k.date)} ${k.date.slice(0, 4)}` });
-const PROMISE: Record<ManPromise['kind'], string> = { lineup: 'In the next game', ice: 'More ice', stay: 'No trade this season', help: 'Help by the deadline', move: 'A trade', deal: 'A new deal' };
+const PROMISE: Record<ManPromise['kind'], string> = { lineup: 'In the next game', ice: 'More ice', stay: 'No trade this season', help: 'Help by the deadline', move: 'A trade', deal: 'A new deal', pp: 'Power play time', pk: 'Killing penalties', line: 'A look higher up', net: 'More starts' };
 const clock = (min: number): string => { const x = Math.round(min * 60); return `${Math.floor(x / 60)}:${String(x % 60).padStart(2, '0')}`; };
 const DEAL_NOTE = { none: 'No offer yet', thinking: 'Thinking it over', no: 'He said no to the last one', closed: 'Not talking now' } as const;
 function promiseRow(st: LeagueState, p: ManPromise): PromiseRow {
   const left = promiseLeft(st, p), now = promiseStands(st, p);
   const note = now === null ? undefined : now.ice !== undefined ? (now.ice.now === null ? `${clock(now.ice.was)} a night then` : `${clock(now.ice.was)} then, ${clock(now.ice.now)} now`)
+    : p.kind === 'net' ? `${now.games!.done} of ${now.games!.of} starts` : now.on !== undefined ? (now.on ? { pp: 'On the power play', pk: 'Killing penalties', line: 'Playing higher up' } : { pp: 'Not on the power play', pk: 'Not killing penalties', line: 'Not moved up yet' })[p.kind as 'pp' | 'pk' | 'line']
     : now.by !== undefined ? `By ${monthDay(addDays(st.start, now.by))}` : now.deal !== undefined ? DEAL_NOTE[now.deal] : p.kind === 'lineup' ? (now.going === 'good' ? 'In the lineup' : 'Not in the lineup yet') : now.going === 'bad' ? 'On your trade block' : 'Off the trade block';
   return { label: PROMISE[p.kind], date: monthDay(p.date), state: p.outcome ?? 'open', ...(left === null || p.kind !== 'ice' ? {} : { left }), ...(now === null ? {} : { going: now.going, note: note! }), ...(now?.games === undefined ? {} : { bar: now.games }) };
 }
@@ -240,7 +255,7 @@ export function peopleView(st: LeagueState): PeopleView {
 
 const said5 = (x: number, edge: readonly [number, number]): number => (x > edge[1] ? 2 : x > edge[0] ? 1 : x < -edge[1] ? -2 : x < -edge[0] ? -1 : 0);
 const ACT: Record<ManPromise['kind'], (id: string) => { label: string; href: string }> = {
-  lineup: () => ({ label: 'Lineup', href: '#/lines' }), ice: () => ({ label: 'Lineup', href: '#/lines' }), stay: () => ({ label: 'Trade block', href: '#/trades/blocks' }), help: () => ({ label: 'Trades', href: '#/trades' }),
+  lineup: () => ({ label: 'Lineup', href: '#/lines' }), ice: () => ({ label: 'Lineup', href: '#/lines' }), pp: () => ({ label: 'Lineup', href: '#/lines' }), pk: () => ({ label: 'Lineup', href: '#/lines' }), line: () => ({ label: 'Lineup', href: '#/lines' }), net: () => ({ label: 'Lineup', href: '#/lines' }), stay: () => ({ label: 'Trade block', href: '#/trades/blocks' }), help: () => ({ label: 'Trades', href: '#/trades' }),
   move: (id) => ({ label: 'Find a trade', href: `#/player/${encodeURIComponent(id)}` }), deal: (id) => ({ label: 'Make an offer', href: `#/talk/${encodeURIComponent(`player:${id}`)}/offer` }),
 };
 

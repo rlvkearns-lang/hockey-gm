@@ -1,7 +1,9 @@
 import { refreshLogos } from './logos';
 import type { Page } from './app';
 import { PACES, pace, setPace } from '../draft-clock';
+import { autosave } from '../store';
 import { h, teamHeading } from './dom';
+import { ruleRows } from './rules';
 
 type Theme = 'dark' | 'light' | 'system';
 type Density = 'regular' | 'compact';
@@ -64,7 +66,12 @@ export const settingsPage: Page = (app, root) => {
 
   const head = teamHeading('Settings', app.summary);
   head.append(h('a', { class: 'btn', href: app.summary ? '#/home' : '#/new' }, app.summary ? 'Home' : 'New game'));
-  root.append(h('div', { class: 'preferences' }, head,
+  // The league's own rules first: they belong to this save. How the game looks belongs to this device.
+  const s = app.summary;
+  const league = s?.rules === undefined ? null : h('section', { class: 'setting-league' }, h('h2', null, 'Your league'), ruleRows(s.rules, (change) => {
+    void app.client.rules(change).then((next) => { app.setSummary(next); note.textContent = ''; return autosave(next); }).catch((e: unknown) => { note.textContent = `Not changed: ${(e as Error).message}`; });
+  }, true));
+  root.append(h('div', { class: 'preferences' }, head, league, league === null ? null : h('h2', { class: 'setting-device' }, 'This device'),
     options<Theme>('theme', 'Appearance', [['dark', 'Dark'], ['light', 'Light'], ['system', 'System']], prefs.theme,
       theme => { prefs.theme = theme; save(); }),
     options<Density>('density', 'Table spacing', [['regular', 'Regular'], ['compact', 'Compact']], prefs.density,

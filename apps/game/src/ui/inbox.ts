@@ -47,11 +47,11 @@ export function inboxRow(i: InboxItem, current = false): HTMLElement {
 /** An injury or a return: the man, what is known, and where to deal with it. */
 function medicalPane(app: App, i: InboxItem): HTMLElement {
   const p = i.player!, m = i.injury!;
-  const facts: [string, string][] = [['Injury', m.what], [m.out ? 'Out until' : 'Back', m.out ? m.until ?? 'Not known yet' : m.until ?? ''], ['Games missed', String(m.missed)]];
+  const facts: [string, string][] = [['Injury', m.what], m.over ? ['Playing again', 'No'] : [m.out ? 'Out until' : 'Back', m.out ? m.until ?? 'Not known yet' : m.until ?? ''], ['Games missed', String(m.missed)]];
   return h('article', { class: 'in-pane-body' },
     h('p', { class: 'back in-back' }, h('a', { href: '#/inbox' }, '‹ ', 'Inbox')),
     h('header', { class: 'in-man' }, playerThumbnail(app.summary?.userClub ?? '', p.nhlId, 'in-photo'),
-      h('div', null, h('h1', null, h('a', { class: 'plink', href: playerHref(p.id) }, p.name)), h('p', { class: `in-state ${m.out ? 'out' : 'in'}` }, m.out ? 'Out' : 'Back in the lineup'))),
+      h('div', null, h('h1', null, h('a', { class: 'plink', href: playerHref(p.id) }, p.name)), h('p', { class: `in-state ${m.out ? 'out' : 'in'}` }, m.over ? 'His career is over' : m.out ? 'Out' : 'Back in the lineup'))),
     h('dl', { class: 'in-facts' }, ...facts.filter(([, x]) => x !== '').map(([k, x]) => h('div', null, h('dt', null, k), h('dd', null, x)))),
     h('div', { class: 'in-acts' }, h('a', { class: 'btn primary', href: '#/lines' }, 'Lineup'), h('a', { class: 'btn', href: '#/lines/injuries' }, 'All injuries'),
       i.game === undefined ? null : h('a', { class: 'btn', href: boxHref(i.game) }, 'The game')));

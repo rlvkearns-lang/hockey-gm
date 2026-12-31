@@ -92,7 +92,7 @@ export async function savesPage(app: App, root: HTMLElement): Promise<void> {
       restart!.disabled = true;
       try {
         const keepIt = keep.checked;
-        const s = await app.client.newGame(s0.userClub, s0.seed, keepIt, s0.injuries === true);
+        const s = await app.client.newGame(s0.userClub, s0.seed, keepIt, s0.injuries === true, s0.rules);
         app.setSummary(s);
         await autosave(s);
         app.status(`Restarted: ${s.userClub}, ${dateShort(s.date)}. ${keepIt ? 'Your lines, scratches and tactics were kept.' : 'Lines, scratches and tactics are back to the coach\'s.'}`);

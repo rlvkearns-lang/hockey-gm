@@ -225,9 +225,9 @@ export function storiesOf(st: LeagueState): Story[] {
     const note = medicalReport(st, c.id) ?? c.region;
     const top = place < 5 && c.cleared - today > 7;
     add({
-      key: `${base}|hurt|${c.id}|${c.day}`, rank: top ? 92 : 55 - place, team: me, who: f, href: '#/lines/injuries',
-      head: `${nick(me)} lose ${lastName(f.name)}`, deck: `${note.replace(/ · (\d{4}-\d\d-\d\d)$/, (_, x: string) => `. Out until ${monthDay(x)}`)}.`,
-      facts: [`${f.name} of ${city(me)} was injured on ${monthDay(addDays(st.start, c.day))} and is out of the lineup.`, `Injury: ${note.replace(/ · .*/, '')}.`],
+      key: `${base}|hurt|${c.id}|${c.day}`, rank: c.ending ? 94 : top ? 92 : 55 - place, team: me, who: f, href: '#/lines/injuries',
+      head: c.ending ? `${lastName(f.name)}’s career is over` : `${nick(me)} lose ${lastName(f.name)}`, deck: c.ending ? `${c.diagnosis}. Doctors say he will not play again.` : `${note.replace(/ · (\d{4}-\d\d-\d\d)$/, (_, x: string) => `. Out until ${monthDay(x)}`)}.`,
+      facts: [`${f.name} of ${city(me)} was injured on ${monthDay(addDays(st.start, c.day))} and is out of the lineup.`, `Injury: ${note.replace(/ · .*/, '')}.`, ...(c.ending ? ['Doctors say he will not play again: his career is over.'] : [])],
     });
   }
 

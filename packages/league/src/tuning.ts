@@ -37,7 +37,7 @@ export const TUNING = {
     rest: 7, turns: 3, waits: 10, contractFrom: 70, promises: 80, known: 6,
     knock: { chance: 0.055, from: 0.34, gap: 5, own: 24, month: 4 }, ask: { feel: -0.5, days: 45, gap: 60, trust: 0 }, morale: 0.5,
     weights: { talked: 0.05, promise: 0.08, kept: 0.32, broke: -0.5, brushed: -0.08, straight: 0.05, ignored: -0.15, praise: 0.08, refused: -0.25, word: -0.06, told: 0.05, overruled: -0.25, listened: 0.05 },
-    ice: { games: 10, more: 1.2 }, plan: { games: 10, sit: 1 }, coach: { patience: 3, trust: 3, form: 1.5, promised: 1.5, grudge: 1.5 }, check: 7,
+    ice: { games: 10, more: 1.2 }, role: { games: 10, need: 6, starts: 4 }, plan: { games: 10, sit: 1 }, coach: { patience: 3, trust: 3, form: 1.5, promised: 1.5, grudge: 1.5 }, check: 7,
   },
   talk: {
     cap: 400, memos: 40, told: 8, fade: { halfDays: 240 }, weights: { heard: 0.1, sentBack: 0.15, tookHis: 0.5, passedHis: -0.3, tookHisBust: -0.4, asked: 0.05 },
@@ -459,10 +459,11 @@ export const TUNING = {
     findings: { big: 75, small: 70, goalie: 2, young: 0.25, old: 1.3, numbers: 0.3, sv: 8, minGames: 8, early: 0.6, strong: 1.2, show: 10.5, personality: 1.7, lazy: 1.8, dog: 13, word: { minViews: 2 } },
     /**
      * A comp: once a prospect has `reveal.comp` viewings (or a trip learned it) his report names a player of the same position group (past players when the file is given, and league players aged `minAge`+)
-     * whose overall is within `band` of the staff's ceiling rounded to 2. Best by the type score (`typeWeight` for the stated type as primary, `secondWeight` as secondary, `kinWeight` for a style that plays like it), then closeness of
+     * whose overall is within `band` of the staff's ceiling rounded to 2. Best by the type score (`typeWeight` for the stated type as primary, `secondWeight` as secondary, `kinWeight` for a style that plays like it), then how well known he is (`fameWeight`, all of it from `fameEnough` on; a man of the league by his overall or his career, `fame`), then closeness of
      * overall (per `band`), height (per inch scale `hInch`) and weight (per `wPounds`); a draw of up to `jitter` (fixed for the prospect and the candidate, so near-equal candidates differ from one prospect to the next); one of the `among` best by the prospect's own draw; no player is the comp of more than `cap` members of a class (the next of the list is taken).
      */
-    comp: { minAge: 24, band: 4, among: 5, cap: 4, typeWeight: 10, secondWeight: 5, kinWeight: 3, hInch: 3, wPounds: 25, jitter: 3 },
+    comp: { minAge: 24, band: 4, among: 5, cap: 4, typeWeight: 10, secondWeight: 5, kinWeight: 3, hInch: 3, wPounds: 25, jitter: 3,
+      fameWeight: 24, fameEnough: 0.65, fame: { now: 0.1, overall: [74, 14], points: 900, pointsD: 600, goals: 380, wins: 380, service: [350, 1900] } },
     /**
      * A scout's note (scout-note.ts). A bust: overrated and the public board has him at `bustBoard` or better; `must`: a gem we have at least `must` gem gaps above the board. He speaks
      * (from `findings.word.minViews` viewings) with the chance `speak[feeling]` (`fine`: `top` for a man both lists have in the top ten, else `fine` + `perView` a viewing past the first

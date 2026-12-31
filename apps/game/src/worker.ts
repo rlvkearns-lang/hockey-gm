@@ -15,7 +15,7 @@ import { holdDay } from './today';
 import { privateLines } from './people-voice';
 import { isRepeatedInterviewReply } from '@hockey/league/src/interviews';
 import { isRepeatedRoleReply } from '@hockey/league/src/talk';
-import { askScoutFor, askScoutMore, peopleOf, setAssistant, talkTo, withPeople, askWaive, toAsk, offersForPick, whatPickTakes, clean, interviewVoice, reviewFilm, askFilm, askCoach, promiseRole, checkInterview, interviewOptions, interviewTurn, lotteryShown, answerOfferTalk, askTalk, bestOffersFor, enableTrades, gmId, movingTalk, offersNow, proposeTalk, setBlock, threadOf, draftVoices, isThinLine, answerLetter, askScoutAbout, keepAi, markRead, withTalk, keepSaid, saidFor, advanceMarket, bid, buyOut, cancelSend, closeSeason, enableMarket, marketProblems, marketSim, offerTo, dealSay, letGo, sayBack, setAutoContracts, setQualify, signFreeAgent, withdrawBid, draftPick, sendScout, setSendFocus, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setAutoScout, setDraftAuto, simUntil, nextGameDay, startNextSeason, type GameSlot, type CareersFile, type PicksFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
+import { setRules, askScoutFor, askScoutMore, peopleOf, setAssistant, talkTo, withPeople, askWaive, toAsk, offersForPick, whatPickTakes, clean, interviewVoice, reviewFilm, askFilm, askCoach, promiseRole, checkInterview, interviewOptions, interviewTurn, lotteryShown, answerOfferTalk, askTalk, bestOffersFor, enableTrades, gmId, movingTalk, offersNow, proposeTalk, setBlock, threadOf, draftVoices, isThinLine, answerLetter, askScoutAbout, keepAi, markRead, withTalk, keepSaid, saidFor, advanceMarket, bid, buyOut, cancelSend, closeSeason, enableMarket, marketProblems, marketSim, offerTo, dealSay, letGo, sayBack, setAutoContracts, setQualify, signFreeAgent, withdrawBid, draftPick, sendScout, setSendFocus, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setAutoScout, setDraftAuto, simUntil, nextGameDay, startNextSeason, type GameSlot, type CareersFile, type PicksFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
 import { simulateQuick, type GameSimulator } from '@hockey/sim';
 import type { FrontReply, TalkAiReply, TalkReply, SaidAiReply, AutoScoutReply, DraftReply, FromWorker, MarketReply, Request, ScratchReply, SendScoutReply, SimReply, StarReply, ToWorker, TradeReply, ViewRequest } from './protocol';
 import { draftOver, boxView, clubScheduleView, clubTags, dayView, home, standingsView, summary, summerStep, tickersView } from './views';
@@ -159,7 +159,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       case 'init': file = msg.file; careers = msg.careers; prospects = msg.prospects; records = msg.records; comps = msg.comps ?? null; picks = msg.picks; return null;
       case 'new': {
         const old = msg.keep === true && state !== null ? state.clubs.find((c) => c.id === msg.club) : undefined;
-        let next = newLeague(league(), msg.club, msg.seed, { injuries: msg.injuries === true, growth: true, careers, prospects, market: true, talk: true, people: true, trades: true, picks });
+        let next = newLeague(league(), msg.club, msg.seed, { injuries: msg.injuries === true, ...(msg.rules === undefined ? {} : { rules: msg.rules }), growth: true, careers, prospects, market: true, talk: true, people: true, trades: true, picks });
         if (old !== undefined) {
           // A later season's roster holds men the league file does not (rookies) and lacks men who retired: a slot naming a man the new league has is left to the coach, a scratch of him is dropped.
           const here = new Set(next.clubs.find((c) => c.id === msg.club)!.players.map((p) => p.id));
@@ -263,6 +263,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
         const reply: SendScoutReply = { sent: state.sent?.includes(msg.prospect) === true };
         return reply;
       }
+      case 'rules': { state = setRules(need(), msg.change); return summary(state); }
       case 'autoScout': {
         state = setAutoScout(need(), msg.on);
         const reply: AutoScoutReply = { auto: state.autoScout !== false };

@@ -12,6 +12,7 @@ import { completeSummer, without } from './offseason';
 import { standings } from './standings';
 import { answerThinking, moodOf, talkOf, teamResignDay } from './resign-talk';
 import { tradeDay } from './trade-day';
+import { careerOver } from './injuries';
 import { factorOf } from './rules';
 import { TUNING } from './tuning';
 import { addDays } from './util';
@@ -45,7 +46,7 @@ export const firstSeasonOf = (st: LeagueState): string => (forNext(st) ? nextSea
 
 /** Before the summer's windows (in the season, and in the summer until the draft is over) a man in the last year of his deal may already sign his next one with his own team. */
 export const early = (st: LeagueState): boolean => st.market !== undefined && st.market.step === 'season';
-export const mayExtend = (st: LeagueState, p: LeaguePlayer): boolean => early(st) && (p.expiring === true || (st.offseason === null && p.contract !== null && p.contract.through === st.season));
+export const mayExtend = (st: LeagueState, p: LeaguePlayer): boolean => early(st) && !careerOver(st, p.id) && (p.expiring === true || (st.offseason === null && p.contract !== null && p.contract.through === st.season));
 /** The upper limit his next deal is priced on: next season's until the summer is over. */
 export const resignUpper = (st: LeagueState): number => (early(st) ? nextUpper(st) : upperFor(st));
 /** His cap hit next season, when he is signed for it. */

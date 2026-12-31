@@ -4,7 +4,7 @@
  * view-model is plain data (structured-clone safe), already trimmed to what a page shows, with players by name.
  */
 import type { CompsFile } from '@hockey/data';
-import type { DepthRow, PastDepth, Asset, Choice, Deal, DeadMoney, PicksFile, Feeling, Focus, GameLine as ProspectGame, LostReason, OfferStand, Report, CareersFile, ClubCap, ClubPatch, Contract, Terms, GoalieTotal, LeagueFile, NewsItem, NamedStop, ProspectsFile, RealLine, RecordsFile, Said, SimStop, SkaterTotal, StandingRow } from '@hockey/league';
+import type { LeagueRules, DepthRow, PastDepth, Asset, Choice, Deal, DeadMoney, PicksFile, Feeling, Focus, GameLine as ProspectGame, LostReason, OfferStand, Report, CareersFile, ClubCap, ClubPatch, Contract, Terms, GoalieTotal, LeagueFile, NewsItem, NamedStop, ProspectsFile, RealLine, RecordsFile, Said, SimStop, SkaterTotal, StandingRow } from '@hockey/league';
 import type { SimTeam } from '@hockey/sim';
 
 /** A news line: the league's kinds, and 'signing' (a signing of note in the summer's market, told by the page from the market's list). */
@@ -103,7 +103,8 @@ export type Request =
   /** First message: the league file (the page bundles it once and hands it over). */
   | { type: 'init'; file: LeagueFile; careers?: CareersFile; prospects?: ProspectsFile; records?: RecordsFile; comps?: CompsFile; picks?: PicksFile }
   /** `keep`: carry the user club's lines, units, goalie, scratches and tactics over from the game in progress. */
-  | { type: 'new'; club: string; seed: number; keep?: boolean; injuries?: boolean }
+  | { type: 'new'; club: string; seed: number; keep?: boolean; injuries?: boolean; rules?: LeagueRules }
+  | { type: 'rules'; change: LeagueRules }
   | { type: 'load'; json: string }
   /** Home needs the rival PP counts after full box scores expire. Other callers keep the league's default archive. */
   | { type: 'sim'; stop: SimStop; archiveSpecialTeams?: boolean }
@@ -210,7 +211,7 @@ export type StopButton = { stop: NamedStop; label: string };
 
 /** The top bar: the user club's record, the date, the phase and the sim buttons it allows. */
 export type Summary = {
-  season: string; seed: number; userClub: string; injuries?: boolean;
+  season: string; seed: number; userClub: string; injuries?: boolean; /** What each league rule stands at (Settings). */ rules?: Required<LeagueRules>;
   record: { gp: number; w: number; l: number; otl: number; pts: number };
   /** The next day to play (YYYY-MM-DD); after the final, the day after it. */
   date: string;
@@ -291,7 +292,7 @@ export type InboxItem = {
   id: string; kind: 'person' | 'gm' | 'injury' | 'back' | 'team'; title: string; sub: string; date: string; day: string; unread: boolean;
   who?: string; job?: string; count?: number; waiting?: true; team?: string; href?: string; game?: string;
   player?: { id: string; name: string; number?: number; position?: string; nhlId?: number };
-  injury?: { what: string; out: boolean; missed: number; until?: string };
+  injury?: { what: string; out: boolean; missed: number; until?: string; /** It ended his career. */ over?: true };
 };
 export type InboxView = { items: InboxItem[]; unread: number };
 /** After the front page's words were sent: whether they were kept. */

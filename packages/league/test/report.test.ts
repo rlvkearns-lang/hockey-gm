@@ -286,6 +286,18 @@ describe('the comp', () => {
     expect(leagueN / n).toBeGreaterThanOrEqual(0.2);
   });
 
+  it('is a man people know: the first round is compared to names, and few of all the comps are past players nobody remembers', () => {
+    const fame = new Map(past.map((x) => [x[0], x[7] ?? 0]));
+    let n = 0, nobody = 0;
+    const first: number[] = [];
+    for (const st of boards) {
+      const rows = classOf(st).map((p) => ({ p, c: report(st, p, past)!.comp })).filter((x) => x.c !== null).sort((a, b) => b.p.ceil - a.p.ceil);
+      rows.forEach(({ c }, i) => { n++; if (c!.id !== null) return; const f = fame.get(c!.name)!; if (f < 25) nobody++; if (i < 32) first.push(f); });
+    }
+    expect(nobody / n).toBeLessThan(0.1);
+    expect(first.reduce((a, b) => a + b, 0) / first.length).toBeGreaterThan(50);
+  });
+
   it('is of the same position group, aged 24 or more when from the league, within the band of the rounded estimate, and shares the stated type in at least 80% of skater comps', () => {
     let shares = 0, skaters = 0;
     const group = (pos: string): string => (pos === 'C' ? 'C' : pos === 'LW' || pos === 'RW' ? 'W' : pos === 'G' ? 'G' : 'D');

@@ -21,7 +21,7 @@ const text = (list: readonly string[]) => list.map((x) => x.slice(x.indexOf('|')
 
 let early: LeagueState, mid: LeagueState;
 beforeAll(() => { early = games(start(7), 12); mid = games(early, 24); }, 120_000);
-const sitter = (st: LeagueState) => team(st).players.find((p) => { const s = situationOf(st, p.id)!; return s.sat >= 2 && !s.hurt && p.position !== 'G'; })!;
+const sitter = (st: LeagueState) => team(st).players.find((p) => { const s = situationOf(st, p.id)!; return s.sat >= 2 && !s.hurt && p.position !== 'G' && sayables(st, `player:${p.id}`).some((x) => x.key === 'sat'); })!;
 
 describe('a league without it', () => {
   it('is played the same, game for game, and nobody comes in', () => {

@@ -2,7 +2,7 @@
  * View-model builders: plain functions from a LeagueState to what one page shows (see protocol.ts). Run in the worker,
  * so the main thread only ever receives these trimmed, named, structured-clone-safe objects.
  */
-import { calendarDate, isRealProspect, summerDays, injuryFor, deadlineDay, unreadCount, goalieTotals, lotteryShown, marketProblems, offersNow, skaterTotals, standings, tradeOpen, userGameAhead, type CareersFile, type GameSlot, type GoalieTotal, type Injury, type LeaguePlayer, type LeagueState, type NewsItem, type NamedStop, type OffseasonPlayer, type SkaterTotal } from '@hockey/league';
+import { RULES, ruleOf, type LeagueRules, type RuleKey, calendarDate, isRealProspect, summerDays, injuryFor, deadlineDay, unreadCount, goalieTotals, lotteryShown, marketProblems, offersNow, skaterTotals, standings, tradeOpen, userGameAhead, type CareersFile, type GameSlot, type GoalieTotal, type Injury, type LeaguePlayer, type LeagueState, type NewsItem, type NamedStop, type OffseasonPlayer, type SkaterTotal } from '@hockey/league';
 import { todayOf } from './today';
 import type { SimResult } from '@hockey/sim';
 import { penaltyItem } from './penalty-words';
@@ -68,7 +68,7 @@ export function summary(st: LeagueState): Summary {
         : [];
   const buttons: StopButton[] = stops.filter((s) => s !== 'nextUserGame' || alive).map((stop) => ({ stop, label: LABEL[stop] }));
   return {
-    season: st.season, seed: st.seed, userClub: st.userClub, ...(st.health ? { injuries: true } : {}),
+    season: st.season, seed: st.seed, userClub: st.userClub, ...(st.health ? { injuries: true } : {}), rules: Object.fromEntries((Object.keys(RULES) as RuleKey[]).map((k) => [k, ruleOf(st, k)])) as Required<LeagueRules>,
     record: { gp: r.gp, w: r.w, l: r.l, otl: r.otl, pts: 2 * r.w + r.otl },
     date: dateNow(st),
     phase: st.offseason !== null ? 'offseason' : st.phase,

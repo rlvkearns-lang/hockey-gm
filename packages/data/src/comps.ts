@@ -11,8 +11,8 @@ import type { CareersFile, GoalieLine, SkaterLine } from './careers';
 import type { RecordsFile } from './records';
 import type { LeagueFile } from './build';
 
-/** [name, position group, type (an engine style key; a goalie null), level (66 to 97), height in inches, weight in pounds, first year of his last NHL season]. */
-export type CompPlayer = [name: string, group: 'C' | 'W' | 'D' | 'G', type: string | null, level: number, height: number, weight: number, last: number];
+/** [name, position group, type (an engine style key; a goalie null), level (66 to 97), height in inches, weight in pounds, first year of his last NHL season, how well known he is to a fan today (0 to 100)]. */
+export type CompPlayer = [name: string, group: 'C' | 'W' | 'D' | 'G', type: string | null, level: number, height: number, weight: number, last: number, fame?: number];
 export type CompsFile = { through: string; players: CompPlayer[] };
 
 /** Every threshold of the comps file, one line each. Rates are over a man's 1979-80 and later seasons, scoring scaled to 2025-26. */
@@ -88,6 +88,13 @@ export const COMPS = {
   defensivePpg: 0.22,
   defensiveGoodPpg: 0.3,
   defensivePm: 0.08,
+  /**
+   * How well known a man is to a fan today, 0 to 1: the best of his career points, goals and long service over these figures (an Enforcer's penalty minutes), and a share for each big trophy
+   * (`fameTrophy`, at most three; the Calder and Lady Byng half), then less the longer ago he stopped: all of it from `fameFull`, `fameTwoThousand` of it in 2000, and down `fameYear` a year before that
+   * to `fameOldest`. A man far past the figures (`fameLegend`) is known whenever he played.
+   */
+  famePoints: 900, fameGoals: 380, famePointsD: 600, fameWins: 380, fameService: [350, 1900], fameServiceD: [300, 1700], fameMinutes: 2400,
+  fameTrophy: 0.2, fameFull: 2010, fameTwoThousand: 0.75, fameYear: 0.03, fameOldest: 0.35, fameLegend: 1.3, fameLegendLeast: 0.95,
 };
 
 const POS_GROUP: Record<string, 'C' | 'W' | 'D'> = { C: 'C', L: 'W', R: 'W', D: 'D' };
@@ -95,7 +102,7 @@ const FLOOR_AWARDS = ['hart', 'artRoss', 'richard', 'lindsay', 'norris', 'vezina
 
 type SkaterRow = { playerId: number; seasonId: number; gamesPlayed: number; goals: number | null; assists: number | null; plusMinus: number | null; penaltyMinutes: number | null; timeOnIcePerGame: number | null };
 type GoalieRow = { playerId: number; seasonId: number; gamesPlayed: number; shotsAgainst: number | null; saves: number | null };
-type CareerRow = { playerId: number; gamesPlayed: number; positionCode: string | null; skaterFullName: string | null; goalieFullName: string | null };
+type CareerRow = { playerId: number; gamesPlayed: number; goals?: number | null; assists?: number | null; penaltyMinutes?: number | null; wins?: number | null; positionCode: string | null; skaterFullName: string | null; goalieFullName: string | null };
 type BioRow = { playerId: number; positionCode: string | null; height: number | null; weight: number | null };
 type TeamRow = { seasonId: number; gamesPlayed: number; goalsFor: number; goalsAgainst: number; shotsAgainstPerGame: number | null };
 
@@ -279,6 +286,20 @@ export function buildCompsDetail(dataDir: string, pkgDir: string = join(here, '.
   const selke = new Set(records.awards.selke!.map((a) => a.nhlId));
   const richard = new Set(records.awards.richard!.map((a) => a.nhlId));
 
+  // Every trophy a man won but the team goalie one; the rookie and the sportsman awards count half.
+  const trophies = new Map<number, number>();
+  for (const [key, list] of Object.entries(records.awards)) if (key !== 'jennings') for (const a of list ?? []) {
+    if (a.nhlId !== null) trophies.set(a.nhlId, (trophies.get(a.nhlId) ?? 0) + (key === 'byng' || key === 'calder' ? 0.5 : 1));
+  }
+  const fameOf = (c: CareerRow, group: CompPlayer[1], type: string | null, last: number): number => {
+    const points = n(c.goals) + n(c.assists), served = ([from, over]: number[]) => (c.gamesPlayed - from!) / over!;
+    const base = C.fameTrophy * Math.min(3, trophies.get(c.playerId) ?? 0) + (group === 'G' ? n(c.wins) / C.fameWins
+      : group === 'D' ? Math.max(points / C.famePointsD, served(C.fameServiceD))
+        : Math.max(points / C.famePoints, n(c.goals) / C.fameGoals, served(C.fameService), type === 'Enforcer' ? n(c.penaltyMinutes) / C.fameMinutes : 0));
+    const recent = last >= C.fameFull ? 1 : last >= 2000 ? C.fameTwoThousand + ((last - 2000) * (1 - C.fameTwoThousand)) / (C.fameFull - 2000) : Math.max(C.fameOldest, C.fameTwoThousand - (2000 - last) * C.fameYear);
+    return Math.max(0, Math.min(1, base) * (base >= C.fameLegend ? Math.max(recent, C.fameLegendLeast) : recent));
+  };
+
   const rows: (CompDetail & { size: [number, number]; last: number })[] = [];
   for (const [id, c] of careerGames) {
     if (lp.has(id)) continue;
@@ -332,7 +353,7 @@ export function buildCompsDetail(dataDir: string, pkgDir: string = join(here, '.
   const best = new Map<string, (typeof rows)[number]>();
   for (const r of rows) { const o = best.get(r.name); if (!o || r.games > o.games) best.set(r.name, r); }
   const kept = [...best.values()].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-  const players = kept.map((r): CompPlayer => [r.name, r.group, r.type, r.level, r.size[0], r.size[1], r.last]);
+  const players = kept.map((r): CompPlayer => [r.name, r.group, r.type, r.level, r.size[0], r.size[1], r.last, Math.round(100 * fameOf(careerGames.get(r.id)!, r.group, r.type, r.last))]);
   return { file: { through: C.through, players }, rows: kept };
 }
 

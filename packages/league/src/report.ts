@@ -30,8 +30,8 @@ const S = TUNING.scouting;
 const F = S.findings;
 const C = S.comp;
 
-/** A past player of the comps file (restated from `@hockey/data`'s `CompPlayer`, as the league file is: name, position group, style key, level, height in inches, weight in pounds, first year of his last season). */
-export type CompPlayer = [name: string, group: 'C' | 'W' | 'D' | 'G', type: string | null, level: number, height: number, weight: number, last: number];
+/** A past player of the comps file (restated from `@hockey/data`'s `CompPlayer`, as the league file is: name, position group, style key, level, height in inches, weight in pounds, first year of his last season, how well known he is, 0 to 100). */
+export type CompPlayer = [name: string, group: 'C' | 'W' | 'D' | 'G', type: string | null, level: number, height: number, weight: number, last: number, fame?: number];
 export type Finding = { key: string; kind: 'like' | 'worry' | 'trait' | 'character'; strength: number };
 export type Report = {
   by: string;
@@ -240,7 +240,7 @@ function characterWords(findings: readonly Finding[]): { words: string[]; top: s
 // ---------------------------------------------------------------------------------------------------------------------
 // The comp
 
-type Cand = { id: string | null; name: string; group: 'C' | 'W' | 'D' | 'G'; primary: string | null; secondary: string | null; overall: number; height: number; weight: number };
+type Cand = { id: string | null; name: string; group: 'C' | 'W' | 'D' | 'G'; primary: string | null; secondary: string | null; overall: number; height: number; weight: number; /** How well known he is to a fan, 0 to 1. */ fame: number };
 const groupOfPosition = (position: string): Cand['group'] => (position === 'C' ? 'C' : position === 'LW' || position === 'RW' ? 'W' : position === 'G' ? 'G' : 'D');
 
 /** Styles that play alike (a partial match when no candidate has the stated style). */
@@ -250,6 +250,13 @@ const KIN: Record<Style, readonly Style[]> = {
   Grinder: ['Shutdown Forward', 'Power Forward', 'Enforcer'], Enforcer: ['Grinder', 'Power Forward'],
   'Offensive Defenceman': ['Two-Way Defenceman'], 'Two-Way Defenceman': ['Offensive Defenceman', 'Defensive Defenceman'], 'Defensive Defenceman': ['Two-Way Defenceman'],
 };
+
+/** How well known a man of the league is, 0 to 1: how good he is now, or what he has done over a career, whichever says more; anybody who plays now is somewhat known. */
+function fameOf(st: LeagueState, q: LeagueState['clubs'][number]['players'][number]): number {
+  const [gp = 0, a = 0, b = 0] = st.careerBase?.[q.id] ?? [], K = C.fame, group = groupOfPosition(q.position);
+  const done = group === 'G' ? a / K.wins : Math.max((a + b) / (group === 'D' ? K.pointsD : K.points), group === 'D' ? 0 : a / K.goals, (gp - K.service[0]) / K.service[1]);
+  return Math.max(K.now, Math.min(1, Math.max((q.overall - K.overall[0]) / K.overall[1], done)));
+}
 
 const candCache = new WeakMap<ClubState[], Map<readonly CompPlayer[] | null, Cand[]>>();
 /** Every player the comp can be: the league's players aged `comp.minAge` or more, and the past players of the file when it is given (never matched by name). */
@@ -262,21 +269,21 @@ export function candidates(st: LeagueState, past: readonly CompPlayer[] | undefi
   const out: Cand[] = [];
   for (const c of st.clubs) for (const q of c.players) {
     if (q.age < C.minAge) continue;
-    out.push({ id: q.id, name: q.name, group: groupOfPosition(q.position), primary: q.style?.primary ?? null, secondary: q.style?.secondary ?? null, overall: q.overall, height: q.heightCm / 2.54, weight: q.weightKg * 2.20462 });
+    out.push({ id: q.id, name: q.name, group: groupOfPosition(q.position), primary: q.style?.primary ?? null, secondary: q.style?.secondary ?? null, overall: q.overall, height: q.heightCm / 2.54, weight: q.weightKg * 2.20462, fame: fameOf(st, q) });
   }
-  for (const [name, group, type, level, height, weight] of past ?? []) out.push({ id: null, name, group, primary: type, secondary: null, overall: level, height, weight });
+  for (const [name, group, type, level, height, weight, , fame = 0] of past ?? []) out.push({ id: null, name, group, primary: type, secondary: null, overall: level, height, weight, fame: fame / 100 });
   byPast.set(key, out);
   return out;
 }
 
-/** The candidates for a comp, best first: by the type the scout stated, then closeness of overall, height and weight, with a small draw of its own for each prospect and candidate. */
+/** The candidates for a comp, best first: by the type the scout stated and by how well known he is (a comp is a name the listener can picture), then closeness of overall, height and weight, with a small draw of its own for each prospect and candidate. */
 function rankCandidates(st: LeagueState, p: Prospect, stated: Style | null, ceil: number, past?: readonly CompPlayer[]): Cand[] {
   const group = groupOfPosition(p.position), target = Math.round(ceil / 2) * 2;
   const scored: { c: Cand; score: number }[] = [];
   for (const c of candidates(st, past)) {
     if (c.group !== group || Math.abs(c.overall - target) > C.band) continue;
     const type = stated === null ? 0 : c.primary === stated ? C.typeWeight : c.secondary === stated ? C.secondWeight : c.primary !== null && KIN[stated].includes(c.primary as Style) ? C.kinWeight : 0;
-    scored.push({ c, score: type - (Math.abs(c.overall - target) / C.band + Math.abs(c.height - p.height) / C.hInch + Math.abs(c.weight - p.weight) / C.wPounds) + C.jitter * unit(p.id, c.id ?? `past:${c.name}`, 'comp') });
+    scored.push({ c, score: type + C.fameWeight * Math.min(C.fameEnough, c.fame) - (Math.abs(c.overall - target) / C.band + Math.abs(c.height - p.height) / C.hInch + Math.abs(c.weight - p.weight) / C.wPounds) + C.jitter * unit(p.id, c.id ?? `past:${c.name}`, 'comp') });
   }
   return scored.sort((a, b) => b.score - a.score || (a.c.name < b.c.name ? -1 : a.c.name > b.c.name ? 1 : (a.c.id ?? '') < (b.c.id ?? '') ? -1 : 1)).map((x) => x.c);
 }

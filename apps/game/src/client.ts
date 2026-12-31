@@ -8,7 +8,7 @@
  * dynamic import and replays the requests still waiting. The page then pauses while it sims, and says so.
  */
 import type { CompsFile } from '@hockey/data';
-import type { Asset, Terms, CareersFile, ClubPatch, Deal, LeagueFile, PicksFile, ProspectsFile, RecordsFile, SimStop } from '@hockey/league';
+import type { Asset, LeagueRules, Terms, CareersFile, ClubPatch, Deal, LeagueFile, PicksFile, ProspectsFile, RecordsFile, SimStop } from '@hockey/league';
 import type { Focus } from '@hockey/league';
 import type { InterviewVoice } from '@hockey/league';
 import { canSpeak, speak, withVoiceTime, type PrivateLine } from './people-voice';
@@ -138,7 +138,9 @@ export class Client {
     forgetTradeDraft(); // a new game or a load: the deal the GM was building belonged to the one before
     return this.send<Summary>(req).then((s) => { this.opts.onGame?.(); return s; }).finally(() => { this.opts.onGameEnd?.(); });
   }
-  newGame(club: string, seed: number, keep = false, injuries = false): Promise<Summary> { return this.game({ type: 'new', club, seed, keep, injuries }); }
+  newGame(club: string, seed: number, keep = false, injuries = false, rules?: LeagueRules): Promise<Summary> { return this.game({ type: 'new', club, seed, keep, injuries, ...(rules === undefined ? {} : { rules }) }); }
+  /** Settings: the rules of this league from now on. */
+  rules(change: LeagueRules): Promise<Summary> { return this.send({ type: 'rules', change }); }
   load(json: string): Promise<Summary> { return this.game({ type: 'load', json }); }
   sim(stop: SimStop, progress?: (done: number, total: number) => void): Promise<SimReply> { return this.send({ type: 'sim', stop, archiveSpecialTeams: true }, progress); }
   nextSeason(): Promise<Summary> { return this.send({ type: 'nextSeason' }); }
