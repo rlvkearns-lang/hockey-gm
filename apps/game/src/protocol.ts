@@ -238,12 +238,24 @@ export type Summary = {
   divisionRank: number; conferenceRank: number;
   /** Messages from people not read yet (0: none). */
   unread: number;
+  /** Only in the answer to an advance: what to stop him for, the biggest first. */
+  loud?: LoudAlert[];
   /** Everything in the Inbox not opened yet: the messages, our injuries and returns. */
   inbox?: number;
   /** Trades: whether the window is open, the deadline ("Mar 5") and the days left to it while it is open in the season (null otherwise), and the offers waiting; null for a league without trades. */
   trade?: { open: boolean; deadline: string | null; daysLeft: number | null; offers: number } | null;
 };
 
+/**
+ * Something that happened in the days just played and is worth stopping for (loud.ts): `over` a career ended by an injury, `hurt` one of the GM's men out for a while, `star` another
+ * team's star the same, `talk` a man who has come to see him (`message` is what he said), `trade` a big one between two other teams, `mark` a career mark, and his playoff place.
+ */
+export type LoudAlert = {
+  kind: 'over' | 'hurt' | 'star' | 'talk' | 'trade' | 'mark' | 'clinch' | 'eliminated';
+  team: string; title: string; go: { href: string; label: string };
+  face?: Face; sub?: string; medical?: string; quote?: string; message?: number;
+  trade?: { team: string; gets: string[] }[];
+};
 /** `game`: after Play next game, the id of the user's game it just played (the page opens its box score). */
 export type SimReply = { summary: Summary; played: number; ms: number; game?: string; alerts?: SimAlerts };
 export type ClubInjury = { id: string; name: string; game: string; out: boolean; departed?: true };

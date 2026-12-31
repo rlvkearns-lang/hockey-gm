@@ -810,12 +810,9 @@ describe('prices a fan believes (task 4)', () => {
     const ask = (s: LeagueState, gives: Asset[]): Deal => deal('VAN', t.id, gives, [asP(p0.id)]);
     const ranked = pool.map((a) => ({ a, v: V(plain, t.id, a) })).filter((x) => x.v > 0).sort((x, y) => x.v - y.v);
     let found: Asset[] | null = null;
-    for (let n = 1; n <= 3 && found === null; n++) {
-      for (let i = 0; i + n <= ranked.length && found === null; i++) {
-        const gives = ranked.slice(i, i + n).map((x) => x.a);
-        if (cannotTrade(plain, ask(plain, gives)) === null && answer(plain, t.id, ask(plain, gives), { counter: false }).yes) found = gives;
-      }
-    }
+    // (one thing or any two, by what they are worth together)
+    const sets = [...ranked.map((x) => ({ gives: [x.a], v: x.v })), ...ranked.flatMap((x, i) => ranked.slice(i + 1).map((y) => ({ gives: [x.a, y.a], v: x.v + y.v })))].sort((x, y) => x.v - y.v);
+    for (const { gives } of sets) if (cannotTrade(plain, ask(plain, gives)) === null && answer(plain, t.id, ask(plain, gives), { counter: false }).yes) { found = gives; break; }
     expect(found).not.toBeNull();
     // ...is refused for him as a young star,
     expect(cannotTrade(star, ask(star, found!))).toBeNull();

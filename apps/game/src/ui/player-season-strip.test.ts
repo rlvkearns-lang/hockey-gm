@@ -31,7 +31,7 @@ it('labels a split regular season with the same TOT as Career and keeps the comb
   const root = await profile(skater, true);
   expect(root.querySelector('.career-now')!.textContent).toContain('TOT');
   expect(root.querySelector('.strip-team b')!.textContent).toBe('TOT');
-  expect(root.querySelector('.pl-strip')!.textContent).toContain('GP30G8A9PTS17');
+  expect(root.querySelector('.pl-strip')!.textContent).toContain('GP30G8A9P17');
 });
 
 it('labels combined goalie totals even when the save lacks individual team parts', async () => {

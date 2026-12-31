@@ -28,7 +28,7 @@ export function rig() {
 /** The saves the draft-screen tests start from: mid-season (4 months of scouting), and the closed season (the lottery to turn over). */
 export function saves(): { midSeason: string; closed: string } {
   const r = rig();
-  r.call({ type: 'new', club: 'VAN', seed: 7 });
+  r.call({ type: 'new', club: 'VAN', seed: 14 });
   r.call({ type: 'sim', stop: { date: '2027-02-10' } });
   const midSeason = r.call<string>({ type: 'get', view: { kind: 'save' } });
   r.call({ type: 'sim', stop: 'end' });

@@ -41,14 +41,14 @@ afterEach(() => { stop?.(); stop = null; });
 const rail = () => $('nav[aria-label="Pages"]')!;
 const railLinks = () => [...rail().querySelectorAll<HTMLElement>('.rail-top, .rail-sub')];
 const ALL: [string, string][] = [['Home', '#/home'], ['Inbox', '#/inbox'], ['Calendar', '#/schedule'],
-  ['Lineup', '#/lines'], ['Roster', '#/roster'], ['Contracts', '#/contracts'], ['Prospects', '#/prospects'], ['Staff', '#/staff'], ['Tactics', '#/tactics'],
+  ['Lineup', '#/lines'], ['Roster', '#/roster'], ['Contracts', '#/contracts'], ['People', '#/people'], ['Prospects', '#/prospects'], ['Staff', '#/staff'], ['Tactics', '#/tactics'],
   ['Trades', '#/trades'], ['Free agents', '#/free-agents'], ['Draft', '#/draft'],
-  ['Standings', '#/standings'], ['Stats', '#/stats'], ['Playoffs', '#/playoffs'], ['Records', '#/records'], ['Saves', '#/saves'], ['Settings', '#/settings']];
+  ['Standings', '#/standings'], ['Stats', '#/stats'], ['Playoffs', '#/playoffs'], ['History', '#/history'], ['Saves', '#/saves'], ['Settings', '#/settings']];
 const GROUPS = ['TEAM', 'MOVES', 'LEAGUE', 'MORE'];
 const word = (a: Element) => a.querySelector('.nav-label')!.textContent;
 
 describe('the side rail and the bottom bar', () => {
-  it('the rail has the eighteen entries in order with their addresses, and nothing for a page that does not exist', async () => {
+  it('the rail has the nineteen entries in order with their addresses, and nothing for a page that does not exist', async () => {
     await start();
     await newGame();
     expect(railLinks().map((a) => [word(a), a.getAttribute('href')])).toEqual(ALL);
@@ -120,11 +120,11 @@ describe('the side rail and the bottom bar', () => {
     expect($('.wordmark')!.textContent).toBe('Hockey GM');
     expect($('.tb-meta')!.textContent).toBe('No game yet');
     expect(railLinks().filter((e) => e.tagName === 'A').map((e) => e.textContent)).toEqual(['Saves', 'Settings']);
-    expect(railLinks().filter((e) => e.getAttribute('aria-disabled') === 'true')).toHaveLength(16);
+    expect(railLinks().filter((e) => e.getAttribute('aria-disabled') === 'true')).toHaveLength(17);
     location.hash = '#/menu';
     await until(() => $('.page-menu .menu-row'));
     expect($$('.page-menu a').map((e) => e.textContent)).toEqual(['Saves', 'Settings']);
-    expect($$('.page-menu [aria-disabled="true"]')).toHaveLength(16);
+    expect($$('.page-menu [aria-disabled="true"]')).toHaveLength(17);
     expect($$('nav[aria-label="Main"] a').map((e) => e.textContent)).toEqual(['Menu']);
     $<HTMLAnchorElement>('.page-menu a[href="#/saves"]')!.click();
     await until(() => $('.ways'));

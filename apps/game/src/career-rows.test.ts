@@ -20,7 +20,7 @@ describe('careerRows', () => {
     const p = all.find((x) => x.position !== 'G' && REAL.players[x.id] !== undefined && book(x.id).r.length >= 8)!;
     const t = careerRows(st0(), REAL, p.id);
     const first = book(p.id).r[0]!;
-    expect(t.columns).toEqual(['Season', 'Team', 'GP', 'G', 'A', 'P', '+/-', 'PIM', 'S', 'TOI/GP']);
+    expect(t.columns).toEqual(['Season', 'Team', 'GP', 'G', 'A', 'P', '+/−', 'S', 'TOI/GP', 'PIM']);
     expect(t.regular[0]!.label).toBe(`${first[0]}-${String((first[0] + 1) % 100).padStart(2, '0')}`);
     expect(t.regular[0]!.kind).toBe('real');
     const total = t.regular[t.regular.length - 1]!;
@@ -34,7 +34,7 @@ describe('careerRows', () => {
   it('a goalie: goalie columns, save percentage and goals-against average', () => {
     const p = all.find((x) => x.position === 'G' && REAL.players[x.id] !== undefined && book(x.id).r.length >= 4)!;
     const t = careerRows(st0(), REAL, p.id);
-    expect(t.columns).toEqual(['Season', 'Team', 'GP', 'W', 'L', 'OTL', 'SV%', 'GAA', 'SO']);
+    expect(t.columns).toEqual(['Season', 'Team', 'GP', 'W', 'L', 'OT', 'SV%', 'GAA', 'SO']);
     const total = t.regular[t.regular.length - 1]!;
     expect(Number(total.cells[1])).toBe(sum(book(p.id).r, 3));
     expect(total.cells[4]).toMatch(/^\.\d{3}$/);

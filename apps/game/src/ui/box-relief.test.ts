@@ -80,6 +80,7 @@ it('leaves SV% blank with no shots and shows .000 when every shot went in', asyn
     const results = { ...full.results, [change.game]: { ...record, result: { ...record.result, goalies } } };
     const { root } = await display({ ...full, results });
     const row = root.querySelector(`.box-goalies a[href="#/player/${id}"]`)!.closest('tr')!;
-    expect(row.querySelector('td.strong')!.textContent).toBe(shotsAgainst === 0 ? '' : '.000');
+    const at = [...row.closest('table')!.querySelectorAll('thead th')].findIndex((th) => th.textContent === 'SV%');
+    expect(row.children[at]!.textContent).toBe(shotsAgainst === 0 ? '' : '.000');
   }
 });

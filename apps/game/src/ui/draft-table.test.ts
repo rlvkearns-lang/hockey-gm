@@ -21,7 +21,7 @@ describe('the Scouting table', () => {
     const root = await page(draftPage, o.app);
     expect([...root.querySelectorAll('thead th')].map((t) => t.querySelector('button.sort')?.getAttribute('aria-label') ?? t.textContent)).toEqual(['Rk', 'Our', 'Player', 'Pos', 'Type', 'Ceiling', 'Gem / Bust', 'Range', 'Seen', 'Comp']);
     await click(root.querySelector('button[data-view="stats"]')!);
-    expect([...root.querySelectorAll('thead th')].map((t) => t.textContent)).toEqual(['Rk', 'Player', 'Pos', 'Type', 'Lg', 'Level', 'GP', 'G', 'A', 'P', 'S', '+/−', 'PIM', 'P/GP']);
+    expect([...root.querySelectorAll('thead th')].map((t) => t.textContent)).toEqual(['Rk', 'Player', 'Pos', 'Type', 'Lg', 'Level', 'GP', 'G', 'A', 'P', 'S', '+/−', 'PIM', 'P/GP', 'SV%']);
     const tr = rows(root)[0]!;
     expect(tr.querySelector('td.c-lg')!.nextElementSibling!.classList.contains('c-gr')).toBe(true);
     expect(tr.querySelector('td.c-lg')!.textContent).toBe(board(o).rows[0]!.league);

@@ -340,7 +340,8 @@ describe('the re-signing days and the talk on the Contracts page', () => {
 
   it('the clause choice lists only what the man may be offered, and is absent for a young man', async () => {
     const r = market('resign');
-    const rows = open0(r);
+    // A man too cold to talk about a deal has no form at all.
+    const rows = open0(r).filter((x) => x.closed === null);
     const root = await page(contractsPage, r.app);
     for (const e of rows) {
       const c = rowOf(root, e.id).querySelector<HTMLSelectElement>('select[aria-label="Clause"]');

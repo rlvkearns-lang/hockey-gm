@@ -23,6 +23,7 @@ import { recordsView } from './views-records';
 import { draftDayView } from './views-draft';
 import { draftBoardView, prospectPanelView, prospectView, prospectsView, toggleStar } from './views-prospects';
 import { chatFits } from './chat-voice';
+import { loudAlerts } from './loud';
 import { peopleView, boardView, simAlerts, talkListView, talkThreadView } from './views-talk';
 import { assetRow, cardOfDeal, dealCheck, saidLine, tradeTargets, tradesView } from './views-trade';
 import { staffPageView, staffPickerView } from './views-staff';
@@ -78,6 +79,14 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
     if (records === undefined) throw new Error('the records file has not arrived');
     return records;
   };
+  /** The lines a big alert has quoted: he has read them, so those stay the man's words when the talk is opened. */
+  const quoted = new Set<number>();
+  /** The summary after an advance, with what is worth stopping him for. */
+  const stopFor = (before: LeagueState): ReturnType<typeof summary> => {
+    const loud = loudAlerts(before, need());
+    for (const a of loud) if (a.message !== undefined) quoted.add(a.message);
+    return { ...summary(need()), ...(loud.length === 0 ? {} : { loud }) };
+  };
   const need = (): LeagueState => {
     if (state === null) throw new Error('no game loaded: start a new game or load a save');
     return state;
@@ -116,7 +125,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       case 'inbox': return inboxView(need());
       case 'people': return peopleView(need());
       case 'board': return boardView(need());
-      case 'talkThread': return talkThreadView(need(), v.who, comps?.players);
+      case 'talkThread': { const t = talkThreadView(need(), v.who, comps?.players); return quoted.size === 0 ? t : { ...t, lines: t.lines.map((l) => (quoted.has(l.id) ? { ...l, ai: null } : l)) }; }
       case 'contracts': return contractsView(need());
       case 'freeAgents': return freeAgentsView(need());
       case 'buyOutCost': return buyOutCostView(need(), v.player);
@@ -158,6 +167,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
     switch (msg.type) {
       case 'init': file = msg.file; careers = msg.careers; prospects = msg.prospects; records = msg.records; comps = msg.comps ?? null; picks = msg.picks; return null;
       case 'new': {
+        quoted.clear();
         const old = msg.keep === true && state !== null ? state.clubs.find((c) => c.id === msg.club) : undefined;
         let next = newLeague(league(), msg.club, msg.seed, { injuries: msg.injuries === true, ...(msg.rules === undefined ? {} : { rules: msg.rules }), growth: true, careers, prospects, market: true, talk: true, people: true, trades: true, picks });
         if (old !== undefined) {
@@ -179,6 +189,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       }
       // A save made before the market gets it at once outside a summer (it opens with the market if the season has just ended); inside a summer, when the next season starts.
       case 'load': {
+        quoted.clear();
         // An old save with scouts gets an empty `talk` (the league does not add it on loading); one that has it keeps it.
         state = speak(settle(withTrades(enableMarket(withPeople(withTalk(loadFromJson(msg.json, file ?? undefined, careers, prospects)))))));
         return summary(state);
@@ -309,7 +320,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       case 'talkAi': {
         const held = need();
         const line = held.talk?.messages.find((m) => m.id === msg.msg);
-        state = line?.kind === 'chat' && !chatFits(line, clean(msg.text)) ? held : keepAi(held, msg.msg, msg.k, msg.text);
+        state = quoted.has(msg.msg) || (line?.kind === 'chat' && !chatFits(line, clean(msg.text))) ? held : keepAi(held, msg.msg, msg.k, msg.text);
         const reply: TalkAiReply = { kept: state !== held };
         if (!reply.kept && isRepeatedRoleReply(held, msg.msg, msg.k, msg.text)) reply.repeated = true;
         return reply;
@@ -395,7 +406,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
           refused = e.message;
           state = before;
         }
-        const reply: MarketReply = { summary: summary(state!), contracts: contractsView(state!), freeAgents: freeAgentsView(state!), ...(refused === undefined ? {} : { refused }) };
+        const reply: MarketReply = { summary: msg.type === 'marketNext' || msg.type === 'marketSim' ? stopFor(before) : summary(state!), contracts: contractsView(state!), freeAgents: freeAgentsView(state!), ...(refused === undefined ? {} : { refused }) };
         return reply;
       }
       case 'pickDeals': case 'proposeTrade': case 'whatItTakes': case 'askWaive': case 'whoMoving': case 'findTrade': case 'answerOffer': case 'tradeBlock': {
@@ -496,7 +507,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
         const played0 = Object.keys(before.results).length;
         const archiveSpecialTeams = msg.archiveSpecialTeams === true;
         state = settle(msg.stop === 'week' ? simWeek(before, progress, archiveSpecialTeams) : simUntil(before, sim, msg.stop, progress, { archiveSpecialTeams }));
-        const reply: SimReply = { summary: summary(state), played: Object.keys(state.results).length - played0, ms: Math.round(now() - t0) };
+        const reply: SimReply = { summary: stopFor(before), played: Object.keys(state.results).length - played0, ms: Math.round(now() - t0) };
         const alerts = simAlerts(before, state);
         if (alerts.injuries?.length || alerts.offers.length || alerts.talks.length) reply.alerts = alerts;
         if (msg.stop === 'nextUserGame') {

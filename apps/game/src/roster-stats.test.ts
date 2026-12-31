@@ -12,9 +12,9 @@ import { rosterPage } from './ui/roster';
 import type { App } from './ui/app';
 
 const FILE = leagueJson as unknown as LeagueFile;
-// The owner's order (2026-12-15): G, A, P, the contract, then the other stats.
-const SKATER_SCORING = ['G', 'A', 'P'];
-const SKATER_STATS = ['GP', '+/−', 'S', 'S%', 'HIT', 'BLK', 'TOI/GP', 'PP/GP', 'SH/GP', 'PPG', 'PPP', 'SHG', 'GWG', 'FO%', 'TK', 'GV', 'PIM', 'FGT'];
+// The owner's order (2026-12-15): G, A, P, the contract, then the other stats. GP leads as in every other stat line.
+const SKATER_SCORING = ['GP', 'G', 'A', 'P'];
+const SKATER_STATS = ['+/−', 'S', 'S%', 'HIT', 'BLK', 'TOI/GP', 'PP/GP', 'SH/GP', 'PPG', 'PPP', 'SHG', 'GWG', 'FO%', 'TK', 'GV', 'PIM', 'FGT'];
 const GOALIE_GAMES = ['GP', 'GS', 'W', 'L', 'OT'];
 const GOALIE_STATS = ['SA', 'SV', 'SV%', 'GAA', 'SO'];
 

@@ -203,7 +203,7 @@ describe('a thread', () => {
 describe('the choices', () => {
   /** A scout's letter that carries choices and can be answered. */
   function withChoices(rg: ReturnType<typeof open>) {
-    for (const t of lists(rg)) {
+    for (const t of scouts(rg)) {
       const l = thread(rg, t.who).lines.find((x) => x.choices.length > 0 && x.picked === null);
       if (l !== undefined) return { who: t.who, line: l };
     }

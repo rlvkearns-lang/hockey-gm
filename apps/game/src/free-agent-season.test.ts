@@ -39,14 +39,14 @@ it('keeps a split season on the unsigned player profile without making him a ros
   const view = playerView(st, skater.id);
   expect(view).toMatchObject({ club: '', mine: false, slot: null, freeAgent: { ask, from: 'VAN' },
     teams: ['SEA', 'VAN'], regular: { name: skater.name, position: skater.position, club: 'VAN', gp: 20, p: 10 }, playoffs: null });
-  expect(await strip(view)).toContain('TOTGP20G4A6PTS10');
+  expect(await strip(view)).toContain('TOTGP20G4A6P10');
 });
 
 it('shows the recorded playoff team and goalie numbers on the unsigned player profile', async () => {
   const { st, goalie } = summer();
   const view = playerView(st, goalie.id);
   expect(view).toMatchObject({ club: '', regular: { gp: 2 }, playoffs: { name: goalie.name, club: 'VAN', gp: 1, saves: 38 } });
-  expect(await strip(view)).toContain('PlayoffsVANGP1W1L0OT0SV%.950GAA2.00');
+  expect(await strip(view)).toContain('PlayoffsVANGP1W1L0OT0SV38SV%.950GAA2.00');
 });
 
 it('uses the finished regular season on unsigned skater and goalie cards alongside asking terms', () => {

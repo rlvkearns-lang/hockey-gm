@@ -24,7 +24,7 @@ it('keeps a recalled goalie’s career columns and totals after clearance and re
   };
   const called = playerView(st, reserve.id);
   expect(called.assignment).toBe('Emergency recall');
-  expect(called.career.columns).toEqual(['Season', 'Team', 'GP', 'W', 'L', 'OTL', 'SV%', 'GAA', 'SO']);
+  expect(called.career.columns).toEqual(['Season', 'Team', 'GP', 'W', 'L', 'OT', 'SV%', 'GAA', 'SO']);
   const cells = ['3', '1', '1', '0', '.896', '2.52', '0'];
   expect(called.career.regular).toMatchObject([{ team: club.id, cells }, { kind: 'total', cells }]);
 

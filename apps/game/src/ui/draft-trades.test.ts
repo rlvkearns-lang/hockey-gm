@@ -119,6 +119,13 @@ describe('the lottery', () => {
     expect(go).toEqual(['#/draft/interviews']);
     const combine = await page(draftPage, app, ['interviews']);
     expect(combine.querySelector('h1')!.textContent).toBe('Combine');
+    // The order is there to look at while he interviews: every pick as it stands after the lottery, his own marked.
+    combine.querySelector<HTMLButtonElement>('button[data-tab="order"]')!.click();
+    const picks = combine.querySelectorAll('.order-panel li');
+    expect(picks.length).toBeGreaterThanOrEqual(200);
+    expect(picks[0]!.querySelector('.pk-n')!.textContent).toBe('1');
+    expect(combine.querySelectorAll('.order-panel li.mine').length).toBeGreaterThan(0);
+    expect(combine.querySelector<HTMLElement>('[data-part="order"]')!.classList.contains('on')).toBe(true);
     combine.querySelector<HTMLAnchorElement>('.pre-draft-link')!.click();
     await flush();
     expect(go.at(-1)).toBe('#/draft');

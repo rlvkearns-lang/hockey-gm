@@ -70,7 +70,7 @@ describe('FGT', () => {
     await rosterPage(fakeApp(v), root, [], 'roster');
     const h = heads(root.querySelector('table')!);
     expect(h[h.indexOf('PIM') + 1]).toBe('FGT');
-    expect(root.querySelector('thead th[data-key="fgt"] button')).not.toBeNull();
+    expect(root.querySelector('thead th[data-key="fights"] button')).not.toBeNull();
   });
   it('the player page\'s season line and game log carry it', async () => {
     const top = skaterTotals(st, { club: 'TOR', playoffs: false }).sort((a, b) => b.pim - a.pim)[0]!;
@@ -81,8 +81,8 @@ describe('FGT', () => {
     await playerPage(fakeApp(v), root, [top.id]);
     const tables = [...root.querySelectorAll('table')];
     // The seasons table is the career table (the real lines have no fights): it keeps the NHL's own columns.
-    const season = tables.find((t) => heads(t).includes('P'))!;
-    expect(heads(season)).toEqual(['Season', 'Team', 'GP', 'G', 'A', 'P', '+/-', 'PIM', 'S', 'TOI/GP']);
+    const season = tables.find((t) => heads(t)[0] === 'Season')!;
+    expect(heads(season)).toEqual(['Season', 'Team', 'GP', 'G', 'A', 'P', '+/−', 'S', 'TOI/GP', 'PIM']);
     const logT = tables.find((t) => heads(t).includes('Date'))!;
     const lh = heads(logT);
     expect(lh[lh.indexOf('PIM') + 1]).toBe('FGT');

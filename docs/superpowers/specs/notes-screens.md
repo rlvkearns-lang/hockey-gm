@@ -267,3 +267,18 @@ Comment on the side menu's "Draft" link: "while the draft is live, add a timer a
 - A man with a clause is asked before the deal goes to the other team. He answers in his own words, and his answer stands for the season.
 - Find runs along the bottom while men and picks are added; the offers open over it, one team at a time, or all in a list.
 - Still to come: three-team trades, conditions on picks, how far another GM trusts you.
+
+## Stats, history, settings and corners (2026-12-31)
+
+- Owner: "make sure most stat lines are the same and consistent. also make a way to see in depth stats, like really in depth, primary assists, corsi, etc". Every page takes its columns, order, names and format from `stat-keys.ts`. In-depth sets are on Stats, on the player page and in the box score. A save from before counts from its next game.
+- "goalies also need to have a different stat sheet rn it says G A and PTS". Goalies never carry goals and assists as their line, on any page.
+- "and should have a history screen, so i can see past drafts etc". History replaces Records in the menu: seasons, drafts, trades, champions, awards, records. A save from before shows old drafts from the men still known, and says so.
+- "should be able to see draft order in the combine". A tab beside the class; each pick opens its trade sheet.
+- "switching teams should keep the same thing selected, like if im looking through the goalies it should stay on the goalies screen when flipping teams". Kept on roster, trades and prospects.
+- "should also be able to see injury status on player card." The finding and when he is due back, on the player page and the hover card.
+- "make sure that the buttons are more apple style, like squircles or at least every button and corner are consistent with each other". Three corner sizes only (`--r-small`, `--r-control`, `--r-card`), squircle where the browser can.
+
+### Test league (2026-12-31)
+- The shared test league now starts from seed 14: with seed 7 our team won the lottery, and the draft tests need another team to pick first.
+- Tests that pinned the old stat columns follow the one stat order ("make sure most stat lines are the same and consistent").
+- The lines a pop-up quotes are kept out of the save: a Week in the game and a Week in the league engine give the same save again.

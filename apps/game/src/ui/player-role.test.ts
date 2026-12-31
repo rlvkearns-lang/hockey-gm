@@ -62,7 +62,7 @@ it('sends a promise only on request, then follows the same progress and private 
   expect(go).not.toHaveBeenCalled();
   const thread = call<TalkThreadView>({ type: 'get', view: { kind: 'talkThread', who } });
   expect(thread.name).toBe(name);
-  expect(thread.job).toBe('Player');
+  expect(thread.job).toBe('C · Scratched');
   expect(thread.lines.map(l => l.mine)).toEqual([true, false]);
   expect(thread.lines[0]!.text).toBe(words);
   expect(thread.lines.every(l => l.kind === 'role' && l.ai === null && !l.choices.length)).toBe(true);

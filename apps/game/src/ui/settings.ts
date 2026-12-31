@@ -7,9 +7,11 @@ import { ruleRows } from './rules';
 
 type Theme = 'dark' | 'light' | 'system';
 type Density = 'regular' | 'compact';
-type Preferences = { theme: Theme; density: Density; photos: boolean };
+/** The big alerts over the page: all of them, only those about his own team, or none. */
+export type AlertLevel = 'all' | 'mine' | 'off';
+type Preferences = { theme: Theme; density: Density; photos: boolean; alerts: AlertLevel };
 const key = 'hockey-gm.appearance';
-const defaults: Preferences = { theme: 'dark', density: 'regular', photos: true };
+const defaults: Preferences = { theme: 'dark', density: 'regular', photos: true, alerts: 'all' };
 
 function read(): Preferences {
   try {
@@ -18,6 +20,7 @@ function read(): Preferences {
       theme: value.theme === 'light' || value.theme === 'system' ? value.theme : 'dark',
       density: value.density === 'compact' ? 'compact' : 'regular',
       photos: value.photos !== false,
+      alerts: value.alerts === 'mine' || value.alerts === 'off' ? value.alerts : 'all',
     };
   } catch { return { ...defaults }; }
 }
@@ -25,6 +28,7 @@ function read(): Preferences {
 let prefs = read();
 let media: MediaQueryList | undefined;
 export const showPhotos = (): boolean => prefs.photos;
+export const alertLevel = (): AlertLevel => prefs.alerts;
 
 function apply(): void {
   const root = document.documentElement;
@@ -78,6 +82,8 @@ export const settingsPage: Page = (app, root) => {
       density => { prefs.density = density; save(); }),
     options('portraits', 'Player portraits', [['photos', 'Headshots'], ['logos', 'Team logos']], prefs.photos ? 'photos' : 'logos',
       value => { prefs.photos = value === 'photos'; save(); }),
+    options<AlertLevel>('alerts', 'Pop-up alerts', [['all', 'Whole league'], ['mine', 'My team'], ['off', 'Off']], prefs.alerts,
+      alerts => { prefs.alerts = alerts; save(); }),
     options('pace', 'Draft pace', PACES.map(p => [p.pace, p.label]), pace(), setPace),
     note));
 };

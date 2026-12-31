@@ -70,7 +70,7 @@ describe('the Draft board', () => {
     expect(rows(root)[0]!.querySelector('td:nth-child(7)')!.textContent).toBe('—');
     expect(rows(root)[0]!.querySelector('td:nth-child(10)')!.textContent).toBe('—');
   });
-  it('a goalie shows save percentage where skaters show P, and the P column sorts goalies by it', async () => {
+  it('a goalie shows his save percentage in a column of its own, and that column sorts goalies by it', async () => {
     const { app, handler } = rig();
     const st = handler.state()!;
     const ids = draftIds(app);
@@ -79,13 +79,15 @@ describe('the Draft board', () => {
     line(gs[0]!.id, [2026, 'OHL', 20, 905, 0]); line(gs[1]!.id, [2026, 'OHL', 20, 931, 0]); line(gs[2]!.id, [2026, 'OHL', 20, 912, 0]); line(sk.id, [2026, 'OHL', 20, 5, 7]);
     const root = await page(draftPage, app);
     (root.querySelector('button[data-view="stats"]') as HTMLButtonElement).click();
-    const cell = (id: string) => rows(root).find((r) => r.querySelector(`a[href="#/prospect/${id}"]`) !== null)!.querySelector('td:nth-child(10)')!.textContent;
+    const cell = (id: string, n = 15) => rows(root).find((r) => r.querySelector(`a[href="#/prospect/${id}"]`) !== null)!.querySelector(`td:nth-child(${n})`)!.textContent;
     expect(cell(gs[0]!.id)).toBe('.905');
     expect(cell(gs[1]!.id)).toBe('.931');
-    expect(cell(sk.id)).toBe('12');
+    expect(cell(sk.id, 10)).toBe('12');
+    expect(cell(sk.id)).toBe('—');
+    expect(cell(gs[0]!.id, 10)).toBe('—');
     pick(select(root, 'Position'), 'G');
-    (root.querySelector('th[data-key="p"] button') as HTMLButtonElement).click();
-    const got = rows(root).slice(0, 3).map((r) => r.querySelector('td:nth-child(10)')!.textContent);
+    (root.querySelector('th[data-key="sv"] button') as HTMLButtonElement).click();
+    const got = rows(root).slice(0, 3).map((r) => r.lastElementChild!.textContent);
     expect(got).toEqual(['.931', '.912', '.905']);
     pick(select(root, 'Position'), 'All');
     (root.querySelector('th[data-key="rank"] button') as HTMLButtonElement).click();

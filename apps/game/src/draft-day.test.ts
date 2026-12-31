@@ -41,7 +41,7 @@ const keysDeep = (x: unknown, out = new Set<string>()): Set<string> => {
 let closed: string;
 beforeAll(() => {
   const r = rig();
-  r.call({ type: 'new', club: 'VAN', seed: 7 });
+  r.call({ type: 'new', club: 'VAN', seed: 14 });
   expect(r.call<{ summary: Summary }>({ type: 'sim', stop: 'end' }).summary.phase).toBe('offseason');
   closed = save(r);
 }, 120000);

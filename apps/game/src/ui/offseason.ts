@@ -29,12 +29,13 @@ function movers(list: Mover[], dir: 'up' | 'down'): HTMLElement {
 const numbersOf = (r: Retired) => r.career ?? r.last;
 
 function retiredTable(list: Retired[], label?: string, cls = 'os-retired'): HTMLElement {
-  const titled = list.some((r) => r.career !== undefined);
-  const stat = (key: string, text: string, title: string, f: (l: NonNullable<Retired['last']>) => number | undefined, extra?: string): Column<Retired> => ({
-    key, label: text, title: titled ? `Career ${title.toLowerCase()}` : title, value: (r) => { const n = numbersOf(r); return n === undefined ? 0 : f(n) ?? 0; }, last: (r) => numbersOf(r) === undefined || f(numbersOf(r)!) === undefined,
-    render: (r) => { const n = numbersOf(r); return n === undefined || f(n) === undefined ? '' : f(n)!; }, ...(extra === undefined ? {} : { class: extra }),
-  });
+  // A goalie's line is his games and his wins, not goals and assists.
   const goalie = (r: Retired) => r.position === 'G';
+  const titled = list.some((r) => r.career !== undefined);
+  const stat = (key: string, text: string, title: string, f: (l: NonNullable<Retired['last']>) => number | undefined, extra?: string): Column<Retired> => { const own = (r: Retired) => { const n = numbersOf(r); return n === undefined || (goalie(r) && key !== 'gp') ? undefined : f(n); }; return {
+    key, label: text, title: titled ? `Career ${title.toLowerCase()}` : title, value: (r) => own(r) ?? 0, last: (r) => own(r) === undefined,
+    render: (r) => own(r) ?? '', ...(extra === undefined ? {} : { class: extra }),
+  }; };
   const cols: Column<Retired>[] = [
     { key: 'name', label: 'Player', value: (r) => r.name, align: 'left', render: (r) => playerLink(r.id, r.name) },
     { key: 'team', label: 'Team', value: (r) => r.club, align: 'left', render: (r) => clubLink(r.club) },

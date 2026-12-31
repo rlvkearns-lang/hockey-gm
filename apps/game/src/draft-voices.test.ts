@@ -255,7 +255,8 @@ describe('the lines while another team is on the clock', () => {
     for (let i = 0; i < max; i++) {
       const d = sim(r, 'next').board.day!;
       if (d.waiting.length > 0) return d;
-      if (d.onClock?.mine) return d;
+      // His own first pick may come before the dealt one (it moves with the season the league played): made, and on.
+      if (d.onClock?.mine) { if (d.at >= 7) return d; r.call<DraftReply>({ type: 'draftStaffPick' }); }
     }
     return r.call<{ day: DraftReply['board']['day'] }>({ type: 'get', view: { kind: 'draftBoard' } }).day!;
   }
@@ -264,7 +265,7 @@ describe('the lines while another team is on the clock', () => {
     let seen = 0;
     for (let i = 0; i < 12; i++) {
       const d = sim(r, 'next').board.day!;
-      if (d.onClock?.mine) break;
+      if (d.onClock?.mine) { if (d.at >= 7) break; r.call<DraftReply>({ type: 'draftStaffPick' }); continue; }
       const st = r.handler.state()!;
       const lines = st.talk!.messages.filter((m) => m.kind === 'near' || m.kind === 'gone');
       expect(d.waiting.length).toBeLessThanOrEqual(3);

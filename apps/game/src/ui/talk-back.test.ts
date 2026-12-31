@@ -96,7 +96,9 @@ describe('the thread\'s way back', () => {
     follow(`#/talk/${encodeURIComponent(who)}`);
     await until(() => shown() === 'talk' && heading() !== 'Inbox');
     const thread = heading();
-    $<HTMLAnchorElement>('a.tl-man')!.click();
+    // The man he asked about: the thread may hold others from earlier letters.
+    const man = `#/prospect/${encodeURIComponent(prospect)}`;
+    [...document.querySelectorAll<HTMLAnchorElement>('a.tl-man')].find((a) => a.getAttribute('href') === man)!.click();
     await until(() => shown() === 'prospect' && $('.prospect-grid'));
     expect(backLink().textContent).toBe('‹ Inbox');
     expect(backLink().getAttribute('href')).toBe(`#/talk/${encodeURIComponent(who)}`);

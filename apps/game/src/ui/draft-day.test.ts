@@ -29,7 +29,7 @@ function rig() {
 }
 beforeAll(() => {
   const r = rig();
-  r.call({ type: 'new', club: 'VAN', seed: 7 });
+  r.call({ type: 'new', club: 'VAN', seed: 14 });
   r.call({ type: 'sim', stop: 'end' });
   closed = r.call<string>({ type: 'get', view: { kind: 'save' } });
 }, 120000);

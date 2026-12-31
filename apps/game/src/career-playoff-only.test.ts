@@ -36,8 +36,8 @@ for (const closed of [false, true]) {
     expect(rows.regular).toEqual([]);
     expect(rows.playoffs).toMatchObject([
       { kind: 'sim', label: '2027-28', team: 'TOR' },
-      { kind, label, team: 'VAN', cells: ['2', '1', '2', '3', '+1', '2', '5', '15:00'] },
-      { kind: 'total', cells: ['5', '2', '2', '4', '+1', '2', '9', '15:00'] },
+      { kind, label, team: 'VAN', cells: ['2', '1', '2', '3', '+1', '5', '15:00', '2'] },
+      { kind: 'total', cells: ['5', '2', '2', '4', '+1', '9', '15:00', '2'] },
     ]);
   });
 

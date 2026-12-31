@@ -402,13 +402,15 @@ describe('the owner\'s pages', () => {
     await newGame();
     $<HTMLButtonElement>('.sim button[data-stop="week"]')!.click();
     await until(() => !$('.topbar')!.classList.contains('busy') && /Played/.test($('.status')!.textContent ?? ''));
+    // What the week brought up is read first.
+    while (!$('.loud')!.hidden) $<HTMLButtonElement>('.loud [data-act="later"]')!.click();
     for (const [hash, sel] of [['#/roster', '.page-roster table'], ['#/lines', '.lines .chip'], ['#/tactics', '.tactic input'], ['#/stats', '.stats-out table'], ['#/stats/goalies', '.stats-out table'], ['#/playoffs', '.series'], ['#/club/TOR', '.page-club table']] as const) {
       location.hash = hash;
       await until(() => $(sel));
       expect(document.body.textContent).not.toContain('Something went wrong');
       expect(document.activeElement?.tagName).toBe('H1');
     }
-    const link = $<HTMLAnchorElement>('.page-club a.plink')!;
+    const link = $<HTMLAnchorElement>('.page-club .roster-tables a.plink')!;
     location.hash = link.getAttribute('href')!;
     await until(() => $('.ratings'));
     expect($('.ratings')!.textContent).toContain('Shooting');
@@ -857,7 +859,8 @@ describe('the off-season', () => {
     expect($('.sim button[data-start]')).toBeNull();
     expect((await client().get({ kind: 'summary' })).season).toBe('2027-28');
     // The real numbers are labelled by their own season, not "last season"; a man who played the season just closed has its sim line, then the Career row.
-    const withReal = (await client().get({ kind: 'roster' })).rows.find((r) => r.position !== 'G' && r.gp === 0)!;
+    const played = new Set(FILE.clubs.flatMap((c) => c.players).filter((p) => p.realSeasons?.some((s) => s.season === '2025-26' && s.gp > 0)).map((p) => p.id));
+    const withReal = (await client().get({ kind: 'roster' })).rows.find((r) => r.position !== 'G' && r.gp === 0 && played.has(r.id))!;
     location.hash = `#/player/${withReal.id}`;
     await until(() => $('.ratings') && $('.pl-id h1')?.textContent === withReal.name);
     expect($('.page-player')!.textContent).toContain('2025-26');

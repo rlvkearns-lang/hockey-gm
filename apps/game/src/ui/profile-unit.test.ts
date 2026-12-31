@@ -58,12 +58,14 @@ it('shows blocked shots immediately after hits for the phase shown on Overview',
   const strip = async () => {
     const root = document.createElement('div');
     await playerPage(app, root, [id]);
-    return [...root.querySelectorAll('.skater-strip > div')].slice(-2).map(d =>
+    const cells = [...root.querySelectorAll('.skater-strip > div')].map(d =>
       [d.querySelector('span')?.textContent, d.querySelector('b')?.textContent]);
+    const at = cells.findIndex(([name]) => name === 'HIT');
+    return cells.slice(at, at + 2);
   };
-  expect(await strip()).toEqual([['Hits', '3'], ['Blocks', '0']]);
+  expect(await strip()).toEqual([['HIT', '3'], ['BLK', '0']]);
   st.stats.playoffs.skaters[id] = { ...line, hits: 1, blk: 4 };
-  expect(await strip()).toEqual([['Hits', '1'], ['Blocks', '4']]);
+  expect(await strip()).toEqual([['HIT', '1'], ['BLK', '4']]);
 });
 
 it('extends the overview bar only where the player view supplies a potential', async () => {

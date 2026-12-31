@@ -69,7 +69,10 @@ describe('the social ticker', () => {
   it('shows one post at a time with the handle first, and steps with the dots', async () => {
     await start();
     await newGame();
-    await playWeek();
+    // A full week: an offer can stop the first press after a day or two.
+    const date = async () => (await client().get({ kind: 'summary' })).date;
+    const end = new Date(Date.parse(await date()) + 7 * 864e5).toISOString().slice(0, 10);
+    do await playWeek(); while (await date() < end);
     await until(() => posts().length === 1);
     const v = await client().get({ kind: 'tickers' });
     expect(v.posts.length).toBeGreaterThan(2);

@@ -350,3 +350,9 @@ What that means for the build **[my call]**:
 - The talk at his pick is about the few men the room is really choosing between at that spot. Scouts give their view of them, from what each has seen; they can disagree, and some say nothing.
 - While picks go before his, what scouts say follows the board: men near our pick coming off it are noticed by whoever cared about them, the way that person would. Nothing is built as a "disappointment" line or bank; the AI gets the facts (who went, who is left near our pick, what this scout thought of each) and writes what a person says. The plain built-in words stay plain.
 - A man far down the list is not mentioned until the draft gets near him. The early lines from Task 15 come out.
+
+## Settings, comps and trade value (2026-12-31)
+
+- Owner: "and settings should be more in depth, should be able to change a few things. injury occurance, carrer ending injury occurance, draft class quality etc". `rules.ts`: injuries, career-ending injuries, draft classes, growth, aging, trades between other teams, the cap. Changeable in a running league; a draft class changes from the next one made, the cap from the next summer. **[my call]** Normal has one to three careers ended a season.
+- "also player comps should be a little less niche". A comparison weighs how well known the man is (points, awards of a career, years) against how well he fits. Unknown past players fell from about one in four to one in fourteen.
+- "also wondering about trade value, like what effects it, ive got a player here thats on a great deal, and is practially a g/pg, and a not as high trade value". This season's scoring now counts in what teams pay (`trade-form.ts`), and the Contract tab shows what makes up his value.

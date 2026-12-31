@@ -59,9 +59,9 @@ describe('a retired man\'s back link', () => {
     expect(addresses).toEqual(['#/player/8470000', '#/player/8470000']);
   });
   it('returns to the page he was opened from', async () => {
-    const a = await open({ hash: '#/records/awards', label: 'Records' });
-    expect(a.textContent).toBe('\u2039 Records');
-    expect(a.getAttribute('href')).toBe('#/records/awards');
+    const a = await open({ hash: '#/history/awards', label: 'History' });
+    expect(a.textContent).toBe('\u2039 History');
+    expect(a.getAttribute('href')).toBe('#/history/awards');
   });
   it('reads Home with nothing remembered', async () => {
     const a = await open(null);

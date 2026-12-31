@@ -30,7 +30,7 @@ const who = (st: LeagueState, id: string, last?: Message): { name: string; job: 
 };
 
 /** A man of the team as the talk heads him: his position and where he plays tonight ("RW · Line 3 · PP 2"), or why he does not. Somebody who has left is just a player. */
-function jobOf(st: LeagueState, id: string): string {
+export function jobOf(st: LeagueState, id: string): string {
   const p = st.clubs.find((c) => c.id === st.userClub)?.players.find((x) => x.id === id);
   if (p === undefined) return 'Player';
   const at: string[] = [p.position];
@@ -44,7 +44,7 @@ function jobOf(st: LeagueState, id: string): string {
 }
 
 /** What the page shows of a line's words: the AI's when kept. */
-const shown = (m: Message): string => privateThread(m.who) && !m.voice ? m.text : m.ai ?? m.text;
+export const shown = (m: Message): string => privateThread(m.who) && !m.voice ? m.text : m.ai ?? m.text;
 
 /** A line's date: "Dec 14" (with the year when it is not this year's), "Off-season" for a summer line, "Draft 2027" at the draft. */
 function dateOf(st: LeagueState, m: Message): string {

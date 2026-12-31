@@ -1,6 +1,7 @@
 import { inkOn } from './format';
 import { initAppearance, settingsPage } from './ui/settings';
 import { notifications } from './ui/notifications';
+import { loudBox, wanted } from './ui/loud';
 /**
  * The page: starts the league engine (a worker, or the in-thread fallback), restores the autosave, draws the top bar
  * and routes the hash to a page. `boot` builds everything inside one call, so the tests can boot a page per test.
@@ -113,6 +114,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
   };
   const noticeEl = h('div', { class: 'notice', hidden: true });
   const notices = notifications();
+  const loud = loudBox();
   const engineEl = h('div', { class: 'notice engine', role: 'status', hidden: true });
   resetStorageCheck();
   let restoring = false;
@@ -156,6 +158,8 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     setSummary(s: Summary | null) {
       const prior = app.summary;
       app.summary = s;
+      if (s?.loud !== undefined && !stopped) loud.show(wanted(s.loud, s.userClub));
+      else if (s === null || prior?.userClub !== s.userClub || prior.seed !== s.seed || prior.date !== s.date) loud.close();
       if (!s || !prior || s.userClub !== prior.userClub || s.seed !== prior.seed ||
           s.season !== prior.season || s.date !== prior.date || ['saves', 'new'].includes(parse().route)) notices.clear();
       else notices.sync(s.unread, s.trade?.offers ?? 0);
@@ -225,7 +229,12 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     try {
       const r = await app.client.sim(stop, (done, total) => bar.progress(done, total));
       app.setSummary(r.summary);
-      if (r.alerts && !stopped) notices.show(r.alerts, r.summary.trade?.offers ?? 0);
+      if (r.alerts && !stopped) {
+        // What the big alert tells him is not told again in the strip.
+        const told = new Set(wanted(r.summary.loud ?? [], r.summary.userClub).flatMap((a) => (a.kind === 'hurt' || a.kind === 'over') && a.face !== undefined ? [a.face.id] : []));
+        const injuries = r.alerts.injuries?.filter((i) => !told.has(i.id));
+        notices.show({ ...r.alerts, ...(injuries === undefined ? {} : { injuries }) }, r.summary.trade?.offers ?? 0);
+      }
       app.status(r.played === 0 ? (r.summary.phase === 'done' ? 'Season over' : '') : `Played ${r.played} game${r.played === 1 ? '' : 's'}.`);
       void autosave(r.summary);
       // Play next game: he has just played it, so show its box score. The other buttons stay where they are.
@@ -352,7 +361,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     // A Talk thread's way back: the step behind it on the trail (a thread opened from a page names that page), else the list.
     app.back = r === 'talk' && args.length > 0 ? backOf(where, stepping !== null && stepping.where === where) : null;
     const n = ++drawing;
-    const root = h('div', { class: `page page-${r}` });
+    const root = h('div', { class: `page page-${r === 'records' ? 'history' : r}` });
     statusHome.append(statusEl);
     drawingRoot = root;
     pendingAddress = null;
@@ -418,12 +427,13 @@ export async function boot(opts: BootOptions): Promise<() => void> {
         h1.setAttribute('tabindex', '-1');
         // The new header is usable while the worker loads the page. Keep
         // focus in Advance or Tickers if the user got there in the meantime.
-        if (!bar.el.querySelector('.advance:is([open], :focus-within)')) {
+        if (loud.el.hidden && !bar.el.querySelector('.advance:is([open], :focus-within)')) {
           try { h1.focus({ preventScroll: true }); } catch { /* ignore */ }
         }
       }
     }
     drawn = where;
+    loud.moved('#/' + where);
     shownRoot = root;
     // The address the page asked for while it drew, now that its step is on the trail.
     const asked = pendingAddress as { owner: HTMLElement; hash: string } | null; // set by the page while it drew
@@ -472,7 +482,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
   async function start(): Promise<void> {
     (opts.root ?? document.body).append(
       h('a', { class: 'skip', href: '#main', onclick: (e: Event) => { e.preventDefault(); main.focus(); } }, 'Skip to content'),
-      bar.rail, bar.el, notices.el, engineEl, noticeEl, statusHome, main, bar.bbar);
+      bar.rail, bar.el, notices.el, engineEl, noticeEl, statusHome, main, bar.bbar, loud.el);
     bar.update(null, '');
     main.append(h('p', { class: 'muted loading' }, 'Loading the league…'));
     try {
@@ -502,5 +512,5 @@ export async function boot(opts: BootOptions): Promise<() => void> {
   const stopAppearance = initAppearance();
   const stopClock = startDraftClock(app);
   await start();
-  return () => { stopped = true; notices.clear(); stopAppearance(); stopGesture(); stopClock(); cards.stop(); bar.stop(); window.removeEventListener('hashchange', onHash); document.removeEventListener('click', onClick); useClient(null); };
+  return () => { stopped = true; notices.clear(); loud.close(); stopAppearance(); stopGesture(); stopClock(); cards.stop(); bar.stop(); window.removeEventListener('hashchange', onHash); document.removeEventListener('click', onClick); useClient(null); };
 }

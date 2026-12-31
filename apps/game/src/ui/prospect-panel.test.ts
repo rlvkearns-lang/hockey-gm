@@ -118,7 +118,7 @@ describe('the scouting table after four months', () => {
     const { app } = open(midSeason);
     const root = await page(draftPage, app);
     await click(root.querySelector('button[data-view="stats"]')!);
-    expect(heads(root)).toEqual(['Rk', 'Player', 'Pos', 'Type', 'Lg', 'Level', 'GP', 'G', 'A', 'P', 'S', '+/−', 'PIM', 'P/GP']);
+    expect(heads(root)).toEqual(['Rk', 'Player', 'Pos', 'Type', 'Lg', 'Level', 'GP', 'G', 'A', 'P', 'S', '+/−', 'PIM', 'P/GP', 'SV%']);
     const sk = rows(root).find((r) => r.querySelector('td:nth-child(3)')!.textContent !== 'G' && r.querySelector('td:nth-child(7)')!.textContent !== '—')!;
     expect(sk.querySelector('td:nth-child(6) .tg')!.textContent).toMatch(/^[ABCD]/);
     expect(sk.querySelector('td:nth-child(14)')!.textContent).toMatch(/^\d\.\d\d$/);

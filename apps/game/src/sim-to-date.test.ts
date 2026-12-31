@@ -53,8 +53,13 @@ describe('Calendar: the month follows the date', () => {
     await client().sim({ date: '2026-10-29' });
     await calendar('#/schedule/2026-10');
     expect($('.month-name')!.textContent).toMatch(/^October/);
-    const week = $$<HTMLButtonElement>('.topbar button').find((b) => b.textContent === 'Week')!;
-    week.click();
+    const week = () => $$<HTMLButtonElement>('.topbar button').find((b) => b.textContent === 'Week')!;
+    // An offer can stop a Week inside October, where nothing moves: it is pressed until the date is in November.
+    for (let i = 0; i < 5 && (await client().get({ kind: 'summary' })).date < '2026-11'; i++) {
+      expect($('.month-name')!.textContent).toMatch(/^October/);
+      week().click();
+      await idle();
+    }
     await until(() => /^November/.test($('.month-name')?.textContent ?? ''));
     expect(location.hash).toBe('#/schedule');
     // Inside the month nothing moves: a Day in early November leaves the page where it is.

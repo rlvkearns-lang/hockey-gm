@@ -171,14 +171,22 @@ describe('the band', () => {
 
 /** The closed season with the lottery turned over, a pick of the GM's team at the eighth place, and the picks played until a scout has something to say while another team is on the clock. */
 function waiting() {
-  const j = JSON.parse(closed) as { draft: { picks: { club: string }[] } };
-  j.draft.picks[7]!.club = 'VAN';
+  const j = JSON.parse(closed) as { draft: { year: number; picks: { round: number; club: string; from?: string }[] }; trade: { picks: { year: number; round: number; original: string; owner: string }[] } };
+  // Dealt to him, in the draft and in the teams' books.
+  const p = j.draft.picks[7]!, original = p.from ?? p.club;
+  if (p.club !== 'VAN') {
+    if (original === 'VAN') delete p.from; else p.from = original;
+    p.club = 'VAN';
+    j.trade.picks.find((b) => b.year === j.draft.year && b.round === p.round && b.original === original)!.owner = 'VAN';
+  }
   const rg = open(JSON.stringify(j));
   rg.call({ type: 'lotteryReveal', all: true });
   for (let i = 0; i < 12; i++) {
     rg.call({ type: 'draftSim', until: 'next' });
     const d = board(rg).day!;
-    if (d.waiting.length > 0 || d.onClock?.mine) break;
+    if (d.waiting.length > 0) break;
+    // His own first pick may come before the eighth: made, and on.
+    if (d.onClock?.mine) { if (d.at >= 7) break; rg.call({ type: 'draftStaffPick' }); }
   }
   return rg;
 }
