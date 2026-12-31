@@ -52,6 +52,8 @@ function find(want: (st: LeagueState, p: LeaguePlayer) => boolean, base: LeagueS
   }
   throw new Error('no man to test with');
 }
+/** The same team with $15 million over what is held for the others, so that a hit that fills the room is still under the most a man may be paid. */
+const snug = (st: LeagueState, id: string): LeagueState => asUser(st, st.userClub, gmStanding(st, 'F', id, true) + 15_000_000);
 const prefer = (st: LeagueState, p: LeaguePlayer): number => preferredYears(p, st);
 /** An offer of a given share of what he takes, at his preferred years, to the step below. */
 const share = (st: LeagueState, p: LeaguePlayer, s: number, clause?: GivenClause): Terms => ({ years: prefer(st, p), capHit: Math.floor((s * needOf(st, p, clause)) / step) * step });
@@ -124,7 +126,9 @@ describe('talking', () => {
     const signed = userOf(world).players.find((x) => x.expiring !== true)!;
     expect(() => talkResign(world, signed.id, 'wants')).toThrow('Not expiring');
     expect(() => talkResign(skipResign(world), p.id, 'wants')).toThrow();
-    expect(() => talkResign(draftOnly(), p.id, 'wants')).toThrow('Not in the re-signing window');
+    // Before the window too: a man in his last year can be talked to any time.
+    const early = draftOnly(), man = userOf(early).players.find((x) => x.expiring === true && moodOf(early, x.id) > -2)!;
+    expect(talkOf(talkResign(early, man.id, 'wants'), man.id)!.said).toEqual(['wants']);
   });
 
   it('asking what matters changes nothing but the record', () => {
@@ -221,6 +225,7 @@ describe('offers and thinking', () => {
     const club = userOf(A.st);
     const B = club.players.filter((x) => x.expiring === true && x.id !== A.p.id && x.contract?.expiry === 'UFA' && groupOf(x.position) === 'F')[0];
     expect(B).toBeDefined();
+    A.st = snug(A.st, B!.id);
     const thinking = offerResign(A.st, A.p.id, near(A.st, A.p));
     expect(talkOf(thinking, A.p.id)!.thinking).toBeDefined();
     const s0 = gmStanding(A.st, 'F', B!.id, true), s1 = gmStanding(thinking, 'F', B!.id, true);
@@ -342,6 +347,7 @@ describe('a restricted man thinking', () => {
     const club = userOf(A.st);
     const B = club.players.find((x) => x.expiring === true && x.id !== A.p.id && x.contract?.expiry === 'UFA' && groupOf(x.position) === 'F');
     expect(B).toBeDefined();
+    A.st = snug(A.st, B!.id);
     const thinking = offerResign(A.st, A.p.id, near(A.st, A.p));
     expect(talkOf(thinking, A.p.id)!.thinking).toBeDefined();
     const hA = talkOf(thinking, A.p.id)!.thinking!.terms.capHit;

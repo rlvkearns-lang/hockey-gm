@@ -2,13 +2,15 @@
  * Box score (#/game/<id>): the line score by period, the scoring summary by period, penalties, the shootout, team
  * totals, each club's skaters and goalies, and the three stars. An older game kept only in summary shows what is left.
  */
-import { dateLong, pct3, signed, toi } from '../format';
+import { dateLong } from '../format';
 import type { BoxGoalie, BoxSkater, BoxView } from '../protocol';
 import type { App } from './app';
 import { chip, clubHref, clubLink, clubName, h, playerLink, section } from './dom';
 import { logoMark } from './logos';
 import { suffix } from './games';
-import { sortableTable } from './table';
+import { BOX_GOALIE, BOX_SKATER, goalieStats, skaterStats } from '../stat-keys';
+import { statCol } from './stat-line';
+import { sortableTable, type Column } from './table';
 
 export async function boxScorePage(app: App, root: HTMLElement, args: string[]): Promise<void> {
   const id = decodeURIComponent(args[0] ?? '');
@@ -101,42 +103,35 @@ export async function boxScorePage(app: App, root: HTMLElement, args: string[]):
     { key: 'num', label: '#', value: (r) => r.number, render: (r) => (r.number > 0 ? String(r.number) : '') },
     { key: 'name', class: 'box-name', label: 'Skater', value: (r) => r.name, align: 'left', render: (r) => playerLink(r.id, r.name) },
     { key: 'pos', label: 'Pos', value: (r) => r.position, align: 'left' },
-    { key: 'g', label: 'G', title: 'Goals', value: (r) => r.g },
-    { key: 'a', label: 'A', title: 'Assists', value: (r) => r.a },
-    { key: 'p', class: 'strong', label: 'P', title: 'Points', value: (r) => r.p },
-    { key: 'pm', label: '+/−', title: 'Plus-minus', value: (r) => r.plusMinus, render: (r) => signed(r.plusMinus) },
-    { key: 'pim', label: 'PIM', title: 'Penalty minutes', value: (r) => r.pim },
-    { key: 's', label: 'S', title: 'Shots on goal', value: (r) => r.s },
-    { key: 'hits', label: 'HIT', title: 'Hits', value: (r) => r.hits },
-    { key: 'blk', label: 'BLK', title: 'Blocked shots', value: (r) => r.blocks },
-    { key: 'fo', label: 'FO', title: 'Faceoffs won-lost', value: (r) => r.fow + r.fol, render: (r) => (r.fow + r.fol > 0 ? `${r.fow}-${r.fol}` : '') },
-    { key: 'pp', label: 'PP', title: 'Power-play ice time', value: (r) => r.ppToi, render: (r) => toi(r.ppToi) },
-    { key: 'sh', label: 'SH', title: 'Short-handed ice time', value: (r) => r.shToi, render: (r) => toi(r.shToi) },
-    { key: 'toi', label: 'TOI', title: 'Ice time', value: (r) => r.toi, render: (r) => toi(r.toi) },
+    ...skaterStats('g', 'a', 'p', 'plusMinus', 'shots', 'hits', 'blocks', 'toi', 'ppToi', 'shToi', 'fo', 'pim').map((st) => statCol<BoxSkater>(st, (r) => (st.key === 'shots' ? r.s : st.key === 'fo' ? r.fow + r.fol : (r as unknown as Record<string, number>)[st.key] ?? 0),
+      st.key === 'fo' ? { render: (r) => (r.fow + r.fol > 0 ? `${r.fow}-${r.fol}` : '') } : {})),
   ], rows, { class: 'compact box-skaters', scroll: true });
   const goalieTable = (rows: BoxGoalie[]) => sortableTable<BoxGoalie>([
     { key: 'num', label: '#', value: (r) => r.number, render: (r) => (r.number > 0 ? String(r.number) : '') },
     { key: 'name', class: 'box-name', label: 'Goalie', value: (r) => r.name, align: 'left',
       render: (r) => [playerLink(r.id, r.name), r.relief ? h('small', { class: 'muted', style: 'padding-inline:var(--pad)' }, ' Relief') : null] },
     { key: 'dec', label: 'Dec', title: 'Decision', value: (r) => r.decision ?? '', align: 'left' },
-    { key: 'sa', label: 'SA', title: 'Shots against', value: (r) => r.shotsAgainst },
-    { key: 'ga', label: 'GA', title: 'Goals against', value: (r) => r.goalsAgainst },
-    { key: 'sv', label: 'SV', title: 'Saves', value: (r) => r.saves },
-    { key: 'svp', class: 'strong', label: 'SV%', title: 'Save percentage', value: (r) => r.savePct, render: (r) => r.shotsAgainst > 0 ? pct3(r.savePct) : '' },
-    { key: 'pim', label: 'PIM', title: 'Penalty minutes', value: (r) => r.pim },
-    { key: 'toi', label: 'TOI', title: 'Ice time', value: (r) => r.toi, render: (r) => toi(r.toi) },
+    ...goalieStats('sa', 'saves', 'ga', 'savePct', 'toi', 'pim').map((st) => statCol<BoxGoalie>(st, (r) => (st.key === 'sa' ? r.shotsAgainst : st.key === 'ga' ? r.goalsAgainst : st.key === 'savePct' && r.shotsAgainst === 0 ? null : (r as unknown as Record<string, number>)[st.key] ?? 0))),
   ], rows, { class: 'compact box-goalies', scroll: true });
-  const players = (['away', 'home'] as const).map((side) => h('section', { class: 'panel box-players' },
+  const lead = <R extends { id: string; name: string; number: number }>(label: string): Column<R>[] => [
+    { key: 'num', label: '#', value: (r) => r.number, render: (r) => (r.number > 0 ? String(r.number) : '') },
+    { key: 'name', class: 'box-name', label, value: (r) => r.name, align: 'left', render: (r) => playerLink(r.id, r.name) },
+  ];
+  const deepSkaters = (rows: BoxSkater[]) => sortableTable<BoxSkater>([...lead<BoxSkater>('Skater'), ...BOX_SKATER.map((st) => statCol<BoxSkater>(st, (r) => r.deep?.[st.key]))], rows, { class: 'compact box-skaters', scroll: true });
+  const deepGoalies = (rows: BoxGoalie[]) => sortableTable<BoxGoalie>([...lead<BoxGoalie>('Goalie'), ...BOX_GOALIE.map((st) => statCol<BoxGoalie>(st, (r) => r.deep?.[st.key]))], rows, { class: 'compact box-goalies', scroll: true });
+  let deep = false;
+  const draw = (): HTMLElement[] => (['away', 'home'] as const).map((side) => h('section', { class: 'panel box-players' },
     h('h2', null, clubLink(v[side], true, 'm')),
-    skaterTable(v.skaters[side]), goalieTable(v.goalies[side])));
+    ...(deep ? [deepSkaters(v.skaters[side]), deepGoalies(v.goalies[side])] : [skaterTable(v.skaters[side]), goalieTable(v.goalies[side])])));
   // Reveal a focused stat even when tabbing back behind the pinned names.
-  for (const panel of players) {
-    panel.addEventListener('focusin', ({ target }) => {
-      if (target instanceof HTMLElement && target.matches('button.sort:focus-visible, .plink:focus-visible')) {
-        target.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-      }
-    });
-  }
+  const players = h('div', { class: 'box-both' }, ...draw());
+  players.addEventListener('focusin', ({ target }) => {
+    if (target instanceof HTMLElement && target.matches('button.sort:focus-visible, .plink:focus-visible')) {
+      target.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    }
+  });
+  const hasDeep = v.skaters.home.some((r) => r.deep !== undefined);
+  const btns = [false, true].map((d) => h('button', { type: 'button', 'aria-pressed': String(d === deep), onclick: () => { deep = d; for (const b of btns) b.setAttribute('aria-pressed', String(b === btns[d ? 1 : 0])); players.replaceChildren(...draw()); } }, d ? 'In depth' : 'Standard'));
   root.append(h('div', { class: 'box-grid' },
-    h('div', { class: 'col' }, scoring, so), h('div', { class: 'col' }, team, pens)), ...players);
+    h('div', { class: 'col' }, scoring, so), h('div', { class: 'col' }, team, pens)), hasDeep ? h('div', { class: 'seg phase-switch box-kind', role: 'group', 'aria-label': 'Which stats' }, ...btns) : '', players);
 }

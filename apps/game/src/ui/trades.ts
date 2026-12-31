@@ -3,6 +3,7 @@
  * `#/trades/blocks`, `#/trades/find`, `#/trades/history`. `+ Add` opens a full page of one team's players (`#/trades/add/mine`, `#/trades/add/theirs`, `#/trades/add/block`),
  * ticked rows go in with one button. The deal is kept (in memory, for this game) while he looks at a tab, a player or the Add page.
  */
+import { medicalText } from './medical-list';
 import { keepCardTaps } from './profile-taps';
 import { positionsOf } from '../positions';
 import './trade-block.css';
@@ -18,6 +19,7 @@ import { logoMark } from './logos';
 import { bannerColour, clubHref, h, isPlainClick, markOn, playerLink, potStars, shortName, teamHeading } from './dom';
 import { askLines, playerTalkHref, wordsOf } from './talk';
 import { waitMark } from './voice-wait';
+import { goalieStat, shown as stat } from '../stat-keys';
 import { assetName, offerLines, isGone, stateMark, takeCarried, teamHead, tradeCard } from './trade-card';
 
 function playerPositions(row: AssetRow): readonly string[] {
@@ -40,10 +42,25 @@ const cols: { key: string; label: string; of: (r: AssetRow) => number | string }
   { key: 'pot', label: 'Pot', of: (r) => r.player?.potential?.stars ?? 0 },
   { key: 'cap', label: 'Cap hit', of: (r) => r.player?.salary ?? 0 },
   { key: 'until', label: 'Term', of: (r) => r.player?.years ?? 0 },
+  { key: 'gp', label: 'GP', of: (r) => r.player?.gp ?? 0 },
   { key: 'g', label: 'G', of: (r) => r.player?.g ?? 0 },
   { key: 'a', label: 'A', of: (r) => r.player?.a ?? 0 },
-  { key: 'p', label: 'PTS', of: (r) => r.player?.pts ?? 0 },
+  { key: 'p', label: 'P', of: (r) => r.player?.pts ?? 0 },
 ];
+const isGoalie = (r: AssetRow): boolean => r.player?.net !== undefined;
+/** A goalie's columns: the same facts, then his own season. */
+const netCols: typeof cols = [
+  ...cols.filter((c) => !['g', 'a', 'p'].includes(c.key)),
+  { key: 'w', label: 'W', of: (r) => r.player?.net?.w ?? 0 },
+  { key: 'savePct', label: 'SV%', of: (r) => r.player?.net?.svPct ?? -1 },
+  { key: 'gaa', label: 'GAA', of: (r) => r.player?.net?.gaa ?? 99 },
+];
+/** His season in the four places after the contract: games, then goals, assists and points, or a goalie's wins, save percentage and goals against. */
+function seasonCells(p: NonNullable<AssetRow['player']>): [label: string, value: string][] {
+  const n = p.net;
+  return n === undefined ? [['GP', String(p.gp)], ['G', String(p.g)], ['A', String(p.a)], ['P', String(p.pts)]]
+    : [['GP', String(p.gp)], ['W', String(n.w)], ['SV%', stat(goalieStat('savePct'), n.svPct)], ['GAA', stat(goalieStat('gaa'), n.gaa)]];
+}
 
 // Keep native keyboard selection and profile links independent of the rest of the card.
 function selectAsset(event: Event): void {
@@ -476,7 +493,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
         a.kind === 'pick' ? logoMark(a.original, 'm') : playerThumbnail(t?.id ?? user, p?.photo, 'tr-portrait'),
         h('div', { class: 'dl-main' }, h('b', null, name),
           h('span', { class: 'muted num' }, sub),
-          row?.medical ? h('strong', { class: 'loss' }, row.medical) : null),
+          row?.medical ? h('strong', { class: 'loss' }, medicalText(row.medical)) : null),
         p?.clause ? h('span', { class: 'badge tr-clause-badge' }, p.clause) : null,
         worth === undefined ? null : h('span', { class: `dl-worth num${worth < 0 ? ' loss' : ''}` }, h('b', null, overMark(over), String(worth)), h('small', null, 'Value')),
         h('button', { type: 'button', class: 'dl-sq quiet', 'data-act': 'remove', 'data-side': side, 'data-id': key, 'aria-label': `Remove ${text || sub}`, disabled: busy, onclick: () => { keepOpen.delete(key); edit(null); } }, '\u00d7')),
@@ -590,7 +607,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       v = fresh; team = next; wanted = undefined;
       for (const a of gets) labels.delete(keyOf(a));
       gets = []; loaded = null; origin = null; chk = null; ans = null; found = null;
-      if (addTo === 'theirs') { ticked.clear(); addQuery = ''; addView.chip = 'All'; addView.sort = { key: 'value', up: false }; }
+      if (addTo === 'theirs') { ticked.clear(); addQuery = stillFinds(addQuery, v.other); }
       keep();
       await recheck();
       if (n === pickSeq) paint();
@@ -703,6 +720,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
             // A man of his with a clause has to be asked first: the deal page does that.
             onclick: () => { if (o.ask) void loadOffer(o).then(paint); else void acceptOffer(o); } }, 'Accept'),
           h('button', { type: 'button', 'data-act': 'offer-open', 'data-offer': o.id, disabled: busy || dead, onclick: () => { void loadOffer(o).then(paint); } }, 'Work on it'),
+          o.said === null ? null : h('a', { class: 'btn', 'data-act': 'talk', href: `#/talk/${encodeURIComponent(`gm:${o.from}`)}`, 'aria-label': `Talk to ${o.gm}` }, 'Talk'),
           h('button', { type: 'button', 'data-act': 'decline', 'data-offer': o.id, disabled: busy, onclick: () => { void declineOffer(o); } }, 'Decline')));
     };
     const desk = h('section', { class: 'tr-offers' },
@@ -734,13 +752,13 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   }
 
   // Both lists use the same column widths. Small screens put labels next to the numbers.
-  function blockHead(mine: boolean, sortBy?: (key: string) => void): HTMLElement {
+  function blockHead(mine: boolean, sortBy?: (key: string) => void, own: typeof cols = cols): HTMLElement {
     const heading = (key: string, label: string) => {
       if (!sortBy) return h('span', null, label);
       return h('button', { type: 'button', 'data-metric': key, onclick: () => sortBy(key) }, label);
     };
     return h('div', { class: 'tr-market-head' },
-      ...cols.map(c => heading(c.key, c.label)), mine ? null : heading('wants', 'Asking price'), mine || !sortBy ? null : heading('team', 'Team'));
+      ...own.map(c => heading(c.key, own === netCols && c.key === 'name' ? 'Goalie' : c.label)), mine ? null : heading('wants', 'Asking price'), mine || !sortBy ? null : heading('team', 'Team'));
   }
 
   function blockPlayer(row: AssetRow, team: string, scale: ReturnType<typeof valueScale>): HTMLElement {
@@ -749,7 +767,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     if (name instanceof HTMLElement) name.classList.add('tr-name');
     return h('div', { class: 'tr-market-player' },
       playerThumbnail(team, row.player?.photo, 'tr-portrait'),
-      h('div', { class: 'tr-row-main' }, h('b', null, name), row.medical ? h('small', { class: 'loss' }, row.medical) : null, teamHead(team, 'tr-code')),
+      h('div', { class: 'tr-row-main' }, h('b', null, name), row.medical ? h('small', { class: 'loss' }, medicalText(row.medical)) : null, teamHead(team, 'tr-code')),
       assetValue(row, scale),
       p ? h('div', { class: 'tr-market-stats num' },
         h('span', null, playerPositions(row).join('/')),
@@ -760,8 +778,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
           h('span', null, p.salary ? money(p.salary) : '—'),
           h('span', null, p.years ? p.years + ' yr' : '—')),
         h('span', { class: 'tr-market-points' },
-          ...([['G', p.g], ['A', p.a], ['PTS', p.pts]] as const).map(([label, stat]) =>
-            h('span', null, p.pos === 'G' ? '—' : String(stat), h('small', null, ' ' + label))))) :
+          ...seasonCells(p).map(([label, value]) => h('span', null, value, h('small', null, ' ' + label))))) :
         h('span', { class: 'tr-market-sub' }, row.sub));
   }
 
@@ -796,9 +813,11 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
           'aria-label': `Take ${b.name} off the block`, disabled: busy,
           onclick: () => void run(() => app.client.tradeBlock(b.id, false), r => { if (r.refused !== undefined) app.status(r.refused); }, true) }, '×'));
     };
-    const list = h('ul', { class: 'tr-list' });
-    const head = blockHead(mine, !controls ? undefined : key => changeOrder(key, key === view.sort ? !view.ascending : ascendingByDefault(key)));
-    const scroll = h('div', { class: 'tr-scroll tr-market-table', tabindex: '0', role: 'region', 'aria-label': mine ? title : 'Other blocks' }, head, list);
+    // The goalies stand under the skaters with columns of their own.
+    const list = h('ul', { class: 'tr-list' }), nets = h('ul', { class: 'tr-list' });
+    const sortBy = !controls ? undefined : (key: string) => changeOrder(key, key === view.sort ? !view.ascending : ascendingByDefault(key));
+    const head = blockHead(mine, sortBy), netHead = blockHead(mine, sortBy, netCols);
+    const scroll = h('div', { class: 'tr-scroll tr-market-table', tabindex: '0', role: 'region', 'aria-label': mine ? title : 'Other blocks' }, head, list, netHead, nets);
     const empty = h('div', { role: 'status' });
     const filter = (): void => {
       const terms = normalize(view.query).trim().split(/\s+/);
@@ -806,23 +825,31 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
         const label = normalize([b.name, b.team, shortName(b.team), b.line, b.wants, ...playerPositions(b.row)].join(' '));
         return terms.every((term) => label.includes(term));
       });
-      const metric = cols.find(c => c.key === view.sort);
-      const key = (b: typeof matches[number]) => view.sort === 'team' ? shortName(b.team) : view.sort === 'wants' ? b.wants : metric?.of(b.row) ?? b.name;
-      matches.sort((a, b) => {
-        const x = key(a), y = key(b);
-        const diff = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y));
-        return (view.ascending ? diff : -diff) || a.name.localeCompare(b.name);
-      });
-      list.replaceChildren(...matches.map(render));
+      const skaters = matches.filter((b) => !isGoalie(b.row)), goalies = matches.filter((b) => isGoalie(b.row));
+      const order = (rows: typeof matches, own: typeof cols): void => {
+        const metric = own.find(c => c.key === view.sort);
+        const key = (b: typeof matches[number]) => view.sort === 'team' ? shortName(b.team) : view.sort === 'wants' ? b.wants : metric?.of(b.row) ?? 0;
+        rows.sort((a, b) => {
+          const x = key(a), y = key(b);
+          const diff = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y));
+          return (view.ascending ? diff : -diff) || a.name.localeCompare(b.name);
+        });
+      };
+      order(skaters, cols);
+      order(goalies, netCols);
+      list.replaceChildren(...skaters.map(render));
+      nets.replaceChildren(...goalies.map(render));
+      list.hidden = head.hidden = skaters.length === 0;
+      nets.hidden = netHead.hidden = goalies.length === 0;
       scroll.hidden = matches.length === 0;
       empty.textContent = matches.length ? '' : shown.length ? 'No matches' : 'No listings';
     };
     filter();
     if (!controls) { panel.append(scroll); return panel; }
-    const ascendingByDefault = (key: string) => ['team', 'name', 'wants', 'pos'].includes(key);
+    const ascendingByDefault = (key: string) => ['team', 'name', 'wants', 'pos', 'gaa'].includes(key);
     function updateSort() {
       const direction = view.ascending ? 'Ascending' : 'Descending';
-      for (const button of head.querySelectorAll('button')) {
+      for (const button of [...head.querySelectorAll('button'), ...netHead.querySelectorAll('button')]) {
         button.setAttribute('aria-pressed', String(button.dataset.metric === view.sort));
         button.dataset.way = button.dataset.metric === view.sort ? (view.ascending ? 'up' : 'down') : '';
         button.title = button.dataset.metric === view.sort ? direction : 'Sort by ' + button.textContent;
@@ -883,6 +910,13 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     finally { busy = false; paint(); }
   }
 
+  const searchText = (r: AssetRow): string => normalize([r.text, r.sub, r.player?.pos].join(' '));
+  /** What he typed, kept for the next team when it finds something there (a position, a round); a name from the last team is cleared. */
+  function stillFinds(typed: string, t: TradeTeam | null): string {
+    const terms = normalize(typed).trim().split(/\s+/);
+    return rowsOf(t).some((r) => terms.every((x) => searchText(r).includes(x))) ? typed : '';
+  }
+
   /** Whose men are on the page: his own team first, then the others, by the arrows or the list. */
   function findTeam(): HTMLElement {
     return teamPicker({ act: 'find-team', at: () => findOther?.id ?? user, ids: [user, ...v.teams.map((t) => t.id)], none: '', pick: (id) => {
@@ -890,8 +924,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
         findOther = id === null || id === user ? null : (await app.client.get({ kind: 'trades', with: id })).other;
         findTicked.clear();
         findKeep.clear();
-        findView.chip = 'All';
-        findQuery = '';
+        findQuery = stillFinds(findQuery, findOther ?? v.mine);
         found = null;
         findRule = null;
         foundAt = 0;
@@ -972,7 +1005,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       root.querySelector<HTMLInputElement>('.tr-addpage input[type=search], .tr-find input[type=search]')?.focus();
     } }, 'Clear filters');
     empty.after(reset);
-    const labels = new Map(rowsOf(t).map(r => [keyOf(r.asset), normalize([r.text, r.sub, r.player?.pos].join(' '))]));
+    const labels = new Map(rowsOf(t).map(r => [keyOf(r.asset), searchText(r)]));
     const filter = (): void => {
       const terms = normalize(search.value).trim().split(/\s+/);
       let total = 0;
@@ -1121,7 +1154,8 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     const { prospects, picks } = o;
     const positions = [...new Set(players.flatMap(playerPositions))].sort((a, b) => order.indexOf(a) - order.indexOf(b));
     const chips = ['All', ...positions, ...(prospects.length > 0 ? ['Prospects'] : []), ...(picks.length > 0 ? ['Picks'] : [])];
-    if (!chips.includes(view.chip)) view.chip = 'All';
+    // What he is looking at stays when the team changes; a team with none of it shows everything, and the next one goes back to it.
+    const chip = chips.includes(view.chip) ? view.chip : 'All';
     const scale = valueScale(o.t);
     const tick = (r: AssetRow): HTMLElement => {
       const key = keyOf(r.asset), taken = o.taken.has(key);
@@ -1141,26 +1175,32 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     const name = (r: AssetRow): HTMLElement => h('span', { class: 'tr-add-name' },
       r.player ? playerThumbnail(o.t.id, r.player.photo, 'tr-portrait') : null,
       h('span', { class: 'tr-add-title' }, assetName(r.asset, r.text, openTeam),
-        r.medical ? h('small', { class: 'loss' }, h('br'), r.medical) : null),
+        r.medical ? h('small', { class: 'loss' }, h('br'), medicalText(r.medical)) : null),
       o.onBlock.has(idOf(r)) ? h('span', { class: 'tr-dot block', role: 'img', 'aria-label': 'On the block', title: 'On the block' }) : null,
       r.player?.clause ? h('span', { class: 'badge tr-clause-badge' }, r.player.clause) : null,
       r.blocked === undefined ? null : h('span', { class: 'tr-lock', role: 'img', 'aria-label': r.blocked, title: r.blocked }, '\u{1F512}'));
     const rowClass = (r: AssetRow): string => `tr-add-row${r.blocked !== undefined ? ' locked' : ''}${o.taken.has(keyOf(r.asset)) ? ' taken' : ''}`;
     const by = cols.find((c) => c.key === view.sort.key) ?? cols[1]!;
-    const sorted = (rows: AssetRow[]): AssetRow[] => rows.slice().sort((a, b) => {
-      const x = by.of(a), y = by.of(b);
-      const d = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y));
-      return (view.sort.up ? d : -d) || b.value - a.value;
-    });
-    const shown = sorted(players.filter((r) => view.chip === 'All' || playerPositions(r).includes(view.chip)));
+    /** In the order he chose; a list without that column stands by trade value. */
+    const ranked = (rows: AssetRow[], own: typeof cols): AssetRow[] => {
+      const col = own.find((c) => c.key === view.sort.key), up = col !== undefined && view.sort.up;
+      return rows.slice().sort((a, b) => {
+        const x = (col ?? own[1]!).of(a), y = (col ?? own[1]!).of(b);
+        const d = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y));
+        return (up ? d : -d) || b.value - a.value;
+      });
+    };
+    const sorted = (rows: AssetRow[]): AssetRow[] => ranked(rows, cols);
+    const shown = players.filter((r) => chip === 'All' || playerPositions(r).includes(chip));
+    const skaters = sorted(shown.filter((r) => !isGoalie(r))), goalies = ranked(shown.filter(isGoalie), netCols);
     // Player-only columns have no meaning for picks or unsigned prospects.
     const plainRows = (rows: AssetRow[]): AssetRow[] =>
       by.key === 'name' || by.key === 'value' ? sorted(rows) : rows.slice().sort((a, b) => b.value - a.value);
     // Narrow screens disclose the same position buttons and sortable column headings as desktop.
     // Picks and prospects use value order when a skater-only metric is selected.
     const plainSort = by.key === 'name' || by.key === 'value' ? view.sort : { key: 'value', up: false };
-    const current = view.chip === 'Picks' || view.chip === 'Prospects' ? plainSort : view.sort;
-    const metric = cols.find(c => c.key === current.key) ?? by;
+    const current = chip === 'Picks' || chip === 'Prospects' ? plainSort : view.sort;
+    const metric = (chip === 'G' ? netCols : cols).find(c => c.key === current.key) ?? netCols.find(c => c.key === current.key) ?? by;
     const tools = h('div', { class: 'tr-asset-tools' });
     const toggle = (key: string, label: string, value: string) => {
       const button = h('button', { type: 'button', 'data-act': key, 'aria-expanded': 'false' },
@@ -1172,7 +1212,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       };
       return button;
     };
-    tools.append(toggle('asset-filter', 'Show', view.chip),
+    tools.append(toggle('asset-filter', 'Show', chip),
       toggle('asset-sort', 'Sort', (metric.key === 'name' ? 'Name' : metric.label) + (current.up ? ' ↑' : ' ↓')));
     const redraw = (event: Event) => {
       const button = event.currentTarget as HTMLElement;
@@ -1192,15 +1232,16 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       target?.focus();
     };
     const head = (label: string) => {
-      const player = label === 'Player';
-      const sort = player ? view.sort : plainSort;
+      const player = label === 'Player' || label === 'Goalie';
+      const own = label === 'Goalie' ? netCols : cols;
+      const sort = !player ? plainSort : own.some((c) => c.key === view.sort.key) ? view.sort : { key: 'value', up: false };
       return h('div', { class: 'tr-add-row tr-add-headrow' + (player ? '' : ' tr-add-plain'), role: 'row' },
         h('span', { class: 'tr-tick-head' }),
-        ...(player ? cols : cols.slice(0, 2)).map(c => h('button', {
+        ...(player ? own : cols.slice(0, 2)).map(c => h('button', {
           type: 'button', class: `tr-col tr-col-${c.key}`, 'data-sort': c.key,
           'aria-sort': c.key === sort.key ? (sort.up ? 'ascending' : 'descending') : null,
           onclick: (event: Event) => {
-            view.sort = { key: c.key, up: c.key === sort.key ? !sort.up : c.key === 'name' };
+            view.sort = { key: c.key, up: c.key === sort.key ? !sort.up : c.key === 'name' || c.key === 'gaa' };
             redraw(event);
           },
         }, c.key === 'name' ? label : c.label)));
@@ -1215,9 +1256,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
         h('span', { class: 'tr-col-until num' },
           d?.years ? d.years + (d.years === 1 ? ' yr' : ' yrs') : '',
           d?.until ? h('small', { class: 'muted' }, d.until) : null),
-        h('span', { class: 'tr-col-g num' }, d === undefined ? '' : d.pos === 'G' ? '\u2014' : String(d.g)),
-        h('span', { class: 'tr-col-a num' }, d === undefined ? '' : d.pos === 'G' ? '\u2014' : String(d.a)),
-        h('span', { class: 'tr-col-p num' }, d === undefined ? '' : d.pos === 'G' ? '\u2014' : String(d.pts))));
+        ...['gp', 'g', 'a', 'p'].map((slot, i) => h('span', { class: `tr-col-${slot} num`, 'data-k': d === undefined ? null : seasonCells(d)[i]![0] }, d === undefined ? '' : seasonCells(d)[i]![1]))));
     };
     const plainRow = (r: AssetRow): HTMLElement => h('li', { class: `${rowClass(r)} tr-add-plain`, 'data-key': keyOf(r.asset) }, tick(r), name(r), assetValue(r, scale), h('span', { class: 'muted num tr-add-sub' }, r.sub));
     const group = (title: string, rows: AssetRow[], row: (r: AssetRow) => HTMLElement, top: HTMLElement | null = null): HTMLElement | null =>
@@ -1225,11 +1264,12 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     return [
       tools,
       h('div', { class: 'tr-chips', role: 'group', 'aria-label': 'Show' }, ...chips.map((c) => h('button', {
-        type: 'button', class: 'tr-chip', 'data-chip': c, 'aria-pressed': String(view.chip === c), onclick: (event: Event) => { view.chip = c; redraw(event); },
+        type: 'button', class: 'tr-chip', 'data-chip': c, 'aria-pressed': String(chip === c), onclick: (event: Event) => { view.chip = c; redraw(event); },
       }, c))),
-      view.chip === 'Prospects' || view.chip === 'Picks' ? null : group('Players', shown, playerRow, head('Player')),
-      view.chip === 'All' || view.chip === 'Prospects' ? group('Prospects', plainRows(prospects), plainRow, head('Prospect')) : null,
-      view.chip === 'All' || view.chip === 'Picks' ? group('Picks', plainRows(picks), plainRow, head('Pick')) : null,
+      group('Players', skaters, playerRow, head('Player')),
+      group('Goalies', goalies, playerRow, head('Goalie')),
+      chip === 'All' || chip === 'Prospects' ? group('Prospects', plainRows(prospects), plainRow, head('Prospect')) : null,
+      chip === 'All' || chip === 'Picks' ? group('Picks', plainRows(picks), plainRow, head('Pick')) : null,
     ].filter((x): x is HTMLElement => x !== null);
   }
 

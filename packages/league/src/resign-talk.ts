@@ -8,8 +8,8 @@ import { askedMood } from './trade-waive';
 import { peopleMood } from './people';
 import { streamOf } from './growth';
 import { personalityOf } from './makeup';
-import { cannotSign, gmStanding, signTo, upperFor } from './market';
-import { askOf, directionOf, groupOf, maxHitOf, preferredYears, worth } from './value';
+import { cannotSign, early, mayExtend, resignStanding, resignUpper, signTo } from './market';
+import { askOf, directionOf, maxHitOf, preferredYears, worth } from './value';
 import { TUNING } from './tuning';
 import type { GivenClause, LeaguePlayer, LeagueState, MarketState, Mood, ResignTalk, Said, Terms, Want } from './types';
 
@@ -55,7 +55,8 @@ export function moodOf(st: LeagueState, playerId: string): Mood {
 
 /** Whether a clause may be asked for him: he is 27 or older in the first season of the deal (next season, in the summer). */
 export function mayClause(st: LeagueState, p: LeaguePlayer): boolean {
-  const summer = st.market !== undefined && (st.market.step === 'resign' || st.market.step === 'fa' || st.market.step === 'done');
+  // Until the next season starts, the deal's first season is a year from the age he is now.
+  const summer = st.market !== undefined;
   return p.age + (summer ? 1 : 0) >= R.clauseAge;
 }
 
@@ -72,7 +73,7 @@ export function resignWorth(st: LeagueState, p: LeaguePlayer, terms: Terms): num
  */
 export function needOf(st: LeagueState, p: LeaguePlayer, clause?: GivenClause): number {
   const rfa = isRfa(p);
-  const ask = askOf(p, st, upperFor(st), rfa);
+  const ask = askOf(p, st, resignUpper(st), rfa);
   const ease = talkOf(st, p.id)?.ease ?? 1;
   const share = clause === undefined ? 0 : R.clause[clause] * (wantsTerm(st, p) ? R.termClause : 1);
   return (rfa ? M.reservation.rfa : M.reservation.ufa) * ask.capHit * ease * (1 - share);
@@ -83,7 +84,7 @@ export function needOf(st: LeagueState, p: LeaguePlayer, clause?: GivenClause): 
  * and the one he counters at; the reservation (`needOf`) stays hidden.
  */
 export function askAfterTalks(st: LeagueState, p: LeaguePlayer): Terms {
-  const ask = askOf(p, st, upperFor(st), isRfa(p));
+  const ask = askOf(p, st, resignUpper(st), isRfa(p));
   const ease = talkOf(st, p.id)?.ease;
   return ease === undefined || ease === 1 ? ask : { years: ask.years, capHit: Math.round((ask.capHit * ease) / M.round) * M.round };
 }
@@ -116,7 +117,7 @@ const withoutKeys = (t: ResignTalk, keys: (keyof ResignTalk)[]): ResignTalk => {
 
 /** His no to `terms`: his counter and what was short, one more refusal, his thinking over; `patch` is merged last. */
 export function refusal(st: LeagueState, p: LeaguePlayer, terms: Terms, talk: ResignTalk, patch: Partial<ResignTalk>): ResignTalk {
-  const upper = upperFor(st);
+  const upper = resignUpper(st);
   const ask = askAfterTalks(st, p);
   const prefer = preferredYears(p, st);
   const gap = Math.abs(terms.years - prefer);
@@ -138,20 +139,22 @@ export function refusal(st: LeagueState, p: LeaguePlayer, terms: Terms, talk: Re
 export function answerThinking(state: LeagueState): LeagueState {
   let st = state;
   const m0 = marketOf(st);
-  if (m0.step !== 'resign') return st;
-  const day = Math.max(1, m0.day);
-  for (const id of m0.talks.filter((t) => t.thinking !== undefined).map((t) => t.player)) {
+  const ahead = early(st);
+  if (m0.step !== 'resign' && !ahead) return st;
+  const day = talkDay(st);
+  // In the season he sleeps on it: an offer of today is not answered today.
+  for (const id of m0.talks.filter((t) => t.thinking !== undefined && (!ahead || t.offered !== day)).map((t) => t.player)) {
     const m = marketOf(st);
     const talk = m.talks.find((t) => t.player === id)!;
     const th = talk.thinking!;
     const club = userOf(st);
     const p = club.players.find((x) => x.id === id);
-    if (p === undefined || p.expiring !== true) { st = putTalk(st, withoutKeys(talk, ['thinking'])); continue; }
+    if (p === undefined || (p.expiring !== true && !mayExtend(st, p))) { st = putTalk(st, withoutKeys(talk, ['thinking'])); continue; }
     const r = streamOf(st.seed, id, 'market:think:' + st.season + ':' + day)();
-    const fits = cannotSign(st, club.id, p, th.terms, true, gmStanding(st, groupOf(p.position), p.id, true)) === null;
+    const fits = cannotSign(st, club.id, p, th.terms, true, resignStanding(st, p)) === null;
     if (r < R.thinkYes[moodOf(st, id) + 2]! && fits) {
       // His yes is dated the morning he answers (the offer's day and one, at most the last day of the window).
-      const dated = { ...st, market: { ...m, day: Math.min(day + 1, R.days) } };
+      const dated = ahead ? st : { ...st, market: { ...m, day: Math.min(day + 1, R.days) } };
       const signed = signTo(dated, club.id, id, th.terms, 'resign', th.clause);
       const mm = marketOf(signed);
       st = { ...signed, market: { ...mm, day: m.day, talks: mm.talks.filter((t) => t.player !== id), unqualified: mm.unqualified.filter((x) => x !== id) } };
@@ -162,21 +165,24 @@ export function answerThinking(state: LeagueState): LeagueState {
   return st;
 }
 
+/** The day a talk is dated by: the window's in the summer, the season's before it. */
+export const talkDay = (st: LeagueState): number => (early(st) ? st.day : Math.max(1, st.market?.day ?? 1));
+
 const SAID: Said[] = ['wants', 'direction', 'stay', 'last'];
 
 /** Says one thing to one of the GM's expiring men (the re-signing window only): one talk a man a day, each thing once a summer. */
 export function talkResign(st: LeagueState, playerId: string, say: Said): LeagueState {
   const m = marketOf(st);
-  if (m.step !== 'resign') throw new Error('Not in the re-signing window');
+  if (m.step !== 'resign' && !early(st)) throw new Error('Not in the re-signing window');
   if (!SAID.includes(say)) throw new Error('Nothing to say');
   const club = userOf(st);
   const p = club.players.find((x) => x.id === playerId);
   if (p === undefined) throw new Error('Not your player');
-  if (p.expiring !== true) throw new Error('Not expiring');
-  const day = Math.max(1, m.day);
+  if (p.expiring !== true && !mayExtend(st, p)) throw new Error('Not expiring');
+  const day = talkDay(st);
   const talk = talkOf(st, playerId) ?? { player: playerId, refused: 0 };
   const mood = moodOf(st, playerId);
-  if (talk.broke === true || mood === -2) throw new Error('He will not talk until free agency');
+  if (talk.broke === true || mood === -2) throw new Error(early(st) ? 'He does not want to talk about it now' : 'He will not talk until free agency');
   if (talk.off === day) throw new Error('He will not talk today');
   if (talk.talked === day) throw new Error('Already talked today');
   if ((talk.said ?? []).includes(say)) throw new Error('Already said');
@@ -203,7 +209,7 @@ export function talkResign(st: LeagueState, playerId: string, say: Said): League
   const last = talk.last!;
   const need = needOf(st, p, last.clause);
   const ok = mood >= 0 && resignWorth(st, p, last.terms) >= (1 - R.last) * need - 1e-6
-    && cannotSign(st, club.id, p, last.terms, true, gmStanding(st, groupOf(p.position), p.id, true)) === null;
+    && cannotSign(st, club.id, p, last.terms, true, resignStanding(st, p)) === null;
   if (ok) {
     const signed = signTo(st, club.id, playerId, last.terms, 'resign', last.clause);
     const mm = marketOf(signed);

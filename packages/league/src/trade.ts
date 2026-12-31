@@ -194,9 +194,9 @@ function kept(st: LeagueState, p: LeaguePlayer, keep: number): { player: LeagueP
   if (keep === 0) return { player: p, dead: null };
   const first = firstSeasonOf(st);
   const cut = (hit: number): number => Math.round(hit * (1 - keep));
-  const contract: Contract = { ...c, capHit: cut(c.capHit), years: c.years.map((y) => (y.season >= first ? { ...y, capHit: cut(y.capHit) } : y)), kept: keep };
+  const contract: Contract = { ...c, capHit: cut(c.capHit), years: c.years.map((y) => (y.season >= first && (c.ext === undefined || y.season < c.ext) ? { ...y, capHit: cut(y.capHit) } : y)), kept: keep };
   // One figure (this season's share) is the dead money for every season to `through`: real cap hits are flat, so a contract's later seasons carry the same hit.
-  return { player: { ...p, contract }, dead: { id: p.id, name: p.name, hit: c.capHit - contract.capHit, through: c.through, kept: true } };
+  return { player: { ...p, contract }, dead: { id: p.id, name: p.name, hit: c.capHit - contract.capHit, through: c.ext === undefined ? c.through : c.years.filter((y) => y.season < c.ext!).at(-1)?.season ?? c.through, kept: true } };
 }
 
 /** The two clubs after the moves (rosters, kept dead money, lines of the old team), and the holes it left in the GM's own lines. Pure. */

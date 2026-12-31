@@ -25,20 +25,23 @@ import { attrsBefore, growthStep, habitLineOf, habitsAt, makeDev, rerate } from 
 import { firstYear } from './labels';
 import { careerBaseFrom, marksPassed, ordinal } from './careers';
 import { initialGames, shownFor } from './potential';
+import { addDepth } from './depth-stats';
 import { addGame, emptyBook } from './stats';
+import { speedOf } from './rules';
 import { TUNING } from './tuning';
 import { scoutMonth, withScouts } from './scouting';
 import { withTalk } from './talk';
 import { peopleDay, withPeople } from './people';
+import { dealsDay } from './people-deal';
 import { tradeDay } from './trade-day';
 import { scoutLetters } from './scout-letters';
 import { startPicks } from './picks';
-import { makeClass, prospectMonth, seedProspects, takenNames, withDraftSlots } from './prospects';
-import type { CareersFile, ClubState, GameRecord, GameSlot, LeagueFile, LeagueState, NewsItem, PicksFile, ProspectsFile, StatBook } from './types';
+import { classLift, makeClass, prospectMonth, seedProspects, takenNames, withDraftSlots } from './prospects';
+import type { CareersFile, ClubState, GameRecord, GameSlot, LeagueFile, LeagueRules, LeagueState, NewsItem, PicksFile, ProspectsFile, StatBook } from './types';
 import { calendarDate } from './season-day';
 import { addDays, dateOf, dayNumber, gameSeed } from './util';
 
-export function newLeague(file: LeagueFile, userClub: string, seed: number, opts?: { injuries?: boolean; growth?: boolean; careers?: CareersFile; prospects?: ProspectsFile; market?: boolean; trades?: boolean; picks?: PicksFile; talk?: boolean; people?: boolean }): LeagueState {
+export function newLeague(file: LeagueFile, userClub: string, seed: number, opts?: { injuries?: boolean; rules?: LeagueRules; growth?: boolean; careers?: CareersFile; prospects?: ProspectsFile; market?: boolean; trades?: boolean; picks?: PicksFile; talk?: boolean; people?: boolean }): LeagueState {
   if (opts?.market === true && opts.growth !== true) throw new Error('the market needs growth on');
   if (opts?.trades === true && opts.market !== true) throw new Error('trades need the market');
   let clubs: ClubState[] = file.clubs.map((c) => ({
@@ -69,13 +72,13 @@ export function newLeague(file: LeagueFile, userClub: string, seed: number, opts
   const gamesBefore = growth ? initialGames(clubs) : {};
   const shown = growth ? shownFor({ clubs, dev, stats, seed, season: file.season, gamesBefore }) : {};
   // The draft's pools and the first class (the real picks when a file is given, else generated pools); only with growth on.
-  const prospects = growth ? firstProspects(clubs, seed, file.season, opts?.prospects) : undefined;
+  const prospects = growth ? firstProspects(clubs, seed, file.season, opts?.prospects, opts?.rules) : undefined;
   const trade = opts?.trades === true ? { picks: startPicks({ season: file.season, clubs }, opts.picks), offers: [], block: [], done: [], refused: { day: -1, keys: [] }, got: {}, next: 1 } : undefined;
   // A league with trades stores the cap the rules use from its first day: the players' hits and the itemised dead money (none yet).
   const stored = opts?.trades === true ? clubs.map((c) => { const hit = c.players.reduce((a, p) => a + (p.contract?.capHit ?? 0), 0); return { ...c, cap: { hit, dead: 0, space: file.capLimits.upper - hit } }; }) : clubs;
   if (opts?.talk === true && prospects === undefined) throw new Error('talk needs growth and prospects');
   const made = withScouts({
-    ...(opts?.injuries ? { health: newHealth() } : {}),
+    ...(opts?.injuries ? { health: newHealth() } : {}), ...(opts?.rules === undefined ? {} : { rules: opts.rules }),
     version: 3, season: file.season, seed, userClub, day: 0, start, clubs: stored, capLimits: file.capLimits, schedule, results: {},
     playoffs: null, phase: 'regular', news: [], records, stats,
     growth, dev, trend: null, shown, gamesBefore, offseason: null, history: [],
@@ -89,10 +92,10 @@ export function newLeague(file: LeagueFile, userClub: string, seed: number, opts
 }
 
 /** A new league's prospects: the real pools (or generated ones) and the class of the draft that ends the season. */
-function firstProspects(clubs: ClubState[], seed: number, season: string, file: ProspectsFile | undefined) {
+function firstProspects(clubs: ClubState[], seed: number, season: string, file: ProspectsFile | undefined, rules: LeagueRules | undefined) {
   const year = firstYear(season) + 1;
   const real = seedProspects(file, clubs, seed, year);
-  return [...real, ...makeClass(seed, year, file?.shares, takenNames({ clubs, prospects: real }))];
+  return [...real, ...makeClass(seed, year, file?.shares, takenNames({ clubs, prospects: real }), classLift({ seed, ...(rules === undefined ? {} : { rules }) }, year))];
 }
 
 /** Playoff game ids of a later season start with its first year (the regular season's ids do too), so no game id or seed repeats across seasons. */
@@ -128,7 +131,7 @@ export function playedShare(dressed: number, clubGames: number): number {
  */
 function growStep(st: LeagueState, fromDay: number, toDay: number): void {
   if (!st.growth) return;
-  const G = TUNING.growth;
+  const G = TUNING.growth, speed = speedOf(st);
   const last = st.trend?.day ?? -1;
   for (const day of stepDays(st.start, Math.max(fromDay, last), toDay)) {
     const stamp = `${st.season}:${addDays(st.start, day).slice(0, 7)}`;
@@ -146,7 +149,7 @@ function growStep(st: LeagueState, fromDay: number, toDay: number): void {
           if (d === undefined) return p;
           const dressed = (p.position === 'G' ? book.goalies[p.id]?.gp : book.skaters[p.id]?.gp) ?? 0;
           const played = playedShare(dressed, gp);
-          const q = rerate(growthStep(p, d, G.monthShare, played, st.seed, stamp), d);
+          const q = rerate(growthStep(p, d, G.monthShare, played, st.seed, stamp, speed), d);
           return st.habitLine === undefined ? q : habitsAt(q, d, st.habitLine);
         }),
       };
@@ -207,7 +210,8 @@ const copyBook = (b: StatBook): StatBook => {
   const skaters: StatBook['skaters'] = {}, goalies: StatBook['goalies'] = {};
   for (const k in b.skaters) skaters[k] = { ...b.skaters[k]! };
   for (const k in b.goalies) goalies[k] = { ...b.goalies[k]! };
-  return { skaters, goalies };
+  // The in-depth lists are replaced, never written into, so they may be shared.
+  return { skaters, goalies, ...(b.teams === undefined ? {} : { teams: { ...b.teams } }) };
 };
 
 function copy(state: LeagueState): LeagueState {
@@ -293,7 +297,7 @@ function playGame(st: LeagueState, slot: GameSlot, sim: GameSimulator, clubs: Ma
   const result = sim({
     ...(assessment ? { onContact: assessment.observe, withdrawals: assessment.withdrawals, relief: assessment.relief } : {}),
     ...(blocks ? { onBlock: play => blocks.push(play) } : {}),
-    ...(trackUnits ? { trackUnits } : {}), home: hp.team, away: ap.team, seed, kind: playoff ? 'playoff' : 'regular', heat: gameHeat(slot, home, away) });
+    ...(trackUnits ? { trackUnits } : {}), ...(archive ? { depth: true as const } : {}), home: hp.team, away: ap.team, seed, kind: playoff ? 'playoff' : 'regular', heat: gameHeat(slot, home, away) });
   st.results[slot.id] = { id: slot.id, result };
   const winner = result.winner === 'home' ? slot.home : slot.away;
 
@@ -309,9 +313,11 @@ function playGame(st: LeagueState, slot: GameSlot, sim: GameSimulator, clubs: Ma
   }
   const book = playoff ? st.stats.playoffs : st.stats.regular;
   addGame(book, result, { home: slot.home, away: slot.away }, playoff);
+  addDepth(book, result, { home: slot.home, away: slot.away });
   newsForGame(st, slot, result, book, playoff, clubs);
   if (assessment) {
     for (const injury of assessment.finish()) {
+      if (injury.ending) pushNews(st, slot.day, { kind: 'milestone', text: `${injury.name}'s career is over · ${injury.diagnosis}`, club: injury.team, game: slot.id, player: injury.id });
       if (injury.team !== st.userClub) continue;
       const play = { hit: 'Hit', block: 'Blocked shot', save: 'Save' }[injury.kind];
       pushNews(st, slot.day, { kind: 'lineup', text: [injury.name, play, injury.region].join(' · '),
@@ -452,11 +458,12 @@ function clinchNews(st: LeagueState, d: number, clubs: Map<string, ClubState>, c
  * the day begins, and a day without games is a day. `tradeDay` works on a fresh object (values are kept per state object) and its result is copied back; a closed window only lets offers lapse.
  */
 function mornings(st: LeagueState, from: number, to: number, staff: boolean): void {
-  if (st.trade === undefined) return;
+  if (st.trade === undefined && st.market === undefined) return;
   const keep = st.day;
   for (let x = from; x <= to; x++) {
     st.day = x;
-    Object.assign(st, tradeDay({ ...st }, { staff }));
+    if (st.trade !== undefined) Object.assign(st, tradeDay({ ...st }, { staff }));
+    if (st.market !== undefined) Object.assign(st, dealsDay({ ...st }));
   }
   st.day = keep;
 }

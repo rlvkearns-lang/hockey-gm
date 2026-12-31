@@ -22,6 +22,7 @@
  *    by his weight. Hits and takeaways come at the unit's mean pick weight (rating factors times habit) over the
  *    reference weight (a club of hitters hits more), giveaways at its mean factor. Ice time to the men on, by strength.
  */
+import { depthAttempt, depthGoal, depthShot, depthStopped, depthThrough, depthTime, type Depth } from './depth';
 import type { Side } from '@hockey/engine';
 import type { Rng } from './rng';
 import { shotChance } from './overtime';
@@ -56,6 +57,8 @@ export type TeamState = {
   strength: Strength;
   attemptF: number;
   dangerF: number;
+  /** The in-depth lines, when the game keeps them. */
+  depth?: Depth;
   /** Its goalie is pulled for an extra attacker (the other side shoots at an empty net). */
   pulled: boolean;
 };
@@ -184,6 +187,7 @@ function goal(g: GameState, att: TeamState, def: TeamState, scorer: number, pass
   sc.goals++;
   if (strength === 'powerPlay') sc.ppGoals++; else if (strength === 'shortHanded') sc.shGoals++;
   const assists: string[] = [];
+  let first = -1, other = -1;
   const assist = (slot: number) => {
     const l = lineAt(att, slot);
     l.assists++;
@@ -192,11 +196,13 @@ function goal(g: GameState, att: TeamState, def: TeamState, scorer: number, pass
   };
   if (passer >= 0 && passer !== scorer) {
     assist(passer);
+    first = passer;
     if (rng.next() < T.assist.secondary) {
       const second = pickOn(g, att, strength === 'powerPlay' ? ppPassW : passW, scorer, passer);
-      if (second >= 0) assist(second);
+      if (second >= 0) { assist(second); other = second; }
     }
   }
+  if (att.depth) depthGoal(att, def, scorer, first, other, kind, emptyNet);
   // Plus/minus as the NHL keeps it: not on a power-play goal; on every other goal (short-handed, empty net, with an
   // extra attacker) every man on for each side.
   if (strength !== 'powerPlay') {
@@ -245,7 +251,7 @@ function shotOnGoal(g: GameState, att: TeamState, def: TeamState, shooter: numbe
   const pp = att.strength === 'powerPlay';
   let passer = setUp;
   if (passer === -2) passer = kind === ONE_TIMER || kind === TIP || rng.next() < T.assist.setUp ? pickOn(g, att, pp ? ppPassW : passW, shooter) : -1;
-  if (def.pulled) { goal(g, att, def, shooter, passer, kind, period, clock); return; }
+  if (def.pulled) { if (att.depth) depthShot(att, def, shooter, kind, null); goal(g, att, def, shooter, passer, kind, period, clock); return; }
   def.goalieLine.shotsAgainst++;
   const s = rateAt(att, shooter);
   const gl = def.goalie;
@@ -253,6 +259,10 @@ function shotOnGoal(g: GameState, att: TeamState, def: TeamState, shooter: numbe
   const pr = passer >= 0 ? rateAt(att, passer) : null;
   const p = T.goal.base[kind]! * s.goalF[kind]! * (pp ? s.ppGoalF[kind]! : 1) * (pr === null ? 1 : pp ? pr.ppPassDanger : pr.passDanger) *
     up(T.neutral + att.edge, T.goal.unitEdge) * att.dangerF * def.tactics.dangerAgainst * gl.kindF[kind]! * side * def.goalieNight;
+  if (att.depth) {
+    depthShot(att, def, shooter, kind, T.goal.base[kind]! * (s.isD ? T.goal.defence : 1) * (pp ? s.ppGoalF[kind]! : 1) * (pr === null ? 1 : pp ? pr.ppPassDanger : pr.passDanger) *
+      up(T.neutral + att.edge, T.goal.unitEdge) * att.dangerF * def.tactics.dangerAgainst);
+  }
   if (rng.next() < p) { goal(g, att, def, shooter, passer, kind, period, clock); return; }
   def.goalieLine.saves++;
   g.onContact?.({ kind: 'save', side: def.side, id: def.goalieLine.id, other: lineAt(att, shooter).id,
@@ -262,7 +272,9 @@ function shotOnGoal(g: GameState, att: TeamState, def: TeamState, shooter: numbe
     if (second < 0) return;
     att.totals.attempts++;
     lineAt(att, second).attempts++;
-    if (rng.next() < T.miss.base[REBOUND]! * rateAt(att, second).missF[REBOUND]!) return;
+    const wide = rng.next() < T.miss.base[REBOUND]! * rateAt(att, second).missF[REBOUND]!;
+    if (att.depth) { depthAttempt(att, def); depthThrough(att, def, second, wide); }
+    if (wide) return;
     shotOnGoal(g, att, def, second, REBOUND, second === shooter ? -1 : shooter, period, clock);
   } else if (rng.next() < T.goalie.freeze) {
     faceoff(g);
@@ -277,6 +289,7 @@ function attempt(g: GameState, att: TeamState, def: TeamState, period: number, c
   const kind = pickKind(g, s);
   att.totals.attempts++;
   lineAt(att, shooter).attempts++;
+  if (att.depth) depthAttempt(att, def);
   const en = def.pulled ? T.emptyNet.block : 1;
   if (def.n > 0 && rng.next() < T.block.base[kind]! * s.blockedF * unitMean(def, blockF) * def.tactics.block * en) {
     const blocker = pickOn(g, def, blockW);
@@ -284,6 +297,7 @@ function attempt(g: GameState, att: TeamState, def: TeamState, period: number, c
       const line = lineAt(def, blocker);
       line.blocks++;
       def.totals.blocks++;
+      if (att.depth) depthStopped(att, shooter);
       g.onContact?.({ kind: 'block', side: def.side, id: line.id, other: lineAt(att, shooter).id,
         period, elapsed: clock, shot: KINDS[kind]! });
       g.onBlock?.({
@@ -293,7 +307,9 @@ function attempt(g: GameState, att: TeamState, def: TeamState, period: number, c
       return;
     }
   }
-  if (rng.next() < T.miss.base[kind]! * s.missF[kind]! * (def.pulled ? T.emptyNet.miss : 1)) return;
+  const wide = rng.next() < T.miss.base[kind]! * s.missF[kind]! * (def.pulled ? T.emptyNet.miss : 1);
+  if (att.depth) depthThrough(att, def, shooter, wide);
+  if (wide) return;
   shotOnGoal(g, att, def, shooter, kind, -2, period, clock);
 }
 
@@ -385,6 +401,7 @@ export function playStretch(g: GameState, period: number, start: number, secs: n
     g.faceoffNext = true;
   }
 
+  if (h.depth && a.depth) depthTime(h, a, played);
   boxScore(g, h, share, played, period, start);
   boxScore(g, a, 1 - share, played, period, start);
   return played;

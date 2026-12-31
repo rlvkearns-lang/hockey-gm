@@ -83,7 +83,7 @@ html {scrollbar-gutter:stable}
 .even-board .unit {padding:4px 0; border:0; gap:8px}
 .even-board .unit-label {font:500 15px var(--mono)}
 .even-board .group button.chip:not(.picked):not(:hover) {background:var(--raised); color:var(--text)}
-.even-board .slot-body button.chip,.even-board .goalie-chip {padding:10px; gap:6px; border-radius:7px}
+.even-board .slot-body button.chip,.even-board .goalie-chip {padding:10px; gap:6px; border-radius:var(--r-control)}
 .lines .chip-name {white-space:normal; overflow-wrap:anywhere}
 .lines .chip-row {margin-bottom:auto}
 .lines .slot-body,.lines .goalie-row .goalie-chip {align-self:stretch}
@@ -127,7 +127,7 @@ html {scrollbar-gutter:stable}
 }
 .line-authority select {min-height:44px;font-size:16px;max-width:55%}
 .lines .coach-toggle {
-  min-height:44px;padding:0 8px;border-radius:6px;
+  min-height:44px;padding:0 8px;border-radius:var(--r-card);
   font:600 14px/1.25 var(--sans);text-transform:none;letter-spacing:normal;
 }
 .lines .coach-toggle input {width:16px;height:16px;accent-color:var(--accent)}
@@ -135,7 +135,7 @@ html {scrollbar-gutter:stable}
 .unit-results th[scope=row] {text-align:left;white-space:normal;min-width:10em;font-weight:400}
 .unit-results th[scope=row] a {white-space:nowrap}
 .unit-results .table-wrap {overflow-x:auto}
-.unit-results summary,.line-bench summary {min-height:44px;padding:12px 8px;font:600 14px/20px var(--sans);color:var(--accent);cursor:pointer;border-radius:6px}
+.unit-results summary,.line-bench summary {min-height:44px;padding:12px 8px;font:600 14px/20px var(--sans);color:var(--accent);cursor:pointer;border-radius:var(--r-control)}
 .lines .coach-toggle:focus-within,.line-bench summary:focus-visible {outline:2px solid var(--accent);outline-offset:-2px}
 @media (hover:hover) {
   .lines .coach-toggle:hover,.line-bench summary:hover {background:var(--hover);color:var(--text)}
@@ -168,7 +168,7 @@ html {scrollbar-gutter:stable}
   background:color-mix(in srgb,var(--club,var(--team)) var(--club-weight,96%),#071328);
   padding:16px 3%; margin-bottom:0; flex-wrap:wrap;
 }
-.pl-profile .pl-photo {position:relative;background:transparent;border-radius:8px}
+.pl-profile .pl-photo {position:relative;background:transparent;border-radius:var(--r-card)}
 /* Anchor the shoulders to the banner edge without moving the bio when
    the NHL image replaces the crest. On phones it stays beside the name. */
 .pl-profile .pl-photo img:not(.logo) {position:absolute;inset:0;object-position:center bottom}
@@ -227,21 +227,13 @@ main:has(> .page-player) {padding-top:0}
 @container (width < 88px) {
   .pl-metrics .signed-prefix {display:none}
 }
-.pl-profile .profile-nav {margin:6px 0 18px;column-gap:0;--tab-pad:1.5vw;font-size:clamp(14px,1.19vw,17px)}
-.pl-profile .profile-nav button:is(:hover,:focus-visible) {background:var(--hover);color:var(--accent);outline-offset:-3px}
 .pl-profile .pl-strip {text-align:center; margin-bottom:18px; row-gap:8px}
 .pl-profile .pl-strip b {margin-top:6px}
 .pl-profile .pl-overview {grid-template-columns:minmax(0,1.11fr) minmax(0,1.16fr) minmax(0,1fr); gap:18px; align-items:stretch}
-.pl-overview > :is(section,aside), .pl-development > section {background:var(--raised); border-radius:10px; padding:20px 22px; min-width:0}
+.pl-overview > :is(section,aside), .pl-development > section {background:var(--raised); border-radius:var(--r-card); padding:20px 22px; min-width:0}
 .pl-details {display:flex; gap:4px 0; flex-wrap:wrap; font-size:clamp(13px,1.2vw,17px)}
 .pl-details span + span::before {content:"/"; margin:0 .9em}
 .pl-bio > .mono-line {font-weight:700;font-size:clamp(14px,1.1vw,16px)}
-.pl-profile .profile-nav button {padding-inline:var(--tab-pad);min-height:44px;font:700 1em var(--sans)}
-.pl-profile .profile-nav .pl-acts {margin-left:auto}
-.pl-acts {display:flex;align-items:center;gap:18px}
-.pl-profile .profile-nav .pl-acts > * {display:inline-flex;align-items:center;flex:none;min-height:44px;padding:0;font:700 1em var(--sans);color:var(--accent)}
-.pl-profile .talk-man::after {content:"  ›";white-space:pre}
-.pl-profile .trade-man::after {content:"  ›"}
 .pl-overview .pl-facts > h2 {margin-bottom:10px}
 .pl-profile .pl-facts h2 small {color:var(--accent);text-align:right;font-size:clamp(13px,1.1vw,16px)}
 .pl-mate {font-size:clamp(15px,1.15vw,17px);display:grid;grid-template-columns:44px minmax(0,1fr);gap:10px;align-items:center;min-height:44px;font-weight:600;overflow-wrap:anywhere}
@@ -291,7 +283,7 @@ main:has(> .page-player) {padding-top:0}
 .pl-overview h2 small {font:500 13px var(--sans); color:var(--muted)}
 .skill-line,.recent-line {display:grid;align-items:center;gap:8px;color:var(--text);font-size:clamp(14px,1.1vw,16px)}
 .skill-line {grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) 2ch 2ch;padding:9px 0}
-.skill-line .rb {height:8px;border:0;grid-column:auto;background:var(--line);border-radius:5px;overflow:hidden}
+.skill-line .rb {height:8px;border:0;grid-column:auto;background:var(--line);border-radius:var(--r-card);overflow:hidden}
 .skill-line .rb::before {content:"";position:absolute;inset:0 auto 0 0;width:var(--shown-pot,0);background:var(--muted);border-radius:inherit}
 .skill-line .rb-fill {border-radius:inherit}
 .pl-profile .rb-fill {background:var(--accent)}
@@ -308,7 +300,7 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 .pl-profile .contract {overflow:auto}
 /* Extend the Overview panels to the full season and game tables. */
 .pl-main :is([data-panel=career],[data-panel=contract],[data-panel=game-log]) > :is(.panel,.contract) {
-  background:var(--raised);border-radius:10px;padding:clamp(12px,1.55vw,22px);margin:0;min-width:0
+  background:var(--raised);border-radius:var(--r-card);padding:clamp(12px,1.55vw,22px);margin:0;min-width:0
 }
 .pl-main :is([data-panel=career],[data-panel=contract],[data-panel=game-log]) > * > h2 {
   font:700 clamp(20px,1.7vw,24px) var(--serif);color:var(--text);text-transform:none;letter-spacing:0;margin:0 0 12px
@@ -366,32 +358,16 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .pl-overview .recent-line {gap:4px}
   .pl-overview .recent-line .logo {width:34px;height:26px}
   .pl-profile .pl-strip {gap:6px;padding-inline:10px}
-  .pl-profile .profile-nav {--tab-pad:1vw}
 }
 @media (width < 981px) {
   .pl-profile .pl-banner {padding:14px;gap:12px}
   .pl-profile .pl-bio > .mono-line {font-size:11px}
   .pl-profile .pl-details span {white-space:nowrap}
   .pl-profile .pl-details span + span::before {display:none}
-  .pl-profile .profile-nav {margin:4px 0 12px}
   .pl-profile .pl-strip {margin-bottom:12px}
   .pl-profile .pl-overview {gap:12px}
   .pl-overview > :is(section,aside), .pl-development > section {padding:14px}
   .pl-metrics .mono-line {font-size:10px}
-}
-@media(min-width:720px) {
-  /* Keep the PDF's first six views together. Reserve the same space for
-     contract and transaction history even when a player has no records. */
-  .pl-profile:not(.retired) .profile-nav {
-    display:grid;
-    grid-template-columns:repeat(5,max-content) calc(4.6em + 2 * var(--tab-pad)) calc(6.5em + 2 * var(--tab-pad)) max-content 1fr;
-  }
-  .pl-profile:not(.retired) .profile-nav [data-view="Contract"] {grid-column:6;padding-inline:0}
-  .pl-profile:not(.retired) .profile-nav [data-view="Transactions"] {grid-column:7;padding-inline:0}
-  .pl-profile:not(.retired) .profile-nav [data-view="Awards"] {grid-column:8}
-  .pl-profile:not(.retired) .profile-nav .pl-acts {grid-column:9}
-  .pl-profile .profile-nav button:first-child {padding-left:0}
-  .pl-profile.retired .profile-nav button:last-child, .pl-profile .profile-nav .pl-acts {padding-right:0}
 }
 /* The goalie bio has no skater type. Spread the same line of space
    around its details so the ratings start at the same height. */
@@ -405,7 +381,6 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .pl-profile .pl-banner {column-gap:clamp(8px,10vw - 64px,12px)}
   .pl-profile .pl-details {font-size:12px;gap:4px clamp(5px,10vw - 67px,9px)}
   .pl-metrics {width:clamp(312px,41vw,390px);--metric-size:clamp(16px,2vw,19px)}
-  .pl-profile .profile-nav {font-size:clamp(13px,1.7vw,15px);--tab-pad:clamp(4px,4vw - 25px,.85vw)}
   .pl-profile {--type-size:clamp(12px,5.4cqi,13px)}
 }
 @media (width < 720px) {
@@ -414,30 +389,6 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .pl-metrics strong {margin-top:4px}
   .pl-profile .pl-name h1 {--name-size:clamp(23px,6.5vw,32px)}
   .pl-profile .pl-details {column-gap:10px}
-  .pl-profile .profile-nav button {flex:1 0 auto;padding-inline:3px}
-  .pl-profile .profile-nav .pl-acts {margin-left:0}
-}
-/* Keep the main views in the same order and position whether a player
-   has awards or transactions. Trade stays at the right edge. */
-@media (380px <= width < 720px) {
-  .pl-profile:not(.retired) .profile-nav {
-    display:grid;
-    grid-template-columns:18% 4% 16% 8% 20% 11% 7% 16%;
-    grid-template-areas:
-      "overview overview skills skills development development log log"
-      "career contract contract history history awards awards trade";
-  }
-  .pl-profile:not(.retired) .profile-nav button {padding-inline:0}
-  .pl-profile:not(.retired) .profile-nav button:nth-child(n+5) {font-size:clamp(12px,3.4vw,15px)}
-  .pl-profile .profile-nav [data-view="Overview"] {grid-area:overview}
-  .pl-profile .profile-nav [data-view="Attributes"] {grid-area:skills}
-  .pl-profile .profile-nav [data-view="Development"] {grid-area:development}
-  .pl-profile .profile-nav [data-view="Game log"] {grid-area:log}
-  .pl-profile .profile-nav [data-view="Career"] {grid-area:career}
-  .pl-profile .profile-nav [data-view="Contract"] {grid-area:contract}
-  .pl-profile .profile-nav [data-view="Transactions"] {grid-area:history}
-  .pl-profile .profile-nav [data-view="Awards"] {grid-area:awards}
-  .pl-profile .profile-nav .pl-acts {grid-area:trade;gap:14px;justify-content:flex-end;margin-left:0}
 }
 @media (660px <= width < 981px) {
   .pl-profile .pl-overview {grid-template-columns:minmax(0,1fr) minmax(0,1.1fr)}
@@ -507,7 +458,7 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 .page-schedule .month-nav {display:grid;grid-template-columns:44px auto 44px;gap:0;margin-inline-end:-12px}
 .page-schedule .month-nav a {display:grid;place-items:center;min-height:44px;color:var(--accent);font:700 17px var(--sans)}
 .page-schedule .month-nav a[aria-label] {font-size:22px}
-.page-schedule .month-nav a:hover {background:var(--hover);border-radius:6px}
+.page-schedule .month-nav a:hover {background:var(--hover);border-radius:var(--r-control)}
 /* Let the date link receive taps through the crest and key date. Played games keep their own box link. */
 .cal-grid .cell > :is(div.game,.kd) {pointer-events:none}
 .cal-grid .cell:has(.cover:focus-visible) {outline:2px solid var(--focus);outline-offset:1px}
@@ -627,7 +578,7 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 .page-schedule .sim-to button {min-height:44px}
 .page-schedule .stepper .btn {min-height:44px;display:grid;place-items:center}
 .page-schedule .scores {gap:16px}
-.page-schedule .scoreboard {min-width:0;background:var(--raised);border-radius:10px;border:0;padding:10px 14px}
+.page-schedule .scoreboard {min-width:0;background:var(--raised);border-radius:var(--r-card);border:0;padding:10px 14px}
 .page-schedule .sb-club {min-width:0;flex:1;min-height:44px;font-weight:600}
 .page-schedule .sb-club .has-logo {flex:none;font-size:0;gap:0}
 .page-schedule .sb-club .logo {width:40px;height:34px;object-fit:contain}
@@ -666,7 +617,7 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 .page-standings .standings tr.mine td {font-weight:700}
 .page-standings .standings tr:hover:not(.mine) td.club-col {background:var(--hover)}
 .page-standings .standings:not(.expanded) tr.mine td:not(.extra-stat):has(+ .extra-stat),
-.page-standings .standings.expanded tr.mine td:last-child {border-radius:0 8px 8px 0}
+.page-standings .standings.expanded tr.mine td:last-child {border-radius:0 var(--r-card) var(--r-card) 0}
 .page-standings .standings + .st-summary {margin-top:24px}
 .standings .club-col > .club {vertical-align:middle}
 .standings .panel .table-wrap {--bg:var(--raised)}
@@ -692,8 +643,8 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .page-standings .standings table.data td.club-col {padding-block:5px}
   .page-standings .standings .has-logo .logo {height:54px}
   .page-standings .standings:not(.expanded) .has-logo .logo {width:68px;margin-inline:-9px}
-  :is(.page-standings,.page-stats,.page-schedule,.page-trades,.page-lines,.page-menu,.page-records) .page-team-date {gap:clamp(30px,6vw,100px);font:700 17px var(--serif)}
-  :is(.page-standings,.page-stats,.page-schedule,.page-trades,.page-lines,.page-menu,.page-records) .page-team-date .logo {width:72px;height:48px}
+  :is(.page-standings,.page-stats,.page-schedule,.page-trades,.page-lines,.page-menu,.page-history) .page-team-date {gap:clamp(30px,6vw,100px);font:700 17px var(--serif)}
+  :is(.page-standings,.page-stats,.page-schedule,.page-trades,.page-lines,.page-menu,.page-history) .page-team-date .logo {width:72px;height:48px}
 }
 @media (min-width:1200px) {
   .standings:not(.expanded) table.data {table-layout:fixed}
@@ -739,7 +690,7 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .page-schedule .league-views .tabs a {font-size:clamp(12px,3.5vw,14px);padding-inline:5px}
   .page-schedule .cal-list li :is(a,button.row) {grid-template-columns:30% minmax(0,1fr) auto; align-items:center; gap:8px; min-height:52px}
   .page-schedule .cal-list .opp .logo {width:32px;height:28px;object-fit:contain;vertical-align:middle}
-  .page-schedule .cal-list li.today a {background:var(--accent);color:var(--accent-ink);border-radius:6px}
+  .page-schedule .cal-list li.today a {background:var(--accent);color:var(--accent-ink);border-radius:var(--r-control)}
   .page-schedule .cal-list li.today a :is(.n,.opp,.res,.rl,.cal-b2b,.kd) {color:inherit}
   .page-schedule .cal-list li.today .cal-b2b {background:transparent}
   .page-schedule :is(.cal-pick,.sim-day) :is(input,button) {min-height:44px}
@@ -755,7 +706,7 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   }
   .page-schedule .cal-list li.pickable .res:empty {display:none}
   .page-schedule .cal-list li.pickable .res:not(:empty) {grid-column:2;white-space:normal}
-  .page-schedule .cal-list li.pickable.sel {background:var(--raised);border-radius:6px;box-shadow:inset 0 0 0 1px var(--accent)}
+  .page-schedule .cal-list li.pickable.sel {background:var(--raised);border-radius:var(--r-control);box-shadow:inset 0 0 0 1px var(--accent)}
   .page-schedule .cal-list li.pickable.sel button.row {box-shadow:none}
   /* Performance p. 4. Keep all seven days visible. The list below carries
      full opponent names, back-to-backs, key dates and OT/SO details. */
@@ -840,10 +791,10 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 /* All offers share the same header and package tracks. Only the assets
    scroll vertically, so a longer return cannot push Load off the sheet. */
 .tr-sheet {grid-template-rows:minmax(0,1fr)}
-.tr-sheet .tr-sheet-box {width:min(800px,100%);max-height:100%;background:var(--bg);border-radius:12px}
+.tr-sheet .tr-sheet-box {width:min(800px,100%);max-height:100%;background:var(--bg);border-radius:var(--r-card)}
 .tr-sheet-head {border-bottom:1px solid var(--line);padding-bottom:8px}
 .tr-sheet-head h2 {font:600 clamp(16px,2vw,22px) var(--serif);text-transform:none;letter-spacing:normal}
-.tr-sheet-head button {flex:0 0 44px;width:44px;height:44px;padding:0;font-size:22px;border-radius:6px}
+.tr-sheet-head button {flex:0 0 44px;width:44px;height:44px;padding:0;font-size:22px;border-radius:var(--r-control)}
 .tr-sheet-head [data-act=found-close] {background:none;border-color:transparent}
 .tr-sheet-head button:enabled:hover {color:var(--accent);background:var(--hover)}
 .tr-found {
@@ -872,7 +823,7 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   display:flex;align-items:center;min-height:44px;padding-block:6px
 }
 .tr-found .tc-lines a:hover {color:var(--accent)}
-.tr-found .tc-foot button {min-height:44px;font:600 16px var(--sans);border-radius:6px}
+.tr-found .tc-foot button {min-height:44px;font:600 16px var(--sans);border-radius:var(--r-control)}
 @container trade-card (width < 450px) {
   .tr-found .tc-cols {column-gap:8px}
   .tr-found .tc-lines a {padding-block:2px}
@@ -964,8 +915,6 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 /* Team-Colours pp. 1–2. Keep all four figures and both rows of skater
    totals together on small screens. Awards can add a ninth view. */
 @media(max-width:480px) {
-  .pl-profile .profile-nav button {font-size:clamp(12px,3.55vw,14px)}
-  .pl-profile .profile-nav {margin-block:4px 10px}
   /* Let a two-line name share the portrait height. Give the type and
      physical details the full width instead of wrapping beside the crest. */
   .pl-profile:not(.retired) .pl-banner {display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 10px}
@@ -979,12 +928,6 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .pl-profile:not(.retired) .pl-details {justify-content:space-between}
 }
 @media (width < 380px) {
-  .pl-profile:not(.retired) .profile-nav {display:grid;grid-template-columns:30% 35% 35%}
-  .pl-profile:not(.retired) .profile-nav [data-view="Contract"] {grid-area:2/3}
-  .pl-profile:not(.retired) .profile-nav [data-view="Awards"] {grid-area:3/2}
-  .pl-profile:not(.retired) .profile-nav [data-view="Transactions"] {grid-area:3/1}
-  .pl-profile .profile-nav .pl-acts {grid-area:3/3;gap:14px;justify-content:flex-end}
-  .pl-profile .profile-nav button {padding-inline:0}
   .pl-profile .pl-banner {padding:12px;gap:10px}
   .pl-profile:not(.retired) .pl-banner {column-gap:8px}
   .pl-profile:not(.retired) .pl-photo {width:60px;height:60px}
@@ -997,7 +940,7 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 .pl-profile .pl-metrics strong {overflow-wrap:anywhere}
 
 /* Team record and payroll follow the player overview's season strip. */
-.team-summary {display:flex;align-items:center;justify-content:space-between;gap:16px;background:var(--raised);padding:16px 22px;border-radius:10px;margin:18px 0 8px}
+.team-summary {display:flex;align-items:center;justify-content:space-between;gap:16px;background:var(--raised);padding:16px 22px;border-radius:var(--r-control);margin:18px 0 8px}
 .team-summary > .logo {width:66px;height:60px}
 .team-summary .kv {border:0;padding:0;display:flex;flex-direction:column;gap:4px}
 .team-summary .kv > span,.team-summary .mono-line {font:600 12px/1.2 var(--sans);color:var(--muted);text-transform:uppercase}
@@ -1089,12 +1032,12 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 }
 
 /* Summer market and in-season payroll */
-.draft-bar.market-summary {display:flex;flex-direction:row;align-items:center;flex-wrap:wrap;gap:16px;background:var(--raised);padding:20px 22px 14px;border:0;border-radius:10px 10px 0 0;margin:16px 0 0}
+.draft-bar.market-summary {display:flex;flex-direction:row;align-items:center;flex-wrap:wrap;gap:16px;background:var(--raised);padding:20px 22px 14px;border:0;border-radius:var(--r-control) var(--r-control) 0 0;margin:16px 0 0}
 .market-summary .logo {width:58px;height:58px;object-fit:contain}
 .market-summary .clock {flex:1 1 560px;display:flex;flex-wrap:wrap;gap:12px 24px}
 .market-summary .clock-main {font:600 20px/1.3 'Space Grotesk',sans-serif;font-variant-numeric:tabular-nums}
 .market-summary .draft-actions {margin-left:auto;flex-wrap:wrap}
-.market-summary + .cap-meter {background:var(--raised);border-radius:0 0 10px 10px;margin:0 0 20px;padding:12px 22px 18px;border-top:1px solid var(--line)}
+.market-summary + .cap-meter {background:var(--raised);border-radius:0 0 var(--r-control) var(--r-control);margin:0 0 20px;padding:12px 22px 18px;border-top:1px solid var(--line)}
 @media(max-width:700px) {
   .draft-bar.market-summary {padding:14px;gap:12px}
   .market-summary .logo {width:36px;height:36px;align-self:flex-start}
@@ -1138,7 +1081,7 @@ main:has(.page-free-agents) {padding-inline:var(--pad)}
 .fa-board .fa-terms::after {content:'›';width:16px;line-height:16px;font-size:18px;text-align:center}
 .fa-board .fa-terms[aria-expanded=true]::after {content:'▾';font-size:14px}
 .fa-board .pb-side {top:88px;max-height:calc(100dvh - 104px)}
-.fa-board .pb-side .pp {background:var(--raised);border:0;border-radius:10px}
+.fa-board .pb-side .pp {background:var(--raised);border:0;border-radius:var(--r-card)}
 .fa-board .offer-form {gap:12px;scroll-margin-block:86px}
 .fa-board .of-head .plink {font:700 21px/1.15 'Space Grotesk',sans-serif;overflow-wrap:anywhere}
 .fa-board .of-head .muted {font-size:14px}
@@ -1224,8 +1167,7 @@ main:has(.page-free-agents) {padding-inline:var(--pad)}
 .pay-heading button[aria-pressed=true] {color:var(--accent);border-color:currentColor}
 .payroll .table-wrap.xscroll {
   --player:176px;--pos:76px;--inset:8px;
-  scroll-padding-inline-start:calc(var(--pos) + var(--player));background:none;border-radius:0
-}
+  scroll-padding-inline-start:calc(var(--pos) + var(--player));background:none;border-radius:0}
 .payroll table.contracts .stick-name {
   width:var(--player)!important;min-width:var(--player)!important;max-width:var(--player)!important;white-space:normal;overflow-wrap:anywhere
 }
@@ -1330,6 +1272,8 @@ main:has(.page-free-agents) {padding-inline:var(--pad)}
 /* Team, Lines and Tactics share a title slot. Keep the tabs still when
    switching pages, even as the date or right-hand actions change. */
 .page-head:has(> .team-tabs) {align-items:center;justify-content:flex-start;gap:6px 12px}
+.page-head:has(> .team-step) {align-items:center;justify-content:flex-start;gap:8px 12px}
+.page-head:has(> .team-step) > .team-step ~ .btn {margin-left:auto}
 .page-head:has(> .team-tabs) h1 {display:flex;align-items:center;min-height:44px;min-width:3.55em}
 .page-head:has(> .team-tabs) > .status {flex:1 1 0;text-align:right;white-space:normal;overflow-wrap:anywhere}
 .tabs.team-tabs {gap:0;margin-left:clamp(4px,3vw,44px)}
@@ -1391,7 +1335,7 @@ main:has(.page-free-agents) {padding-inline:var(--pad)}
 }
 .scratch-list .group-head {margin-bottom:12px}
 .scratch-list a {color:var(--accent)}
-.scratch-row {display:grid;grid-template-columns:2fr 1fr 2fr auto;gap:16px;align-items:center;margin-bottom:8px;padding:12px 16px;background:var(--raised);border-radius:7px}
+.scratch-row {display:grid;grid-template-columns:2fr 1fr 2fr auto;gap:16px;align-items:center;margin-bottom:8px;padding:12px 16px;background:var(--raised);border-radius:var(--r-control)}
 .scratch-row .plink {white-space:normal;overflow-wrap:anywhere}
 .even-board .wing-label {display:none}
 /* Lineup portraits occupy the same box while loading, online or offline.
@@ -1477,7 +1421,7 @@ main:has(.page-free-agents) {padding-inline:var(--pad)}
 }
 .lines .slot-body .lock {width:var(--lock-width)}
 .lines .slot-body:not(:has(.lock))::after {content:"";flex:0 0 var(--lock-width)}
-.compact-lines .even-board .slot-body {--lock-width:40px;gap:0;background:var(--raised);border-radius:7px}
+.compact-lines .even-board .slot-body {--lock-width:40px;gap:0;background:var(--raised);border-radius:var(--r-control)}
 .compact-lines .even-board .lock:not(.on):not(:hover) {border-color:transparent}
 .compact-lines .even-board .slot-body button.chip {padding-right:4px}
 @media(min-width:1000px) {
@@ -1622,7 +1566,7 @@ main:has(.page-free-agents) {padding-inline:var(--pad)}
   .unit-view .unit-label {color:var(--muted);margin:0}
   .unit-view .slot {flex-flow:column nowrap;align-items:stretch;gap:5px}
   .unit-view .slot-pos {font:600 13px var(--sans);padding-left:10px}
-  .unit-view .slot-body {--lock-width:40px;flex:auto;gap:0;border-radius:7px;background:var(--bg)}
+  .unit-view .slot-body {--lock-width:40px;flex:auto;gap:0;border-radius:var(--r-control);background:var(--bg)}
   .unit-view .slot-body .lock:not(.on,:hover) {border-color:transparent}
   .unit-view .slot-body button.chip {padding:10px 4px 10px 10px;gap:8px}
   .unit-view .slot:not(.off) button.chip:not(.picked,.drop,.scratched,:hover,[aria-pressed=true]) {border-color:transparent;background:transparent}
@@ -1894,7 +1838,7 @@ main:has(.page-free-agents) {padding-inline:var(--pad)}
 .page-stats .filters label:has(#st-pos) {grid-area:pos}
 .page-stats .filters label:has(#st-min) {grid-area:min}
 .page-stats .filters label.check {grid-area:rookies;min-height:44px;padding:0;justify-self:start;cursor:pointer}
-.page-stats .filters :is(select,#st-min) {min-width:0;width:100%;min-height:44px;border-radius:6px;background-color:var(--raised)}
+.page-stats .filters :is(select,#st-min) {min-width:0;width:100%;min-height:44px;border-radius:var(--r-control);background-color:var(--raised)}
 /* Keep the rate qualification from pushing the header away after a sort. */
 .page-stats #st-min-note {margin:4px 0 0;min-height:1.3em}
 .page-stats .pager {display:grid;grid-template-columns:96px minmax(0,124px) 96px;gap:6px;text-align:center}
@@ -2101,7 +2045,7 @@ main:has(.page-free-agents) {padding-inline:var(--pad)}
 .page-tactics fieldset.tactic.panel {min-width:0;padding:0;border:0;background:none;box-shadow:none;margin:0}
 .page-tactics fieldset.tactic legend {font:600 23px var(--serif);letter-spacing:normal;text-transform:none;color:var(--text);border:0;padding-bottom:14px}
 .tactic-options {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-.tactic-options .choice {background:var(--raised);border:1px solid transparent;border-radius:8px;padding:20px;line-height:1.4}
+.tactic-options .choice {background:var(--raised);border:1px solid transparent;border-radius:var(--r-control);padding:20px;line-height:1.4}
 .tactic-options .choice:is(:hover,:focus-within) {border-color:var(--accent)}
 .tactic-options .choice.on {background:color-mix(in srgb,var(--accent) 10%,var(--raised));box-shadow:inset 4px 0 var(--accent)}
 .tactic-options input {accent-color:var(--accent);width:17px;height:17px}
@@ -2142,7 +2086,7 @@ main:has(.page-prospects,.page-draft) {padding-inline:var(--pad)}
 :is(.page-prospects,.page-draft) table.prospects .plink:hover {text-decoration:underline}
 :is(.page-prospects,.page-draft) .pb-side {top:160px;max-height:calc(100dvh - 176px);scroll-margin-top:160px}
 :is(.page-prospects,.page-draft) .pb-side .pp,.page-prospect .prospect-grid > *,.page-prospect > section.panel {
-  min-width:0; background:var(--raised); border:0; border-radius:10px; padding:clamp(14px,1.5vw,22px);
+  min-width:0; background:var(--raised); border:0; border-radius:var(--r-card); padding:clamp(14px,1.5vw,22px);
 }
 :is(.page-prospects,.page-draft) .pb-controls .pb-views,:is(.page-prospects,.page-draft,.page-prospect) .pp-tabs {gap:32px; border-bottom:1px solid var(--line)}
 :is(.page-prospects,.page-draft) .pb-controls .pb-views .tb,:is(.page-prospects,.page-draft,.page-prospect) .pp-tabs .tb {
@@ -2153,7 +2097,7 @@ main:has(.page-prospects,.page-draft) {padding-inline:var(--pad)}
   color:var(--accent);border-color:currentColor;
 }
 :is(.page-prospects,.page-draft,.page-prospect) .pp-name {overflow-wrap:anywhere}
-:is(.page-prospects,.page-draft,.page-prospect) .pp .pp-send {background:var(--team);color:var(--team-ink);font-weight:600;border-radius:5px;min-height:38px}
+:is(.page-prospects,.page-draft,.page-prospect) .pp .pp-send {background:var(--team);color:var(--team-ink);font-weight:600;border-radius:var(--r-control);min-height:38px}
 .page-prospect .pr-header {
   background:color-mix(in srgb,var(--club,var(--team)) var(--club-weight,96%),#071328);
   border:0; color:white; padding:20px 3%; margin-bottom:16px;
@@ -2192,7 +2136,7 @@ main:has(.page-prospects,.page-draft) {padding-inline:var(--pad)}
 }
 .page-draft table.prospects :is(.stick.c-rk,.stick.c-our) {width:29px!important}
 .page-draft .head-title,.page-lottery .head-title {flex-wrap:wrap;gap:6px 16px}
-:is(.page-draft,.page-lottery) .draft-bar {background:var(--raised); padding:16px; margin:16px 0; border:0; border-radius:10px}
+:is(.page-draft,.page-lottery) .draft-bar {background:var(--raised); padding:16px; margin:16px 0; border:0; border-radius:var(--r-card)}
 :is(.page-draft,.page-lottery) .clock-main {font:600 22px var(--serif)}
 :is(.page-draft,.page-lottery) .clock-main .logo {width:34px; height:28px}
 .page-draft .picks .pk-from {grid-column:2;grid-row:2}
@@ -2225,19 +2169,19 @@ main:has(.page-prospects,.page-draft) {padding-inline:var(--pad)}
 .stage-team {font:500 15px/1.3 var(--sans);color:var(--muted)}
 .stage-swap {margin-left:10px;padding:2px 7px;border-radius:3px;background:var(--accent);color:var(--bg);font-weight:600;font-size:13px;white-space:nowrap}
 .stage :is(.clock-count,.rival-count) {font-size:52px}
-.page-draft .stage .draft-actions :is(button,summary) {min-height:46px;font-size:15px;border-radius:6px;padding-inline:18px}
+.page-draft .stage .draft-actions :is(button,summary) {min-height:46px;font-size:15px;border-radius:var(--r-control);padding-inline:18px}
 .page-draft .stage .draft-actions [hidden] {display:none}
 .draft-options {position:relative}
 .draft-options > summary {display:flex;align-items:center;cursor:pointer;list-style:none;border:1px solid var(--line-strong);font-weight:500}
 .draft-options > summary::-webkit-details-marker {display:none}
-.draft-options-body {position:absolute;right:0;top:calc(100% + 6px);z-index:8;display:grid;gap:14px;padding:16px;min-width:260px;background:var(--raised);border:1px solid var(--line-strong);border-radius:8px;box-shadow:0 10px 30px #0008}
+.draft-options-body {position:absolute;right:0;top:calc(100% + 6px);z-index:8;display:grid;gap:14px;padding:16px;min-width:260px;background:var(--raised);border:1px solid var(--line-strong);border-radius:var(--r-card);box-shadow:0 10px 30px #0008}
 .page-draft .stage .draft-options-body .pace button {min-height:40px;padding-inline:12px;font-size:14px}
 .stage-next {grid-column:1/-1;list-style:none;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));margin:2px 0 0;padding:12px 0 0;border-top:1px solid var(--line)}
 .stage-next li {display:flex;align-items:center;gap:8px;min-width:0;font-size:14px;color:var(--muted)}
 .stage-next li.mine {color:var(--accent);font-weight:600}
 .stage-next .logo {width:30px;height:24px}
 .page-draft table.prospects .draft-col {position:sticky;right:0;background:var(--bg);z-index:1}
-.page-draft table.prospects .draft-col button {min-height:32px;padding-inline:14px;font-size:14px;border-radius:5px}
+.page-draft table.prospects .draft-col button {min-height:32px;padding-inline:14px;font-size:14px;border-radius:var(--r-control)}
 .has-tabs .pb-col {min-width:0}
 .pb-tabs {display:flex;gap:26px;border-bottom:1px solid var(--line);margin-bottom:14px}
 .page-draft .pb-tabs .tb {background:none;border:0;border-bottom:2px solid transparent;margin:0 0 -1px;padding:8px 0 12px;color:var(--muted);font:600 16px var(--sans)}
@@ -2250,7 +2194,7 @@ main:has(.page-prospects,.page-draft) {padding-inline:var(--pad)}
 .page-draft .picks .pk-from {grid-column:3;grid-row:2;font-size:12px}
 .page-draft :is(.picks,.order) .chip .logo {width:28px;height:22px}
 .page-draft .picks li.mine {background:color-mix(in srgb,var(--accent) 10%,transparent)}
-.page-draft .picks li.pk-trade {display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;align-items:start;background:var(--raised);padding:10px 12px;border-radius:6px;margin:6px 0;border:0}
+.page-draft .picks li.pk-trade {display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;align-items:start;background:var(--raised);padding:10px 12px;border-radius:var(--r-card);margin:6px 0;border:0}
 .pk-swap {color:var(--accent);font:600 13px/1.6 var(--sans)}
 .pk-trade p {margin:0;font-size:14px;line-height:1.6;overflow-wrap:anywhere}
 .page-draft .order ol {list-style:none;margin:0;padding:0}
@@ -2265,12 +2209,12 @@ main:has(.page-prospects,.page-draft) {padding-inline:var(--pad)}
 .order .pk-n {font:13px var(--mono);color:var(--muted);text-align:right}
 .order .mine .pk-n {color:inherit}
 .pick-calls {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:14px;margin:0 0 18px}
-.pick-call.panel {margin:0;padding:16px 18px;border-radius:10px;background:var(--raised);border:0;box-shadow:inset 3px 0 var(--accent)}
+.pick-call.panel {margin:0;padding:16px 18px;border-radius:var(--r-control);background:var(--raised);border:0;box-shadow:inset 3px 0 var(--accent)}
 .pick-call-who {display:flex;align-items:center;gap:10px;font-size:15px}
 .pick-call-said {margin:10px 0 12px;font-size:17px;line-height:1.45;overflow-wrap:anywhere}
 .pick-call .tc {border:0;padding:0;background:none}
 .pick-call .tc-top {display:none}
-.pick-call .tc-foot button {min-height:42px;flex:1;font-size:15px;border-radius:6px}
+.pick-call .tc-foot button {min-height:42px;flex:1;font-size:15px;border-radius:var(--r-control)}
 .pick-deals ul {list-style:none;margin:0;padding:0;display:grid;gap:22px}
 .pick-deals {overflow-y:auto;overscroll-behavior:contain;min-height:0}
 .pick-deals .tc-lines {display:block}
@@ -2322,7 +2266,7 @@ main:has(.page-prospects,.page-draft) {padding-inline:var(--pad)}
 /* The lottery: the places on the left as they are drawn, the odds beside them. */
 .lot-board {display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:0 34px;align-items:start}
 .page-lottery {max-width:1240px}
-.page-lottery .draft-bar button {min-height:46px;padding-inline:22px;font-size:16px;border-radius:6px}
+.page-lottery .draft-bar button {min-height:46px;padding-inline:22px;font-size:16px;border-radius:var(--r-control)}
 .page-lottery .draft-bar button[hidden] {display:none}
 .lot-odds.panel {background:none;border:0;padding:0;margin:0}
 .lot-odds h2 {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
@@ -2367,10 +2311,10 @@ main:has(.page-prospects,.page-draft) {padding-inline:var(--pad)}
 .page-head h1 {font:700 clamp(30px,3vw,42px)/1.2 var(--serif);letter-spacing:normal;margin:0}
 .page-team-date {display:flex;align-items:center;gap:20px;text-transform:uppercase;font:600 14px var(--serif)}
 .page-team-date .logo {width:54px;height:36px}
-:is(.page-playoffs,.page-records) .page-team-heading {gap:4px}
-:is(.page-playoffs,.page-records) .season-tabs a {display:flex;align-items:center;min-height:44px}
+:is(.page-playoffs,.page-history) .page-team-heading {gap:4px}
+:is(.page-playoffs,.page-history) .season-tabs a {display:flex;align-items:center;min-height:44px}
 /* Keep keyboard focus clear of both navigation bars, including inside the tables. */
-html:has(.page-playoffs,.page-records) {scroll-padding-block:86px}
+html:has(.page-playoffs,.page-history) {scroll-padding-block:86px}
 .page-playoffs :is(.clink,.sb-foot a,.back a,.sort,.series) {outline-offset:-2px}
 .po-picture {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.8fr);gap:3vw;--pad:6px}
 .page-playoffs .po-picture .panel {border:0;background:none;padding:0;margin:0}
@@ -2397,9 +2341,9 @@ html:has(.page-playoffs,.page-records) {scroll-padding-block:86px}
 .page-playoffs :is(.po-team,.ser-team,.sb-team) .chip.has-logo {font-size:0;min-width:0;height:auto;gap:0;padding:0;align-items:center;color:inherit}
 .po-picture tr.mine td {background:color-mix(in srgb,var(--accent) 11%,var(--bg))}
 .po-picture tr.mine td:first-child {box-shadow:inset 4px 0 var(--accent)}
-.po-picture tr.mine td:last-child {border-radius:0 6px 6px 0}
+.po-picture tr.mine td:last-child {border-radius:0 var(--r-card) var(--r-card) 0}
 
-.page-playoffs .series,.page-playoffs .scoreboard {background:var(--raised);border:0;border-radius:8px;padding:12px 16px}
+.page-playoffs .series,.page-playoffs .scoreboard {background:var(--raised);border:0;border-radius:var(--r-card);padding:12px 16px}
 .page-playoffs a.series:is(:hover,:focus-visible) {background:var(--hover);box-shadow:inset 0 0 0 1px var(--accent)}
 .page-playoffs .ser-team {gap:10px;min-width:0;min-height:42px;font:600 16px/1.2 var(--sans)}
 .page-playoffs .ser-team .seed {flex:none;width:2.3em;font:600 12px var(--sans)}
@@ -2417,7 +2361,7 @@ html:has(.page-playoffs,.page-records) {scroll-padding-block:86px}
 .po-final .series {flex:1;max-width:440px;min-width:min(100%,300px)}
 .page-playoffs .back {margin:0}
 .page-playoffs .back a,.page-playoffs .sb-foot a {display:inline-flex;align-items:center;min-height:44px;font:700 14px var(--sans);white-space:nowrap;color:var(--accent);text-transform:none}
-.series-head {text-align:center;padding:20px;margin-bottom:20px;background:var(--raised);border-radius:10px}
+.series-head {text-align:center;padding:20px;margin-bottom:20px;background:var(--raised);border-radius:var(--r-card)}
 .series-head h1 {display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;font:600 clamp(18px,2vw,30px)/1.15 var(--serif);margin:12px 0}
 .series-head h1 .fin {display:grid;justify-items:center;white-space:normal;overflow-wrap:anywhere}
 .series-count {font:600 clamp(28px,4vw,54px) var(--serif);white-space:nowrap}
@@ -2450,7 +2394,7 @@ html:has(.page-playoffs,.page-records) {scroll-padding-block:86px}
 @media(max-width:640px){
   .page-team-date {gap:6px;font-size:12px}
   .page-team-date .logo {width:36px;height:24px}
-  :is(.page-playoffs,.page-records) .page-team-heading h1 {font-size:clamp(24px,7vw,30px)}
+  :is(.page-playoffs,.page-history) .page-team-heading h1 {font-size:clamp(24px,7vw,30px)}
   .page-playoffs :is(.panel,.round) > h2 {font-size:19px;margin-bottom:10px}
   .po-picture {--pad:3px}
   .po-picture table.data td {font-size:14px}
@@ -2486,7 +2430,7 @@ html:has(.page-playoffs,.page-records) {scroll-padding-block:86px}
 .page-offseason .os-head {
   display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px;
   background:color-mix(in srgb,var(--club,var(--team)) var(--club-weight,96%),#071328);
-  padding:20px 3%; margin-bottom:14px; border-radius:10px; color:white;
+  padding:20px 3%; margin-bottom:14px; border-radius:var(--r-card); color:white;
 }
 .page-offseason .os-title {flex-direction:row;align-items:center;flex-wrap:wrap;gap:8px 18px;font:600 clamp(27px,3.2vw,46px)/1.15 var(--serif)}
 .os-title :is(.os-champ,.os-finalist) {display:flex;align-items:center;gap:10px;overflow-wrap:anywhere}
@@ -2494,11 +2438,11 @@ html:has(.page-playoffs,.page-records) {scroll-padding-block:86px}
 .os-head .os-title .os-finalist {font-size:.65em}
 .os-head .os-finalist .logo {width:60px;height:40px}
 .os-head .os-foot {margin:0;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.os-head .os-foot .os-start {color:#101212;background:white;border:0;border-radius:6px;font-weight:700;padding:14px 24px}
+.os-head .os-foot .os-start {color:#101212;background:white;border:0;border-radius:var(--r-control);font-weight:700;padding:14px 24px}
 .os-head .os-foot .problems {margin:0}
 .os-head .os-foot .problem {background:var(--raised);color:var(--text)}
 .page-offseason .os-steps {border:0;gap:5px;margin:0 0 18px}
-.page-offseason .os-steps .step {background:var(--raised);border:0;border-radius:6px;letter-spacing:.03em;overflow:hidden}
+.page-offseason .os-steps .step {background:var(--raised);border:0;border-radius:var(--r-card);letter-spacing:.03em;overflow:hidden}
 .page-offseason .os-steps .step.done a::before {content:"✓ ";color:var(--accent)}
 .page-offseason .os-steps .step.on a,.page-offseason .os-steps .step.on {background:var(--team);color:var(--team-ink)}
 .page-offseason .os-team:not([hidden]),.page-offseason .os-two {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
@@ -2542,10 +2486,10 @@ html:has(.page-playoffs,.page-records) {scroll-padding-block:86px}
 .staff-nums .pp-num {display:flex;flex-direction:column-reverse;align-items:start;gap:8px}
 .staff-nums .pp-num i {margin:0}
 .staff-nums .pp-num b {font:600 clamp(24px,2.4vw,34px)/1 var(--serif)}
-.page-staff .staff-nums .switch {border-radius:6px;padding:12px 18px}
+.page-staff .staff-nums .switch {border-radius:var(--r-control);padding:12px 18px}
 .page-staff .staff-nums .switch[aria-pressed=true] {color:var(--team-ink);background:var(--team);border-color:transparent}
-.page-staff .staff-send {color:var(--accent);border-radius:6px;font-weight:600;min-height:36px}
-.page-staff .staff-form {border:0;border-radius:8px;padding:12px;background:var(--bg)}
+.page-staff .staff-send {color:var(--accent);border-radius:var(--r-card);font-weight:600;min-height:36px}
+.page-staff .staff-form {border:0;border-radius:var(--r-card);padding:12px;background:var(--bg)}
 @media(min-width:901px){
   .page-staff table.staff :is(.staff-scout,.staff-trips) {background:transparent}
   .page-staff table.staff .staff-trips td {border-bottom:1px solid var(--line)}
@@ -2575,28 +2519,27 @@ html:has(.page-playoffs,.page-records) {scroll-padding-block:86px}
 .page-talk .tl-date.repeated {display:none}
 .page-talk .tl-said {width:fit-content;max-width:78%}
 .page-talk .tl-text {
-  font:400 16px/1.45 var(--sans);border-radius:14px 14px 14px 3px;padding:12px 16px;
+  font:400 16px/1.45 var(--sans);border-radius:var(--r-control) var(--r-control) var(--r-control) 4px;padding:12px 16px;
   background:var(--raised);box-sizing:border-box
 }
 .page-talk .tl-me .tl-text {
-  font-size:15px;max-width:100%;border:0;border-radius:14px 14px 3px 14px;
+  font-size:15px;max-width:100%;border:0;border-radius:var(--r-control) var(--r-control) 4px var(--r-control);
   background:color-mix(in srgb,var(--accent) 17%,var(--raised))
 }
 .page-talk .tl-man {font-weight:600;color:var(--accent);padding:6px 0}
 .page-talk .tl-choices {
   display:grid;grid-template-columns:minmax(0,1fr);gap:0;margin-top:4px;
-  border:1px solid var(--line);border-radius:10px
-}
+  border:1px solid var(--line);border-radius:var(--r-card)}
 .page-talk .tl-choices button.tb {
   text-align:left;min-height:46px;white-space:normal;padding:10px 16px;border:0;border-radius:0;
   font:600 15px/1.4 var(--sans);color:var(--accent);background:transparent
 }
-.page-talk .tl-choices button:first-of-type {border-radius:9px 9px 0 0}
+.page-talk .tl-choices button:first-of-type {border-radius:var(--r-control) var(--r-control) 0 0}
 .page-talk .tl-choices button:last-of-type {border-bottom-left-radius:9px;border-bottom-right-radius:9px}
 .page-talk .tl-choices button.tb + button {border-top:1px solid var(--line)}
 .page-talk .tl-choices button.tb:hover {background:var(--raised)}
 .page-talk .tl-choices .tl-status:not(:empty) {padding:10px 16px}
-.page-talk .tc-foot button {min-height:44px;flex:1;font:600 14px var(--sans);padding-inline:8px;border-radius:6px}
+.page-talk .tc-foot button {min-height:44px;flex:1;font:600 14px var(--sans);padding-inline:8px;border-radius:var(--r-control)}
 .page-talk .tl-men li {justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line)}
 @media(max-width:900px){
   .page-talk {--talk-top:63px}
@@ -2616,17 +2559,17 @@ html:has(.page-playoffs,.page-records) {scroll-padding-block:86px}
 .page-new input[type=file] {width:min(100%,360px);box-sizing:border-box}
 .page-new .new-game .selected-team {
   background:color-mix(in srgb,var(--team) var(--club-weight),#071328);
-  padding:clamp(14px,2vw,30px);border-radius:10px;color:white
+  padding:clamp(14px,2vw,30px);border-radius:var(--r-control);color:white
 }
 .page-new .selected-team strong {font-size:clamp(23px,3vw,46px)}
 .page-new .selected-team .logo {width:clamp(82px,10vw,152px);height:auto;margin-inline:-1.4vw}
 .page-new :is(.panel,.saved-game) {margin-block:18px}
-.page-new .saved-game button {min-height:44px;border-radius:6px}
-.page-new .new-game #start {background:var(--team);color:var(--team-ink);border:1px solid var(--line-strong);border-radius:6px}
+.page-new .saved-game button {min-height:44px;border-radius:var(--r-control)}
+.page-new .new-game #start {background:var(--team);color:var(--team-ink);border:1px solid var(--line-strong);border-radius:var(--r-card)}
 .page-new #start:hover {box-shadow:inset 0 0 0 1px currentColor}
 .page-new .pick {min-height:44px;box-sizing:border-box;scroll-margin-block:90px}
 .page-new .pick .logo {width:44px;height:29px}
-.page-new .pick:has(:checked) {background:color-mix(in srgb,var(--team) 16%,var(--raised));color:var(--text);border-radius:6px}
+.page-new .pick:has(:checked) {background:color-mix(in srgb,var(--team) 16%,var(--raised));color:var(--text);border-radius:var(--r-control)}
 .page-new .new-game .club-grid {grid-template-columns:repeat(4,minmax(0,1fr))}
 .page-new .division legend {float:left;width:100%;padding-top:6px;font:600 19px var(--serif);letter-spacing:0;text-transform:none;color:var(--text)}
 .page-new .division legend + .pick {clear:both}
@@ -2639,7 +2582,7 @@ html:has(.page-playoffs,.page-records) {scroll-padding-block:86px}
 }
 .page-new .seed input {width:120px;padding-inline:6px}
 .page-menu .page-team-date,.preferences .page-team-date {margin-left:auto}
-.page-saves > .panel,.page-records .records-lists .panel {border:0;background:var(--raised);padding:20px;border-radius:10px}
+.page-saves > .panel,.page-history .records-lists .panel {border:0;background:var(--raised);padding:20px;border-radius:var(--r-card)}
 /* Match Team and League rows across the gutter, including on phones. */
 .page-menu {
   --menu-gap:clamp(8px,2.5vw,24px);
@@ -2654,11 +2597,11 @@ html:has(.page-playoffs,.page-records) {scroll-padding-block:86px}
 @media(max-width:649px){
   .page-menu {--menu-columns:2}
 }
-.page-saves .panel h2,.page-new .panel h2,.page-records .records-lists h2,.preferences legend {
+.page-saves .panel h2,.page-new .panel h2,.page-history .records-lists h2,.preferences legend {
   font:600 22px/1.2 var(--serif);text-transform:none;letter-spacing:0;color:var(--text)
 }
 .page-saves .page-team-heading {grid-column:1/-1}
-.page-saves :is(.btn,button,textarea,input[type=file]),.nav-settings-link,.preferences .btn {border-radius:6px}
+.page-saves :is(.btn,button,textarea,input[type=file]),.nav-settings-link,.preferences .btn {border-radius:var(--r-control)}
 .page-saves .panel:last-of-type {border-top:2px solid var(--line-strong)}
 .page-settings .preferences {max-width:none}
 @media(min-width:901px){
@@ -2696,7 +2639,7 @@ html:has(.page-playoffs,.page-records) {scroll-padding-block:86px}
 .cl-unit > .cl-label {align-self:center}
 .cl-slot {display:flex;min-width:0}
 .cl-pos {display:none}
-.cl-man {position:relative;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;align-content:space-between;gap:8px;width:100%;padding:11px 14px;background:var(--raised);border-radius:8px;color:var(--text)}
+.cl-man {position:relative;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;align-content:space-between;gap:8px;width:100%;padding:11px 14px;background:var(--raised);border-radius:var(--r-card);color:var(--text)}
 .cl-man:has(.plink:is(:hover,:focus-visible)) {background:color-mix(in srgb,var(--raised),var(--accent) 12%);outline:1px solid var(--accent)}
 .cl-man a.plink {font:600 16px/1.2 var(--sans);color:inherit;white-space:normal;overflow-wrap:anywhere}
 .cl-man a.plink::after {content:'';position:absolute;inset:0}
@@ -2784,7 +2727,7 @@ html:has(.page-playoffs,.page-records) {scroll-padding-block:86px}
 }
 .page-club .roster-board .side > .more {display:flex;gap:12px;align-items:center;flex-wrap:wrap;grid-column:1/-1;margin:0}
 .page-club .roster-board .side > .more a {padding-block:10px}
-.page-club .roster-board .side .panel:has(.list) {padding:14px 18px;background:var(--raised);border-radius:8px}
+.page-club .roster-board .side .panel:has(.list) {padding:14px 18px;background:var(--raised);border-radius:var(--r-card)}
 .page-club .roster-board .side .panel h2 {margin:0 0 6px}
 .page-club .roster-board .side.after-roster {order:1}
 .page-club .club-lines {margin-bottom:16px}
@@ -2792,30 +2735,30 @@ html:has(.page-playoffs,.page-records) {scroll-padding-block:86px}
 /* Records follow the standings table. Finalists belong to the season that supplied
    them, so a new save does not show a column of empty historical results. */
 .history-team .logo {width:54px;height:36px;object-fit:contain}
-.page-records {--rec-row:54px}
-[data-density="compact"] .page-records {--rec-row:44px}
+.page-history {--rec-row:54px}
+[data-density="compact"] .page-history {--rec-row:44px}
 .rec-history .table-wrap {background:none}
 .rec-controls {display:flex;align-items:center;gap:12px 24px;flex-wrap:wrap}
-.page-records .rec-search {flex:1;gap:10px;margin:0;font-variant-numeric:tabular-nums}
-.page-records .rec-search [role=status] {flex:0 0 6em;text-align:right}
-.page-records :is(.rec-search input,#rc-award) {
-  box-sizing:border-box;height:44px;padding:0 12px;border:1px solid var(--line-strong);border-radius:6px;
+.page-history .rec-search {flex:1;gap:10px;margin:0;font-variant-numeric:tabular-nums}
+.page-history .rec-search [role=status] {flex:0 0 6em;text-align:right}
+.page-history :is(.rec-search input,#rc-award) {
+  box-sizing:border-box;height:44px;padding:0 12px;border:1px solid var(--line-strong);border-radius:var(--r-control);
   background-color:var(--raised);color:var(--text);font:500 16px var(--sans)
 }
-.page-records .rec-search input {width:min(100%,360px);flex-shrink:1}
+.page-history .rec-search input {width:min(100%,360px);flex-shrink:1}
 #rc-award {width:min(100%,340px)}
-.page-records .records-out {margin:0}
-.page-records table.rec-table {table-layout:fixed}
-.page-records table.rec-table th {
+.page-history .records-out {margin:0}
+.page-history table.rec-table {table-layout:fixed}
+.page-history table.rec-table th {
   height:44px;padding:0 8px;border-color:var(--line);font:700 12px var(--sans);letter-spacing:.04em
 }
-.page-records table.rec-table td {
+.page-history table.rec-table td {
   height:var(--rec-row);padding:3px 8px;white-space:normal;overflow-wrap:anywhere;
   font:600 16px/1.25 var(--sans);font-variant-numeric:tabular-nums
 }
-.page-records .rec-table .plink {outline-offset:-2px}
-.page-records .rec-table .in-save td {background:color-mix(in srgb,var(--accent) 10%,var(--bg))}
-.page-records .rec-table .in-save td:first-child {box-shadow:inset 4px 0 var(--accent)}
+.page-history .rec-table .plink {outline-offset:-2px}
+.page-history .rec-table .in-save td {background:color-mix(in srgb,var(--accent) 10%,var(--bg))}
+.page-history .rec-table .in-save td:first-child {box-shadow:inset 4px 0 var(--accent)}
 .rec-history th[data-key=season] {width:clamp(108px,16vw,215px)}
 .rec-history .rec-table td:first-child {font-weight:500}
 .rec-cup,.rec-result {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:2px 18px}
@@ -2827,25 +2770,25 @@ html:has(.page-playoffs,.page-records) {scroll-padding-block:86px}
 .rec-cup > .history-team:only-child {grid-column:1/-1}
 .rec-history .history-team {display:flex;gap:14px;align-items:center}
 .rec-history .history-team .logo {flex:none}
-.page-records .phase-switch {margin:0}
-.page-records .phase-switch button {font:700 14px var(--sans);text-transform:none;letter-spacing:0}
-.page-records .phase-switch button:first-child {border-radius:6px 0 0 6px}
-.page-records .phase-switch button:last-child {border-radius:0 6px 6px 0}
-.page-records .records-lists {grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:18px}
-.page-records .records-lists h2 {margin:0}
-.page-records .records-lists :is(th,td).rank {width:34px;text-align:center}
-.page-records .records-lists table.rec-table :is(th,td) {padding-inline:3px}
-.page-records .records-lists th:last-child {width:84px;white-space:normal}
-.page-records .records-lists td.strong {font:700 20px/1 var(--serif);font-variant-numeric:tabular-nums}
-.page-records .records-lists tr:last-child td {border-bottom:0}
-.page-records .rec-player {display:grid;align-content:center;min-height:44px}
-.page-records .rec-detail {font:500 13px/1.2 var(--sans);margin-top:2px}
+.page-history .phase-switch {margin:0}
+.page-history .phase-switch button {font:700 14px var(--sans);text-transform:none;letter-spacing:0}
+.page-history .phase-switch button:first-child {border-radius:var(--r-control) 0 0 var(--r-control)}
+.page-history .phase-switch button:last-child {border-radius:0 var(--r-control) var(--r-control) 0}
+.page-history .records-lists {grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:18px}
+.page-history .records-lists h2 {margin:0}
+.page-history .records-lists :is(th,td).rank {width:34px;text-align:center}
+.page-history .records-lists table.rec-table :is(th,td) {padding-inline:3px}
+.page-history .records-lists th:last-child {width:84px;white-space:normal}
+.page-history .records-lists td.strong {font:700 20px/1 var(--serif);font-variant-numeric:tabular-nums}
+.page-history .records-lists tr:last-child td {border-bottom:0}
+.page-history .rec-player {display:grid;align-content:center;min-height:44px}
+.page-history .rec-detail {font:500 13px/1.2 var(--sans);margin-top:2px}
 @media(max-width:1100px){
-  .page-records .records-lists {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .page-history .records-lists {grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(max-width:800px){
   .rec-controls {display:grid;grid-template-columns:1fr;gap:8px}
-  .page-records :is(.rec-search input,#rc-award) {width:100%}
+  .page-history :is(.rec-search input,#rc-award) {width:100%}
   .rec-cup,.rec-result {grid-template-columns:minmax(0,1fr)}
   .rec-history .history-team {gap:6px}
   .rec-history .history-team .logo {width:38px;height:26px}
@@ -2856,19 +2799,19 @@ html:has(.page-playoffs,.page-records) {scroll-padding-block:86px}
   .rec-history table.rec-table td {padding-block:7px}
 }
 @media(max-width:699px){
-  .page-records .records-lists {grid-template-columns:minmax(0,1fr)}
-  .page-records .records-lists .panel {padding:14px}
+  .page-history .records-lists {grid-template-columns:minmax(0,1fr)}
+  .page-history .records-lists .panel {padding:14px}
   .rec-history th[data-key=season] {width:78px}
-  .page-records table.rec-table :is(th,td) {padding-inline:5px;font-size:14px}
-  .page-records table.rec-table th {font-size:11px}
-  .page-records .rec-search input {padding-inline:7px}
-  .page-records .rec-search {gap:6px;font-size:12px}
-  .page-records .rec-search input::placeholder {font-size:14px}
-  .page-records .records-lists th:last-child {width:68px}
-  .page-records .records-lists :is(th,td).rank {width:24px}
+  .page-history table.rec-table :is(th,td) {padding-inline:5px;font-size:14px}
+  .page-history table.rec-table th {font-size:11px}
+  .page-history .rec-search input {padding-inline:7px}
+  .page-history .rec-search {gap:6px;font-size:12px}
+  .page-history .rec-search input::placeholder {font-size:14px}
+  .page-history .records-lists th:last-child {width:68px}
+  .page-history .records-lists :is(th,td).rank {width:24px}
 }
 @media(max-width:374px){
-  .page-records #rc-award:has(option[value="defD"]:checked) {padding-inline:6px;font-size:13px}
+  .page-history #rc-award:has(option[value="defD"]:checked) {padding-inline:6px;font-size:13px}
 }
 
 /* Keep the popup outside the document flow and clear of phone navigation. */
@@ -2936,7 +2879,7 @@ html:has(.page-playoffs,.page-records) {scroll-padding-block:86px}
 .met-prospect {color:var(--win);font-weight:700}
 .draft-interview {display:grid;gap:8px;max-width:640px;overflow-wrap:anywhere}
 .draft-interview :is(summary,button) {min-height:44px;padding:10px;text-align:left;font:600 15px/1.4 var(--sans);color:var(--accent);white-space:normal}
-.draft-interview button {background:var(--bg);border:1px solid var(--line);border-radius:5px}
+.draft-interview button {background:var(--bg);border:1px solid var(--line);border-radius:var(--r-control)}
 .draft-interview button:hover {background:var(--hover)}
 .draft-interview p {margin:0 0 12px;font:500 16px/1.45 var(--sans)}
 .draft-interview b {display:block;font:700 13px/1.5 var(--sans);color:var(--muted)}
@@ -2981,3 +2924,110 @@ tr.talk-row .talk {position: sticky; left: 0; display: flex; flex-wrap: wrap; ga
 @container (width < 1170px) {.renewals table.expiring :is(thead,tbody,tr.talk-row,tr.talk-row td) {display:block}}
 @container (width < 1170px) {.renewals table.expiring .talk-row {padding:0; border:0}}
 @container (width < 1170px) {.renewals table.expiring .talk-row td {padding:0 0 12px; border:none}}
+
+/* Which numbers the stats table shows, and the in-depth numbers of one player. */
+.st-sets {display:flex;max-width:100%;overflow-x:auto;margin:0 0 14px;scrollbar-width:none}
+.st-sets button {flex:none;min-height:44px;white-space:nowrap}
+.stats-out.st-teams {--name:210px}
+.stats-out.st-teams table.stats th:first-child {width:var(--name);text-align:left}
+.stats-out.st-teams table.stats .clink {justify-content:flex-start}
+.stats-out table.stats th:is([data-key=cfr],[data-key=ppp60],[data-key=pkGa60],[data-key=gsax60],[data-key=p560],[data-key=gv60],[data-key=hits60],[data-key=blk60]) {width:78px}
+.hurt {display:inline-flex;align-items:center;gap:7px;width:fit-content;max-width:100%;margin:8px 0 2px;padding:5px 11px;border-radius:var(--r-control);background:#b3261e;color:#fff;font:600 13px/1.3 var(--sans);letter-spacing:0;text-transform:none}
+.hurt i {font-style:normal;font-size:14px;line-height:1}
+.hurt span {opacity:.92}
+.pl-bio .hurt {grid-column:1/-1}
+.pc-card .hurt {display:flex;width:auto;margin:8px 0}
+.dp-of {margin:0 0 12px}
+.dp-sets {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:26px 40px}
+.dp-line {display:grid;grid-template-columns:minmax(0,1fr) 58px 72px 40px;gap:10px;align-items:center;min-height:36px;border-top:1px solid var(--line);font:500 14px/1.25 var(--sans)}
+.dp-line b {text-align:right;font-size:15px}
+.dp-track {height:7px;border-radius:4px;background:var(--line);overflow:hidden}
+.dp-track i {display:block;height:100%;border-radius:4px;background:var(--muted)}
+.dp-track i.hi {background:var(--win)}
+.dp-track i.lo {background:var(--loss)}
+.dp-place {text-align:right;font-size:12px;color:var(--muted)}
+.dp-past {margin-top:28px}
+.box-both {display:contents}
+.box-kind {margin:22px 0 10px}
+@media(max-width:600px){.dp-line {grid-template-columns:minmax(0,1fr) 56px 64px 40px;gap:8px}}
+
+/* A player's views: one row that slides, with what the GM can do about him beside it (above it on a phone). */
+.pl-nav {display:flex;align-items:center;gap:10px 16px;margin:6px 0 18px;border-bottom:1px solid var(--line)}
+.pl-nav .profile-nav {flex:1 1 0;min-width:0;display:flex;flex-wrap:nowrap;gap:0;margin:0;border:0;overflow-x:auto;scrollbar-width:none;font-size:clamp(14px,1.1vw,16px)}
+.pl-nav .profile-nav button {flex:none;min-height:48px;padding:0 clamp(9px,1.05vw,17px);font:700 1em var(--sans);white-space:nowrap}
+.pl-nav .profile-nav button:first-child {padding-left:0}
+.pl-nav .profile-nav button:is(:hover,:focus-visible) {color:var(--accent);outline-offset:-3px}
+.pl-acts {display:flex;align-items:center;gap:8px;flex:none;padding-bottom:6px}
+.pl-acts > *,.pl-acts > .mini {display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:0 16px;border:1px solid var(--line-strong,var(--line));border-radius:var(--r-control);font:700 14px/1 var(--sans);color:var(--text);background:var(--raised)}
+.pl-acts > *:is(:hover,:focus-visible) {border-color:var(--accent);color:var(--accent);text-decoration:none}
+@media(max-width:900px){
+  .pl-nav {flex-wrap:wrap}
+  .pl-acts {order:-1;width:100%;padding:0}
+  .pl-acts > *,.pl-acts > .mini {flex:1;min-height:44px}
+  .pl-nav .profile-nav {flex-basis:100%}
+}
+
+/* History: a year at a time. */
+.hs-tabs {overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}
+.hs-tabs a {flex:none}
+.hs-years {display:flex;align-items:center;gap:8px;margin:0 0 18px}
+.hs-years select {min-height:44px;padding:0 14px;font:700 18px/1 var(--sans);border-radius:var(--r-control)}
+.hs-step {display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--line-strong);border-radius:var(--r-control);background:var(--raised);color:var(--text);font:500 24px/1 var(--sans);text-decoration:none}
+.hs-step:is(a):hover {border-color:var(--accent);color:var(--accent)}
+.hs-step.off {opacity:.35}
+.hs-lab {display:block;color:var(--muted);font:600 13px/1.3 var(--sans)}
+.hs-cup {display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:16px;margin:0 0 20px}
+.hs-cup > div {background:var(--raised);border-radius:var(--r-card);padding:20px 24px}
+.hs-champ {display:flex;align-items:center;gap:20px}
+.hs-champ .logo {width:76px;height:60px;object-fit:contain}
+.hs-cup strong {display:block;font:700 clamp(21px,2.2vw,30px)/1.2 var(--sans);margin:4px 0}
+.hs-body h2 {font:700 18px/1.3 var(--sans);margin:0 0 10px}
+.hs-rounds {display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:20px;align-items:start}
+.hs-series {background:var(--raised);border-radius:var(--r-card);padding:10px 14px;margin-bottom:10px;border:1px solid transparent}
+.hs-series.mine {border-color:var(--accent)}
+.hs-series > div {display:flex;justify-content:space-between;align-items:center;min-height:32px;color:var(--muted)}
+.hs-series > .won {color:var(--text);font-weight:700}
+.hs-awards {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:12px;margin-bottom:26px}
+.hs-award {background:var(--raised);border-radius:var(--r-card);padding:14px 16px}
+.hs-win {display:flex;align-items:center;gap:12px;margin-top:8px}
+.hs-win .plink,.hs-win span:first-child:not(.muted) {font-weight:700}
+.hs-win .muted {display:block;font-size:13px}
+.hs-stars,.hs-two {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:24px 32px;align-items:start}
+.hs-two .chip {vertical-align:middle}
+.hs-star {display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:8px;align-items:center;min-height:40px;border-top:1px solid var(--line)}
+.hs-trade {display:grid;grid-template-columns:54px minmax(0,1fr) minmax(0,1fr);gap:8px 14px;background:var(--raised);border-radius:var(--r-card);padding:14px 16px;margin-bottom:10px}
+.hs-date {font-size:13px;padding-top:4px}
+.hs-side ul {list-style:none;margin:6px 0 0;padding:0;display:grid;gap:5px;overflow-wrap:anywhere}
+.hs-sign {display:grid;grid-template-columns:64px minmax(0,1fr) auto 74px;gap:8px;align-items:center;min-height:42px;border-top:1px solid var(--line)}
+.hs-sign > :last-child {text-align:right;font-size:13px}
+.hs-drafts {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:14px}
+.hs-draft {background:var(--raised);border-radius:var(--r-card);padding:12px 18px 14px}
+.hs-draft-head {display:flex;justify-content:space-between;align-items:center;min-height:44px;color:var(--text);font-size:24px;text-decoration:none}
+.hs-draft-head h2 {margin:0;font-size:22px}
+.hs-draft-head:hover {color:var(--accent)}
+.hs-draft ol {list-style:none;margin:0;padding:0}
+.hs-draft li {display:grid;grid-template-columns:26px 62px minmax(0,1fr) auto;gap:8px;align-items:center;min-height:36px;border-top:1px solid var(--line)}
+.hs-draft li.mine .plink,.hs-body tr.mine :is(.plink,.club-name) {color:var(--accent);font-weight:700}
+.hs-gap {margin:0 0 10px;font-size:13px}
+.hs-from {margin-left:6px;font-size:12px}
+.hs-kid {display:inline-flex;align-items:center;gap:8px}
+.hs-cards {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr));gap:12px;align-items:start}
+.hs-cards .hs-trade {margin:0}
+.hs-year + .hs-year {margin-top:26px}
+@media(max-width:720px){
+  .hs-cup {grid-template-columns:minmax(0,1fr)}
+  .hs-champ .logo {width:56px;height:46px}
+  .hs-trade {grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .hs-date {grid-column:1/-1;padding:0}
+}
+
+.pl-deal {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:28px 48px;align-items:start}
+.tv-head {display:flex;justify-content:space-between;align-items:baseline}
+.tv-head h2 {margin:0 0 8px}
+.tv-head b {font-size:32px}
+.tv-line {display:grid;grid-template-columns:minmax(0,1fr) minmax(90px,1fr) 52px;gap:12px;align-items:center;min-height:44px;border-top:1px solid var(--line)}
+.tv-line small {margin-left:8px;font-size:13px}
+.tv-line b {text-align:right}
+.tv-track {position:relative;height:8px;border-radius:4px;background:linear-gradient(var(--muted),var(--muted)) 50%/1px 100% no-repeat,var(--line)}
+.tv-track i {position:absolute;top:0;bottom:0;left:50%;border-radius:0 4px 4px 0;background:var(--win)}
+.tv-track.lo i {left:auto;right:50%;border-radius:4px 0 0 4px;background:var(--loss)}

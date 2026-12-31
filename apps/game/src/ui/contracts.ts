@@ -15,6 +15,7 @@ import { chip, h, potStars } from './dom';
 import { clauseBadge, endBadge } from './badges';
 import { cell, heldCell, marketPlayer, marketVisits, offerForm, problemLabels, refusalLabel, runMarket, spaceCell } from './market';
 import { sortableTable, type Column } from './table';
+import { playerTalkHref } from './talk';
 
 type SheetState = {
   details: boolean;
@@ -43,6 +44,7 @@ function band(v: ContractsView, act: (ask: () => Promise<MarketReply>) => void, 
       app.summary ? logoMark(app.summary.userClub, 'l') : null,
       h('div', { class: 'clock' },
         cell('Cap hit', capM(v.cap.hit, 1)), cell('Dead money', capM(v.cap.dead, 1)), v.cap.offers > 0 ? cell('Offers', capM(v.cap.offers, 1)) : null, heldCell(v.step, v.cap.held), spaceCell(v.cap.space), cell('Upper limit', capM(v.cap.upper, 1)),
+        v.early === undefined ? null : cell(`${v.early.next} space`, capM(v.early.space, 1), v.early.space < 0 ? 'neg' : ''),
         cell('Signed', `F ${v.counts.F} · D ${v.counts.D} · G ${v.counts.G}`),
         v.step === 'resign' ? cell('Summer', `Re-signing · Day ${v.day} of ${v.days}`) : null),
       h('div', { class: 'draft-actions' }, refusalLabel(note), auto,
@@ -72,12 +74,12 @@ function answer(r: ExpiringRow, take: (from: HTMLElement) => void): HTMLElement 
 type Talking = Set<string>;
 
 function expiringTable(v: ContractsView, act: (ask: () => Promise<MarketReply>) => void, app: App, talking: Talking, state: SheetState, drafts?: Map<string, OfferDraft>): HTMLElement {
-  const open = v.step === 'resign';
+  const open = v.step === 'resign' || v.early !== undefined, people = v.people === true;
   // Sorting rebuilds the rows. Move the original controls, including any applied counter or validation message.
   const editors = new Map<string, HTMLElement>();
   // In free agency the men still listed are the restricted men he kept: they can be offered a deal until the window closes.
   const offers = open || v.step === 'fa';
-  const off = v.auto && open;
+  const off = v.auto && v.step === 'resign';
   /** His answer, under the offer form (or alone when no form is shown). */
   const answerOf = (r: ExpiringRow): HTMLElement | string => answer(r, (from) => {
     const tr = from.closest('tr');
@@ -109,6 +111,8 @@ function expiringTable(v: ContractsView, act: (ask: () => Promise<MarketReply>) 
       key: 'talk', label: 'Talk', value: () => 0, sortable: false, align: 'left' as const,
       render: (r: ExpiringRow) => (r.signed !== null ? '' : h('div', { class: 'talk-cell' },
         h('button', { type: 'button', class: 'mini', 'data-act': 'talk', 'aria-label': `Talk to ${r.name}`, disabled: off || r.closed !== null, onclick: (e: Event) => toggleTalk(e.currentTarget as HTMLElement, r) }, 'Talk'),
+        // Too cold to talk about a deal is not too cold to talk.
+        people && r.closed !== null ? h('a', { class: 'btn mini', 'data-act': 'thread', 'aria-label': `Sit down with ${r.name}`, href: playerTalkHref(r.id) }, 'Sit down with him') : null,
         r.qualified === null ? null : h('button', { type: 'button', class: 'switch mini', 'data-act': 'qualify', 'aria-pressed': String(r.qualified), onclick: () => act(() => app.client.qualify(r.id, !r.qualified)) }, 'Qualify'))),
     }] : []),
     ...(offers ? [{
@@ -138,9 +142,26 @@ function expiringTable(v: ContractsView, act: (ask: () => Promise<MarketReply>) 
         return cell;
       },
     }] : []),
+    ...(v.expiring.some((r) => r.canRelease) ? [{
+      key: 'release', label: '', value: () => 0, sortable: false, align: 'left' as const,
+      render: (r: ExpiringRow) => (r.canRelease !== true || r.signed !== null ? '' : h('button', { type: 'button', class: 'mini', 'data-act': 'release', 'aria-label': `Release ${r.name}`, onclick: (e: Event) => releaseRow(e.currentTarget as HTMLElement, r) }, 'Release')),
+    }] : []),
   ];
   const width = cols.length;
   const byId = new Map(v.expiring.map((r) => [r.id, r] as const));
+
+  /** Letting him go cannot be taken back: asked once more under his row. */
+  function releaseRow(btn: HTMLElement, r: ExpiringRow): void {
+    const tr = btn.closest('tr')!;
+    tr.parentElement?.querySelector('tr.release-row')?.remove();
+    const row = h('tr', { class: 'release-row' }, h('td', { colspan: width }, h('div', { class: 'buyout' },
+      h('span', { class: 'buyout-text' }, `${r.name} · No cost`),
+      h('button', { type: 'button', class: 'mini primary', 'data-act': 'confirm-release', onclick: () => act(() => app.client.letGo(r.id)) }, 'Release'),
+      h('button', { type: 'button', class: 'mini', 'data-act': 'keep', onclick: () => { row.remove(); btn.focus(); } }, 'Cancel'))));
+    tr.after(row);
+    row.querySelector<HTMLButtonElement>('[data-act="keep"]')?.focus({ preventScroll: true });
+    row.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }
 
   /** The Talk panel under a man's row: one button for each thing that can be said. */
   function talkRow(r: ExpiringRow): HTMLElement {
@@ -148,7 +169,7 @@ function expiringTable(v: ContractsView, act: (ask: () => Promise<MarketReply>) 
       h('div', { class: 'talk' }, ...r.say.map((s) => h('button', {
         type: 'button', class: 'mini', 'data-act': `say-${s.key}`, disabled: off || !r.canTalk || !s.on,
         onclick: () => act(() => app.client.talkResign(r.id, s.key)),
-      }, s.label)))));
+      }, s.label)), people ? h('a', { class: 'btn mini', 'data-act': 'thread', 'aria-label': `Sit down with ${r.name}`, href: playerTalkHref(r.id) }, 'Sit down with him') : null)));
   }
   function showTalk(tr: HTMLElement, r: ExpiringRow): void {
     talking.add(r.id);

@@ -3,9 +3,9 @@
  * and a player's page. Run in the worker, like views.ts. Players are always keyed by id (two men on a club can share a
  * name); names come with positions wherever a list could be ambiguous.
  */
+import { deepView } from './views-stats';
 import { positionLabel } from './positions';
-import {
-  coachRoster, recallsFor, injuryFor, medicalReport, filmReport, roleOffer, roleStatus, interviewFor, backupEvery, clubUnits, lockKey, coachPlan, goalieTotals, setClub, skaterTotals, standings, startsBackup, TUNING,
+import { valueParts, pastDepth, dealOpen, peopleOf, coachRoster, recallsFor, injuryFor, medicalReport, filmReport, roleOffer, roleStatus, interviewFor, backupEvery, clubUnits, lockKey, coachPlan, goalieTotals, setClub, skaterTotals, standings, startsBackup, TUNING,
   type ClubPatch, type ClubState, type GoalieTotal, type CareersFile, type RecordsFile, type OffseasonPlayer, type LeaguePlayer, type LeagueState, type RealLine, type SkaterTotal,
 } from '@hockey/league';
 import { STYLES, styleLabel as engineStyleLabel, type Style } from '@hockey/engine';
@@ -602,8 +602,18 @@ function profileSeason(st: LeagueState, p: LeaguePlayer, club?: string): Pick<Pl
   };
 }
 
+/** His in-depth numbers: this season's phases, and the finished seasons the save kept. */
+function deepened(st: LeagueState, v: PlayerView): PlayerView {
+  const past = pastDepth(st.careerDepth?.[v.id], v.position === 'G');
+  const regular = v.regular === null ? null : deepView(st, v.regular, v.position, false), playoffs = v.playoffs === null ? null : deepView(st, v.playoffs, v.position, true);
+  return regular === null && playoffs === null && past.length === 0 ? v : { ...v, deep: { regular, playoffs, past } };
+}
+
 export function playerView(st: LeagueState, id: string, real?: CareersFile, records?: RecordsFile): PlayerView {
-  const view = profileOf(st, id, real, records);
+  const own = peopleOf(st) === undefined ? undefined : st.clubs.find((c) => c.id === st.userClub)?.players.find((p) => p.id === id);
+  const view: PlayerView = { ...deepened(st, profileOf(st, id, real, records)), ...(own !== undefined && dealOpen(st, own) ? { canSign: true as const } : {}) };
+  const held = st.trade === undefined ? undefined : st.clubs.flatMap((c) => c.players).find((p) => p.id === id);
+  if (held?.contract) view.value = valueParts(st, st.userClub, held);
   const record = (view.nhlId ?? 0) === 0 ? interviewFor(st, id) : undefined;
   const status = roleStatus(st, id);
   if (!record?.turns.length && !status) return view;

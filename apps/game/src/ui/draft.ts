@@ -196,12 +196,15 @@ export async function draftPage(app: App, root: HTMLElement, args: string[] = []
       ev.preventDefault();
       void app.client.startDraft().then((sum) => { if (sum) app.setSummary(sum); if (app.summary !== null) void autosave(app.summary); app.go('#/draft'); }).catch((e: Error) => app.status(`Not done: ${e.message}`));
     };
+    // The order is out once the lottery has been drawn: the picks as they stand, his own marked, each open to a trade.
+    const again = async (): Promise<void> => { if (root.isConnected) await draftPage(app, root, args); };
+    const order = day === undefined ? null : orderPanel(day, (p) => { void pickSheet(app, board.year, p, again); });
     root.replaceChildren(
       h('div', { class: 'page-head pre-draft-head' },
-        h('div', { class: 'head-title' }, h('h1', { 'data-title': '' }, combine ? 'Combine' : 'Draft interviews'), h('span', { class: 'draft-year num' }, String(board.year))),
+        h('div', { class: 'head-title' }, h('h1', { 'data-title': '' }, combine ? 'Combine' : 'Draft interviews'), h('span', { class: 'draft-year num' }, String(board.year)), picksStrip(board.picks)),
         h('a', { class: 'btn primary pre-draft-link', href: next[0], onclick: go }, next[1])),
       prospectBoard(app, candidates, interviewState, { mode: 'rank', startInterview: true,
-        leagues: [...new Set(candidates.map(r => r.league))].sort() }));
+        leagues: [...new Set(candidates.map(r => r.league))].sort(), ...(order === null ? {} : { beside: [{ key: 'order', label: 'Draft order', el: order }] }) }));
     return;
   }
   if (args[0] === 'interviews') app.replaceAddress?.('#/draft', root);

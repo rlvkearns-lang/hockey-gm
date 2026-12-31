@@ -8,7 +8,7 @@ import { headshotSource } from './portrait';
  * The back link returns to the page he was opened from.
  */
 import { logoMark } from './logos';
-import { capM, decimal, dateLong, dateShort, monthDay, money, pct3, signed, termsText, toi } from '../format';
+import { capM, dateLong, dateShort, monthDay, money, signed, termsText, toi } from '../format';
 import type { Contract, ContractYear } from '@hockey/league';
 import { interviewNotes } from './draft-interview';
 import { playerTalkHref, roleLink } from './talk';
@@ -19,6 +19,10 @@ import { clauseBadge, endBadge } from './badges';
 import { bannerColour, clubLink, clubName, h, kv, playerHref, playerLink, potStars, section, stars, trendMark } from './dom';
 import { carryMan } from './trade-card';
 import { boxHref, resultLetter } from './games';
+import { depthTab } from './depth';
+import { hurtTag, medicalText } from './medical-list';
+import { goalieStats, shown, skaterStats } from '../stat-keys';
+import { statCol } from './stat-line';
 import { sortableTable, type Column } from './table';
 
 function portrait(v: PlayerView): HTMLElement | null {
@@ -133,6 +137,22 @@ function contractBlock(c: Contract | null, exempt = false): HTMLElement {
     sortableTable<ContractYear>(cols, c.years, { class: 'compact contract-years' }));
 }
 
+/** His trade value and what makes it: a bar to the right for what lifts it, to the left for what holds it down. */
+function valueBlock(v: PlayerView): HTMLElement | null {
+  const x = v.value;
+  if (x === undefined) return null;
+  const c = v.contract;
+  const rows = ([
+    ['Rating', x.rating, null], ['Scoring', x.scoring, null], ['Years left', x.years, c === null ? null : c.through],
+    [x.price < 0 ? 'Overpaid' : 'Cheap deal', x.price, c === null ? null : money(c.capHit)], ['Injury', x.injury, null], ['Fits a need', x.need, null],
+  ] as const).map(([label, n, note]) => ({ label, n: Math.round(n), note })).filter((r) => r.n !== 0);
+  const most = Math.max(1, ...rows.map((r) => Math.abs(r.n)));
+  return h('div', { class: 'tv' }, h('div', { class: 'tv-head' }, h('h2', null, 'Trade value'), h('b', { class: 'num' }, String(Math.round(x.total)))),
+    ...rows.map((r) => h('div', { class: 'tv-line' }, h('span', null, r.label, r.note === null ? null : h('small', { class: 'muted' }, r.note)),
+      h('span', { class: `tv-track${r.n < 0 ? ' lo' : ''}`, 'aria-hidden': 'true' }, (() => { const i = h('i'); i.style.width = `${(50 * Math.abs(r.n)) / most}%`; return i; })()),
+      h('b', { class: `num ${r.n < 0 ? 'loss' : ''}` }, signed(r.n)))));
+}
+
 type Phase = 'regular' | 'playoffs';
 const PHASE_KEY = 'hockey-gm.rosterPhase';
 function readPhase(): Phase {
@@ -143,8 +163,8 @@ function writePhase(p: Phase): void {
 }
 
 const CAREER_TITLES: Record<string, string> = {
-  GP: 'Games', G: 'Goals', A: 'Assists', P: 'Points', '+/-': 'Plus-minus', PIM: 'Penalty minutes', S: 'Shots', 'TOI/GP': 'Ice time a game',
-  W: 'Wins', L: 'Losses', OTL: 'Overtime and shootout losses', 'SV%': 'Save percentage', GAA: 'Goals against a game', SO: 'Shutouts',
+  GP: 'Games', G: 'Goals', A: 'Assists', P: 'Points', '+/−': 'Plus-minus', PIM: 'Penalty minutes', S: 'Shots', 'TOI/GP': 'Ice time a game',
+  W: 'Wins', L: 'Losses', OT: 'Overtime and shootout losses', 'SV%': 'Save percentage', GAA: 'Goals against a game', SO: 'Shutouts',
 };
 
 /** The seasons table with the Regular season / Playoffs switch the roster table uses (the choice is the same one). */
@@ -167,7 +187,7 @@ function careerBlock(v: PlayerView): HTMLElement {
     if (total) {
       box.append(h('div', { class: 'career-summary', role: 'group', 'aria-label': 'Career totals' },
         h('span', { class: 'mono-line' }, phase === 'playoffs' ? 'Career playoffs' : 'Career regular season'),
-        ...keys.map(key => h('div', null, h('span', { class: 'mono-line' }, key === 'P' ? 'PTS' : key),
+        ...keys.map(key => h('div', null, h('span', { class: 'mono-line' }, key),
           h('b', { class: 'num' }, total.cells[heads.indexOf(key)] || '—')))));
     }
     box.append(draw(rows));
@@ -190,8 +210,8 @@ function awardsBlock(v: PlayerView): HTMLElement | null {
 
 /** What the GM can do about him, at the end of the profile tabs: a talk with one of his own, a trade. */
 function actions(app: App, v: PlayerView): HTMLElement | null {
-  const talk = v.mine && v.freeAgent === undefined && v.retired !== true && !v.assignment ? h('a', { class: 'talk-man', href: playerTalkHref(v.id), 'aria-label': `Talk to ${v.name}` }, 'Talk') : null, trade = tradeButton(app, v);
-  return talk === null && trade === null ? null : h('div', { class: 'pl-acts' }, talk, trade);
+  const talk = v.mine && v.freeAgent === undefined && v.retired !== true && !v.assignment ? h('a', { class: 'talk-man', href: playerTalkHref(v.id), 'aria-label': `Talk to ${v.name}` }, 'Talk') : null, sign = talk !== null && v.canSign === true ? h('a', { class: 'talk-man', href: `${playerTalkHref(v.id)}/offer`, 'aria-label': `Re-sign ${v.name}` }, 'Re-sign') : null, trade = tradeButton(app, v);
+  return talk === null && trade === null ? null : h('div', { class: 'pl-acts' }, talk, sign, trade);
 }
 
 /** "Trade" at the end of the profile tabs while the window is open: opens the Trades page with him in the deal (another team's man in its box, the GM's own in his). */
@@ -208,12 +228,10 @@ function seasonStrip(v: PlayerView, season?: string): HTMLElement | null {
   const line = v.playoffs?.gp ? v.playoffs : v.regular;
   if (!line) return null;
   const stats: [string, number | string][] = 'saves' in line
-    ? [['GP', line.gp], ['W', line.w], ['L', line.l], ['OT', line.otl], ['SV%', line.sa ? pct3(line.savePct) : '—'],
-      ['GAA', line.toi ? line.gaa.toFixed(2) : '—'], ['SO', line.shutouts], ['Saves', line.saves]]
-    : [['GP', line.gp], ['G', line.g], ['A', line.a], ['PTS', line.p], ['+/−', signed(line.plusMinus)],
-      ['PPP', line.ppp], ['SOG', line.shots], ['SH%', line.shots ? decimal(100 * line.shootingPct, 1) : '—'],
-      ['TOI/GP', line.gp ? toi(line.toiPerGame) : '—'],
-      ['FO%', line.faceoffsWon + line.faceoffsLost ? decimal(100 * line.faceoffPct, 1) : '—'], ['Hits', line.hits], ['Blocks', line.blocks]];
+    ? goalieStats('gp', 'w', 'l', 'otl', 'saves', 'savePct', 'gaa', 'shutouts').map((st): [string, string] => [st.label,
+      shown(st, (st.key === 'savePct' && !line.sa) || (st.key === 'gaa' && !line.toi) ? null : (line as unknown as Record<string, number>)[st.key])])
+    : skaterStats('gp', 'g', 'a', 'p', 'plusMinus', 'shots', 'shootingPct', 'hits', 'blocks', 'toiPerGame', 'ppp', 'faceoffPct').map((st): [string, string] => [st.label,
+      shown(st, (st.key === 'shootingPct' && line.shots === 0) || (st.key === 'toiPerGame' && line.gp === 0) || (st.key === 'faceoffPct' && line.faceoffsWon + line.faceoffsLost === 0) ? null : (line as unknown as Record<string, number>)[st.key])]);
   const phase = line === v.playoffs ? 'Playoffs' : 'Regular season';
   // A trade moves the combined regular-season line to the player's new team.
   const team = line === v.regular && v.teams && v.teams.length > 1 ? 'TOT' : line.club;
@@ -323,8 +341,7 @@ function profileViews(app: App, root: HTMLElement, id: string, tab: string | und
     if (career) career.after(panel);
     else content.append(panel);
   }
-  if (action) nav.append(action);
-  return h('div', { class: 'pl-views' }, nav, strip, content);
+  return h('div', { class: 'pl-views' }, h('div', { class: 'pl-nav' }, nav, action), strip, content);
 }
 
 function filmNotes(rookie: string, film: NonNullable<PlayerView['film']>): HTMLElement {
@@ -391,6 +408,7 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
   const banner = h('div', { class: 'pl-banner' }, portrait(v), h('div', { class: 'pl-bio' },
     h('div', { class: 'mono-line' }, `${v.freeAgent ? 'Free agent' : clubName(v.club)}　/　#${v.number}`),
     h('div', { class: 'pl-name' }, h('h1', { style: '--letters:' + v.name.length }, v.name)),
+    v.medical ? hurtTag(v.medical) : null,
     v.style ? h('div', { class: 'pl-type' }, v.styleLabel ?? v.style.primary) : null,
     h('div', { class: 'pl-details' }, ...[positionLabel(v), `${v.age} yrs`, hand, height(v.heightCm), `${Math.round(v.weightKg * 2.2046)} lb`]
       .map(detail => h('span', null, detail))),
@@ -414,7 +432,7 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
       v.teams && v.teams.length > 1 ? kv('This season', h('span', { class: 'teams-season' }, ...v.teams.map(t => clubLink(t, false)))) : null,
       v.assignment ? kv('Assignment', v.assignment) : null,
       v.freeAgent ? null : kv('Next game', status),
-      v.medical ? kv('Injured', v.medical) : null,
+      v.medical ? kv('Injured', medicalText(v.medical)) : null,
       v.injuryGame ? kv('Game', h('a', { href: boxHref(v.injuryGame.game) }, dateShort(v.injuryGame.date))) : null,
       draftedFact(v.drafted)));
 
@@ -432,22 +450,8 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
     { key: 'res', label: 'Result', value: (r) => r.result, align: 'left', render: (r) => h('a', { href: boxHref(r.id), class: 'res' }, resultLetter({ letter: r.outcome, cls: r.outcome === 'W' ? 'rl-w' : r.outcome === 'L' ? 'rl-l' : 'rl-otl' }), ` ${r.result.slice(2)}`) },
     ...(goalie ? [
       { key: 'dec', label: 'Dec', value: (r: GameLogRow) => r.decision ?? '', align: 'left' as const },
-      { key: 'sa', label: 'SA', value: (r: GameLogRow) => r.sa },
-      { key: 'ga', label: 'GA', value: (r: GameLogRow) => r.ga },
-      { key: 'sv', label: 'SV', value: (r: GameLogRow) => r.sv },
-      { key: 'svp', label: 'SV%', value: (r: GameLogRow) => (r.sa > 0 ? r.sv / r.sa : 0), render: (r: GameLogRow) => (r.sa > 0 ? pct3(r.sv / r.sa) : '') },
-    ] : [
-      { key: 'g', label: 'G', value: (r: GameLogRow) => r.g },
-      { key: 'a', label: 'A', value: (r: GameLogRow) => r.a },
-      { key: 'p', label: 'PTS', value: (r: GameLogRow) => r.g + r.a },
-      { key: 'pm', label: '+/−', value: (r: GameLogRow) => r.plusMinus, render: (r: GameLogRow) => signed(r.plusMinus) },
-      { key: 's', label: 'S', value: (r: GameLogRow) => r.shots },
-      { key: 'pim', label: 'PIM', value: (r: GameLogRow) => r.pim },
-      { key: 'fgt', label: 'FGT', title: 'Fights', value: (r: GameLogRow) => r.fights },
-      { key: 'hits', label: 'HIT', value: (r: GameLogRow) => r.hits },
-      { key: 'blk', label: 'BLK', value: (r: GameLogRow) => r.blocks },
-    ]),
-    { key: 'toi', label: 'TOI', value: (r) => r.toi, render: (r) => toi(r.toi) },
+      ...goalieStats('sa', 'saves', 'ga', 'savePct', 'toi').map((st) => statCol<GameLogRow>(st, (r) => (st.key === 'saves' ? r.sv : st.key === 'savePct' ? (r.sa > 0 ? r.sv / r.sa : null) : (r as unknown as Record<string, number>)[st.key] ?? 0))),
+    ] : skaterStats('g', 'a', 'p', 'plusMinus', 'shots', 'hits', 'blocks', 'toi', 'pim', 'fights').map((st) => statCol<GameLogRow>(st, (r) => (st.key === 'p' ? r.g + r.a : (r as unknown as Record<string, number>)[st.key] ?? 0)))),
   ];
   const log = section('Game log',
     v.logCovers === 'all' ? null : h('p', { class: 'empty' }, 'Available games'),
@@ -456,8 +460,8 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
   root.append(
     h('p', { class: 'back' }, h('a', { href: app.from?.hash ?? (v.freeAgent !== undefined ? '#/free-agents' : v.mine ? '#/roster' : `#/club/${v.club}`) }, '‹ ', app.from?.label ?? (v.freeAgent !== undefined ? 'Free agents' : v.mine ? 'Your team' : clubName(v.club)))),
     h('div', { class: 'pl-id pl-profile' }, banner, roleLink(v), profileViews(app, root, id, args[1], seasonStrip(v, app.summary?.season), [
-      ['Overview', overview(v, head)], ['Attributes', ratings], ['Development', development(v)], ['Game log', log],
-      ['Career', seasons], ['Contract', v.freeAgent ? null : contractBlock(v.contract, !!v.assignment)],
+      ['Overview', overview(v, head)], ['In depth', depthTab(v)], ['Attributes', ratings], ['Development', development(v)], ['Game log', log],
+      ['Career', seasons], ['Contract', v.freeAgent ? null : h('div', { class: 'pl-deal' }, contractBlock(v.contract, !!v.assignment), valueBlock(v))],
       ['Transactions', historyBlock(v)], ['Awards', awardsBlock(v)],
       ['Notes', playerNotes(v)],
     ], actions(app, v))));

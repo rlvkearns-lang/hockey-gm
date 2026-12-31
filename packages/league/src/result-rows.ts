@@ -2,7 +2,7 @@
 import type { GameRecord } from './types';
 
 /** The lists inside a game result that the save writes as rows. */
-export const RESULT_LISTS = ['skaters', 'goalies', 'goals', 'penalties', 'shootout', 'units'] as const;
+export const RESULT_LISTS = ['skaters', 'goalies', 'goals', 'penalties', 'shootout', 'units', 'deep', 'deepGoalies'] as const;
 export type ResultList = (typeof RESULT_LISTS)[number];
 /** The save's shape for `results`: one list of keys a field, then every game with its lists as arrays of values. */
 export type PackedResults = { keys: Partial<Record<ResultList, string[]>>; games: Record<string, unknown> };

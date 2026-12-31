@@ -69,7 +69,7 @@ export type RecordsFile = {
 export type Clause = 'NMC' | 'M-NMC' | 'NTC' | 'M-NTC';
 export type ContractYear = { season: string; capHit: number; salary: number; clause: Clause | null };
 /** A real contract, display only (the sim never reads it): this season's cap hit, UFA or RFA after it, the last season, the clause now, every season from now on. */
-export type Contract = { capHit: number; expiry: 'UFA' | 'RFA'; through: string; clause: Clause | null; years: ContractYear[]; /** The share of the cap hit another team keeps, set by a trade (his `capHit` is already the reduced hit). */ kept?: number };
+export type Contract = { capHit: number; expiry: 'UFA' | 'RFA'; through: string; clause: Clause | null; years: ContractYear[]; /** The share of the cap hit another team keeps, set by a trade (his `capHit` is already the reduced hit). */ kept?: number; /** The season his next deal starts in, when he signed it ahead (the years before it are the old deal's). */ ext?: string };
 /** What a deal asks or offers: years and the yearly cap hit in whole dollars. */
 export type Terms = { years: number; capHit: number };
 /** Where a team stands for a summer's market (value.ts `directionOf`). */
@@ -178,14 +178,16 @@ export type SkaterSums = {
   ppg: number; ppa: number; shg: number; sha: number; gwg: number;
   s: number; hits: number; blk: number; fow: number; fol: number; gv: number; tk: number;
   toi: number; toiPp: number; toiSh: number;
+  /** His in-depth sums, one list (SKATER_DEPTH in depth-stats.ts). Absent: no game counted in depth. */
+  d?: number[];
   /** What he did with each earlier team this season, in the order of `teams` (a trade adds one). Absent: no trade, or a save from before parts were kept. */
   parts?: SkaterPart[];
 };
 /** A skater's sums with one team: what he did there before a trade took him away. */
 export type SkaterPart = Omit<SkaterSums, 'teams' | 'parts'>;
-export type GoalieSums = { club: string; /** As on `SkaterSums`. */ teams?: string[]; gp: number; gs: number; w: number; l: number; otl: number; ga: number; sa: number; sv: number; so: number; toi: number; /** As on `SkaterSums`. */ parts?: GoaliePart[] };
+export type GoalieSums = { club: string; /** As on `SkaterSums`. */ teams?: string[]; gp: number; gs: number; w: number; l: number; otl: number; ga: number; sa: number; sv: number; so: number; toi: number; /** GOALIE_DEPTH. */ d?: number[]; /** As on `SkaterSums`. */ parts?: GoaliePart[] };
 export type GoaliePart = Omit<GoalieSums, 'teams' | 'parts'>;
-export type StatBook = { skaters: Record<string, SkaterSums>; goalies: Record<string, GoalieSums> };
+export type StatBook = { skaters: Record<string, SkaterSums>; goalies: Record<string, GoalieSums>; /** Each team's in-depth sums (TEAM_DEPTH), once a game was counted in depth. */ teams?: Record<string, number[]> };
 
 /** A skater's line as an NHL stats page shows it. `toiPerGame` in seconds. */
 export type SkaterTotal = {
@@ -278,9 +280,15 @@ export type HistoryEntry = {
   clubs: { id: string; w: number; l: number; otl: number; pts: number }[];
   scorers: { id: string; name: string; club: string; gp: number; g: number; a: number; p: number }[];
   retired: string[];
+  /** The playoffs, a row a series: [round, high, low, wins of high, wins of low]. Absent in a season finished before they were kept. */
+  series?: [number, string, string, number, number][];
+  /** The GM's own trades of the year (the league-wide record keeps only the latest). Absent as above. */
+  mine?: { date: string; from: string; to: string; gives: MovedAsset[]; gets: MovedAsset[] }[];
   /** The year's biggest trades and signings, whole league (absent when there were none, and in a save made before they were kept). */
   moves?: YearMoves;
 };
+/** One draft, kept for good: a row a pick, [overall, round, team that picked, player id, name, position, team whose pick it was ('' when its own)]. */
+export type PastDraft = { year: number; picks: [number, number, string, string, string, string, string][] };
 /** The five biggest trades of a season and the five biggest signings of the year (the summer before it and the season itself). */
 export type YearMoves = {
   trades: { date: string; from: string; to: string; gives: MovedAsset[]; gets: MovedAsset[] }[];
@@ -309,6 +317,8 @@ export type Injury = {
   /** Actual departure, in seconds from the start of the period. Separate from the contact. */
   exit?: { period: number; elapsed: number; replacement?: string };
   diagnosis: string; cleared: number; missed: string[];
+  /** It ended his career: he does not come back, and retires in the summer. */
+  ending?: true;
   /** Subset of missed games spent with a club other than the one at injury. */
   missedElsewhere?: string[];
 };
@@ -316,7 +326,14 @@ export type Health = {
   cases: Injury[]; latest: Record<string, number>; reserves: Record<string, LeaguePlayer[]>;
 };
 
+/** The rules the GM can set (rules.ts); one left out plays as normal. */
+export type LeagueRules = {
+  injuries?: 'off' | 'rare' | 'normal' | 'often'; ending?: 'off' | 'rare' | 'normal' | 'often'; draft?: 'weak' | 'normal' | 'strong' | 'mixed';
+  growth?: 'slow' | 'normal' | 'fast'; aging?: 'gentle' | 'normal' | 'harsh'; trades?: 'quiet' | 'normal' | 'busy'; cap?: 'flat' | 'normal' | 'fast';
+};
+
 export type LeagueState = {
+  rules?: LeagueRules;
   /** The Inbox rows (injuries, returns) the GM has opened, oldest first. Absent: none. */
   inboxRead?: string[];
   /** The front page's words as they were written, by story, oldest first; a story without them shows its plain headline. */
@@ -365,6 +382,10 @@ export type LeagueState = {
   careers?: Record<string, CareerBook>;
   /** The regular seasons he split between teams: one line a team, the season's first year as the career line's (the combined line stays in `careers`). Absent reads as empty. */
   careerSplits?: Record<string, (SkaterLine | GoalieLine)[]>;
+  /** Finished regular seasons in depth (`depthLines`), by player id, oldest first. Absent reads as empty. */
+  careerDepth?: Record<string, number[][]>;
+  /** The drafts held in this save, oldest first. Absent in a save from before they were kept (`pastDrafts` works those out from the men still known). */
+  drafts?: PastDraft[];
   /** Every man who retired in this save, by player id. Absent reads as empty. */
   alumni?: Record<string, Alumnus>;
   /** Regular-season sums before the current season (real seasons plus sim seasons), men on a roster only: skater [gp, g, a], goalie [gp, w, so]. Absent reads as zeros. */
@@ -423,7 +444,7 @@ export type Deal = { from: string; to: string; gives: Asset[]; gets: Asset[] }; 
 export type MovedAsset = { kind: Asset['kind']; id?: string; text: string; keep?: number };
 export type TradeRecord = { id: number; day: number; date: string; season: string; from: string; to: string; gives: MovedAsset[]; gets: MovedAsset[]; /** What kind of attempt a computer team's own trade was (trade-day.ts); absent on the GM's own trades. */ kind?: 'rental' | 'hockey' | 'cap' | 'draft'; /** Made while the draft was on: the overall number of the pick on the clock. */ pick?: number; /** The `tradeStamp` when it was made, and the step of the calendar (the summer's days all share one `day`); absent in a save made before they were kept. */ stamp?: number; step?: 'season' | 'draft' | 'resign' | 'fa' | 'close'; /** How big it was: the larger of the two sides, each the sum of what the team receiving it makes of each piece (the positive part), whole points, worked out before the trade. Absent in an older save (counts 0). */ size?: number };
 /** An offer to the GM: `deal.from` is the computer team, `deal.to` the GM's; it waits to the end of day `until`. */
-export type TradeOffer = { id: number; from: string; deal: Deal; day: number; until: number; /** Made on the draft floor: gone once this pick (its overall number) is made. */ pick?: number };
+export type TradeOffer = { id: number; from: string; deal: Deal; day: number; until: number; /** What the GM has said back about it (trade-back.ts): each thing once, carried on when he changes the offer. */ said?: string[]; /** Made on the draft floor: gone once this pick (its overall number) is made. */ pick?: number };
 /** Why a computer team says no (a rule's own text, such as `Same team`, passes through as it is). */
 export type Refusal = 'Not enough' | 'Not for sale' | 'No cap room' | 'No roster room' | 'He will not waive' | 'Window closed' | 'Not today' | 'Nothing in it for us';
 /** A computer team's answer to a deal as proposed to it; `counter` is one more asset of the asker's that would make it yes. */
@@ -482,6 +503,8 @@ export type MarketState = {
   signed: Signing[];
   /** The summer's ten biggest signings (re-signed and free agents, by years times hit), kept when the next season starts, for the year's summary. Replaced each summer. */
   before?: Signing[];
+  /** Men who signed their next deal with their own team before this summer's windows, oldest first. Emptied when the next season starts. */
+  ahead?: { id: string; name: string; position: string; team: string; years: number; capHit: number; date: string }[];
   /** The GM's re-signing talks of this summer. Emptied when the next season starts. */
   talks: ResignTalk[];
   /** The GM's expiring restricted men whose rights he gives up: they go to the pool when the window closes. Emptied when the next season starts. */

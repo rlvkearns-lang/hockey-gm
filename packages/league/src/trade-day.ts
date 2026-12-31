@@ -9,6 +9,7 @@ import { streamOf } from './growth';
 import { capNext, upperFor } from './market';
 import { places } from './standings';
 import { pushNews } from './season';
+import { factorOf } from './rules';
 import { TUNING } from './tuning';
 import { cannotTrade, deadlineDay, listOf, makeTrade, moved, tradeOpen, tradeStamp, tradeStep } from './trade';
 import { answer, assetKey, atLimit, coreOf, dealKey, heldFor, offerFor, ownAssets, plain, untouchable, val } from './trade-ai';
@@ -53,7 +54,7 @@ const countOf = (mean: number, r: () => number): number => {
 export function attemptsToday(st: LeagueState): number {
   const step = stepOf(st);
   const mean = meanOf(st, step);
-  return mean === 0 ? 0 : countOf(mean, dayStream(st, step));
+  return mean === 0 ? 0 : countOf(mean * factorOf(st, 'trades'), dayStream(st, step));
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

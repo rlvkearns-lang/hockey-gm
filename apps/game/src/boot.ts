@@ -27,13 +27,14 @@ import { savesPage } from './ui/saves';
 import { statsPage } from './ui/stats';
 import { tacticsPage } from './ui/tactics';
 import { schedulePage } from './ui/schedule';
-import { recordsPage } from './ui/records';
+import { historyPage } from './ui/history';
 import { draftPage } from './ui/draft';
 import { contractsPage } from './ui/contracts';
 import { freeAgentsPage } from './ui/free-agents';
 import { lotteryPage } from './ui/lottery';
 import { forgetSelections, prospectsPage } from './ui/prospects';
 import { forgetStaffForm, staffPage } from './ui/staff';
+import { peopleBoard } from './ui/board';
 import { inboxPage, talkPage } from './ui/inbox';
 import { tradesPage } from './ui/trades';
 import { clearClock } from './draft-clock';
@@ -59,7 +60,9 @@ const ROUTES: Record<string, Page> = {
   tactics: tacticsPage,
   player: playerPage,
   stats: statsPage,
-  records: recordsPage,
+  history: historyPage,
+  // The page's name before it held the seasons and drafts: old links still open.
+  records: historyPage,
   draft: draftPage,
   contracts: contractsPage,
   'free-agents': freeAgentsPage,
@@ -67,6 +70,7 @@ const ROUTES: Record<string, Page> = {
   prospects: prospectsPage,
   staff: staffPage,
   talk: talkPage,
+  people: peopleBoard,
   inbox: (app, root, args) => inboxPage(app, root, args),
   trades: tradesPage,
   prospect: prospectPage,
@@ -77,7 +81,7 @@ const ROUTES: Record<string, Page> = {
   menu: menuPage,
 };
 /** The nav item a route sits under. */
-const NAV_OF: Record<string, string> = { game: 'schedule', offseason: 'home', talk: 'inbox' };
+const NAV_OF: Record<string, string> = { game: 'schedule', offseason: 'home', talk: 'inbox', records: 'history' };
 /** Player profiles keep the section they were opened from, including nested trade pickers. */
 function navFor(route: string, from: { hash: string } | null | undefined): string {
   const origin = from?.hash.split('/')[1];
@@ -87,7 +91,7 @@ function navFor(route: string, from: { hash: string } | null | undefined): strin
 }
 const TITLES: Record<string, string> = {
   home: 'Home', standings: 'Standings', schedule: 'Calendar', game: 'Box score', roster: 'Roster', club: 'Team', lines: 'Lineup', inbox: 'Inbox', tactics: 'Tactics', menu: 'Menu',
-  player: 'Player', stats: 'Stats', records: 'Records', playoffs: 'Playoffs', settings: 'Settings', saves: 'Saves', new: 'New game', offseason: 'Off-season', draft: 'Draft', lottery: 'Draft lottery', prospects: 'Prospects', prospect: 'Prospect', staff: 'Staff', talk: 'Inbox', trades: 'Trades', contracts: 'Contracts', 'free-agents': 'Free agents',
+  player: 'Player', stats: 'Stats', history: 'History', records: 'History', playoffs: 'Playoffs', settings: 'Settings', saves: 'Saves', new: 'New game', offseason: 'Off-season', draft: 'Draft', lottery: 'Draft lottery', prospects: 'Prospects', prospect: 'Prospect', staff: 'Staff', talk: 'Inbox', people: 'People', trades: 'Trades', contracts: 'Contracts', 'free-agents': 'Free agents',
 };
 const NEEDS_NO_GAME = new Set(['new', 'saves', 'menu', 'settings']);
 
@@ -298,6 +302,12 @@ export async function boot(opts: BootOptions): Promise<() => void> {
 
   /** The root of the page inside its draw, the root on screen, and an address its draw asked for. */
   let drawingRoot: HTMLElement | null = null;
+  /** The arrows from team to team leave him where he was on the page, with the arrow still in hand. */
+  let flip: { y: number; step: string } | null = null;
+  main.addEventListener('click', (e) => {
+    const a = e.target instanceof Element ? e.target.closest<HTMLElement>('a[data-keep-scroll]') : null;
+    flip = a !== null && isPlainClick(e) ? { y: window.scrollY, step: a.dataset.step ?? '' } : null;
+  }, true);
   let shownRoot: HTMLElement | null = null;
   let pendingAddress: { owner: HTMLElement; hash: string } | null = null;
   /** The page on screen names itself in the address: `replaceState` fires no hashchange; the screen drawn, its trail step and the back link follow it. */
@@ -361,6 +371,8 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     // The flag belongs to the draw of the screen it names; any other draw (a link clicked meanwhile) is an ordinary visit.
     const stepped = stepping !== null && stepping.where === where ? stepping : null;
     const leftover = stepping !== null && stepped === null;
+    const flipped = moved ? flip : null;
+    flip = null;
     stepping = null;
     if (stepped === null) {
       // The scroll of the screen being left is kept; a redirect (no game: the New game screen) or a start from the
@@ -383,7 +395,10 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     syncStatusHome(); // a page that took the status line into its own row leaves the home empty
     document.title = `${name || 'Hockey GM'} · Hockey GM`;
     if (stepped !== null) { try { window.scrollTo(0, stepped.scroll); } catch { /* not every host scrolls */ } }
-    else if (!keepScroll) {
+    else if (flipped !== null) {
+      root.querySelector<HTMLElement>(`a[data-keep-scroll][data-step="${flipped.step}"]`)?.focus({ preventScroll: true });
+      try { window.scrollTo(0, flipped.y); } catch { /* not every host scrolls */ }
+    } else if (!keepScroll) {
       try {
         window.scrollTo(0, 0);
         // A new conversation starts at its latest message, once both panes are mounted.

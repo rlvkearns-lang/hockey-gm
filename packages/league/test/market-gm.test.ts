@@ -158,7 +158,7 @@ describe('re-signing', () => {
       ['another team', () => offerResign(base, other.id, ask), /Not your player/],
       ['not expiring', () => offerResign(base, signedMan.id, ask), /Not expiring/],
       ['over the limit', () => offerResign(tight, p.id, { years: 2, capHit: Math.max(ask.capHit, 4_000_000) }), /Over the cap/],
-      ['not the summer', () => offerResign(done, p.id, ask), /Not in the summer/],
+      ['a deal with years left, before the summer', () => offerResign(done, van(done).players.find((x) => x.contract !== null && x.contract.through > done.season)!.id, ask), /Not expiring/],
     ];
     const before = saveToJson(base), beforeTight = saveToJson(tight);
     for (const [name, run, re] of cases) expect(run, name).toThrow(re);

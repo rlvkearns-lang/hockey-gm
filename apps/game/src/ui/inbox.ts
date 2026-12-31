@@ -57,7 +57,7 @@ function medicalPane(app: App, i: InboxItem): HTMLElement {
       i.game === undefined ? null : h('a', { class: 'btn', href: boxHref(i.game) }, 'The game')));
 }
 
-export async function inboxPage(app: App, root: HTMLElement, args: string[], who = ''): Promise<void> {
+export async function inboxPage(app: App, root: HTMLElement, args: string[], who = '', offering = false): Promise<void> {
   const open = decodeURIComponent(args[0] ?? '');
   const list = h('aside', { class: 'in-side', 'aria-label': 'Inbox' });
   const pane = h('section', { class: 'in-pane' });
@@ -88,7 +88,7 @@ export async function inboxPage(app: App, root: HTMLElement, args: string[], who
   const refresh = async (): Promise<void> => { const next = await app.client.get({ kind: 'inbox' }); if (list.isConnected || !root.isConnected) { v = next; draw(); } };
 
   if (who === 'new') await peoplePane(app, pane);
-  else if (who !== '') { await threadPage(app, pane, who, () => { void refresh(); }); await refresh(); }
+  else if (who !== '') { await threadPage(app, pane, who, () => { void refresh(); }, offering); await refresh(); }
   else {
     const item = v.items.find((i) => i.id === open);
     if (item?.injury !== undefined) {
@@ -110,5 +110,5 @@ export async function inboxPage(app: App, root: HTMLElement, args: string[], who
 
 /** #/talk/<who>: a conversation, in the Inbox. */
 export async function talkPage(app: App, root: HTMLElement, args: string[]): Promise<void> {
-  return inboxPage(app, root, [], decodeURIComponent(args[0] ?? ''));
+  return inboxPage(app, root, [], decodeURIComponent(args[0] ?? ''), args[1] === 'offer');
 }

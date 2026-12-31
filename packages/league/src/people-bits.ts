@@ -1,5 +1,5 @@
 /**
- * What the GM's own people say when the AI has not said it for them, and what the GM says to them. A line may start with who would say it: `quiet|`, `hot|` (short fuse), `proud|`, `team|`, `lead|`, `kid|`, `vet|`;
+ * What the GM's own people say when the AI has not said it for them, and what the GM says to them. A line may start with who would say it: `quiet|`, `hot|` (short fuse), `proud|`, `team|`, `lead|`, `kid|`, `vet|`, `wry|`, `worry|`;
  * a line without one is anybody's. Slots: `{n}` games in words, `{opp}` the last team we played, `{name}` the other man spoken of, `{want}`.
  */
 export type BitKey = keyof typeof PLAYER;
@@ -10,19 +10,16 @@ export const PLAYER = {
     'I want to play. I don’t know what else to tell you.', 'It’s hard to help from up there.', 'Nobody likes watching. I’m trying to be good about it.',
     'I didn’t see it coming, to be honest. I thought I was playing alright.', 'quiet|Not great. I’d rather be in.', 'quiet|It is what it is. I want in.', 'hot|I’m not here to sit in a suit.',
     'hot|What do I have to do to get in the lineup? Because I’m asking and I’m not getting much back.', 'team|The guys who are in have earned it, I get that. Still kills me.',
-    'kid|I just want to know what they want to see from me.', 'vet|I’ve been around long enough to know how this goes. Doesn’t make it easier.', 'proud|I’m better than that. I think you know that.',
-  ],
+    'kid|I just want to know what they want to see from me.', 'vet|I’ve been around long enough to know how this goes. Doesn’t make it easier.', 'proud|I’m better than that. I think you know that.', 'wry|The view’s good up there. The popcorn’s not bad either.', 'wry|I’ve got four suits. I’m starting to run out.', 'worry|I keep going over my last game. I can’t find what I did.'],
   'ice': [
     'I’m sitting on the bench for long stretches. It’s tough to get into a game that way.', 'I look up and it’s been five minutes between shifts.', 'I’d like more. I’m not going to pretend I don’t.',
     'I’m trying to make the most of what I get. It isn’t a lot right now.', 'quiet|I could use a few more shifts.', 'hot|Somebody’s going to have to explain it to me, because I don’t get it.',
     'proud|I can carry more than this. You’ve seen me do it.', 'team|If we’re winning I can live with it. Lately we’re not.', 'kid|I feel like I’m one mistake from sitting the rest of the night.',
-    'vet|I know what my legs have left in them. It’s more than I’m being used for.',
-  ],
+    'vet|I know what my legs have left in them. It’s more than I’m being used for.', 'wry|I’ve got a really warm spot on the bench now.', 'worry|I figure I’m doing something wrong and nobody’s telling me.', 'lead|I can live with less if somebody tells me why. That’s all.'],
   'slump': [
     'I’m gripping it pretty tight right now.', 'The looks are there. They’re just not going in.', 'I’m thinking too much out there. That’s all it is.', 'You go through it. Doesn’t mean you like it.',
     'quiet|It’ll come.', 'hot|How do you think it’s going?', 'proud|I’m not worried. I’ve scored everywhere I’ve been.', 'team|I’m trying to do other things while it’s not going in.',
-    'kid|I keep looking at the clips. I don’t know if that helps or makes it worse.', 'vet|I’ve been here before. One goes in off your leg and you’re fine.',
-  ],
+    'kid|I keep looking at the clips. I don’t know if that helps or makes it worse.', 'vet|I’ve been here before. One goes in off your leg and you’re fine.', 'wry|I hit the post so often I think it knows me.', 'worry|I think about it driving home. Then I think about it at home.', 'lead|I can’t be asking the young guys for more when I’ve got nothing myself.'],
   'slump.g': [
     'I’m seeing it fine. I’m just a half second behind.', 'A couple I’d like back. More than a couple.', 'I’m chasing it a bit. I need to be quieter in there.', 'quiet|I have to be better. That’s it.',
     'vet|It gets loud in your head when you give up a few. You wait it out.', 'proud|I’ll be fine. Give me the net and I’ll be fine.',
@@ -30,41 +27,33 @@ export const PLAYER = {
   'losing': [
     'It’s quiet on the plane, put it that way.', 'We’re finding ways to lose games we should have.', 'I’m sick of it. We all are.', 'Everybody’s waiting for somebody else to do something.',
     'quiet|Losing’s tough on everybody.', 'hot|It’s not good enough. I’m not going to dress it up for you.', 'vet|I don’t have a lot of these seasons left. I’d like one that matters.',
-    'team|Guys are pressing. Nobody’s quit, if that’s what you’re asking.', 'lead|I talked to a few of the guys. We need to be better early in games.', 'kid|I haven’t really been through this before.',
-  ],
+    'team|Guys are pressing. Nobody’s quit, if that’s what you’re asking.', 'lead|I talked to a few of the guys. We need to be better early in games.', 'kid|I haven’t really been through this before.', 'wry|The bus driver’s stopped putting music on.', 'worry|You start waiting for the bad bounce. That’s not a good way to play.'],
   'trade': [
     'I hear my name. It’s hard not to.', 'My phone doesn’t stop. I’d just like to know where I stand.', 'I’m trying not to read any of it. That’s easier to say than do.', 'If something’s going on I’d rather hear it from you.',
-    'quiet|I’d rather know than not know.', 'hot|I shouldn’t have to read it to find out.', 'vet|The waiting’s the worst part. You’d think it gets easier with age.', 'team|I like it here. I like these guys. That’s all I’ll say.',
-  ],
+    'quiet|I’d rather know than not know.', 'hot|I shouldn’t have to read it to find out.', 'vet|The waiting’s the worst part. You’d think it gets easier with age.', 'team|I like it here. I like these guys. That’s all I’ll say.', 'wry|I haven’t unpacked my groceries, put it that way.', 'worry|Every time the phone goes I think that’s it.'],
   'contract': [
     'I think about it more than I should.', 'My agent does the worrying. I’m trying to just play.', 'I’d like to know if I’m in the plans here.', 'It’s there. You try not to let it be, but it’s there.',
-    'quiet|It’s on my mind a bit.', 'proud|I’m playing for a contract. I think I’m making my case.', 'vet|At my age you think about where you’re going to be. You just do.', 'kid|I haven’t been through this before. I don’t know what normal is.',
-  ],
+    'quiet|It’s on my mind a bit.', 'proud|I’m playing for a contract. I think I’m making my case.', 'vet|At my age you think about where you’re going to be. You just do.', 'kid|I haven’t been through this before. I don’t know what normal is.', 'wry|I’ve thought about it twice today. It’s early.', 'worry|I’d feel a lot better if it was done, to be honest with you.', 'team|I’d like to keep playing with these guys. That’s mostly what I think about.'],
   'pay': [
-    'I signed it, so I’m not complaining. But I see what other guys are getting.', 'I’m playing over my deal and I think everybody knows it.', 'proud|I’m a bargain. You’re welcome.', 'quiet|Contract’s the contract.',
-  ],
+    'I signed it, so I’m not complaining. But I see what other guys are getting.', 'I’m playing over my deal and I think everybody knows it.', 'proud|I’m a bargain. You’re welcome.', 'quiet|Contract’s the contract.', 'wry|I’m the best deal in the league. You can put that on a shirt.'],
   'gm': [
     'You told me something and it didn’t happen. I haven’t forgotten it.', 'I’d like to be able to take you at your word.', 'quiet|I’m alright.', 'hot|Honestly? I don’t know why I’d believe it this time.',
     'vet|Everybody in this business tells you what you want to hear. I didn’t think you did.', 'team|I’m here for the guys. Let’s leave it at that.',
   ],
   'hot': [
     'Everything’s hitting my stick right now. I’m not asking questions.', 'I feel good. I’m skating.', 'The guys are finding me. I’m just standing in the right spot.', 'quiet|Good. Real good.', 'proud|This is what I can do when I’m out there.',
-    'team|{mate} is making it easy on me.', 'kid|I don’t want to say too much and wreck it.', 'vet|Legs feel good. I’m not taking that for granted.',
-  ],
+    'team|{mate} is making it easy on me.', 'kid|I don’t want to say too much and wreck it.', 'vet|Legs feel good. I’m not taking that for granted.', 'wry|I closed my eyes on the last one. Don’t write that down.', 'worry|Good. I’m trying not to think about when it stops.'],
   'hot.g': ['I’m seeing it early. It looks big right now.', 'The guys are letting me see pucks. That’s all I need.', 'quiet|Good. Keep putting me in.', 'proud|I feel like nobody’s beating me clean.'],
   'winning': [
     'It’s fun coming to the rink right now.', 'Everybody’s in it. You can feel it on the bench.', 'We find a way. I don’t think we’ve even played our best.', 'quiet|Good. We’re winning.', 'team|The fourth line’s going, that’s how you know.',
-    'vet|I’ve been on good teams. This feels like one.', 'lead|I like how the guys are talking to each other out there.',
-  ],
+    'vet|I’ve been on good teams. This feels like one.', 'lead|I like how the guys are talking to each other out there.', 'wry|The music in the room is still awful. That’s about the only problem.', 'worry|Good. I’d like about ten more before I relax.'],
   'fine': [
     'Good. Nothing to report.', 'I’m good. Body feels fine, I’m sleeping.', 'No complaints. Bus is on time.', 'Can’t complain. I get to play hockey.', 'quiet|Good.', 'quiet|All good here.', 'team|Good. It’s a good group.',
-    'vet|A bit sore in the mornings. Otherwise good.', 'kid|Good. Still learning all the rinks.', 'hot|Fine. Ask me after a loss.',
-  ],
+    'vet|A bit sore in the mornings. Otherwise good.', 'kid|Good. Still learning all the rinks.', 'hot|Fine. Ask me after a loss.', 'wry|Living the dream. Sore, mostly.', 'wry|Good. Somebody keeps taking my tape, but otherwise good.', 'worry|Good, I think. Why, did you hear something?'],
   'fine.off': ['Good. Skating a couple times a week, not much yet.', 'Resting up. It’s nice to not be sore.', 'quiet|Good. Quiet summer.', 'Been in the gym more than I’d like.', 'vet|Takes me a little longer to get going every summer.', 'kid|Trying to put some weight on.'],
-  'hurt': ['It’s coming along. I hate watching.', 'I ask every morning and they tell me the same thing.', 'I’m doing what they tell me. Mostly.', 'quiet|Getting there.', 'hot|I’d play on it tomorrow if they let me.', 'vet|It’s slower than it used to be. It’ll get there.'],
+  'hurt': ['It’s coming along. I hate watching.', 'I ask every morning and they tell me the same thing.', 'I’m doing what they tell me. Mostly.', 'quiet|Getting there.', 'hot|I’d play on it tomorrow if they let me.', 'vet|It’s slower than it used to be. It’ll get there.', 'wry|I’ve watched every show there is. Get me out of here.', 'worry|They say it’s fine. I’d like them to say it a bit louder.'],
   'new': [
-    'Still figuring out where everything is. The guys have been great.', 'Good. New systems, new faces. It’s a lot in a week.', 'I’ve sat beside {mate} the last few days. He’s helped.', 'quiet|Good. Settling in.', 'vet|It’s a new sweater. You just play and it sorts itself out.', 'kid|It happened fast. I’m good, though.',
-  ],
+    'Still figuring out where everything is. The guys have been great.', 'Good. New systems, new faces. It’s a lot in a week.', 'I’ve sat beside {mate} the last few days. He’s helped.', 'quiet|Good. Settling in.', 'vet|It’s a new sweater. You just play and it sorts itself out.', 'kid|It happened fast. I’m good, though.', 'wry|I’ve been late twice. I keep going to the wrong door.'],
   // He keeps it to himself.
   'shut': ['I’m good.', 'All good.', 'Nothing to talk about.', 'I’m fine. Just working.', 'Yeah, fine.'],
 
@@ -79,25 +68,25 @@ export const PLAYER = {
   'honest.yes': ['I respect that. Better than reading it.', 'OK. At least I know.', 'That’s the business. Thanks for not lying to me.', 'vet|I appreciate you saying it to my face. Not everybody does.'],
   'honest.no': ['So I should keep a bag packed.', 'That’s not what I was hoping to hear.', 'quiet|OK.', 'hot|Great. Thanks for the talk.'],
   'help': ['The room needs to hear that.', 'Good. We’re not that far off.', 'I hope so. The guys are ready for it.', 'vet|Don’t wait too long.', 'quiet|Good.'],
-  'patience.yes': ['I think so too. We’re close.', 'OK. We’ll figure it out in here.', 'lead|I’ll make sure the guys know that.', 'kid|I believe it.'],
+  'patience.yes': ['I think so too. We’re close.', 'OK. We’ll figure it out in here.', 'lead|I’ll make sure the guys know that.', 'kid|I believe it.', 'wry|I’ve got nowhere to be.'],
   'patience.no': ['With respect, I’m not sure we do. We’re missing something.', 'How long, though?', 'hot|We’ve been saying that for a month.', 'vet|I don’t have time to be patient.'],
   'build.yes': ['I get it. I want to be part of it.', 'kid|That’s exciting, honestly.', 'OK. It’s hard right now, but OK.'],
   'build.no': ['I didn’t sign up to wait.', 'vet|I’m not going to be here at the end of that, am I.', 'That’s hard to hear in the middle of a season.'],
-  'deal': ['That’s good to hear. I want to be here.', 'OK. Talk to my agent, but yeah. Good.', 'I’ll hold you to it.', 'quiet|Good. Thanks.', 'proud|You know what I’m worth. I’m not worried.'],
+  'deal': ['That’s good to hear. I want to be here.', 'OK. Talk to my agent, but yeah. Good.', 'I’ll hold you to it.', 'quiet|Good. Thanks.', 'proud|You know what I’m worth. I’m not worried.', 'wry|Don’t tell my agent how fast I said yes.', 'worry|OK. You mean that? OK. Good.'],
   'wait': ['OK. I’d have liked more than that, but OK.', 'Alright. Then I’ll just play.', 'quiet|OK.', 'proud|You might be paying more by then.'],
   'unsure': ['I’d rather know that than not.', 'OK. That’s honest.', 'hot|So that’s a no.', 'vet|I’ve been around. I know what that means.', 'quiet|OK. Thanks for saying it.'],
-  'back': ['I needed that, honestly.', 'Thanks. I’ll get there.', 'I appreciate you not making a thing of it.', 'quiet|Thanks.', 'kid|That means a lot.'],
-  'push.yes': ['You’re right. I’ve got more.', 'I know. Nobody’s harder on me than me.', 'Fair. I’ll be better.', 'quiet|I know.', 'lead|You don’t have to tell me. But yeah.'],
+  'back': ['I needed that, honestly.', 'Thanks. I’ll get there.', 'I appreciate you not making a thing of it.', 'quiet|Thanks.', 'kid|That means a lot.', 'wry|I’ll tell the puck you said so.', 'worry|OK. Good. I wasn’t sure where I stood.'],
+  'push.yes': ['You’re right. I’ve got more.', 'I know. Nobody’s harder on me than me.', 'Fair. I’ll be better.', 'quiet|I know.', 'lead|You don’t have to tell me. But yeah.', 'worry|I know. I know. I’ve been thinking about nothing else.'],
   'push.no': ['I’m trying. It’s not for lack of trying.', 'Then put me out there with somebody who can finish.', 'hot|You think I don’t know that?', 'proud|Look at the ice I’m getting and ask me again.', 'quiet|OK.'],
   'push.yes.g': ['I know. I have to be the difference some nights and I haven’t been.', 'You’re right. I’ll sort it out.', 'quiet|I know.', 'No argument. I’ve got to make the next save.'],
   'push.no.g': ['I’m seeing a lot of rubber out there. But yeah, I hear you.', 'I can’t score them too.', 'hot|You think I don’t know that?', 'quiet|OK.', 'proud|I’ll be fine. I know what I can do.'],
   'praise.g': ['Thanks. The guys in front of me are making it easy.', 'Appreciate that. I feel good in there.', 'quiet|Thanks.', 'proud|I’m just getting going.', 'kid|Oh. Thanks. Wow.'],
-  'praise': ['Thanks. It’s the whole line, really.', 'Appreciate that. Let’s keep it going.', 'That’s nice to hear. Not everybody says it.', 'quiet|Thanks.', 'proud|I’ve got more, too.', 'kid|Oh. Thanks. Wow.', 'team|{mate} should be getting that call.'],
+  'praise': ['Thanks. It’s the whole line, really.', 'Appreciate that. Let’s keep it going.', 'That’s nice to hear. Not everybody says it.', 'quiet|Thanks.', 'proud|I’ve got more, too.', 'kid|Oh. Thanks. Wow.', 'team|{mate} should be getting that call.', 'wry|Can I get that in writing?', 'worry|Really? I thought I was just okay.'],
   'praise.again': ['You said. I’ll take it, though.', 'Don’t jinx me.', 'quiet|Thanks again.'],
   'sorry': ['OK. Takes something to say that.', 'I appreciate it. Let’s move on.', 'Alright. We’re good.', 'hot|I was mad about it. I’ll get over it.', 'quiet|Thanks for saying it.'],
   'reason.yes': ['I get it. I didn’t like it, but I get it.', 'OK. Just tell me next time.', 'team|If it helped the team, fine.'],
   'reason.no': ['Then don’t tell me it’s going to happen.', 'That’s the part I don’t like.', 'hot|There’s a reason every time, isn’t there.', 'quiet|Right.'],
-  'keep': ['Will do.', 'Plan to.', 'quiet|Yep.', 'team|We will.', 'You got it.'],
+  'keep': ['Will do.', 'Plan to.', 'quiet|Yep.', 'team|We will.', 'You got it.', 'wry|I’ll try not to break anything.'],
   'watch.yes': ['Already am. They’re good kids.', 'I can do that. {kid} asks a lot of questions, I like that.', 'Sure. Somebody did it for me.'],
   'watch.no': ['I’ll do what I can. I’m not much of a talker.', 'Sure. I’m not sure they listen to me, though.'],
   'rest': ['I will. I’m not good at it.', 'OK. I’ll be a pain about it, though.', 'quiet|OK.'],
@@ -108,9 +97,9 @@ export const PLAYER = {
   'refuse': ['Then you’ve got a guy here who doesn’t want to be. Your call.', 'OK. My agent’s going to hear about this.', 'quiet|OK. Nothing’s changed, though.', 'hot|Unbelievable.'],
 
   // Asked about the room.
-  'room.good': ['It’s good. Guys are staying around after practice, that’s usually a sign.', 'Loose. Good loose.', 'It’s a good room. You’d like the music less.', 'quiet|Good.', 'lead|Good. I don’t have to say much, which is how I like it.'],
+  'room.good': ['It’s good. Guys are staying around after practice, that’s usually a sign.', 'Loose. Good loose.', 'It’s a good room. You’d like the music less.', 'quiet|Good.', 'lead|Good. I don’t have to say much, which is how I like it.', 'wry|Too good. Somebody put my shoes in the freezer.'],
   'room.flat': ['It’s fine. Bit quiet.', 'Up and down. Depends on the night before.', 'quiet|Fine.', 'It’s a long season. You feel it some days.'],
-  'room.losing': ['It’s heavy right now. Nobody’s pointing fingers yet.', 'Guys are talking less. I don’t love that.', 'lead|We had a talk, just us. I think it helped. Ask me in a week.', 'quiet|Not great.'],
+  'room.losing': ['It’s heavy right now. Nobody’s pointing fingers yet.', 'Guys are talking less. I don’t love that.', 'lead|We had a talk, just us. I think it helped. Ask me in a week.', 'quiet|Not great.', 'wry|You could hear a tape ball drop.'],
   'room.man': ['You might want to talk to {name}. I’ll leave it there.', '{name}’s been quiet. More than usual.', 'I’d check in on {name}. You didn’t hear it from me.', 'lead|I’ve got my eye on {name}. He’s carrying something.', 'team|{name}’s having a hard time. He won’t tell you that.'],
   'room.shut': ['That stays in the room, sorry.', 'You’d have to ask them.', 'I’d rather not speak for other guys.'],
 
@@ -142,6 +131,78 @@ export const PLAYER = {
   'broke.help': ['The deadline came and went. The guys were hoping for something.', 'We were waiting on you. You could feel it in the room.', 'vet|I’d have liked to see us go for it.'],
   'broke.move': ['The deadline’s gone and I’m still here. So what now?', 'hot|You said you’d find me somewhere. You didn’t.', 'quiet|I guess I’m staying, then.'],
   'broke.deal': ['I thought we were going to get something done.', 'I waited on you. I shouldn’t have.', 'quiet|I’ll see what else is out there, then.'],
+
+  // Something he adds, when there is something between them.
+  'back.kept.lineup': ['And thanks again for getting me in.', 'And I appreciated getting in the other night.'],
+  'back.kept.ice': ['The extra ice has helped, by the way.', 'And you did what you said with my ice. I noticed.'],
+  'back.kept.help': ['It’s been better since you got us some help.', 'The room noticed you went and got somebody, by the way.'],
+  'back.kept.stay': ['You said I’d stay and I’m here. I don’t forget that.', 'And thanks for sticking with me.'],
+  'back.kept.deal': ['It’s nice not thinking about a contract.', 'And I’m glad we got that deal done.'],
+  'back.open.ice': ['I’m keeping an eye on my minutes, by the way.', 'And I haven’t forgotten what you said about the ice.'],
+  'back.open.help': ['Any luck on that help?', 'The guys keep asking me if somebody’s coming.'],
+  'back.open.move': ['Anything on that other thing we talked about?', 'I’m still waiting to hear, on the other thing.'],
+  'back.open.deal': ['And my agent’s waiting on your call.', 'We still good on that contract talk?'],
+  'back.open.stay': ['And I told everybody I’m staying, so.', 'I stopped reading the trade talk after what you told me.'],
+
+  // Small talk that isn't.
+  'last.won': ['We earned it. It wasn’t pretty for a while.', 'I’ll take it. We gave them too much late, though.', 'That’s how we should play.', 'quiet|Good one.', 'wry|I’d like one that isn’t so hard on my heart.', 'lead|The bench was into it. That’s what I liked.', 'worry|We got away with a few. I hope we know that.', 'kid|That was fun. That was really fun.', 'vet|Two points in the bag. You learn not to ask how.'],
+  'last.lost': ['We were chasing it from the start.', 'I didn’t sleep much.', 'We had our looks. They finished theirs.', 'quiet|Not our night.', 'hot|I don’t want to talk about it. We gave it to them.', 'wry|I’ve seen better hockey on a pond.', 'lead|We said what we had to say after. It’s done.', 'vet|You park it. There’s another one coming.', 'worry|I keep seeing that one goal. I should have had my guy.', 'kid|I thought we were right there.'],
+  'last.goal': ['It was nice to see one go in. Nicer if you win.', 'I just got it on net. Good things happen.', 'quiet|Felt good.', 'wry|I was aiming for the other side. Don’t tell anybody.', 'proud|I’ve been telling them to get me the puck there.', 'team|The guys found me. I just had to not miss.', 'kid|I kept the puck. Is that dumb? I kept the puck.'],
+  'mate.good': ['{mate}’s easy to play with. He’s where I think he’ll be.', 'Really good. We talk the whole shift.', 'I’d leave it alone. {mate} and I have something going.', 'quiet|Good. We read off each other.', 'wry|He talks too much and he passes. I’ll take it.', 'proud|He gets me the puck. That’s all I need out there.', 'team|He makes me look better than I am.'],
+  'mate.ok': ['It’s fine. We’re still sorting out who goes where.', 'He’s a good player. We’re not quite there yet.', 'It comes and goes. Give it a few more games.', 'quiet|It’s alright.', 'wry|We’re polite. We both keep passing.', 'vet|It takes a while with anybody. {mate}’s willing, that’s the main thing.'],
+  'mate.bad': ['We’re not finding each other. It’s nobody’s fault.', 'I think {mate} likes the puck in the same spots I do.', 'Honestly? I’d try something else for a few games.', 'quiet|It’s not clicking.', 'hot|It isn’t working. You can see that from upstairs.', 'team|I need to do more for him. He’s doing his part.', 'wry|We ran into each other twice last game. So there’s that.'],
+  'bench.good': ['Good. He tells you where you stand.', 'I like him. He lets us play.', 'He’s been good to me. I’ve got no complaints.', 'quiet|Good. He’s fair.', 'wry|He hasn’t yelled at me since Tuesday.', 'vet|I’ve had a few coaches. He’s one of the better ones.', 'kid|He’s hard on me. I think it’s good for me.'],
+  'bench.ok': ['It’s fine. We don’t talk a lot.', 'He coaches, I play. It works.', 'He’s alright. I’d like to know what he’s thinking some nights.', 'quiet|Fine.', 'wry|I speak fluent whiteboard now.'],
+  'bench.bad': ['I don’t think he sees me the way I see me.', 'We’ve had better weeks. I’ll leave it at that.', 'I ask what he wants and I get a pat on the back. That’s not an answer.', 'quiet|Not great.', 'hot|He’s got his guys. I’m not one of them.', 'proud|He’s wrong about me. That’s okay, I’ll show him.', 'team|He’s got a hard job. I’d still like a word with him.'],
+  'kid.good': ['{kid}’s going to be a player. He’s not scared of anything.', 'He’s ahead of where I was. Don’t tell him.', 'I like him. He asks the right questions.', 'quiet|Good kid. He’ll be fine.', 'wry|He’s making the rest of us look slow. I’ve talked to him about it.', 'lead|He’s earned the guys’ respect. That’s not easy at his age.'],
+  'kid.ok': ['{kid}’s learning. Some nights it’s a lot for him.', 'He’s alright. He needs to shoot it more.', 'He’s got the tools. The rest is games.', 'quiet|He’s coming.', 'wry|He sleeps a lot. He’ll be fine.'],
+  'kid.bad': ['{kid}’s hard on himself right now. I’m trying to get him to laugh a bit.', 'He’s gripping it. We’ve all been there.', 'It’s not going his way. He could use a good night.', 'quiet|He’s having a tough time.', 'lead|I sat with him on the plane. He’ll come out of it.'],
+  'here.yes': ['I do. I like the guys, I like the city.', 'Yeah. This feels like the right spot.', 'I wouldn’t tell you if I didn’t, so take this for what it’s worth. Yeah, I do.', 'quiet|I do, yeah.', 'wry|Ask me in February.', 'team|I love these guys. So yeah.', 'vet|I’d be happy to finish here.'],
+  'here.ok': ['Most days.', 'It’s good. I’d like it better if we were winning more.', 'I’m happy to be playing. That’s an answer, right?', 'quiet|It’s fine.', 'vet|I’ve been in worse places.'],
+  'here.no': ['Not as much as I’d like to.', 'I’m going to be honest with you, it’s been hard.', 'quiet|I’ve been happier.', 'hot|Would you?', 'team|I like the guys. The rest of it, I don’t know.', 'vet|I don’t have enough years left to pretend.'],
+
+  // Asked one more thing.
+  'need.yes': ['Probably {need}. I’ve been staying out for it after practice.', 'If I’m honest, {need}.', 'The coaches keep coming back to {need}. They’re not wrong.', 'quiet|{Need}, I guess.', 'worry|{Need}. And about six other things.', 'kid|{Need}. I know it’s that. It’s faster up here.'],
+  'need.no': ['I don’t think it’s that. I think I need games.', 'proud|Nothing I can fix from the press box.', 'hot|You tell me. I’m the one asking.'],
+  'light.yes': ['Ha. I’ll let them know.', 'wry|I’ve been overdue my whole life.', 'Don’t I know it. Thanks.', 'quiet|Ha. Yeah.', 'kid|I hope so.'],
+  'light.no': ['It’s not that funny from where I’m sitting.', 'hot|Yeah. Hilarious.', 'quiet|I guess.'],
+  'see.score': ['We’re not scoring. One goes in against us and it feels like three.', 'We’re one and done in their end. Nobody’s getting to the net.', 'Everybody’s looking for the nice play. We need some ugly ones.'],
+  'see.saves': ['I don’t want to put it on the goalies. But we could use a save.', 'We play a good ten minutes and then one goes in that shouldn’t.', 'It’s in our net too much. Some of that’s us and some of it isn’t.'],
+  'see.leak': ['We’re giving up way too much. We’re hanging the goalies out to dry.', 'We can’t get out of our own end clean.', 'We’re soft in front. Everybody can see it.'],
+  'see.close': ['Honestly, not much. We’re a bounce away most nights.', 'We’re right there. It’s one shift, usually.'],
+  'right.ice': ['Play me. That’s it.', 'Put me out there like you said you would.', 'quiet|Just do what you said.'],
+  'right.help': ['Go get somebody. The guys need to see it.', 'Show the room you meant it.'],
+  'right.other': ['Tell me how it is, good or bad. I can take it.', 'Just don’t tell me something if you’re not sure.', 'quiet|Do the next thing you say. That’s all.', 'vet|Time, mostly. I’ll get over it.'],
+  'click': ['{mate}’s finding me with speed. I’m not standing still.', 'I stopped thinking. I just go to the net.', 'Honestly, sleep. I started sleeping.', 'quiet|I’m skating.', 'wry|New stick. I’m not letting anybody touch it.', 'team|The three of us are talking more. That’s all it is.', 'proud|Nothing’s different. They’re going in now.'],
+  'when.soon': ['Close. I skated this morning and it felt alright.', 'Not long now. I’m bugging them every day.', 'quiet|Soon.', 'hot|Tomorrow, if it was up to me.'],
+  'when.long': ['It’s going to be a while. I’m trying not to count.', 'They won’t give me a date. I’ve stopped asking for one.', 'quiet|A while yet.', 'worry|I don’t like how slow it’s going, if I’m honest.'],
+  'miss': ['It’s quieter here. Not bad quiet.', 'They skate more in practice. My legs noticed.', 'You don’t get told things twice here. I like that.', 'quiet|Not much. It’s hockey.', 'wry|The coffee’s better. Don’t tell the old guys.', 'vet|Every room’s the same after a week. You find your chair.'],
+  'any.no': ['No, I’m good. Thanks for asking.', 'Just keep winning.', 'quiet|I’m good.', 'wry|A bigger stall. Kidding. Sort of.', 'team|Take care of the guys who aren’t playing. They hear about it when you do.', 'vet|A day off now and then. My legs will thank you.', 'kid|No. Just… tell me if I’m doing something wrong, okay?'],
+  'any.help': ['Another guy who can play. I’d take that over anything.', 'Get us some help. That’s for everybody, not me.'],
+  'any.ice': ['A few more minutes. You asked.', 'Ice. I think you knew that.'],
+  'why.sat': ['I want to play hockey. I’m not doing it here.', 'I’ve watched too many from upstairs.'],
+  'why.ice': ['I’ve got more to give than I’m being asked for. That’s all it is.', 'I don’t see a spot for me here. I did when I came.'],
+  'why.losing': ['I want to play in games that matter. I don’t see it here soon.', 'The losing. It gets into you after a while.'],
+  'why.gm': ['You told me things and they didn’t happen. I can’t keep doing that.', 'I stopped believing it. I’m sorry, but that’s what it is.'],
+  'why.other': ['It’s not one thing. It’s been a while coming.', 'I need a fresh start. I don’t have a better way to put it.', 'quiet|I just think it’s time.'],
+
+  // His next deal, across the desk.
+  'deal.yes': ['Yeah. Let’s do it.', 'Done. I didn’t want to go anywhere.', 'OK. Where do I sign?', 'quiet|Good. I’m happy with that.', 'wry|Give me the pen before you change your mind.', 'worry|Really? OK. Yes. Yes.', 'proud|That’s fair. Good. Let’s get back to work.', 'kid|Wow. OK. Yeah. Thank you.', 'team|I’m in. Can I tell the guys?', 'vet|That’ll do me just fine. Thank you.'],
+  'deal.think': ['That’s close. Let me sleep on it.', 'I need a night with that one.', 'Let me talk to my agent. I’ll tell you tomorrow.', 'quiet|Can I have a day?', 'worry|I don’t want to say the wrong thing. Give me the night.', 'wry|My agent says I’m not allowed to answer quickly.'],
+  'deal.money': ['We’re not there on the money.', 'The years are fine. The number’s light.', 'I think I’m worth a bit more than that.', 'quiet|It’s a little low.', 'proud|You’ve watched me play. You know that’s low.', 'team|I’m not trying to break the bank. It’s just short.', 'wry|My agent made a noise when I read it to him.'],
+  'deal.low': ['Come on. We both know that’s not it.', 'I’m going to pretend I didn’t hear that one.', 'hot|Is that a joke?', 'quiet|No.', 'proud|That’s a number for somebody else.', 'vet|I’ve been around too long for that kind of offer.'],
+  'deal.longer': ['I’d like more years than that.', 'It’s too short. I don’t want to be back here right away.', 'quiet|Longer. I’d need it longer.', 'worry|I’d like to know where I’ll be. That doesn’t get me far.'],
+  'deal.shorter': ['That’s a long time. I’d go shorter.', 'I don’t want to tie myself up that long.', 'quiet|Fewer years.', 'proud|I’m betting on myself. Give me something shorter.', 'vet|I don’t know if my knees signed off on all of those.'],
+  'deal.yes.later': ['I thought about it. I’m in.', 'I talked it over. Let’s do it.', 'quiet|OK. Yes.', 'wry|I slept on it and it got better. I’m in.', 'worry|I went back and forth all night. Yes. I’d like to do it.'],
+  'deal.no.later': ['I slept on it. I can’t do that one.', 'I went over it with my agent. It’s not quite there.', 'quiet|I’m going to say no to that one.', 'worry|I really wanted to say yes. It’s not there.'],
+  'deal.walk': ['Then I’ll see what’s out there.', 'OK. I guess we’re done talking for now.', 'hot|Then that’s that.', 'quiet|OK. No, then.'],
+  'deal.up': ['That’s what I wanted to hear. That matters to me.', 'I like that. That helps your case.', 'vet|Good. I’ve got one more real run in me and I’d like it to be here.'],
+  'deal.flat': ['OK. Good to know.', 'I hear you. It doesn’t change the number much.', 'quiet|Alright.'],
+  'deal.down': ['I’m not sure I’ve got the time for that.', 'That’s what I was afraid of.', 'vet|That sounds like a plan for somebody younger.'],
+  'less.yes': ['For the right deal? Yeah, I’d give a little.', 'I don’t need every dollar. I’d like to stay.', 'quiet|A bit less. Sure.', 'team|If it helps you get another guy in here, I can move a little.'],
+  'less.some': ['A little. Not a lot.', 'I can find you something small.', 'wry|I can skip dessert.'],
+  'less.no': ['No. I’d want what I’m worth.', 'proud|I’ve been paid less than I’m worth already. No.', 'hot|You’re asking me to pay to stay here?', 'quiet|I’d rather not.'],
+  'released': ['OK. I wish I’d heard it sooner, but OK.', 'Alright. Good luck with everything.', 'quiet|OK. Thanks for telling me yourself.', 'hot|That’s it? OK.', 'vet|I’ve been through it before. Take care of the guys.', 'kid|Did I do something wrong?', 'team|Tell the guys I’ll be watching. I had a good time here.', 'wry|I’d just found a good parking spot, too.'],
 } as const satisfies Record<string, readonly string[]>;
 
 export const COACH = {
@@ -163,6 +224,18 @@ export const COACH = {
   'sit.no': ['I’m not sitting him. He’s one of the few going.', 'No. I need him.', 'What did he do? I’m not taking him out for nothing.'],
   'yours': ['You’ve got the lines. That one’s on you.', 'That’s your lineup card, not mine.'],
   'told': ['He told me. Well, he told me with his face.', 'Good to know. I’d rather hear it from you than find out from him.', 'Alright. If you promised it, we’ll find it.'],
+  'want.F1': ['A forward who can finish. We get there and nothing goes in.', 'Somebody up front for the first two lines. I’m asking guys to do too much.'],
+  'want.F2': ['Some legs for the bottom of the lineup. I’m short after the third line.', 'A forward I can trust late in a period. Nothing fancy.'],
+  'want.D1': ['A defenceman who can eat minutes. I’m running two guys into the ground.', 'Somebody on the back end who can get us out clean.'],
+  'want.D2': ['A bit of depth on defence. One guy gets hurt and I’m in trouble.', 'A steady defenceman. I don’t need him to score.'],
+  'want.G1': ['A goalie. I don’t like saying it, but you asked.', 'Somebody in net who can win us one we shouldn’t.'],
+  'want.G2': ['A backup I can use more than once a month.', 'Another goalie. I’m going to wear the first one out.'],
+  'want.none': ['I like what I’ve got. Leave it with me.', 'Nothing. If something falls in your lap, fine, but I’m good with these guys.', 'A few more wins. You can’t trade for those.'],
+  'cost.score': ['We don’t finish. I can draw it up any way you like, somebody has to put it in.', 'Goals. We’re making every game a one-goal game.'],
+  'cost.saves': ['We need a save now and then. I’ve told them that too.', 'It’s the goaltending, some of it. I’m not going to say that out there.'],
+  'cost.leak': ['We give up too much. We get stuck in our end and then we’re tired and then it’s in our net.', 'Our own end. We’re loose in front.'],
+  'cost.close': ['Not a lot. We’re in every game. It’s a play here and there.', 'I wouldn’t touch much. We’re close.'],
+  'thanks': ['I appreciate that. It’s the players, but I’ll take it.', 'You’re going to make me nervous.', 'Thanks. Ask me again in the spring.', 'That’s good to hear. You don’t hear it much in this job.'],
 } as const satisfies Record<string, readonly string[]>;
 
 const WORDS = ['none', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];

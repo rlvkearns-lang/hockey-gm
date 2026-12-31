@@ -17,6 +17,7 @@
  * stretch leaves the draws of the others as they were (though not where they fall: stretch ends move with the events).
  */
 import type { Side } from '@hockey/engine';
+import { depthPenalties, emptyDepthGoalie, newDepth } from './depth';
 import { buildLineup, charge, isDefence, nextLine, rotation, type Rotation } from './deploy';
 import { shootout } from './overtime';
 import { EPS, newBox, nextExpiry, periodFactors, release, tick, whistle, type Box } from './penalties';
@@ -201,6 +202,7 @@ function relieve(c: Ctx, requests: NonNullable<SimSetup['relief']>, period: numb
         const rng = createRng(hashSeed(c.seed, state.side === 'home' ? -1 : -2));
         state.goalieNight = Math.exp(rng.gauss() * T.night.goalie);
         state.goalieLine = { ...emptyGoalieLine(backup.id, state.side), relief: true };
+        if (state.depth) { state.depth.goalie = emptyDepthGoalie(backup.id, state.side); state.depth.goalies.push(state.depth.goalie); }
         requests.onChange(id, backup.id, period, elapsed);
       }
     }
@@ -328,6 +330,7 @@ export function simulateQuick(setup: SimSetup): SimResult {
     periodF: { call: 1, rough: 1, fight: 1, idx: 0 }, heat, heatStart: heat, playoff: setup.kind === 'playoff',
   };
   const c: Ctx = { seed: setup.seed, g, H, A, penalties: [], stretch: 0, withdrawals: setup.withdrawals, relief: setup.relief };
+  if (setup.depth) for (const t of [h, a]) t.depth = newDepth(t.lines.map((l) => l.id), t.goalieLine.id, t.side);
   if (setup.trackUnits) c.units = { side: setup.trackUnits, rows: new Map() };
   for (let period = 1; period <= T.period.count; period++) playPeriod(c, period, T.period.seconds, 'regulation');
 
@@ -381,6 +384,7 @@ export function simulateQuick(setup: SimSetup): SimResult {
   const goalies = [H.change?.starter ?? h.goalieLine, A.change?.starter ?? a.goalieLine];
   if (H.change) goalies.push(h.goalieLine);
   if (A.change) goalies.push(a.goalieLine);
+  if (h.depth && a.depth) depthPenalties({ home: h.depth, away: a.depth }, c.penalties);
   return {
     score: { home: h.score, away: a.score },
     winner,
@@ -394,5 +398,6 @@ export function simulateQuick(setup: SimSetup): SimResult {
     stars: stars(skaters, goalies),
     seed: setup.seed,
     ...(c.units ? { units: [...c.units.rows.values()] } : {}),
+    ...(h.depth && a.depth ? { deep: [...h.depth.skaters, ...a.depth.skaters], deepGoalies: [h.depth, a.depth].flatMap((d) => d.goalies), five: { home: h.depth.five, away: a.depth.five } } : {}),
   };
 }

@@ -36,6 +36,8 @@ export type SimSetup = {
   home: SimTeam; away: SimTeam; seed: number; kind: 'regular' | 'playoff'; heat?: number;
   /** Keep five-on-five results for this side's forward lines and defence pairs. */
   trackUnits?: Side;
+  /** Keep the in-depth lines too (depth.ts). The game is the same with or without them. */
+  depth?: true;
   /** Observe credited hits, blocks and saves. */
   onContact?: (play: ContactPlay) => void;
   /** Contact observers may queue a skater. Confirm departure only when play continues. */
@@ -64,6 +66,33 @@ export type SimSkaterLine = {
   /** Seconds on the ice, all strengths; toiPp and toiSh the seconds of them on the power play and short-handed. */
   toi: number; toiPp: number; toiSh: number;
   soAttempts: number; soGoals: number;
+};
+
+/** Five-on-five play with a team (or a man) on the ice: seconds, then for and against. c: shot attempts, f: attempts not blocked, s: shots on goal, g: goals, x: expected goals in thousandths. */
+export type SimFive = { toi: number; cf: number; ca: number; ff: number; fa: number; sf: number; sa: number; gf: number; ga: number; xf: number; xa: number };
+/** A skater's in-depth line of a game (depth.ts). Lists are by kind of shot, in KINDS order. */
+export type SimDepthSkater = {
+  id: string; side: Side;
+  /** First assists, all strengths. */
+  a1: number;
+  /** Expected goals of his own shots, in thousandths. */
+  xg: number;
+  /** His attempts that missed the net, and that were blocked. */
+  missed: number; stopped: number;
+  /** Penalties taken (no fights or misconducts). */
+  taken: number;
+  /** Five-on-five goals, first assists and second assists. */
+  g5: number; a15: number; a25: number;
+  toi5: number; cf: number; ca: number; ff: number; fa: number; sf: number; sa: number; gf: number; ga: number; xf: number; xa: number;
+  /** Goals for with him on the power play; goals against with him killing a penalty. */
+  ppGf: number; pkGa: number;
+  kindS: number[]; kindG: number[];
+};
+/** A goalie's: expected goals against (thousandths), shots and goals against at even strength, with his team killing a penalty and on its own power play, and by kind of shot. */
+export type SimDepthGoalie = {
+  id: string; side: Side; xga: number;
+  evSa: number; evGa: number; pkSa: number; pkGa: number; shSa: number; shGa: number;
+  kindSa: number[]; kindGa: number[];
 };
 
 export type SimGoalieLine = {
@@ -125,6 +154,8 @@ export type SimResult = {
   stars: string[];
   seed: number;
   units?: SimUnit[];
+  /** With SimSetup.depth: one line a man (by id), and each team's five-on-five play. */
+  deep?: SimDepthSkater[]; deepGoalies?: SimDepthGoalie[]; five?: Record<Side, SimFive>;
 };
 
 export type GameSimulator = (setup: SimSetup) => SimResult;

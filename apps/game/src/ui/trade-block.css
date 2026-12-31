@@ -37,15 +37,17 @@
 .tr-market-player .tr-add-value {gap:5px;font-size:14px}
 .tr-market-player .tr-vbar {max-width:none;flex:0 0 calc(100% - 4.4em)}
 .tr-market-table {overflow:auto;scrollbar-gutter:stable}
+/* The goalies' list and its headings are away while there are none. */
+:is(.tr-market-head,.tr-list)[hidden] {display:none!important}
 .tr-market-head {display:none}
 @container block-list (min-width:900px) {
   .tr-others .tr-content,.tr-block .tr-block-row,.tr-market-head {
-    grid-template-columns:50px minmax(164px,1fr) minmax(140px,.8fr) 74px 46px 48px 100px 74px 50px 40px 40px 48px 110px;
+    grid-template-columns:50px minmax(164px,1fr) minmax(140px,.8fr) 74px 40px 44px 92px 70px 50px 40px 40px 48px 48px 104px;
     justify-items:center;gap:6px
   }
   .tr-market-player,.tr-market-stats,.tr-market-contract,.tr-market-points {display:contents}
   .tr-market-player .tr-row-main,.tr-market-player .tr-add-value {justify-self:stretch}
-  .tr-market-player .tr-market-sub {grid-column:4/13}
+  .tr-market-player .tr-market-sub {grid-column:4/14}
   .tr-market-stats small {display:none}
   .tr-market-head {display:grid;position:sticky;top:0;background:var(--bg);z-index:2;border-bottom:1px solid var(--line);padding-block:0}
   .tr-market-head > * {
@@ -53,14 +55,14 @@
     background:none;border:0;padding:0;font:700 12px var(--sans);color:var(--muted);text-transform:uppercase
   }
   .tr-market-head > :first-child {grid-column:1/3}
-  .tr-market-head > :is(:first-child,:nth-child(2),:nth-child(12)) {justify-content:start}
+  .tr-market-head > :is(:first-child,:nth-child(2),:nth-child(13)) {justify-content:start}
   .tr-market-head button:is(:hover,:focus-visible,[aria-pressed=true]) {color:var(--accent);background:var(--hover)}
   .tr-market-head button[aria-pressed=true]::after {content:"";position:absolute;inset:auto 0 0;height:2px;background:currentColor}
 }
 /* Keep the same table on a small laptop. Leave room for a scrollbar. */
 @container block-list (900px <= width < 1090px) {
   .tr-others .tr-content,.tr-block .tr-block-row,.tr-market-head {
-    grid-template-columns:38px minmax(140px,1fr) minmax(116px,.7fr) 68px 38px 40px 76px 68px 42px 32px 32px 38px 94px;
+    grid-template-columns:38px minmax(140px,1fr) minmax(116px,.7fr) 62px 30px 36px 72px 62px 40px 30px 30px 40px 40px 88px;
     gap:4px;font-size:14px
   }
   .tr-market-player .tr-row-main b {font-size:15px}
@@ -84,7 +86,7 @@
 @container (width < 900px) {
   .tr-market-stats,.tr-add-row .tr-add-meta {
     display:grid;align-items:center;gap:4px 0;font-size:13px;
-    grid-template-columns:12% 11% 11% 16% 12% 17% 6% 6% 9%
+    grid-template-columns:10% 9% 9% 13% 10% 12% 8% 7% 11% 11%
   }
   .tr-market-contract,.tr-market-points {display:contents}
   .tr-market-player .tr-market-stats,.tr-add-row .tr-add-meta {grid-column:1/-1}
@@ -96,12 +98,14 @@
 }
 @container (width < 650px) {
   .tr-market-stats,.tr-add-row .tr-add-meta {
-    grid-template-columns:21% 19% 21% 11% 11% 17%;
+    grid-template-columns:18% 17% 14% 13% 20% 18%;
     gap:3px 0;font-size:clamp(12px,3.6cqi,14px)
   }
   .tr-market-stats > :nth-child(4),.tr-add-meta .tr-col-pot {grid-column:4/-1;justify-self:end}
   .tr-market-contract > :nth-child(2),.tr-add-meta .tr-col-until {grid-column:2/4}
-  .tr-market-points > span,.tr-add-meta :is(.tr-col-g,.tr-col-a,.tr-col-p) {text-align:right}
+  .tr-market-points > span,.tr-add-meta [data-k] {text-align:right;white-space:nowrap}
+  /* Games played gives its place to the rest on a phone. */
+  .tr-market-points > :first-child,.tr-add-meta .tr-col-gp {display:none}
   .tr-add-list .tr-add-row {grid-template-columns:20px minmax(0,1fr) auto}
   .tr-add-list .tr-add-name {column-gap:5px}
 }
@@ -167,7 +171,7 @@
   .tr-chips .tr-chip,.tr-add-headrow .tr-col {min-width:44px;min-height:44px}
   .tr-add-headrow {display:flex;flex-wrap:wrap;gap:4px}
   .tr-add-headrow .tr-tick-head {display:none}
-  .tr-add-headrow .tr-col {padding-inline:8px;border:1px solid var(--line-strong);border-radius:6px;text-align:center}
+  .tr-add-headrow .tr-col {padding-inline:8px;border:1px solid var(--line-strong);border-radius:var(--r-card);text-align:center}
   .tr-add-headrow .tr-col[aria-sort] {background:var(--accent);color:var(--accent-ink)}
   .tr-add-group h2 {margin-bottom:4px}
   .tr-add-row input[type=checkbox] {width:18px;height:18px;margin:0 auto}

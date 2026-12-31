@@ -17,6 +17,7 @@ import { inboxUnread, inboxView } from './views-inbox';
 import type { BoxGoal, BoxGoalie, BoxSkater, BoxView, ClubScheduleView, ClubTag, DayView, GameLine, HomeView, KeyDate, Leader, NewsLine, ScorerRow, StandingsView, StopButton, Summary, TickerDay, TickersView } from './protocol';
 
 /** A rating as the page shows it: a whole number (the league file stores ratings to one decimal on the raised scale, ruling T12.2). */
+const shareOf = (a: number, b: number): number | null => (a + b > 0 ? a / (a + b) : null);
 export const wholeRating = (x: number): number => Math.round(x);
 
 export const clubTags = (clubs: { id: string; name: string; colour: string; conference: string; division: string }[]): ClubTag[] =>
@@ -497,8 +498,9 @@ export function boxView(st: LeagueState, id: string): BoxView {
   const fwd = (pos: string) => (pos === 'LD' || pos === 'RD' ? 1 : pos === 'G' ? 2 : 0);
   const skaters = { home: [] as BoxSkater[], away: [] as BoxSkater[] };
   for (const l of full.skaters) {
-    const p = who.get(l.id)?.p;
+    const p = who.get(l.id)?.p, d = full.deep?.find((x) => x.id === l.id);
     skaters[l.side].push({
+      ...(d === undefined ? {} : { deep: { a1: d.a1, att: l.attempts, xg: d.xg / 1000, toi5: d.toi5, cf: d.cf, ca: d.ca, cfp: shareOf(d.cf, d.ca), ff: d.ff, fa: d.fa, xf: d.xf / 1000, xa: d.xa / 1000, xfp: shareOf(d.xf, d.xa), gf: d.gf, ga: d.ga, taken: d.taken } }),
       id: l.id, name: name(l.id), number: p?.number ?? 0, position: p?.position ?? retiredOf(st, l.id)?.position ?? '',
       g: l.goals, a: l.assists, p: l.goals + l.assists, plusMinus: l.plusMinus, pim: l.pim, s: l.shots, hits: l.hits,
       blocks: l.blocks, fow: l.faceoffsWon, fol: l.faceoffsLost, toi: l.toi, ppToi: l.toiPp, shToi: l.toiSh,
@@ -507,16 +509,20 @@ export function boxView(st: LeagueState, id: string): BoxView {
   for (const side of ['home', 'away'] as const) skaters[side].sort((a, b) => fwd(a.position) - fwd(b.position) || b.toi - a.toi);
   const goalies = { home: [] as BoxGoalie[], away: [] as BoxGoalie[] };
   for (const g of full.goalies) {
+    const d = full.deepGoalies?.find((x) => x.id === g.id), sv = (sa: number, ga: number) => (sa > 0 ? 1 - ga / sa : null);
     goalies[g.side].push({
+      ...(d === undefined ? {} : { deep: { xga: d.xga / 1000, gsax: d.xga / 1000 - d.evGa - d.pkGa - d.shGa, evSa: d.evSa, evsv: sv(d.evSa, d.evGa), pkSa: d.pkSa, pksv: sv(d.pkSa, d.pkGa) } }),
       ...(g.relief === true ? { relief: true } : {}),
       id: g.id, name: name(g.id), number: who.get(g.id)?.p.number ?? 0, shotsAgainst: g.shotsAgainst, saves: g.saves,
       goalsAgainst: g.goalsAgainst, savePct: g.shotsAgainst === 0 ? 0 : g.saves / g.shotsAgainst, toi: g.toi, decision: g.decision, pim: g.pim ?? 0,
     });
   }
   const t = full.team;
+  const xgOf = (side: 'home' | 'away') => ((full.deep ?? []).filter((x) => x.side === side).reduce((n, x) => n + x.xg, 0) / 1000).toFixed(1);
   const row = (label: string, f: (x: typeof t.home) => string) => ({ label, away: f(t.away), home: f(t.home) });
   const team = [
     row('Shots', (x) => String(x.shots)),
+    ...(full.deep === undefined ? [] : [{ label: 'Expected goals', away: xgOf('away'), home: xgOf('home') }, { label: '5v5 attempts', away: String(full.five!.away.cf), home: String(full.five!.home.cf) }]),
     row('Power play', (x) => `${x.ppGoals}/${x.ppOpportunities}`),
     row('PIM', (x) => String(x.pim)),
     row('Bench PIM', (x) => String(x.benchPim ?? 0)),

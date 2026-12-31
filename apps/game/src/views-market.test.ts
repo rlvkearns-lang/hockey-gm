@@ -315,7 +315,7 @@ describe('the cap room a row shows is the room the league checks', () => {
     for (const e of v.expiring) {
       const p = st.clubs.find((c) => c.id === 'VAN')!.players.find((x) => x.id === e.id)!;
       expect(e.room % step).toBe(0);
-      if (e.room < TUNING.market.round * 40 || e.room + step > 17_000_000) continue;
+      if (e.closed !== null || e.room < TUNING.market.round * 40 || e.room + step > 17_000_000) continue;
       expect(refusal(() => offerResign(st, p.id, { years: 1, capHit: e.room }))).not.toBe('Over the cap');
       expect(refusal(() => offerResign(st, p.id, { years: 1, capHit: e.room + step }))).toBe('Over the cap');
       tried++;

@@ -3,7 +3,7 @@
  * with who signed and left, and the news lines of signings. Everything is made from the league state on each request: the page stores nothing of it.
  */
 import {
-  summerDays,  medicalReport, askAfterTalks, askToday, mayClause, moodOf, preferredYears, wantsOf, buyOutCost, cannotSign, capNext, capRoomOf, gmHeld, gmStanding, firstSeasonOf, groupOf, lowerOf, marketHit, marketProblems, nextSeasonLabel, nextUpper, upperFor, TUNING,
+  early, mayExtend, nextBooks, peopleOf, resignRoom, talkDay, summerDays,  medicalReport, askAfterTalks, askToday, mayClause, moodOf, preferredYears, wantsOf, buyOutCost, cannotSign, capNext, capRoomOf, gmHeld, gmStanding, firstSeasonOf, groupOf, lowerOf, marketHit, marketProblems, nextSeasonLabel, nextUpper, upperFor, TUNING,
   type ClubState, type FreeAgent, type GmOffer, type LeaguePlayer, type LeagueState, type LostReason, type Mood, type OfferStand, type ResignTalk, type Said, type Want,
 } from '@hockey/league';
 import { addDays } from './format';
@@ -56,6 +56,12 @@ const toneOf = (x: Potential | null): ContractRow['potential'] =>
 
 const isRfa = (p: LeaguePlayer): boolean => p.contract?.expiry === 'RFA';
 
+/** Next season's books before the summer: what an offer to a man in his last year is held against. */
+function nextYear(st: LeagueState): NonNullable<ContractsView['early']> {
+  const b = nextBooks(st, st.userClub), upper = nextUpper(st);
+  return { next: nextSeasonLabel(st.season), hit: b.hit, dead: b.dead, upper, space: upper - b.hit - b.dead };
+}
+
 export function contractsView(st: LeagueState): ContractsView {
   const c = userTeam(st);
   const m = st.market;
@@ -78,24 +84,24 @@ export function contractsView(st: LeagueState): ContractsView {
   for (const p of signed) counts[groupOf(p.position)]++;
 
   const expiring: ExpiringRow[] = [];
-  if (m !== undefined && inWindow(st)) {
-    const upper = nextUpper(st);
+  const ahead = early(st);
+  if (m !== undefined && (inWindow(st) || ahead)) {
     // The room the cap rule leaves for him, from the same standing `offerResign` checks.
-    const roomOf = (p: LeaguePlayer): number => capRoomOf(st, c.id, gmStanding(st, groupOf(p.position), p.id, true));
+    const roomOf = (p: LeaguePlayer): number => resignRoom(st, p);
     const unq = new Set(m.unqualified);
     const talk = new Map(m.talks.map((t) => [t.player, t] as const));
-    const open = c.players.filter((p) => p.expiring === true).sort((a, b) => b.overall - a.overall || (a.id < b.id ? -1 : 1));
+    const open = c.players.filter((p) => (ahead ? mayExtend(st, p) : p.expiring === true)).sort((a, b) => b.overall - a.overall || (a.id < b.id ? -1 : 1));
     for (const p of open) {
       const rfa = isRfa(p);
       const t = talk.get(p.id);
-      const resign = m.step === 'resign';
-      const day = Math.max(1, m.day);
+      const resign = m.step === 'resign' || ahead;
+      const day = talkDay(st);
       const closed: ExpiringRow['closed'] = !resign ? null : t?.broke === true || moodOf(st, p.id) === -2 ? 'fa' : t?.off === day ? 'today' : null;
       const said = t?.said ?? [];
       const asked = resign && said.includes('wants');
       expiring.push({
         id: p.id, name: p.name, medical: medicalReport(st, p.id), age: p.age, position: p.position, overall: wholeRating(p.overall), lastHit: p.contract?.capHit ?? 0,
-        status: rfa ? 'RFA' : 'UFA', ask: askAfterTalks(st, p), qualified: rfa ? !unq.has(p.id) : null,
+        status: rfa ? 'RFA' : 'UFA', ask: askAfterTalks(st, p), qualified: rfa && !ahead ? !unq.has(p.id) : null,
         refused: t?.refused ?? 0, counter: t?.counter ?? null, short: t?.short ?? null, talks: t !== undefined, signed: null, signedClause: null, room: roomOf(p),
         mood: MOOD_WORD[moodOf(st, p.id)],
         wants: asked ? wantsOf(st, p).map((w) => WANT_WORD[w]) : null, prefer: asked ? preferredYears(p, st) : null,
@@ -106,19 +112,20 @@ export function contractsView(st: LeagueState): ContractsView {
         closed,
         say: resign ? SAY_LABEL.map(([key, label]) => ({ key, label, on: !said.includes(key) && (key !== 'last' || (t?.last !== undefined && t.thinking === undefined)) })) : [],
         clauses: mayClause(st, p) ? ['NTC', 'NMC'] : [],
+        ...(st.offseason !== null && p.expiring === true ? { canRelease: true as const } : {}),
       });
     }
     // Men the GM re-signed this summer stay on the list with what they signed for.
     const done = new Set<string>();
-    for (const s of m.signed) {
-      if (s.kind !== 'resign' || s.to !== st.userClub || done.has(s.id)) continue;
+    for (const s of ahead ? (m.ahead ?? []).filter((x) => x.team === st.userClub) : m.signed.filter((x) => x.kind === 'resign' && x.to === st.userClub)) {
+      if (done.has(s.id)) continue;
       const p = c.players.find((x) => x.id === s.id);
       if (p === undefined) continue;
       done.add(s.id);
       const terms = { years: s.years, capHit: s.capHit };
       expiring.push({
         id: p.id, name: p.name, medical: medicalReport(st, p.id), age: p.age, position: p.position, overall: wholeRating(p.overall), lastHit: null,
-        status: p.contract?.expiry ?? 'UFA', ask: terms, qualified: null, refused: 0, counter: null, short: null, talks: false, signed: terms, signedClause: (p.contract?.clause ?? null) as 'NTC' | 'NMC' | null, room: 0,
+        status: p.contract?.expiry ?? 'UFA', ask: terms, qualified: null, refused: 0, counter: null, short: null, talks: false, signed: terms, signedClause: ((ahead ? p.contract?.years.at(-1)?.clause : p.contract?.clause) ?? null) as 'NTC' | 'NMC' | null, room: 0,
         mood: MOOD_WORD[moodOf(st, p.id)], wants: null, prefer: null, askMove: 0, thinking: null, canOffer: false, canTalk: false, closed: null, say: [], clauses: [],
       });
     }
@@ -137,6 +144,7 @@ export function contractsView(st: LeagueState): ContractsView {
     dead,
     step, expiring, day: inResign ? Math.max(1, m.day) : 0, days: TUNING.market.resign.days, signedLeague, auto: m?.auto === true, problems,
     canBuyOut: m !== undefined && (step === 'resign' || step === 'fa' || step === 'done'),
+    ...(ahead ? { early: nextYear(st) } : {}), ...(peopleOf(st) === undefined ? {} : { people: true as const }),
   };
 }
 
@@ -236,9 +244,17 @@ const money = (n: number): string => `$${+(n / 1e6).toFixed(2)}M`;
  * The news lines of the summer's signings, newest first: every signing by the user's team, then those of a man among the 30 highest market hits of the pool as it was on
  * day 1 (the men still in it and the men signed from it). Made from the market's list each time; nothing is stored.
  */
+/** Men who signed again with their own team in the season: the GM's own, and the big names elsewhere. */
+function aheadNews(st: LeagueState): NewsLine[] {
+  const at = (x: { years: number; capHit: number }): string => `${x.years === 1 ? '1 year' : `${x.years} years`} \u00B7 ${money(x.capHit)}`, big = 0.06 * nextUpper(st);
+  return [...(st.market?.ahead ?? [])].reverse().filter((x) => x.team === st.userClub || x.capHit >= big)
+    .map((x) => ({ day: st.day, date: x.date, kind: 'signing' as const, text: `${x.name} stays with ${x.team} \u00B7 ${at(x)}`, club: x.team, player: x.id }));
+}
+
 export function signingNews(st: LeagueState): NewsLine[] {
   const m = st.market;
-  if (m === undefined || m.signed.length === 0) return [];
+  if (m === undefined) return [];
+  if (m.signed.length === 0) return aheadNews(st);
   const me = st.userClub;
   const on = st.prospects === undefined ? null : summerDays(st, st.day);
   // The day of the window he signed on.

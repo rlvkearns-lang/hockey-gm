@@ -9,7 +9,7 @@ vi.mock('../store', () => ({ autosave: vi.fn() }));
 
 const player = (id: string): AssetRow => ({
   asset: { kind: 'player', id }, text: id, value: 15, sub: 'D',
-  player: { pos: 'D', age: 23, ovr: 79, pot: '', g: 2, a: 5, pts: 7, salary: 2e6, years: 2, photo: null,
+  player: { pos: 'D', age: 23, ovr: 79, pot: '', gp: 7, g: 2, a: 5, pts: 7, salary: 2e6, years: 2, photo: null,
     potential: null, clause: null, until: null },
 });
 const pick: AssetRow = { asset: { kind: 'pick', year: 2027, round: 1, original: 'VAN' }, text: '2027 1st (VAN)', sub: 'Own', value: 25 };

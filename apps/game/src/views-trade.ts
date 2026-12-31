@@ -10,7 +10,7 @@ import {
 } from '@hockey/league';
 import { GM_KINDS, isGmKind, promptForGm, type GmFacts } from './ai-voice';
 import { addDays, monthDay, money } from './format';
-import { skaterTotals, standings } from '@hockey/league';
+import { goalieTotals, skaterTotals, standings } from '@hockey/league';
 import { potentialOf } from './views-growth';
 import type { AssetRow, CardView, DealCheck, RowMark, OfferRow, SaidLine, TradeTeam, TradesView, Views } from './protocol';
 import { todayOf } from './today';
@@ -81,13 +81,17 @@ export function assetRow(st: LeagueState, a: Asset, team: string): AssetRow {
   return { asset: a, text: assetText(st, a), sub, ...markOf(st, a, team), ...(medical ? { medical } : {}) };
 }
 
-function playerRow(st: LeagueState, team: ClubState, p: LeaguePlayer, stats?: { g: number; a: number; p: number }): AssetRow {
+type Season = { gp: number; g?: number; a?: number; p?: number; w?: number; savePct?: number | null; gaa?: number | null };
+/** Every man's season, skaters and goalies, by id. */
+const seasonOf = (st: LeagueState, opts: { club?: string } = {}): Map<string, Season> => new Map([...skaterTotals(st, opts), ...goalieTotals(st, opts)].map((s) => [s.id, s]));
+
+function playerRow(st: LeagueState, team: ClubState, p: LeaguePlayer, stats?: Season): AssetRow {
   const asset: Asset = { kind: 'player', id: p.id };
   const potential = potentialOf(st, p.id);
   const row = assetRow(st, asset, team.id);
   row.player = {
     pos: p.position, age: p.age, ovr: wholeRating(p.overall), pot: potential?.tier ?? '—',
-    g: stats?.g ?? 0, a: stats?.a ?? 0, pts: stats?.p ?? 0,
+    gp: stats?.gp ?? 0, ...(p.position === 'G' ? { net: { w: stats?.w ?? 0, svPct: stats?.savePct ?? null, gaa: stats?.gaa ?? null } } : {}), g: stats?.g ?? 0, a: stats?.a ?? 0, pts: stats?.p ?? 0,
     salary: p.contract?.capHit ?? 0, years: contractShape(p.contract)?.yearsLeft ?? 0, photo: p.nhlId ?? null,
     potential, clause: p.contract?.clause ?? null, until: p.contract?.through ?? null,
   };
@@ -98,7 +102,7 @@ function teamAssets(st: LeagueState, team: ClubState): Pick<TradeTeam, 'players'
   const mine = team.id === st.userClub;
   const summer = st.offseason !== null;
   const hold = mine ? new Set<string>() : wontSell(st, team.id);
-  const totals = new Map(skaterTotals(st, summer ? {} : { club: team.id }).map(s => [s.id, s]));
+  const totals = seasonOf(st, summer ? {} : { club: team.id });
   const players: AssetRow[] = team.players.slice().sort((a, b) => b.overall - a.overall || (a.id < b.id ? -1 : 1)).map((p) => {
     const row = playerRow(st, team, p, totals.get(p.id));
     const asset = row.asset;
@@ -218,16 +222,26 @@ function tradeTeam(st: LeagueState, id: string): TradeTeam {
 // ---------------------------------------------------------------------------------------------------------------------
 
 /** A deal that cannot be made as it stands because a piece is no longer with the team the card has it on. */
-function stale(st: LeagueState, deal: Deal): boolean {
-  const has = (a: Asset, owner: string): boolean => (a.kind === 'player' ? clubOf(st, owner).players.some((p) => p.id === a.id)
+const held = (st: LeagueState, a: Asset, owner: string): boolean => (a.kind === 'player' ? clubOf(st, owner).players.some((p) => p.id === a.id)
     : a.kind === 'prospect' ? (st.prospects ?? []).some((p) => p.id === a.id && p.club === owner)
     : picksOf(st, owner).some((p) => p.year === a.year && p.round === a.round && p.original === a.original && !pickUsed(st, p)));
+function stale(st: LeagueState, deal: Deal): boolean {
+  const has = (a: Asset, owner: string): boolean => held(st, a, owner);
   try { return !deal.gives.every((a) => has(a, deal.from)) || !deal.gets.every((a) => has(a, deal.to)); } catch { return false; }
+}
+
+/** What is left of a deal that was not made: the pieces both teams still have, to put on the Trades page again. Null when nothing is left, or there is no trading now. */
+function again(st: LeagueState, card: TradeCard): CardView['again'] {
+  if (!tradeOpen(st)) return undefined;
+  const { deal } = card, keep = (key: 'gives' | 'gets', owner: string) => deal[key].map((a, i) => ({ a, text: card[key][i] ?? assetText(st, a) })).filter((x) => { try { return held(st, x.a, owner); } catch { return false; } });
+  const gives = keep('gives', deal.from), gets = keep('gets', deal.to);
+  return gives.length + gets.length === 0 ? undefined : { gives: gives.map((x) => x.text), gets: gets.map((x) => x.text), deal: { from: deal.from, to: deal.to, gives: gives.map((x) => ({ ...x.a })), gets: gets.map((x) => ({ ...x.a })) } };
 }
 
 /** A card of a message: its lines as said, the deal, the offer's id and where the offer stands (for an offer's own card). */
 export function cardView(st: LeagueState, card: TradeCard, state: CardView['state'] = null): CardView {
-  return { ...(state === null && stale(st, card.deal) ? { stale: true as const } : {}), gives: card.gives.slice(), gets: card.gets.slice(), deal: { from: card.deal.from, to: card.deal.to, gives: card.deal.gives.map((a) => ({ ...a })), gets: card.deal.gets.map((a) => ({ ...a })) }, ...(card.offer === undefined ? {} : { offer: card.offer }), state };
+  const back = state === 'lapsed' || state === 'declined' ? again(st, card) : undefined;
+  return { ...(back === undefined ? {} : { again: back }), ...(state === null && stale(st, card.deal) ? { stale: true as const } : {}), gives: card.gives.slice(), gets: card.gets.slice(), deal: { from: card.deal.from, to: card.deal.to, gives: card.deal.gives.map((a) => ({ ...a })), gets: card.deal.gets.map((a) => ({ ...a })) }, ...(card.offer === undefined ? {} : { offer: card.offer }), state };
 }
 
 /** A piece's words; a pick of the draft in hand says its number once the lottery is known ("Pick 22 · 2027 1st (DAL)"). */
@@ -399,7 +413,7 @@ export function tradesView(st: LeagueState, withTeam: string | null): TradesView
   const win = windowOf(st);
   const offers = offersNow(st).map((o) => offerRow(st, o));
   const blocks: TradesView['blocks'] = [];
-  const totals = new Map(skaterTotals(st).map(s => [s.id, s]));
+  const totals = seasonOf(st);
   for (const c of st.clubs) {
     if (c.id === st.userClub) continue;
     for (const e of blockOf(st, c.id)) {

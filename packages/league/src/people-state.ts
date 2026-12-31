@@ -2,7 +2,7 @@
 import type { Topic } from './people-read';
 import { TUNING } from './tuning';
 
-/** Something the GM said he would do. `lineup`: in the next game. `ice`: more of it over ten games. `stay`: not traded this season. `help`: a player before the deadline. `move`: a trade found for him. `deal`: signed this summer. */
+/** Something the GM said he would do. `lineup`: in the next game. `ice`: more of it over ten games. `stay`: not traded this season. `help`: a player before the deadline. `move`: a trade found for him. `deal`: signed again before he is free to leave. */
 export type PromiseKind = 'lineup' | 'ice' | 'stay' | 'help' | 'move' | 'deal';
 export type ManPromise = {
   id: string; name: string; kind: PromiseKind; date: string; /** The team's games played when it was said. */ at: number; season: string;
@@ -11,6 +11,8 @@ export type ManPromise = {
   /** The coach has been told. */
   told?: true;
   outcome?: 'kept' | 'broke' | 'off'; settled?: string;
+  /** The message it was said in. */
+  msg?: number;
 };
 /** Something learned about a man: a mark and a few words, who said it, and when. */
 export type Known = { key: string; label: string; tone: 'good' | 'bad' | 'even'; by: string; date: string };

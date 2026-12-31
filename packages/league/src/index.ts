@@ -4,6 +4,8 @@ export { backupEvery, coachSetup, coachPlan, clubUnits, startsBackup, lockKey, s
 export { generateSchedule } from './schedule';
 export { standings, leagueOrder, nhlStructure, playoffCertainty } from './standings';
 export { skaterTotals, goalieTotals } from './stats';
+export { skaterDepth, goalieDepth, teamDepth, pastDepth, type DepthRow, type PastDepth } from './depth-stats';
+export { pastDrafts } from './past';
 export { newLeague, monthSteps, simDay, simUntil, nextGameDay, userGameAhead, type NamedStop, type SimStop } from './season';
 export { saveToJson, loadFromJson, withContracts } from './save';
 export { setClub, type ClubPatch } from './club';
@@ -33,11 +35,11 @@ export { draftVoices, afterPick, aroundPick, callsOf, TWO_WORD_NICKS } from './s
 export { pickWait } from './draft-wait';
 export { report, letterReport, didOf, type Report, type Facts, type Saw, type Finding, type CompPlayer } from './report';
 export { minimumHit, marketShare, marketHit, preferredYears, askOf, worth, directionOf, directionsOf, groupOf, lowerOf, maxHitOf, teamPays } from './value';
-export { nextUpper, capNext, cannotSign, signTo, openResign, advanceMarket, skipResign, marketSim, fitOf, askToday, releaseWithDeadMoney, gmStanding, gmHeld, capRoomOf, upperFor, firstSeasonOf } from './market';
+export { early, mayExtend, extendDay, nextBooks, resignRoom, resignUpper, nextUpper, capNext, cannotSign, signTo, openResign, advanceMarket, skipResign, marketSim, fitOf, askToday, releaseWithDeadMoney, gmStanding, gmHeld, capRoomOf, upperFor, firstSeasonOf } from './market';
 export { wantsOf, moodOf, needOf, askAfterTalks, mayClause, talkResign, teamResignDay } from './resign-talk';
 export { offerResign, setQualify, buyOut, buyOutCost, bid, withdrawBid, setAutoContracts, signFreeAgent, marketProblems, enableMarket } from './market-gm';
 export { startPicks, ownerOf, picksOf, rollPicks } from './picks';
-export { assetValue, plainValue, needsOf, directionIn, fills, seasonShareLeft, expectedSlot, playerValue, pickValue, prospectValue } from './trade-value';
+export { valueParts, type ValueParts, assetValue, plainValue, needsOf, directionIn, fills, seasonShareLeft, expectedSlot, playerValue, pickValue, prospectValue } from './trade-value';
 export { deadlineDay, tradeOpen, noGo, waives, shareOk, cannotTrade, makeTrade, assetText, tradeStamp, tradeStep, breaches } from './trade';
 export { untouchable, wontSell, answer, cheaperPickOffer, whatItTakes, whatPickTakes, bestOffers, bestOffersFor, offerForAll, counterFor, blockOf, heldFor } from './trade-ai';
 export { attemptsToday, tradeDay } from './trade-day';
@@ -51,6 +53,13 @@ export { GM_BITS, ME_BITS, gmLines, type GmKey, type GmTone } from './gm-bits';
 export { coachOffer, coachRoster, askCoach } from './coach-request';
 export { filmOptions, reviewFilm, filmOffer, filmReport, askFilm } from './role-film';
 export { withPeople, peopleOf, setAssistant, sayables, talkTo, knownOf, promisesTo, promiseLeft, promiseWords, peopleDay, settlePromises, isWaiting, type Sayable } from './people';
+export { promiseStands, type Stands } from './people-word';
+export { talkOf as resignTalkOf, talkDay } from './resign-talk';
+export { feelingOfMan as howHeFeels } from './people-read';
+export { backRows, piecesOf, sayBack, type BackRow } from './trade-back';
+export { releaseExpiring } from './market-gm';
+export { offerTo, dealSay, dealOpen, letGo, dealsDay } from './people-deal';
+export { mannerOf } from './makeup';
 export { scoutAsks, askScoutMore, askScoutFor } from './scout-more';
 export { situationOf, concernsOf, feelingOfMan, manOf, type Situation, type Topic } from './people-read';
 export type { Known, ManPromise, PromiseKind, PeopleState } from './people-state';
@@ -58,3 +67,7 @@ export { roleOffer, roleStatus, promiseRole, type RolePromise } from './role-pro
 
 export { injuryFor, medicalReport } from './injuries';
 export { recallsFor } from './medical-roster';
+export { RULES, ruleOf, setRules, type RuleKey } from './rules';
+export type { LeagueRules } from './types';
+export { careerOver } from './injuries';
+export { classLift } from './prospects';

@@ -2,7 +2,7 @@
  * What Claude is asked for one line of a talk between the GM and one of his own people: a player, the coach, or a scout who was asked a second question. He gets who he is, how he comes across, the talk so
  * far, what is true today, and what he means by it. What the man said in the league's own words stays when nothing usable comes back.
  */
-import { personalityOf, personasOf, threadOf, type LeagueState, type Message } from '@hockey/league';
+import { mannerOf, personalityOf, personasOf, threadOf, type LeagueState, type Message } from '@hockey/league';
 
 /** How he comes across, in a few words; at most two, and nothing for a man with no edges. */
 function manner(st: LeagueState, m: Message): string[] {
@@ -10,10 +10,11 @@ function manner(st: LeagueState, m: Message): string[] {
     const p = personasOf(st.seed, st.scouts ?? []).get(m.who);
     return p === undefined ? [] : [...(p.talk === 1 ? ['says little'] : p.talk === 3 ? ['likes to talk'] : []), ...(p.tone === 'sure' ? ['sure of himself'] : p.tone === 'hedge' ? ['careful about being wrong'] : [])];
   }
-  const p = personalityOf(st.seed, m.who.startsWith('player:') ? m.who.slice(7) : m.who);
+  const id = m.who.startsWith('player:') ? m.who.slice(7) : m.who, p = personalityOf(st.seed, id), x = mannerOf(st.seed, id);
   const all: [number, string][] = [
     [Math.abs(p.quiet), p.quiet > 0 ? 'quiet, gets it out in a few words' : 'easy to talk to'], [Math.abs(p.temper), p.temper > 0 ? 'gets hot, then it passes' : 'even'],
     [Math.abs(p.ego), p.ego > 0 ? 'thinks well of his own game' : 'plays himself down'], [Math.abs(p.team), p.team > 0 ? 'thinks of the group first' : 'thinks of his own situation'],
+    [p.quiet < 0.8 ? x.wry : 0, 'dry, makes a small joke when it gets awkward'], [p.ego < 0.8 ? x.worry : 0, 'worries, wants to know where he stands'],
   ];
   return all.filter(([w]) => w > 0.6).sort((a, b) => b[0] - a[0]).slice(0, 2).map(([, t]) => t);
 }

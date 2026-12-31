@@ -144,10 +144,10 @@ describe('the band', () => {
     const h = host(async () => { throw Object.assign(new Error('no'), { code: 'not_granted' }); });
     const root = await page(draftPage, rg.app);
     await flush();
-    expect(h.asked).toHaveLength(1);
+    expect(h.asked).toHaveLength(Math.min(3, v.length));   // up to three go out together
     expect($$(root, '.voice-text').map(text)).toEqual(v.map((x) => x.text));
     await page(draftPage, rg.app);
-    expect(h.asked).toHaveLength(1);
+    expect(h.asked).toHaveLength(Math.min(3, v.length));
   });
   it('an answer with nothing usable is not asked for again on the next drawing', async () => {
     const rg = onClock();

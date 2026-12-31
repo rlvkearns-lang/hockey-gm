@@ -8,8 +8,8 @@ import { seasonLines, seasonSplits, type CareerBook, type CareersFile, type Goal
 import { decimal, monthDay, pct3, signed, toi } from './format';
 import type { CareerRow, PlayerView } from './protocol';
 
-const SKATER_COLUMNS = ['Season', 'Team', 'GP', 'G', 'A', 'P', '+/-', 'PIM', 'S', 'TOI/GP'];
-const GOALIE_COLUMNS = ['Season', 'Team', 'GP', 'W', 'L', 'OTL', 'SV%', 'GAA', 'SO'];
+const SKATER_COLUMNS = ['Season', 'Team', 'GP', 'G', 'A', 'P', '+/−', 'S', 'TOI/GP', 'PIM'];
+const GOALIE_COLUMNS = ['Season', 'Team', 'GP', 'W', 'L', 'OT', 'SV%', 'GAA', 'SO'];
 
 /** 2005 -> "2005-06". */
 export const seasonLabel = (year: number): string => `${year}-${String((year + 1) % 100).padStart(2, '0')}`;
@@ -17,7 +17,7 @@ export const seasonLabel = (year: number): string => `${year}-${String((year + 1
 type Line = SkaterLine | GoalieLine;
 
 const skaterCells = (gp: number, g: number, a: number, pm: string, pim: string, s: number, secs: number): string[] =>
-  [String(gp), String(g), String(a), String(g + a), pm, pim, String(s), gp > 0 && secs > 0 ? toi(secs / gp) : ''];
+  [String(gp), String(g), String(a), String(g + a), pm, String(s), gp > 0 && secs > 0 ? toi(secs / gp) : '', pim];
 const goalieCells = (gp: number, w: string, l: string, otl: string, sa: number, ga: number, secs: number, so: string): string[] =>
   [String(gp), w, l, otl, sa > 0 ? pct3((sa - ga) / sa) : '', secs > 0 ? decimal((ga * 3600) / secs, 2) : '', so];
 

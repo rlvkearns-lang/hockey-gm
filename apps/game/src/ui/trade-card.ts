@@ -9,7 +9,7 @@ import { chip, h, isPlainClick, playerLink, shortName } from './dom';
 import { logoMark } from './logos';
 import { prospectHref } from './prospects';
 
-export type CardActs = { accept?: () => void; decline?: () => void; work?: () => void; load?: () => void; team?: (id: string) => void };
+export type CardActs = { accept?: () => void; decline?: () => void; work?: () => void; load?: () => void; again?: () => void; team?: (id: string) => void };
 
 /** How long an open offer still waits, as a person reads it. */
 export const leftWord = (left: number): string => (left <= 0 ? 'Today' : left === 1 ? '1 day' : `${left} days`);
@@ -56,8 +56,8 @@ export function stateMark(state: NonNullable<CardView['state']>, left?: number):
 }
 
 /**
- * One card. `state` overrides the card's own (a page that learned an offer is gone says so before the next view); the buttons show for an open offer (`accept`, `decline`, `work`) and for a card of
- * packages or a counter (`load`). A button is a real button; `busy` turns them off while a command is out.
+ * One card. `state` overrides the card's own (a page that learned an offer is gone says so before the next view); the buttons show for an open offer (`accept`, `decline`, `work`), for a card of
+ * packages or a counter (`load`) and for an offer that ran out or was declined (`again`: the same deal on the Trades page). A button is a real button; `busy` turns them off while a command is out.
  */
 export function tradeCard(card: CardView, acts: CardActs = {}, opts: { compare?: boolean; state?: CardView['state']; busy?: boolean; status?: HTMLElement | null } = {}): HTMLElement {
   const state = opts.state === undefined ? card.state : opts.state;
@@ -70,7 +70,8 @@ export function tradeCard(card: CardView, acts: CardActs = {}, opts: { compare?:
     : h('button', { type: 'button', class: primary ? 'primary' : '', 'data-act': act, disabled: opts.busy === true || (act === 'accept' && card.shut === true), onclick: run }, label));
   const buttons = open
     ? [btn('accept', 'Accept', acts.accept, true), btn('decline', 'Decline', acts.decline), btn('offer-open', 'Work on it', acts.work)]
-    : state === null && card.stale !== true ? [btn('load', 'Load', acts.load)] : [];
+    : state === null && card.stale !== true ? [btn('load', 'Load', acts.load)]
+      : (state === 'lapsed' || state === 'declined') && card.again !== undefined ? [btn('again', 'Propose it again', acts.again)] : [];
   const live = buttons.filter((b) => b !== null);
   return h('div', { class: `tc${state === null ? '' : ` tc-${state}`}`, ...(state === null ? {} : { 'data-state': state }), ...(card.offer === undefined ? {} : { 'data-offer': card.offer }) },
     state === null ? null : h('div', { class: 'tc-top' }, stateMark(state, card.left)),

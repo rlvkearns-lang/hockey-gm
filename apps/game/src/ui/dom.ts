@@ -56,6 +56,17 @@ export function setClubTags(list: ClubTag[]): void {
 export const clubTag = (id: string): ClubTag | undefined => tags.get(id);
 export const clubName = (id: string): string => tags.get(id)?.name ?? id;
 
+/** ‹ and › to the next team by name, the page otherwise as it is (its tab, its sort and how far down he had read). */
+export function teamArrows(at: string, href: (id: string) => string): [HTMLElement, HTMLElement] | [] {
+  const ids = [...tags.values()].sort((a, b) => a.name.localeCompare(b.name)).map((t) => t.id), i = ids.indexOf(at);
+  if (i < 0 || ids.length < 2) return [];
+  const arrow = (by: 1 | -1): HTMLElement => {
+    const id = ids[(i + by + ids.length) % ids.length]!;
+    return h('a', { class: 'dl-sq team-step', href: href(id), 'data-keep-scroll': '', 'data-step': by === 1 ? 'next' : 'prev', 'aria-label': `${by === 1 ? 'Next' : 'Previous'} team, ${clubName(id)}` }, by === 1 ? '\u203a' : '\u2039');
+  };
+  return [arrow(-1), arrow(1)];
+}
+
 // Keep historical names intact. Only an exact team name gets a current crest.
 export function teamMarkByName(name: string): HTMLElement {
   const team = [...tags.values()].find(t => t.name === name);

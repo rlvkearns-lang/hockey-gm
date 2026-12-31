@@ -3,11 +3,12 @@
  * a line's words are the AI's when they were kept (`ai ?? text`). A line carries `ai` only while the AI may still be asked for it: a scout's letter whose facts key is today's key, or a
  * line at the draft while that draft is open. A scout's `ability`, `leaning` and `sure` and a person's standing never reach a view.
  */
-import { gmOf, isWaiting, knownOf, peopleOf, promisesTo, promiseLeft, sayables, scoutAsks, type LeaguePlayer, type ManPromise, filmOptions, filmOffer, coachOffer, aroundPick, cardState, earlier, offersNow, gmFrom, isRealProspect, isThinLine, letterReport, personasOf, report, saidKey, staffView, talkToday, threadOf, threads, tradeOpen, type CompPlayer, type LeagueState, type Message, type Prospect, type Region } from '@hockey/league';
-import { monthDay } from './format';
+import { backRows, piecesOf, promiseStands, howHeFeels, standingWith, gmOf, isWaiting, knownOf, peopleOf, promisesTo, promiseLeft, sayables, scoutAsks, type LeaguePlayer, type ManPromise, filmOptions, filmOffer, coachOffer, aroundPick, cardState, earlier, offersNow, gmFrom, isRealProspect, isThinLine, letterReport, personasOf, report, saidKey, staffView, talkToday, threadOf, threads, tradeOpen, type CompPlayer, type LeagueState, type Message, type Prospect, type Region } from '@hockey/league';
+import { addDays, monthDay } from './format';
+import { contractsView } from './views-market';
 import { isGmKind, isScoutKind, promptForMessage, type Before, type Facts } from './ai-voice';
 import { chatPrompt } from './chat-voice';
-import type { Face, KnownRow, PeopleView, PromiseRow, SimAlerts, TalkLine, TalkListView, TalkThreadView } from './protocol';
+import type { BoardMan, BoardPromise, BoardView, DealView, Face, KnownRow, PeopleView, PromiseRow, SimAlerts, TalkLine, TalkListView, TalkThreadView } from './protocol';
 import { clubInjuries, retiredOf } from './views';
 import { classYear, ofOlderClass, stepLeft } from './views-prospects';
 import { cardView, gmPromptOf, leftOf } from './views-trade';
@@ -213,7 +214,14 @@ export function promptOf(st: LeagueState, m: Message, past?: readonly CompPlayer
 export const faceOf = (p: LeaguePlayer): Face => ({ id: p.id, name: p.name, position: p.position, number: p.number, ...(p.nhlId > 0 ? { nhlId: p.nhlId } : {}) });
 const knownRow = (st: LeagueState, k: ReturnType<typeof knownOf>[number]): KnownRow => ({ label: k.label, tone: k.tone, by: k.by, date: k.date.slice(0, 4) === talkToday(st).slice(0, 4) ? monthDay(k.date) : `${monthDay(k.date)} ${k.date.slice(0, 4)}` });
 const PROMISE: Record<ManPromise['kind'], string> = { lineup: 'In the next game', ice: 'More ice', stay: 'No trade this season', help: 'Help by the deadline', move: 'A trade', deal: 'A new deal' };
-const promiseRow = (st: LeagueState, p: ManPromise): PromiseRow => { const left = promiseLeft(st, p); return { label: PROMISE[p.kind], date: monthDay(p.date), state: p.outcome ?? 'open', ...(left === null || p.kind !== 'ice' ? {} : { left }) }; };
+const clock = (min: number): string => { const x = Math.round(min * 60); return `${Math.floor(x / 60)}:${String(x % 60).padStart(2, '0')}`; };
+const DEAL_NOTE = { none: 'No offer yet', thinking: 'Thinking it over', no: 'He said no to the last one', closed: 'Not talking now' } as const;
+function promiseRow(st: LeagueState, p: ManPromise): PromiseRow {
+  const left = promiseLeft(st, p), now = promiseStands(st, p);
+  const note = now === null ? undefined : now.ice !== undefined ? (now.ice.now === null ? `${clock(now.ice.was)} a night then` : `${clock(now.ice.was)} then, ${clock(now.ice.now)} now`)
+    : now.by !== undefined ? `By ${monthDay(addDays(st.start, now.by))}` : now.deal !== undefined ? DEAL_NOTE[now.deal] : p.kind === 'lineup' ? (now.going === 'good' ? 'In the lineup' : 'Not in the lineup yet') : now.going === 'bad' ? 'On your trade block' : 'Off the trade block';
+  return { label: PROMISE[p.kind], date: monthDay(p.date), state: p.outcome ?? 'open', ...(left === null || p.kind !== 'ice' ? {} : { left }), ...(now === null ? {} : { going: now.going, note: note! }), ...(now?.games === undefined ? {} : { bar: now.games }) };
+}
 const ORDER = ['C', 'LW', 'RW', 'LD', 'RD', 'G'];
 const byPlace = (a: LeaguePlayer, b: LeaguePlayer): number => ORDER.indexOf(a.position) - ORDER.indexOf(b.position) || b.overall - a.overall || (a.id < b.id ? -1 : 1);
 
@@ -230,13 +238,49 @@ export function peopleView(st: LeagueState): PeopleView {
   };
 }
 
+const said5 = (x: number, edge: readonly [number, number]): number => (x > edge[1] ? 2 : x > edge[0] ? 1 : x < -edge[1] ? -2 : x < -edge[0] ? -1 : 0);
+const ACT: Record<ManPromise['kind'], (id: string) => { label: string; href: string }> = {
+  lineup: () => ({ label: 'Lineup', href: '#/lines' }), ice: () => ({ label: 'Lineup', href: '#/lines' }), stay: () => ({ label: 'Trade block', href: '#/trades/blocks' }), help: () => ({ label: 'Trades', href: '#/trades' }),
+  move: (id) => ({ label: 'Find a trade', href: `#/player/${encodeURIComponent(id)}` }), deal: (id) => ({ label: 'Make an offer', href: `#/talk/${encodeURIComponent(`player:${id}`)}/offer` }),
+};
+
+/** The GM's people at a glance: his team, the ones who need him first, then his staff, and what he has promised. */
+export function boardView(st: LeagueState): BoardView {
+  const people = peopleOf(st), mine = st.clubs.find((c) => c.id === st.userClub)!, unread = new Set(threads(st).filter((t) => t.unread > 0).map((t) => t.who));
+  if (people === undefined) return { men: [], staff: [], promises: [] };
+  // The last thing he said in a talk; a day-old line is still how he feels, last season's is not.
+  const last = (who: string): { text: string; date: string } | undefined => { const m = threadOf(st, who).filter((x) => x.from === 'them' && x.kind === 'chat').at(-1); return m === undefined ? undefined : { text: shown(m), date: dateOf(st, m) }; };
+  const of = (who: string) => { const w = last(who); return { trust: said5(standingWith(st, who), [0.12, 0.45]), ...(w === undefined ? {} : { words: w }), ...(unread.has(who) ? { new: true as const } : {}) }; };
+  const men = mine.players.map((p): BoardMan & { at: number } => {
+    const who = `player:${p.id}`, known = knownOf(st, p.id), heard = known.length > 0 || last(who) !== undefined, f = howHeFeels(st, p.id), asked = people.low[p.id]?.asked !== undefined;
+    return { who, face: faceOf(p), mood: heard ? said5(f, [0.15, 0.42]) : null, ...of(who), known: known.slice(0, 3).map((k) => knownRow(st, k)), promises: promisesTo(st, p.id).filter((x) => x.outcome === undefined).length, ...(asked ? { asked: true as const } : {}), at: (heard ? f : 0.05) - (asked ? 2 : 0) - (unread.has(who) ? 0.5 : 0) };
+  }).sort((a, b) => a.at - b.at || (a.who < b.who ? -1 : 1)).map(({ at: _at, ...m }) => m);
+  const here = new Map(mine.players.map((p) => [p.id, p] as const));
+  const all = [...people.promises].reverse().map((p): BoardPromise => {
+    const man = here.get(p.id) ?? st.clubs.flatMap((c) => c.players).find((x) => x.id === p.id);
+    return { ...promiseRow(st, p), who: `player:${p.id}`, face: man === undefined ? { id: p.id, name: p.name, position: '' } : faceOf(man), ...(p.outcome === undefined && here.has(p.id) ? { act: ACT[p.kind](p.id) } : {}) };
+  });
+  const coach = `coach:${st.userClub}`;
+  return {
+    men, promises: [...all.filter((p) => p.state === 'open'), ...all.filter((p) => p.state !== 'open')],
+    staff: [{ who: coach, name: 'Head coach', job: mine.name, ...of(coach) }, ...(st.scouts ?? []).map((s) => ({ who: s.id, name: s.name, job: JOB[s.region], ...of(s.id) }))],
+  };
+}
+
+/** The man's next deal, while it can be talked about. */
+function dealView(st: LeagueState, id: string): DealView | undefined {
+  const r = contractsView(st).expiring.find((x) => x.id === id && x.signed === null);
+  return r === undefined ? undefined : { status: r.status, now: r.lastHit, ask: r.ask, counter: r.counter, short: r.short, thinking: r.thinking, refused: r.refused, clauses: r.clauses, room: r.room, canOffer: r.canOffer, maxYears: 7 };
+}
+
 /** What the GM can say in this thread now, and what is known of the man in it. */
 function talkOf(st: LeagueState, id: string): Pick<TalkThreadView, 'say' | 'men' | 'man'> {
   if (peopleOf(st) === undefined) return {};
   const rows = privateThread(id) ? sayables(st, id) : scoutAsks(st, id);
-  const say = rows.map((r) => ({ key: r.key, text: r.text, ...('promise' in r && r.promise !== undefined ? { promise: true as const } : {}), ...('pick' in r && r.pick === true ? { pick: true as const } : {}) }));
-  const mine = st.clubs.find((c) => c.id === st.userClub)!, man = id.startsWith('player:') ? mine.players.find((p) => p.id === id.slice(7)) : undefined;
+  const say = rows.map((r) => ({ key: r.key, text: r.text, ...('promise' in r && r.promise !== undefined ? { promise: true as const } : {}), ...('pick' in r && r.pick === true ? { pick: true as const } : {}), ...('offer' in r && r.offer === true ? { offer: true as const } : {}) }));
+  const mine = st.clubs.find((c) => c.id === st.userClub)!, man = id.startsWith('player:') ? mine.players.find((p) => p.id === id.slice(7)) : undefined, deal = man === undefined ? undefined : dealView(st, man.id);
   return {
+    ...(deal === undefined ? {} : { deal }),
     ...(say.length === 0 ? {} : { say }), ...(say.some((x) => x.pick) ? { men: [...mine.players].sort(byPlace).map(faceOf) } : {}),
     ...(man === undefined ? {} : { man: { face: faceOf(man), known: knownOf(st, man.id).map((k) => knownRow(st, k)), promises: promisesTo(st, man.id).slice(0, 5).map((p) => promiseRow(st, p)) } }),
   };
@@ -263,6 +307,7 @@ export function talkThreadView(st: LeagueState, id: string, past?: readonly Comp
   const asks = new Map<number, { k: string; prompt: string }>();
   if (privateThread(id)) for (const m of all.slice(-ASKABLE - 3)) { const a = m.kind === 'chat' ? chatPrompt(st, m) : null; if (a !== null) asks.set(m.id, a); }
   const mate = id.startsWith('player:') ? st.clubs.find((c) => c.id === st.userClub)!.players.find((p) => p.id === id.slice(7)) : undefined;
+  const words = new Map(id.startsWith('player:') ? promisesTo(st, id.slice(7)).filter((p) => p.msg !== undefined).map((p) => [p.msg!, p] as const) : []);
   if (privateThread(id)) return {
     ...talkOf(st, id),
     ...(reviews.length ? { filmOptions: reviews } : {}),
@@ -271,7 +316,7 @@ export function talkThreadView(st: LeagueState, id: string, past?: readonly Comp
     who: id, ...who(st, id, all.at(-1)), ...(mate === undefined ? {} : { name: mate.name }),
     lines: all.map(m => ({
       id: m.id, kind: m.kind, date: dateOf(st, m), mine: m.from === 'me', text: shown(m),
-      prospect: profile(m.prospect), choices: [], picked: null, ai: asks.get(m.id) ?? null, ...(m.kind === 'chat' ? { back: true as const } : {}),
+      prospect: profile(m.prospect), choices: [], picked: null, ai: asks.get(m.id) ?? null, ...(m.kind === 'chat' ? { back: true as const } : {}), ...(words.has(m.id) ? { word: promiseRow(st, words.get(m.id)!) } : {}),
     })),
   };
   const ask = new Map<number, { k: string; prompt: string }>();
@@ -304,6 +349,9 @@ export function talkThreadView(st: LeagueState, id: string, past?: readonly Comp
     if (m.picked !== 'noted') return [line];
     return [line, { id: -m.id, date: '', mine: true, text: NOTED, prospect: null, choices: [], picked: null, ai: null }];
   });
-  return { who: id, ...who(st, id), lines, ...(gmFrom(st, id) === null ? talkOf(st, id) : {}) };
+  const gm = gmFrom(st, id);
+  if (gm === null) return { who: id, ...who(st, id), lines, ...talkOf(st, id) };
+  const say = tradeOpen(st) ? backRows(st, gm.team) : [];
+  return { who: id, ...who(st, id), lines, ...(say.length === 0 ? {} : { say, pieces: piecesOf(st, gm.team).map(({ key, text, kind }) => ({ key, text, kind })) }) };
 }
 const ASKABLE = 3;

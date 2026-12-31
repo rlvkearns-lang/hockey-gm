@@ -4,23 +4,29 @@
  * asks and the teams' views come from value.ts (streams `market:...`).
  */
 import { settlePromises } from './people';
+import { sleptOn } from './people-deal';
 import { streamOf } from './growth';
-import { groupOf, lowerOf, maxHitOf, minimumHit, marketHit, preferredYears, askOf, worth, teamPays } from './value';
+import { directionsOf, groupOf, lowerOf, maxHitOf, minimumHit, marketHit, preferredYears, askOf, worth, teamPays } from './value';
 import { flatContract, nextSeasonLabel } from './labels';
 import { completeSummer, without } from './offseason';
 import { standings } from './standings';
 import { answerThinking, moodOf, talkOf, teamResignDay } from './resign-talk';
 import { tradeDay } from './trade-day';
+import { factorOf } from './rules';
 import { TUNING } from './tuning';
+import { addDays } from './util';
 import type { ClubState, FreeAgent, GivenClause, GmOffer, LeaguePlayer, LeagueState, LostReason, MarketBid, MarketState, OffseasonSummary, OfferStand, Signing, Terms } from './types';
 
 const M = TUNING.market;
 const GROUPS = ['F', 'D', 'G'] as const;
 
+/** What the cap goes up a year in this league (rules.ts). */
+export const raiseOf = (st: Pick<LeagueState, 'rules' | 'health'>): number => TUNING.capLimits.raise * factorOf(st, 'cap');
+
 /** The upper limit `settleCaps` will set for next season. */
 export function nextUpper(st: LeagueState): number {
   const L = TUNING.capLimits;
-  return Math.round((st.capLimits.upper * (1 + L.raise)) / L.round) * L.round;
+  return Math.round((st.capLimits.upper * (1 + raiseOf(st))) / L.round) * L.round;
 }
 
 const marketOf = (st: LeagueState): MarketState => {
@@ -36,6 +42,46 @@ export const upperFor = (st: LeagueState): number => (st.market !== undefined &&
 
 /** The label of the season a deal signed now starts in. */
 export const firstSeasonOf = (st: LeagueState): string => (forNext(st) ? nextSeasonLabel(st.season) : st.season);
+
+/** Before the summer's windows (in the season, and in the summer until the draft is over) a man in the last year of his deal may already sign his next one with his own team. */
+export const early = (st: LeagueState): boolean => st.market !== undefined && st.market.step === 'season';
+export const mayExtend = (st: LeagueState, p: LeaguePlayer): boolean => early(st) && (p.expiring === true || (st.offseason === null && p.contract !== null && p.contract.through === st.season));
+/** The upper limit his next deal is priced on: next season's until the summer is over. */
+export const resignUpper = (st: LeagueState): number => (early(st) ? nextUpper(st) : upperFor(st));
+/** His cap hit next season, when he is signed for it. */
+const hitNext = (p: LeaguePlayer, next: string): number | undefined => (p.expiring === true ? undefined : p.contract?.years.find((y) => y.season === next)?.capHit);
+/** What a team has on its books for next season before the summer: the hits, the dead money, and the men by group. */
+export function nextBooks(st: LeagueState, clubId: string): { hit: number; dead: number; have: Record<'F' | 'D' | 'G', number> } {
+  const c = st.clubs.find((x) => x.id === clubId);
+  if (c === undefined) throw new Error(`no team ${clubId}`);
+  const next = nextSeasonLabel(st.season), have = { F: 0, D: 0, G: 0 };
+  let hit = 0;
+  for (const p of c.players) { const h = hitNext(p, next); if (h !== undefined) { hit += h; have[groupOf(p.position)]++; } }
+  return { hit, dead: (c.deadMoney ?? []).reduce((a, d) => a + (d.through >= next ? d.hit : 0), 0), have };
+}
+/** What the GM's next season must still leave room for besides `p`: the offers other men are thinking over, and a rookie hit for each spot short of the minimums. */
+export function extendStanding(st: LeagueState, p: LeaguePlayer): number {
+  const { have } = nextBooks(st, st.userClub), men = st.clubs.find((c) => c.id === st.userClub)!.players;
+  let sum = 0;
+  for (const t of marketOf(st).talks) {
+    const man = t.thinking === undefined || t.player === p.id ? undefined : men.find((q) => q.id === t.player);
+    if (man === undefined || !mayExtend(st, man)) continue;
+    sum += t.thinking!.terms.capHit;
+    have[groupOf(man.position)]++;
+  }
+  have[groupOf(p.position)]++;
+  const hit = Math.max(TUNING.rookies.contract.capHit, minimumHit(nextUpper(st)));
+  return sum + GROUPS.reduce((a, g) => a + Math.max(0, TUNING.rookies.minimum[g] - have[g]) * hit, 0);
+}
+/** What counts against an offer to one of the GM's own men, in the season as in the summer. */
+export const resignStanding = (st: LeagueState, p: LeaguePlayer): number => (early(st) ? extendStanding(st, p) : gmStanding(st, groupOf(p.position), p.id, true));
+/** The highest cap hit the GM can offer one of his own men now. */
+export function resignRoom(st: LeagueState, p: LeaguePlayer): number {
+  const standing = resignStanding(st, p);
+  if (!early(st)) return capRoomOf(st, st.userClub, standing);
+  const b = nextBooks(st, st.userClub);
+  return Math.max(0, Math.floor((nextUpper(st) - b.hit - b.dead - standing) / M.round + 1e-9) * M.round);
+}
 
 /** A team's cap for the season a summer deal starts in: hits of men signed for it (expiring men not counted) plus dead money for it. */
 export function capNext(st: LeagueState, clubId: string): number {
@@ -65,10 +111,18 @@ export function cannotSign(st: LeagueState, clubId: string, p: LeaguePlayer, ter
   const most = own ? M.maxYears.own : M.maxYears.other;
   if (!Number.isInteger(terms.years) || terms.years < 1 || terms.years > most) return `Years must be 1 to ${most}`;
   if (!Number.isFinite(terms.capHit) || !Number.isInteger(terms.capHit / M.round)) return `Cap hit must be in steps of $${M.round.toLocaleString('en-US')}`;
-  const upper = upperFor(st);
+  // His own man, before the summer: the deal starts next season, on next season's books.
+  const ahead = own && early(st) && c.players.some((q) => q.id === p.id);
+  const upper = ahead ? nextUpper(st) : upperFor(st);
   if (terms.capHit < minimumHit(upper)) return 'Under the minimum';
   if (terms.capHit > maxHitOf(upper)) return 'Over the maximum';
   const g = groupOf(p.position);
+  if (ahead) {
+    if (!mayExtend(st, p)) return 'Not in the last year of his deal';
+    const b = nextBooks(st, clubId);
+    if (b.have[g] >= TUNING.rookies.minimum[g] + TUNING.prospects.arrive.over[g]) return 'No roster spot';
+    return terms.capHit > Math.floor((upper - b.hit - b.dead - standing) / M.round + 1e-9) * M.round ? 'Over the cap' : null;
+  }
   const have = signedCount(c)[g] - (p.expiring !== true && c.players.some((q) => q.id === p.id) ? 1 : 0);
   if (have >= TUNING.rookies.minimum[g] + TUNING.prospects.arrive.over[g]) return 'No roster spot';
   if (terms.capHit > capRoomOf(st, clubId, standing)) return 'Over the cap';
@@ -94,17 +148,21 @@ export function signTo(st: LeagueState, clubId: string, playerId: string, terms:
   const man = fa?.player ?? own;
   if (man === undefined) throw new Error(`${playerId} is not available to ${clubId}`);
   const { expiring: _x, ...plain } = man;
-  const flat = flatContract(firstSeasonOf(st), terms.years, terms.capHit, man.age + terms.years < 27 ? 'RFA' : 'UFA');
-  const contract = clause === undefined ? flat : { ...flat, clause, years: flat.years.map((y) => ({ ...y, clause })) };
+  const ahead = own !== undefined && early(st), first = ahead ? nextSeasonLabel(st.season) : firstSeasonOf(st);
+  const flat = flatContract(first, terms.years, terms.capHit, man.age + terms.years < 27 ? 'RFA' : 'UFA');
+  const deal = clause === undefined ? flat : { ...flat, clause, years: flat.years.map((y) => ({ ...y, clause })) };
+  // Signed ahead: the year he is playing stays as it is, and the new deal follows it.
+  const contract = ahead && man.expiring !== true && man.contract !== null
+    ? { ...man.contract, expiry: deal.expiry, through: deal.through, years: [...man.contract.years.filter((y) => y.season < first), ...deal.years], ext: first } : deal;
   const signed: LeaguePlayer = { ...plain, contract };
   const clubs = st.clubs.map((c) => {
     if (c.id !== clubId) return c;
     return { ...c, players: fa !== undefined ? [...c.players, signed] : c.players.map((p) => (p.id === playerId ? signed : p)) };
   });
   const record: Signing = { id: man.id, name: man.name, position: man.position, from: fa !== undefined ? fa.from : clubId, to: clubId, years: terms.years, capHit: terms.capHit, day: m.day, kind };
-  const entry = { id: man.id, season: firstSeasonOf(st), team: clubId, years: terms.years, capHit: terms.capHit };
+  const entry = { id: man.id, season: first, team: clubId, years: terms.years, capHit: terms.capHit };
   const out: LeagueState = {
-    ...st, clubs, market: { ...m, signed: [...m.signed, record] },
+    ...st, clubs, market: ahead ? { ...m, ahead: [...(m.ahead ?? []), { id: man.id, name: man.name, position: man.position, team: clubId, years: terms.years, capHit: terms.capHit, date: addDays(st.start, st.day) }] } : { ...m, signed: [...m.signed, record] },
     contractHistory: [...(st.contractHistory ?? []), entry],
   };
   if (fa !== undefined) out.freeAgents = pool.filter((f) => f.player.id !== playerId);
@@ -131,7 +189,7 @@ const isRfa = (p: LeaguePlayer): boolean => p.contract?.expiry === 'RFA';
 
 /** Room a team keeps for the legal roster: each spot short of the minimums among its signed men (counting `extra` more at `group`) at the rookie cap hit. */
 function reserveFor(st: LeagueState, c: ClubState, upper: number, group: 'F' | 'D' | 'G'): number {
-  const have = signedCount(c);
+  const have = early(st) ? nextBooks(st, c.id).have : signedCount(c);
   have[group]++;
   const hit = Math.max(TUNING.rookies.contract.capHit, minimumHit(upper));
   return GROUPS.reduce((s, g) => s + Math.max(0, TUNING.rookies.minimum[g] - have[g]) * hit, 0);
@@ -178,7 +236,7 @@ function wantsToKeep(st: LeagueState, c: ClubState, p: LeaguePlayer, upper: numb
     const shorter = { years, capHit: snapUp(ask.capHit / (1 - M.yearCost)) };
     // The higher annual price must not squeeze out a restricted teammate
     // whose negotiation is still to come.
-    const pending = c.players.reduce((s, q) => q.expiring && q.id !== p.id ? s + askOf(q, st, upper, isRfa(q)).capHit : s, 0);
+    const pending = c.players.reduce((s, q) => (q.expiring || mayExtend(st, q)) && q.id !== p.id ? s + askOf(q, st, upper, isRfa(q)).capHit : s, 0);
     const protectedReserve = reserve + Math.max(0, pending - rights);
     if (shorter.capHit <= budget && cannotSign(st, c.id, p, shorter, true, protectedReserve) === null) return shorter;
   }
@@ -718,7 +776,7 @@ function marketDay(st: LeagueState, opts?: { staff?: boolean }): LeagueState {
   if (m.step === 'season') throw new Error('the re-signing window is not open: the draft is not over');
   const staff = opts?.staff === true;
   if (m.step === 'resign') {
-    const thought = answerThinking(st);
+    const thought = sleptOn(st, answerThinking(st));
     const day = Math.max(1, thought.market!.day);
     if (day < M.resign.days) {
       const played = playResignDay({ ...thought, market: { ...thought.market!, day } });
@@ -736,6 +794,33 @@ function marketDay(st: LeagueState, opts?: { staff?: boolean }): LeagueState {
   const done: LeagueState = { ...finished, market: { ...finished.market!, step: 'done', day: 0 } };
   // The summer's completion is one more day of trades, before the GM's start-of-season check.
   return done.trade === undefined ? done : tradeDay(done, { staff });
+}
+
+/**
+ * The morning of a day of the season: the GM's man who slept on an offer answers, talks that went nowhere weeks ago start over, and now and then another team signs one of its own ahead of the
+ * summer (a man it would keep then; `early.share` of them, on a day of the season that is his). Run twice on a day it does nothing more.
+ */
+export function extendDay(state: LeagueState): LeagueState {
+  if (!early(state) || state.offseason !== null || state.phase === 'done') return state;
+  const E = M.early;
+  let st = answerThinking(state);
+  const m = marketOf(st), stale = m.talks.filter((t) => t.thinking === undefined && st.day - Math.max(t.talked ?? 0, t.offered ?? 0) > E.forget && (t.mood !== undefined || t.last !== undefined || t.broke === true));
+  // What he said he wants is not forgotten.
+  if (stale.length > 0) st = { ...st, market: { ...m, talks: m.talks.flatMap((t) => (!stale.includes(t) ? [t] : t.said?.includes('wants') ? [{ player: t.player, refused: t.refused, said: ['wants' as const] }] : [])) } };
+  let directed: LeagueState | null = null;
+  for (const c of st.clubs) {
+    if (c.id === st.userClub) continue;
+    for (const p of c.players) {
+      if (!mayExtend(st, p)) continue;
+      const r = streamOf(st.seed, p.id, 'market:ahead:' + st.season);
+      if (r() >= E.share || E.from + Math.floor(r() * E.over) !== st.day) continue;
+      directed ??= { ...st, market: { ...marketOf(st), directions: directionsOf(st) } };
+      const look: LeagueState = { ...st, market: { ...marketOf(st), directions: directed.market!.directions } };
+      const terms = wantsToKeep(look, look.clubs.find((x) => x.id === c.id)!, p, nextUpper(st));
+      if (terms !== null) st = signTo(st, c.id, p.id, terms, 'resign');
+    }
+  }
+  return st;
 }
 
 /** The state with the market's day counter put back to `day`. */

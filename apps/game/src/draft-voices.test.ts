@@ -38,7 +38,7 @@ function table(mine: number[] = [], keen = false) {
   return r;
 }
 /** An early pick with other teams' picks between it and his own first one. */
-const early = (): number => (own() >= 7 && own() <= 9 ? 4 : 7);
+const early = (): number => (own() === 7 ? 2 : own() === 8 || own() === 9 ? 4 : 7);
 /** The overall number of the GM's first pick in the closed season's order (it moves with the season the league played), and the next pick after it. */
 const own = (): number => (JSON.parse(closed) as { draft: { picks: { club: string }[] } }).draft.picks.findIndex((k) => k.club === 'VAN') + 1;
 const sim = (r: ReturnType<typeof rig>, until: 'mine' | 'end' | 'next') => r.call<DraftReply>({ type: 'draftSim', until });

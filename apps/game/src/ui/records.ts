@@ -1,13 +1,14 @@
 /**
- * Records (#/records/<champions|awards|records>): Stanley Cup champions by year, the award winners by year (a picker of the award),
+ * The record lists of the History page (#/history/<champions|awards|records>): Stanley Cup champions by year, the award winners by year (a picker of the award),
  * and the best ten single seasons and careers in six stats, with this save's own seasons among the NHL's real ones (drawn in the accent).
  */
 import type { RecordsView, Summary } from '../protocol';
 import type { App } from './app';
-import { chip, clubName, h, playerLink, teamHeading, teamMarkByName } from './dom';
+import { chip, clubName, h, playerLink, teamMarkByName } from './dom';
 import { sortableTable, type Column } from './table';
 
-const TABS = [['champions', 'Champions'], ['awards', 'Awards'], ['records', 'Records']] as const;
+/** The three lists, shown as tabs of the History page. */
+export const RECORD_TABS = [['champions', 'Champions'], ['awards', 'Awards'], ['records', 'Records']] as const;
 /** What the page remembers between visits: the award picked and the switch. */
 const last: { award: string; career: boolean } = { award: 'hart', career: false };
 // A profile visit keeps the same summary. A new game, load or Advance replaces it.
@@ -125,9 +126,8 @@ function lists(v: RecordsView): HTMLElement {
   return h('div', null, h('div', { class: 'seg phase-switch', role: 'group', 'aria-label': 'Single season or career' }, ...btns), out);
 }
 
-export async function recordsPage(app: App, root: HTMLElement, args: string[]): Promise<void> {
-  const tab = TABS.some(([k]) => k === args[0]) ? args[0]! : 'champions';
+/** The body of one of the three lists. */
+export async function recordsBody(app: App, tab: string): Promise<HTMLElement> {
   const v: RecordsView = await app.client.get({ kind: 'records' });
-  const tabs = h('nav', { class: 'tabs season-tabs', 'aria-label': 'Records views' }, ...TABS.map(([k, label]) => h('a', { href: `#/records/${k}`, 'aria-current': k === tab ? 'page' : null }, label)));
-  root.append(teamHeading('Records', app.summary), tabs, tab === 'awards' ? awards(v, app.summary) : tab === 'records' ? lists(v) : champions(v));
+  return tab === 'awards' ? awards(v, app.summary) : tab === 'records' ? lists(v) : champions(v);
 }

@@ -32,7 +32,7 @@ function prospectHeader(v: ProspectView): HTMLElement {
       h('div', { class: 'muted' }, line.season, ' · ', line.league),
       h('div', { class: 'pr-numbers' }, stat('GP', line.gp),
         ...(v.position === 'G' ? [stat('SV%', line.savePct === null ? '—' : pct3(line.savePct))]
-          : [stat('G', line.g), stat('A', line.a), stat('PTS', line.p)]))) : null);
+          : [stat('G', line.g), stat('A', line.a), stat('P', line.p)]))) : null);
   if (v.club) bannerColour(banner, v.club);
   return banner;
 }

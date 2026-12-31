@@ -5,8 +5,10 @@
  * A league without `talk.people` is returned as it is by every function here.
  */
 import { medicalReport } from './injuries';
-import { personalityOf, type Personality } from './makeup';
+import { mannerOf, personalityOf, type Personality } from './makeup';
 import { COACH, PLAYER, said, type BitKey } from './people-bits';
+import { dealRows, dealSay, saidWant } from './people-deal';
+import { asides, coachAnswer, coachAsks, moreAnswer, moreFollow } from './people-more';
 import { linesAreHis, swapOf } from './people-coach';
 import { concernsOf, feelingOfMan, gamesPlayed, manOf, situationOf, type Situation, type Topic } from './people-read';
 import { emptyPeople, type Known, type ManPromise, type Open, type PeopleState, type Plan, type PromiseKind } from './people-state';
@@ -23,9 +25,9 @@ import { wantsOf } from './resign-talk';
 const P = TUNING.people, W = P.weights;
 const unit = (key: string): number => hashString(key) / 4294967296;
 const idOf = (who: string): string => who.slice(who.indexOf(':') + 1);
-const lastOf = (name: string): string => name.slice(name.lastIndexOf(' ') + 1);
-const daysSince = (st: LeagueState, date: string): number => dayNumber(todayOf(st)) - dayNumber(date);
-const mine = (st: LeagueState) => st.clubs.find((c) => c.id === st.userClub)!;
+export const lastOf = (name: string): string => name.slice(name.lastIndexOf(' ') + 1);
+export const daysSince = (st: LeagueState, date: string): number => dayNumber(todayOf(st)) - dayNumber(date);
+export const mine = (st: LeagueState) => st.clubs.find((c) => c.id === st.userClub)!;
 
 export const peopleOf = (st: LeagueState): PeopleState | undefined => st.talk?.people;
 /** Turns it on for a league with talk. */
@@ -45,7 +47,7 @@ const LABEL: Record<Topic, [string, Known['tone']]> = {
 const WANT = { money: 'Wants to be paid', term: 'Wants years', winning: 'Wants to win', staying: 'Wants to stay' } as const;
 const MOOD: readonly string[] = ['hot', 'winning', 'fine', 'hurt', 'new'];
 
-function learn(st: LeagueState, id: string, row: Omit<Known, 'date'>): LeagueState {
+export function learn(st: LeagueState, id: string, row: Omit<Known, 'date'>): LeagueState {
   const p = peopleOf(st)!, key = MOOD.includes(row.key) ? 'mood' : row.key;
   return put(st, { known: { ...p.known, [id]: [...(p.known[id] ?? []).filter((k) => k.key !== key), { ...row, key, date: todayOf(st) }].slice(-P.known) } });
 }
@@ -60,19 +62,21 @@ function learnTopic(st: LeagueState, id: string, topic: Topic, by: string): Leag
 export const knownOf = (st: LeagueState, id: string): Known[] => [...(peopleOf(st)?.known[id] ?? [])].reverse();
 /** What the GM has told him he would do, the newest first. */
 export const promisesTo = (st: LeagueState, id: string): ManPromise[] => (peopleOf(st)?.promises ?? []).filter((p) => p.id === id).reverse();
-const openPromise = (st: LeagueState, id: string, kind?: PromiseKind): ManPromise | undefined => promisesTo(st, id).find((p) => p.outcome === undefined && (kind === undefined || p.kind === kind));
+export const openPromise = (st: LeagueState, id: string, kind?: PromiseKind): ManPromise | undefined => promisesTo(st, id).find((p) => p.outcome === undefined && (kind === undefined || p.kind === kind));
 /** The team's games left before a promise of ice or a night is judged. */
 export const promiseLeft = (st: LeagueState, p: ManPromise): number | null => (p.outcome !== undefined || (p.kind !== 'ice' && p.kind !== 'lineup') ? null : Math.max(0, (p.kind === 'ice' ? P.ice.games : 1) - (gamesPlayed(st) - p.at)));
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Words
 
-const TAGS: Record<string, (me: Personality, age: number) => boolean> = {
+const TAGS: Record<string, (me: Personality & { wry: number; worry: number }, age: number) => boolean> = {
+  // A man who says little does not joke his way through a talk.
+  wry: (m) => m.wry > 0.7 && m.quiet < 0.8, worry: (m) => m.worry > 0.9 && m.ego < 0.8,
   quiet: (m) => m.quiet > 0.6, hot: (m) => m.temper > 0.7, proud: (m) => m.ego > 0.6, team: (m) => m.team > 0.6, lead: (m) => m.lead > 0.7, kid: (_, a) => a <= 22, vet: (_, a) => a >= 31,
 };
 /** One of the lines he would say, not one he or anyone else has said lately. */
-function line(st: LeagueState, who: string, bank: readonly string[], slots: Record<string, string>, salt: string): string {
-  const man = who.startsWith('player:') ? manOf(st, idOf(who)) : undefined, me = personalityOf(st.seed, man?.id ?? who);
+export function line(st: LeagueState, who: string, bank: readonly string[], slots: Record<string, string>, salt: string): string {
+  const man = who.startsWith('player:') ? manOf(st, idOf(who)) : undefined, me = { ...personalityOf(st.seed, man?.id ?? who), ...mannerOf(st.seed, man?.id ?? who) };
   const rows = bank.map((raw) => { const at = raw.indexOf('|'), tag = at < 0 ? '' : raw.slice(0, at); return { tag, text: raw.slice(at + 1) }; }).filter((r) => (r.tag === '' || TAGS[r.tag]!(me, man?.age ?? 50)) && slotsOk(r.text, slots));
   const heard = [...threadOf(st, who).slice(-14), ...(st.talk?.messages ?? []).slice(-40)].filter((m) => m.from === 'them').map((m) => m.text);
   const pattern = (t: string): string => t.split(/\{\w+\}/).sort((a, b) => b.length - a.length)[0]!;
@@ -86,7 +90,7 @@ const orderWord = ['', 'first', 'second', 'third', 'fourth'];
 const time = (min: number): string => { const s = Math.round(min * 60); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
 /** What is true of him today, for whoever puts words in his mouth: only things he would know himself. */
-function factsOf(st: LeagueState, s: Situation): Record<string, string | number | boolean> {
+export function factsOf(st: LeagueState, s: Situation): Record<string, string | number | boolean> {
   const D = s.man.position === 'LD' || s.man.position === 'RD', last = s.nights[s.nights.length - 1], hurt = medicalReport(st, s.man.id);
   return {
     name: s.man.name, age: s.man.age, position: s.man.position,
@@ -102,13 +106,13 @@ function factsOf(st: LeagueState, s: Situation): Record<string, string | number 
   };
 }
 
-const about = (p: { id: string; name: string }) => ({ id: p.id, name: p.name });
-const me = (st: LeagueState, who: string, text: string, subject?: { id: string; name: string }): LeagueState => say(st, { who, from: 'me', kind: 'chat', text, ...(subject === undefined ? {} : { prospect: about(subject) }) });
-function them(st: LeagueState, s: Situation, bit: BitKey, means: string, slots: Record<string, string> = {}): LeagueState {
+export const about = (p: { id: string; name: string }) => ({ id: p.id, name: p.name });
+export const me = (st: LeagueState, who: string, text: string, subject?: { id: string; name: string }): LeagueState => say(st, { who, from: 'me', kind: 'chat', text, ...(subject === undefined ? {} : { prospect: about(subject) }) });
+export function them(st: LeagueState, s: Situation, bit: BitKey, means: string, slots: Record<string, string> = {}, more?: string): LeagueState {
   const who = `player:${s.man.id}`, bank = s.goalie && `${bit}.g` in PLAYER ? PLAYER[`${bit}.g` as BitKey] : PLAYER[bit];
-  return say(st, { who, from: 'them', kind: 'chat', prospect: about(s.man), text: line(st, who, bank, { ...(s.mates[0] === undefined ? {} : { mate: lastOf(s.mates[0]) }), ...(s.sat >= 2 && s.sat <= 12 ? { n: said(s.sat) } : {}), ...slots }, bit), voice: { event: bit, facts: factsOf(st, s), intent: means } });
+  return say(st, { who, from: 'them', kind: 'chat', prospect: about(s.man), text: line(st, who, bank, { ...(s.mates[0] === undefined ? {} : { mate: lastOf(s.mates[0]) }), ...(s.sat >= 2 && s.sat <= 12 ? { n: said(s.sat) } : {}), ...slots }, bit) + (more === undefined ? '' : ` ${more}`), voice: { event: bit, facts: factsOf(st, s), intent: means } });
 }
-function coachSays(st: LeagueState, bits: (keyof typeof COACH)[], means: string, facts: Record<string, string | number | boolean>, slots: Record<string, string>, subject?: { id: string; name: string }): LeagueState {
+export function coachSays(st: LeagueState, bits: (keyof typeof COACH)[], means: string, facts: Record<string, string | number | boolean>, slots: Record<string, string>, subject?: { id: string; name: string }): LeagueState {
   const who = `coach:${st.userClub}`;
   return say(st, { who, from: 'them', kind: 'chat', ...(subject === undefined ? {} : { prospect: about(subject) }), text: bits.map((b) => line(st, who, COACH[b], slots, b)).join(' '), voice: { event: `coach.${bits[0]}`, facts, intent: means } });
 }
@@ -117,7 +121,7 @@ function coachSays(st: LeagueState, bits: (keyof typeof COACH)[], means: string,
 // What the GM can say
 
 /** Something the GM can say: his words, and the promise in them if there is one. `pick`: he goes on to choose a player. */
-export type Sayable = { key: string; text: string; promise?: PromiseKind | 'role'; pick?: true };
+export type Sayable = { key: string; text: string; promise?: PromiseKind | 'role'; pick?: true; /** He puts an offer in front of him. */ offer?: true };
 
 /** The talk that is going on with him: today's, or one he came in with that has not been answered. */
 function openWith(st: LeagueState, who: string): Open | undefined {
@@ -125,8 +129,8 @@ function openWith(st: LeagueState, who: string): Open | undefined {
   if (o === undefined) return undefined;
   return o.turns < P.turns && (o.date === todayOf(st) || (o.knock !== undefined && o.turns === 0)) ? o : undefined;
 }
-const saidLately = (st: LeagueState, who: string, what: MemoKind, days: number): boolean => (st.talk?.memory[who] ?? []).some((m) => m.what === what && daysSince(st, m.date) < days);
-const askedLately = (st: LeagueState, who: string, text: string): boolean => threadOf(st, who).some((m) => m.from === 'me' && m.kind === 'chat' && m.text === text && daysSince(st, m.date) < P.rest);
+export const saidLately = (st: LeagueState, who: string, what: MemoKind, days: number): boolean => (st.talk?.memory[who] ?? []).some((m) => m.what === what && daysSince(st, m.date) < days);
+export const askedLately = (st: LeagueState, who: string, text: string): boolean => threadOf(st, who).some((m) => m.from === 'me' && m.kind === 'chat' && m.text === text && daysSince(st, m.date) < P.rest);
 const inSeason = (st: LeagueState): boolean => st.offseason === null && st.phase === 'regular';
 const beforeDeadline = (st: LeagueState): boolean => inSeason(st) && st.trade !== undefined && st.day < deadlineDay(st) - 3;
 
@@ -140,14 +144,14 @@ const FOLLOW: Partial<Record<Topic | 'request', (st: LeagueState, s: Situation) 
   slump: () => [{ key: 'back', text: 'I’m not worried about you.' }, { key: 'push', text: 'We need it to turn. Soon.' }],
   losing: (st) => [beforeDeadline(st) && { key: 'help', text: 'I’ll get us some help before the deadline.', promise: 'help' }, { key: 'patience', text: 'I believe in this group. We stay with it.' }, { key: 'build', text: 'We’re building something. It’s going to take time.' }],
   trade: (st) => [inSeason(st) && { key: 'stay', text: 'You’re not going anywhere this season.', promise: 'stay' }, { key: 'honest', text: 'If the right offer comes, I have to listen.' }],
-  contract: () => [{ key: 'deal', text: 'I want you here. We’ll get it done this summer.', promise: 'deal' }, { key: 'wait', text: 'Play it out. We’ll talk in the summer.' }, { key: 'unsure', text: 'I don’t know yet. I’d rather tell you that.' }],
+  contract: (st) => [{ key: 'deal', text: 'I want you here. We’ll get it done.', promise: 'deal' }, st.offseason === null && { key: 'wait', text: 'Play it out. We’ll talk in the summer.' }, { key: 'unsure', text: 'I don’t know yet. I’d rather tell you that.' }],
   gm: () => [{ key: 'sorry', text: 'I said I’d do it and I didn’t. That’s on me.' }, { key: 'reason', text: 'Things changed. I did what I thought was right for the team.' }],
   hot: () => [{ key: 'keep', text: 'Don’t change a thing.' }], winning: () => [{ key: 'keep', text: 'Good. Keep it going.' }],
   fine: (st, s) => [{ key: 'keep', text: 'Good. You know where I am.' }, s.man.age >= 28 && kidOf(st, s) !== undefined && { key: 'watch', text: 'Keep an eye on the young guys for me.' }],
   hurt: () => [{ key: 'rest', text: 'Take the time it takes.' }], new: () => [{ key: 'settle', text: 'We’re glad you’re here.' }],
   request: (st) => [beforeDeadline(st) && { key: 'find', text: 'OK. I’ll find you somewhere to go.', promise: 'move' }, { key: 'time', text: 'Give me a month to fix it.' }, { key: 'refuse', text: 'You’re under contract. I’m not moving you.' }],
 };
-const kidOf = (st: LeagueState, s: Situation): LeaguePlayer | undefined => mine(st).players.filter((p) => p.age <= 22 && p.id !== s.man.id).sort((a, b) => a.age - b.age || (a.id < b.id ? -1 : 1))[0];
+export const kidOf = (st: LeagueState, s: Situation): LeaguePlayer | undefined => mine(st).players.filter((p) => p.age <= 22 && p.id !== s.man.id).sort((a, b) => a.age - b.age || (a.id < b.id ? -1 : 1))[0];
 
 const ASK = {
   how: 'How’s it going?', sat: 'You’ve been sitting. Where are you at with it?', ice: 'Your ice time’s down. I wanted to hear it from you.', good: 'You’ve been one of our best lately.', cold: 'We need more from you.',
@@ -165,7 +169,9 @@ export function sayables(st: LeagueState, who: string): Sayable[] {
   if (s === null) return [];
   const open = openWith(st, who);
   if (open !== undefined) {
-    const rows = (FOLLOW[open.topic as Topic]?.(st, s) ?? []).filter((x): x is Sayable => x !== false && (x.promise === undefined || x.promise === 'role' || openPromise(st, s.man.id, x.promise) === undefined));
+    const own = FOLLOW[open.topic as Topic]?.(st, s) ?? [], deal = open.topic === 'contract' || open.topic === 'deal' ? dealRows(st, s.man.id) : [];
+    // Once there is an offer between them, it is the offer they talk about.
+    const rows = [...deal, ...(deal.length > 0 && dealt(st, s.man.id) ? own.filter((x) => x !== false && x.key === 'deal') : own), ...moreFollow(st, s, open.topic).filter((x) => !askedLately(st, who, x.text))].filter((x): x is Sayable => x !== false && (x.promise === undefined || x.promise === 'role' || openPromise(st, s.man.id, x.promise) === undefined));
     if (rows.length > 0) return rows;
   }
   const day = p.open[who];
@@ -173,15 +179,21 @@ export function sayables(st: LeagueState, who: string): Sayable[] {
   const has = (t: Topic): boolean => concernsOf(st, s).some((c) => c.topic === t);
   const role = roleOffer(st, s.man.id);
   // What he has just told the GM himself is not asked again, nor how it is going on the same day.
-  const own = (p.known[s.man.id] ?? []).filter((k) => k.by === s.man.name && daysSince(st, k.date) < P.rest), told = (...t: Topic[]): boolean => own.some((k) => (t as string[]).includes(k.key));
+  const own = (p.known[s.man.id] ?? []).filter((k) => k.by === s.man.name && daysSince(st, k.date) < P.rest), told = (...t: (Topic | 'want')[]): boolean => own.some((k) => (t as string[]).includes(k.key));
   const today = own.some((k) => k.key !== 'mood' && k.date === todayOf(st));
+  const deal = dealRows(st, s.man.id).filter((x) => x.offer === true && (dealt(st, s.man.id) || told('want')));
   const rows: (Sayable | false)[] = [
     p.low[s.man.id]?.asked !== undefined && { key: 'request', text: ASK.request }, has('sat') && !told('sat') && { key: 'sat', text: ASK.sat }, has('ice') && !has('sat') && !told('ice') && { key: 'ice', text: ASK.ice }, !today && { key: 'how', text: ASK.how },
-    has('hot') && { key: 'good', text: ASK.good }, has('slump') && !told('slump') && { key: 'cold', text: ASK.cold }, (s.onBlock || s.askedToWaive) && { key: 'block', text: ASK.block }, s.lastYear && !told('contract') && { key: 'next', text: ASK.next },
+    has('hot') && { key: 'good', text: ASK.good }, has('slump') && !told('slump') && { key: 'cold', text: ASK.cold }, (s.onBlock || s.askedToWaive) && { key: 'block', text: ASK.block }, ...deal, s.lastYear && !told('contract', 'want') && { key: 'next', text: ASK.next },
     s.games >= 5 && { key: 'room', text: ASK.room }, role !== undefined && { key: 'role', text: role.label, promise: 'role' },
   ];
-  return rows.filter((x): x is Sayable => x !== false && !askedLately(st, who, x.text));
+  const out = rows.filter((x): x is Sayable => x !== false && !askedLately(st, who, x.text));
+  // The rest of what there is to talk about, a couple a day so it is not a form to fill in.
+  const more = asides(st, s).filter((x) => !askedLately(st, who, x.text));
+  return [...out, ...more.slice(0, Math.max(1, Math.min(3, 7 - out.length)))];
 }
+/** Whether an offer has been put to him, or he has named his terms. */
+const dealt = (st: LeagueState, id: string): boolean => { const t = st.market?.talks.find((x) => x.player === id); return t !== undefined && (t.last !== undefined || t.refused > 0 || t.thinking !== undefined); };
 
 function coachSayables(st: LeagueState): Sayable[] {
   const who = `coach:${st.userClub}`, open = peopleOf(st)!.open[who], today = open !== undefined && open.date === todayOf(st);
@@ -200,7 +212,7 @@ function coachSayables(st: LeagueState): Sayable[] {
     }
   }
   const rows: Sayable[] = [{ key: 'room', text: COACH_ASK.room }, ...(gamesPlayed(st) >= 8 && st.offseason === null ? [{ key: 'good', text: COACH_ASK.good }, { key: 'bad', text: COACH_ASK.bad }] : [])];
-  return [{ key: 'about', text: 'About a player.', pick: true as const }, ...rows.filter((x) => !askedLately(st, who, x.text))];
+  return [{ key: 'about', text: 'About a player.', pick: true as const }, ...[...rows, ...coachAsks(st)].filter((x) => !askedLately(st, who, x.text))];
 }
 const plannable = (st: LeagueState) => availableTeam(st, mine(st));
 const dressed = (st: LeagueState, id: string): boolean => { const s = situationOf(st, id); return s !== null && s.unit !== null; };
@@ -208,8 +220,8 @@ const dressed = (st: LeagueState, id: string): boolean => { const s = situationO
 // ---------------------------------------------------------------------------------------------------------------------
 // The talk
 
-const setOpen = (st: LeagueState, who: string, open: Open): LeagueState => put(st, { open: { ...peopleOf(st)!.open, [who]: open } });
-const memo = (st: LeagueState, who: string, what: MemoKind, weight: number, once: number = P.rest): LeagueState => (saidLately(st, who, what, once) ? st : remember(st, who, { what, weight }));
+export const setOpen = (st: LeagueState, who: string, open: Open): LeagueState => put(st, { open: { ...peopleOf(st)!.open, [who]: open } });
+export const memo = (st: LeagueState, who: string, what: MemoKind, weight: number, once: number = P.rest): LeagueState => (saidLately(st, who, what, once) ? st : remember(st, who, { what, weight }));
 
 const MEANS: Record<Topic, string> = {
   sat: 'He is healthy and not playing. He wants in.', ice: 'He is playing less than he was, or less than he thinks he should.', slump: 'It is not going in for him, or he is letting in too many. He knows it.', losing: 'The team is losing and it is wearing on him.',
@@ -224,13 +236,28 @@ function answerHow(st: LeagueState, s: Situation, topic?: Topic): LeagueState {
   let out = setOpen(st, who, { topic: shut ? 'shut' : on, date: todayOf(st), turns: turnsOf(st, who) + 1 });
   out = memo(out, who, 'talked', W.talked);
   if (shut) return them(out, s, 'shut', 'Something is bothering him and he does not want to say what. He brushes the question off.');
-  out = them(out, s, on === 'fine' && st.offseason !== null ? 'fine.off' : on, MEANS[on]);
+  out = them(out, s, on === 'fine' && st.offseason !== null ? 'fine.off' : on, MEANS[on], {}, topic === undefined ? addsOn(st, s, on) : undefined);
   return learnTopic(out, s.man.id, on, s.man.name);
 }
-const turnsOf = (st: LeagueState, who: string): number => { const o = peopleOf(st)?.open[who]; return o !== undefined && o.date === todayOf(st) ? o.turns : 0; };
+/** What he may add of his own: something the GM said he would do, done or still to come. Said once, not every time he is asked. */
+function addsOn(st: LeagueState, s: Situation, on: Topic): string | undefined {
+  if (on === 'gm') return undefined;
+  const who = `player:${s.man.id}`, heard = threadOf(st, who).slice(-24).map((m) => m.text);
+  for (const p of promisesTo(st, s.man.id)) {
+    const age = daysSince(st, p.settled ?? p.date);
+    if (!(p.outcome === undefined ? age >= 5 : p.outcome === 'kept' && age <= 45)) continue;
+    const key = `back.${p.outcome === undefined ? 'open' : 'kept'}.${p.kind}`;
+    if (!(key in PLAYER)) continue;
+    const bank = PLAYER[key as BitKey] as readonly string[];
+    if (bank.some((t) => heard.some((h) => h.includes(t))) || unit(`${st.seed}|${todayOf(st)}|${who}|adds`) > 0.7) continue;
+    return line(st, who, bank, {}, key);
+  }
+  return undefined;
+}
+export const turnsOf = (st: LeagueState, who: string): number => { const o = peopleOf(st)?.open[who]; return o !== undefined && o.date === todayOf(st) ? o.turns : 0; };
 
 function promise(st: LeagueState, s: Situation, kind: PromiseKind): LeagueState {
-  const p = peopleOf(st)!, row: ManPromise = { id: s.man.id, name: s.man.name, kind, date: todayOf(st), at: gamesPlayed(st), season: st.season, ...(kind === 'ice' ? { from: s.sat > 0 ? 0 : s.ice ?? 0 } : {}) };
+  const p = peopleOf(st)!, row: ManPromise = { id: s.man.id, name: s.man.name, kind, date: todayOf(st), at: gamesPlayed(st), season: st.season, msg: st.talk!.next - 1, ...(kind === 'ice' ? { from: s.sat > 0 ? 0 : s.ice ?? 0 } : {}) };
   return put(st, { promises: [...p.promises, row].slice(-P.promises) });
 }
 
@@ -243,6 +270,7 @@ export function talkTo(st: LeagueState, who: string, key: string): LeagueState {
   const say0 = sayables(st, who).find((x) => x.key === key);
   if (say0 === undefined) throw new Error('Not now');
   if (key === 'role') { const offer = roleOffer(st, s.man.id); return offer === undefined ? st : promiseRole(st, s.man.id, offer.key); }
+  if (key.startsWith('d:')) return dealSay(st, s.man.id, key.slice(2) as 'direction' | 'stay' | 'last');
   const per = personalityOf(st.seed, s.man.id), open = openWith(st, who), trust = standingWith(st, who);
   let out = me(st, who, say0.text, s.man);
   const next = (x: LeagueState, topic = 'done'): LeagueState => setOpen(x, who, { topic, date: todayOf(st), turns: turnsOf(st, who) + 1 });
@@ -255,6 +283,7 @@ export function talkTo(st: LeagueState, who: string, key: string): LeagueState {
     const bit: BitKey = kind === 'lineup' ? 'in-next' : kind === 'ice' ? 'more-ice' : kind === 'move' ? 'find' : kind;
     return them(out, s, doubt && kind !== 'move' ? 'doubt' : bit, doubt && kind !== 'move' ? 'The GM broke his word to him before. He is not sure he believes this one.' : 'The GM has just given him his word on this. He is glad of it, in his own way.');
   }
+  if (key.startsWith('m:')) return moreAnswer(out, s, key.slice(2), open?.topic);
   switch (key) {
     case 'how': return answerHow(out, s);
     case 'sat': case 'ice': return answerHow(out, s, key);
@@ -262,6 +291,7 @@ export function talkTo(st: LeagueState, who: string, key: string): LeagueState {
     case 'request': return them(next(out, 'request'), s, 'request', 'He has asked to be traded and still wants it.');
     case 'next': {
       const want = wantsOf(st, s.man)[0];
+      out = saidWant(out, s.man.id);
       out = learn(memo(next(out, 'contract'), who, 'talked', W.talked), s.man.id, { key: 'want', label: WANT[want], tone: 'even', by: s.man.name });
       return them(out, s, `want.${want}`, { money: 'What matters most to him is the money.', term: 'What matters most to him is a long deal.', winning: 'What matters most to him is a team that can win.', staying: 'He would like to stay here.' }[want]);
     }
@@ -319,7 +349,7 @@ const clearLow = (st: LeagueState, id: string, asked: boolean): LeagueState => {
 };
 
 /** Who is worst off in the room, as another man or the coach would notice; null when nobody is. */
-function troubled(st: LeagueState, but?: string): LeaguePlayer | null {
+export function troubled(st: LeagueState, but?: string): LeaguePlayer | null {
   let best: LeaguePlayer | null = null, worst = 0.38;
   for (const p of mine(st).players) {
     if (p.id === but) continue;
@@ -354,7 +384,7 @@ function coachWhy(s: Situation, good: boolean): string {
   if (s.dry >= 6 && !D) return `Nothing in ${said(s.dry)} games.`;
   return 'I can’t find him some nights.';
 }
-const formOf = (s: Situation): number => (s.goalie ? (s.saves === null ? 0 : (s.saves - 0.905) * 20) : (s.hot - (s.man.position.endsWith('D') ? 1.3 : (s.goals + s.assists) / Math.max(1, s.games) * 5)) * 0.35 - Math.max(0, s.dry - (s.man.position.endsWith('D') ? 12 : 6)) * 0.08);
+export const formOf = (s: Situation): number => (s.goalie ? (s.saves === null ? 0 : (s.saves - 0.905) * 20) : (s.hot - (s.man.position.endsWith('D') ? 1.3 : (s.goals + s.assists) / Math.max(1, s.games) * 5)) * 0.35 - Math.max(0, s.dry - (s.man.position.endsWith('D') ? 12 : 6)) * 0.08);
 
 function talkToCoach(st: LeagueState, key: string): LeagueState {
   const who = `coach:${st.userClub}`, p = peopleOf(st)!, list = coachSayables(st), pick = key.startsWith('man:');
@@ -386,6 +416,7 @@ function talkToCoach(st: LeagueState, key: string): LeagueState {
     out = learn(out, s.man.id, { key: 'coach', label: key === 'good' ? 'Coach likes his game' : 'Coach wants more', tone: key, by: 'Head coach' });
     return coachSays(out, [key], key === 'good' ? 'The player he is happiest with.' : 'The player he needs more from.', factsOf(st, s), { name: lastOf(s.man.name), why: coachWhy(s, key === 'good') }, s.man);
   }
+  if (key.startsWith('m:')) return coachAnswer(setOpen(out, who, { topic: 'room', date: today, turns: turns + 1 }), key.slice(2));
   const s = open?.man === undefined ? null : situationOf(st, open.man);
   if (s === null || open === undefined) throw new Error('Not on the team');
   const kind = (key === 'do-it' ? open.topic.slice(3) : key === 'told' ? (openPromise(st, s.man.id, 'ice') !== undefined ? 'up' : 'in') : key) as Plan['kind'];
@@ -415,13 +446,15 @@ function talkToCoach(st: LeagueState, key: string): LeagueState {
 // ---------------------------------------------------------------------------------------------------------------------
 // What happens
 
-const PROMISE_WORD: Record<PromiseKind, string> = { lineup: 'a place in the next game', ice: 'more ice over ten games', stay: 'that he would not be traded this season', help: 'a new player before the deadline', move: 'that he would find him a trade', deal: 'a new deal this summer' };
+const PROMISE_WORD: Record<PromiseKind, string> = { lineup: 'a place in the next game', ice: 'more ice over ten games', stay: 'that he would not be traded this season', help: 'a new player before the deadline', move: 'that he would find him a trade', deal: 'a new deal' };
 export const promiseWords = (k: PromiseKind): string => PROMISE_WORD[k];
 
 /** How a promise came out, by what has happened since; undefined while it still stands. */
 function outcomeOf(st: LeagueState, p: ManPromise): ManPromise['outcome'] {
   const man = manOf(st, p.id), over = p.season !== st.season;
-  if (man === undefined) return p.kind === 'move' ? 'kept' : p.kind === 'stay' || (p.kind === 'deal' && (st.market?.step === 'fa' || st.market?.step === 'done')) ? 'broke' : 'off';
+  // Let go, or not signed: he is out there without a team.
+  const loose = man === undefined && (st.freeAgents ?? []).some((f) => f.player.id === p.id);
+  if (man === undefined) return p.kind === 'move' && !loose ? 'kept' : p.kind === 'stay' || (p.kind === 'deal' && (loose || st.market?.step === 'fa' || st.market?.step === 'done')) ? 'broke' : 'off';
   if (p.kind === 'lineup' || p.kind === 'ice') {
     if (over || st.offseason !== null) return 'off';
     const nights = situationOf(st, p.id)!.nights, since = nights.slice(nights.length - Math.max(0, gamesPlayed(st) - p.at)).filter((n) => !n.hurt);

@@ -146,7 +146,7 @@ function lineOf(said: readonly string[], key: GmKey, tone: GmTone, own: readonly
  * first chosen, then the others in order while there is room; said in the order given. The draws are hashes of the seed, him, the message's key and `about` (what the message is
  * about: a deal's key, so two deals the same day are not said alike).
  */
-function compose(st: LeagueState, gm: Gm, k: string, parts: Part[], about = ''): string {
+export function compose(st: LeagueState, gm: Gm, k: string, parts: Part[], about = ''): string {
   const said = threadOf(st, gm.id).filter((m) => m.from === 'them').map((m) => m.text);
   const base = `${st.seed}|${gm.id}|${k}|${about}`;
   const n = Math.max(1, gm.talk.words - (unit(hashString(`${base}|n`)) < G.fewer ? 1 : 0));
@@ -164,7 +164,7 @@ function compose(st: LeagueState, gm: Gm, k: string, parts: Part[], about = ''):
 }
 
 /** The GM's own question: a line of `ME_BITS` not said in this thread while another has not been. */
-function myLine(st: LeagueState, who: PersonId, list: readonly string[], slots: Record<string, string>): string {
+export function myLine(st: LeagueState, who: PersonId, list: readonly string[], slots: Record<string, string>): string {
   const said = threadOf(st, who).filter((m) => m.from === 'me').map((m) => m.text);
   const count = list.map((t) => { const re = patternOf(t); return said.filter((x) => re.test(x)).length; });
   const least = Math.min(...count);
@@ -173,15 +173,15 @@ function myLine(st: LeagueState, who: PersonId, list: readonly string[], slots: 
 }
 
 /** The facts key of a message of his: the trade day, what it is, and the message's id to come (also the salt of its words). */
-const keyOf = (st: LeagueState, what: string): string => `trade|${tradeStamp(st)}|${what}|${st.talk?.next ?? 0}`;
+export const keyOf = (st: LeagueState, what: string): string => `trade|${tradeStamp(st)}|${what}|${st.talk?.next ?? 0}`;
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The facts a line may use
 // ---------------------------------------------------------------------------------------------------------------------
 
-const lastOf = (name: string): string => name.slice(name.indexOf(' ') + 1);
+export const lastOf = (name: string): string => name.slice(name.indexOf(' ') + 1);
 /** A man's or a prospect's full name as the league has it today; undefined for a pick or a man no longer in the league. */
-function nameOf(st: LeagueState, a: Asset): string | undefined {
+export function nameOf(st: LeagueState, a: Asset): string | undefined {
   if (a.kind === 'pick') return undefined;
   if (a.kind === 'prospect') return st.prospects?.find((p) => p.id === a.id)?.name;
   for (const c of st.clubs) { const p = c.players.find((q) => q.id === a.id); if (p !== undefined) return p.name; }
@@ -198,7 +198,7 @@ const ONES = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'n
 const numberWord = (n: number): string => (n < 20 ? ONES[n - 1]! : `${n < 30 ? 'twenty' : 'thirty'}${n % 10 === 0 ? '' : `-${ONES[(n % 10) - 1]}`}`);
 const ROUNDS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh'];
 /** A pick as `speaker` says it: "our third" (his team's own), "your second" (the GM's team's own), "a fourth"; "in 2028" after it when it is not the next draft. */
-function pickSaid(st: LeagueState, a: Extract<Asset, { kind: 'pick' }>, speaker: string): string {
+export function pickSaid(st: LeagueState, a: Extract<Asset, { kind: 'pick' }>, speaker: string): string {
   const whose = a.original === speaker ? 'our' : a.original === st.userClub ? 'your' : 'a';
   const next = Math.min(...(st.trade?.picks ?? []).map((p) => p.year));
   return `${whose} ${ROUNDS[a.round - 1] ?? 'late'}${a.year > next ? ` in ${a.year}` : ''}`;
@@ -207,7 +207,7 @@ const firstPick = (side: Asset[]): Extract<Asset, { kind: 'pick' }> | undefined 
 const groupOf = (position: string): 'F' | 'D' | 'G' => (position === 'G' ? 'G' : position === 'LD' || position === 'RD' ? 'D' : 'F');
 const NEED: Record<string, GmKey> = { F1: 'needF', F2: 'needF', D1: 'needD', D2: 'needD', G1: 'needG', G2: 'needG', picks: 'needPicks' };
 /** His team's first need as a bank key; null when it has none. */
-const needOf = (st: LeagueState, team: string): GmKey | null => { const n = needsOf(st, team)[0]; return n === undefined ? null : NEED[n]!; };
+export const needOf = (st: LeagueState, team: string): GmKey | null => { const n = needsOf(st, team)[0]; return n === undefined ? null : NEED[n]!; };
 /** The piece saying a need; "we're getting younger" (`{young}`) only from a team that is rebuilding or retooling. Exported for its test. */
 export function needPart(st: LeagueState, team: string, key: GmKey): Part {
   const d = directionIn(st, team);
@@ -215,7 +215,7 @@ export function needPart(st: LeagueState, team: string, key: GmKey): Part {
 }
 
 /** A card of the deal as it reads today. */
-function cardOf(st: LeagueState, deal: Deal, offer?: number): TradeCard {
+export function cardOf(st: LeagueState, deal: Deal, offer?: number): TradeCard {
   const copy = (side: Asset[]): Asset[] => side.map((a) => ({ ...a }));
   return { deal: { from: deal.from, to: deal.to, gives: copy(deal.gives), gets: copy(deal.gets) }, gives: deal.gives.map((a) => assetText(st, a)), gets: deal.gets.map((a) => assetText(st, a)), ...(offer === undefined ? {} : { offer }) };
 }
@@ -420,6 +420,7 @@ export function cardState(st: LeagueState, m: Message): 'open' | 'done' | 'decli
   if (m.kind !== 'offer') return null;
   if (m.picked === 'accept') return 'done';
   if (m.picked === 'decline') return 'declined';
+  if (m.picked === 'changed') return 'lapsed';
   const id = m.cards?.[0]?.offer;
   return id !== undefined && offersNow(st).some((o) => o.id === id) ? 'open' : 'lapsed';
 }

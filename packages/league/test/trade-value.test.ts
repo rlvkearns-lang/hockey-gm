@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { draftSim, newLeague, openSummer, setDraftAuto, simUntil, TUNING, type DraftState, type LeaguePlayer, type LeagueState, type Prospect, type ProspectsFile } from '../src/index';
 import * as api from '../src/index';
 import { flatContract } from '../src/labels';
+import { formFactor } from '../src/trade-form';
 import { assetValue, directionIn, expectedSlot, fills, needsOf, pickValue, plainValue, playerValue, prospectValue, seasonShareLeft, springValue } from '../src/trade-value';
 import { publicScore } from '../src/prospects';
 import { marketHit, directionOf, directionsOf, marketShare, minimumHit } from '../src/value';
@@ -348,9 +349,11 @@ const longhand = (st0: LeagueState, summer: boolean, age: number): number => {
     left = 1 - s2.clubs.reduce((a, c) => a + s2.records[c.id]!.gp, 0) / (2 * total);
   }
   const A = T.age, step = (a: number) => (a <= A.riseTo ? A.rise : a <= A.levelTo ? 1 : a >= A.oldFrom ? A.oldFall : A.fall);
-  let want = 0, q = m;
+  // His worth by rating, times what his scoring does to it, which fades a season at a time.
+  let want = 0, rated = m;
   for (let y = 0; y < 3; y++) {
-    if (y > 0) q *= step(age + y + (summer ? 1 : 0));
+    if (y > 0) rated *= step(age + y + (summer ? 1 : 0));
+    const q = rated * (1 + (formFactor(s2, p) - 1) * Math.pow(T.form.fade, y));
     const cost = hit / (base * Math.pow(1 + TUNING.capLimits.raise, y));
     const year = T.depth * Math.max(0, q - T.replacement * min) + T.scarcity * Math.max(0, q - T.star * min) + T.surplus * (q - cost);
     want += (y === 0 ? left : Math.pow(T.yearDiscount, y)) * year;
@@ -513,7 +516,7 @@ describe('prices a fan believes (task 4)', () => {
     // One season: scale x now x (playoffs + (1 - playoffs) x left) x the season's worth (x the need lift).
     const longhandOf = (id: string): number => {
       const d = directionIn(half, id), upper = upperFor(half), min = minimumHit(upper) / upper;
-      const q = api.teamPays(half, id, d, p, upper) / upper, cost = p.contract!.capHit / half.capLimits.upper;
+      const q = formFactor(half, p) * api.teamPays(half, id, d, p, upper) / upper, cost = p.contract!.capHit / half.capLimits.upper;
       const year = T.depth * Math.max(0, q - T.replacement * min) + T.scarcity * Math.max(0, q - T.star * min) + T.surplus * (q - cost);
       const lift = (d === 'contending' || d === 'bubble') && fills(half, id, p) ? 1 + T.need : 1;
       return T.scale * T.now[d] * (T.playoffs[d] + (1 - T.playoffs[d]) * left) * year * lift;

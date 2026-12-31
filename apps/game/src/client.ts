@@ -190,6 +190,7 @@ export class Client {
   draftStaffPick(): Promise<DraftReply> { return this.send({ type: 'draftStaffPick' }); }
   lotteryReveal(all = false): Promise<DraftReply> { return this.send({ type: 'lotteryReveal', ...(all ? { all } : {}) }); }
   offerResign(player: string, terms: Terms, clause?: 'NTC' | 'NMC'): Promise<MarketReply> { return this.send({ type: 'offerResign', player, terms, ...(clause === undefined ? {} : { clause }) }); }
+  letGo(player: string): Promise<MarketReply> { return this.send({ type: 'letGo', player }); }
   talkResign(player: string, say: Said): Promise<MarketReply> { return this.send({ type: 'talkResign', player, say }); }
   qualify(player: string, on: boolean): Promise<MarketReply> { return this.send({ type: 'qualify', player, on }); }
   buyOut(player: string): Promise<MarketReply> { return this.send({ type: 'buyOut', player }); }

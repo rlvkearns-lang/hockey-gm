@@ -98,8 +98,11 @@ export const makeDev = (p: LeaguePlayer, seed: number, ceilingRange?: { min: num
 /** The attribute that got a tool (extra potential) and the extra amount before the cap, or null. */
 export const toolOf = (p: LeaguePlayer, seed: number): { key: string; gain: number } | null => build(p, seed).tool;
 
+/** How fast this league's young come on and its old slow down (rules.ts). */
+export type Speed = { up: number; down: number };
+
 /** One step: `share` of a year's change. `played`: 0 to 1. His attributes only; the caller runs `rerate`. */
-export function growthStep(p: LeaguePlayer, dev: Dev, share: number, played: number, seed: number, stamp: string): LeaguePlayer {
+export function growthStep(p: LeaguePlayer, dev: Dev, share: number, played: number, seed: number, stamp: string, speed: Speed = { up: 1, down: 1 }): LeaguePlayer {
   const r = streamOf(seed, p.id, `step:${stamp}`);
   const luck = uniform(r, G.luck.min, G.luck.max);
   const playedFactor = G.playedFloor + (1 - G.playedFloor) * clamp(played, 0, 1);
@@ -115,11 +118,11 @@ export function growthStep(p: LeaguePlayer, dev: Dev, share: number, played: num
     if (hasPeak(kind) && age < G.peak[kind]) {
       const t = Math.min(1, (G.peak[kind] - age) / G.close.farYears);
       const close = G.close.near + (G.close.far - G.close.near) * t;
-      delta += close * Math.max(0, (dev.pot[i] ?? v) - v) * dev.drive * luck * playedFactor * share;
+      delta += close * Math.max(0, (dev.pot[i] ?? v) - v) * dev.drive * luck * playedFactor * share * speed.up;
     }
     const from = G.fadeFrom[kind];
     if (age >= from) {
-      delta -= (kind === 'fixed' ? G.lose.fixed : G.lose.base * (1 + G.lose.perYear * (age - from)) * dev.fade) * share;
+      delta -= (kind === 'fixed' ? G.lose.fixed : G.lose.base * (1 + G.lose.perYear * (age - from)) * dev.fade) * share * speed.down;
     }
     // Stored to one decimal: round at random (from this step's own stream) so a small step is not lost, on average.
     const u = r();

@@ -10,6 +10,7 @@ import { assetValue, capNext, cannotTrade, deadlineDay, gmOf, makeTrade, newLeag
 import type { DealCheck, DraftDayView, FromWorker, Request, Summary, TalkListView, TalkThreadView, TradeReply, TradesView, ContractsView, PlayerView } from './protocol';
 import { createHandler } from './worker';
 import { rankNews, summary } from './views';
+import { playerView } from './views-club';
 import { contractsView } from './views-market';
 
 const FILE = leagueJson as unknown as LeagueFile;
@@ -223,7 +224,7 @@ describe("a GM's thread", () => {
     expect(after.choices).toEqual([]);
     expect(after.cards![0]!.state).toBe('done');
     // A scout's thread is as it was (no cards, no kind).
-    const scout = list.threads.find((x) => !x.who.startsWith('gm:'));
+    const scout = list.threads.find((x) => !x.who.startsWith('gm:') && !x.who.startsWith('player:'));
     if (scout !== undefined) expect(thread(r, scout.who).lines.every((l) => l.cards === undefined && l.kind === undefined)).toBe(true);
   });
 
@@ -369,13 +370,17 @@ describe('what else the page shows', () => {
 
   it("a traded man's page lists his teams this season, and only when there is more than one", () => {
     const r = load('offer');
-    const o = trades(r, null).offers[0]!;
-    const man = o.card.deal.gives.find((a) => a.kind === 'player') as { id: string };
-    expect(r.call<PlayerView>({ type: 'get', view: { kind: 'player', id: man.id } }).teams).toBeUndefined();
-    r.call({ type: 'answerOffer', offer: o.id, accept: true });
-    const v = r.call<PlayerView>({ type: 'get', view: { kind: 'player', id: man.id } });
+    const st = r.handler.state()!;
+    // A straight swap of two men who have played: a man with no game yet has no season line, so no teams to list.
+    const plays = (p: { id: string }) => (st.stats.regular.skaters[p.id]?.gp ?? 0) > 20;
+    const mine = st.clubs.find((c) => c.id === 'VAN')!.players.filter(plays);
+    const deal = st.clubs.filter((c) => c.id !== 'VAN').flatMap((c) => c.players.filter(plays).flatMap((p) => mine.map((q): Deal => ({ from: 'VAN', to: c.id, gives: [asset('player', q.id)], gets: [asset('player', p.id)] }))))
+      .find((d) => cannotTrade(st, d) === null)!;
+    const id = (deal.gets[0] as { id: string }).id;
+    expect(playerView(st, id)!.teams).toBeUndefined();
+    const v = playerView(makeTrade(st, deal), id)!;
     expect(v.club).toBe('VAN');
-    expect(v.teams).toEqual([o.from, 'VAN']);
+    expect(v.teams).toEqual([deal.to, 'VAN']);
   });
 
   it('kept salary shows on the Contracts view', () => {

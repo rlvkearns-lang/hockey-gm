@@ -12,7 +12,7 @@ import { autosave } from '../store';
 import { clearInterviews, interviewActions } from './draft-interview';
 import { askAbout } from './talk';
 import type { App } from './app';
-import { h, stars } from './dom';
+import { h, stars, teamArrows } from './dom';
 import { logoMark } from './logos';
 import { gemMark, gradeTag, prospectPanel, sentText } from './prospect-panel';
 import { sortableTable, type Column } from './table';
@@ -134,18 +134,23 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
   ];
   const skater = (r: ProspectRow): boolean => r.position !== 'G';
   const cell = (r: ProspectRow, v: number | null, shown: (n: number) => string = String): string => (v === null || (skater(r) && noGames(r)) ? DASH : shown(v));
+  const skaterCols: Column<ProspectRow>[] = [
+    { key: 'g', label: 'G', title: 'Goals', value: (r) => (skater(r) ? r.g : -1), render: (r) => (skater(r) ? cell(r, r.g) : DASH), class: 'c-n' },
+    { key: 'a', label: 'A', title: 'Assists', value: (r) => (skater(r) ? r.a : -1), render: (r) => (skater(r) ? cell(r, r.a) : DASH), class: 'c-n' },
+    { key: 'p', label: 'P', title: 'Points', value: (r) => (skater(r) ? r.p : -1), render: (r) => (skater(r) ? cell(r, r.p) : DASH), class: 'strong c-p' },
+    { key: 's', label: 'S', title: 'Shots', value: (r) => (skater(r) ? r.s ?? -1 : -1), render: (r) => (skater(r) ? cell(r, r.s) : DASH), class: 'c-s' },
+    { key: 'pm', label: '+/−', title: 'Plus-minus', value: (r) => (skater(r) ? r.plusMinus ?? -99 : -99), render: (r) => (skater(r) ? cell(r, r.plusMinus, signed) : DASH), class: 'c-pm' },
+    { key: 'pim', label: 'PIM', title: 'Penalty minutes', value: (r) => r.pim ?? -1, render: (r) => (r.pim === null || noGames(r) ? DASH : r.pim), class: 'c-pim' },
+    { key: 'ppg', label: 'P/GP', title: 'Points a game', value: (r) => (skater(r) && !noGames(r) ? r.p / r.gp : -1), render: (r) => (skater(r) && !noGames(r) ? (r.p / r.gp).toFixed(2) : DASH), class: 'c-ppg' },
+  ];
   const stats = (): Column<ProspectRow>[] => [
     ...lead(), ...person(),
     { key: 'league', label: 'Lg', title: 'League', value: (r) => r.league, align: 'left', class: 'c-lg muted', render: (r) => h('span', { title: r.league }, r.league) },
     { key: 'grade', label: 'Level', title: 'The league’s grade', value: (r) => 'DCBA'.indexOf(r.grade.charAt(0)), class: 'c-gr', render: (r) => gradeTag(r.grade) },
     { key: 'gp', label: 'GP', title: 'Games played', value: (r) => r.gp, render: (r) => (noGames(r) ? DASH : r.gp), class: 'c-n' },
-    { key: 'g', label: 'G', title: 'Goals', value: (r) => (skater(r) ? r.g : -1), render: (r) => (skater(r) ? cell(r, r.g) : DASH), class: 'c-n' },
-    { key: 'a', label: 'A', title: 'Assists', value: (r) => (skater(r) ? r.a : -1), render: (r) => (skater(r) ? cell(r, r.a) : DASH), class: 'c-n' },
-    { key: 'p', label: 'P', title: 'Points; a goalie shows save percentage', value: (r) => (r.position === 'G' ? r.savePct ?? 0 : r.p), render: (r) => (noGames(r) ? DASH : r.position === 'G' ? cell(r, r.savePct, pct3) : r.p), class: 'strong c-p' },
-    { key: 's', label: 'S', title: 'Shots', value: (r) => (skater(r) ? r.s ?? -1 : -1), render: (r) => (skater(r) ? cell(r, r.s) : DASH), class: 'c-s' },
-    { key: 'pm', label: '+/−', title: 'Plus-minus', value: (r) => (skater(r) ? r.plusMinus ?? -99 : -99), render: (r) => (skater(r) ? cell(r, r.plusMinus, signed) : DASH), class: 'c-pm' },
-    { key: 'pim', label: 'PIM', title: 'Penalty minutes', value: (r) => r.pim ?? -1, render: (r) => (r.pim === null || noGames(r) ? DASH : r.pim), class: 'c-pim' },
-    { key: 'ppg', label: 'P/GP', title: 'Points a game', value: (r) => (skater(r) && !noGames(r) ? r.p / r.gp : -1), render: (r) => (skater(r) && !noGames(r) ? (r.p / r.gp).toFixed(2) : DASH), class: 'c-ppg' },
+    // A goalie's number is his save percentage; looking at goalies alone, a skater's columns are away.
+    ...(state.pos === 'G' ? [] : skaterCols),
+    ...(state.pos === 'F' || state.pos === 'D' || !rows.some((r) => !skater(r)) ? [] : [{ key: 'sv', label: 'SV%', title: 'Save percentage', value: (r: ProspectRow) => r.savePct ?? -1, last: (r: ProspectRow) => r.savePct === null, render: (r: ProspectRow) => (r.savePct === null || noGames(r) ? DASH : pct3(r.savePct)), class: 'strong c-sv' }]),
     ...(opts.extra ?? []),
   ];
 
@@ -309,8 +314,9 @@ export async function prospectsPage(app: App, root: HTMLElement, args: string[])
     ...[...tags].sort((a, b) => a.name.localeCompare(b.name)).map((c) => h('option', { value: c.id }, c.name)));
   picker.value = v.club;
   picker.addEventListener('change', () => app.go(`#/prospects/${encodeURIComponent(picker.value)}`));
+  const [prev, next] = teamArrows(v.club, (id) => `#/prospects/${encodeURIComponent(id)}`);
   const leagues = [...new Set(v.rows.map((r) => r.league))].sort((a, b) => a.localeCompare(b));
   root.append(
-    h('div', { class: 'page-head' }, h('h1', null, 'Prospects'), h('div', { class: 'filters head-picker' }, logoMark(v.club, 'm'), picker)),
+    h('div', { class: 'page-head' }, h('h1', null, 'Prospects'), h('div', { class: 'filters head-picker' }, logoMark(v.club, 'm'), prev ?? null, picker, next ?? null)),
     prospectBoard(app, v.rows, state, { mode: 'pick', leagues }));
 }

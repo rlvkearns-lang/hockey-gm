@@ -67,7 +67,8 @@ describe('the Contracts view in the re-signing days', () => {
     const r = market('resign');
     const before = first(r.contracts());
     let changed = 0;
-    for (const e of before) {
+    // A man who starts the window too cold to talk is refused (the case below); everyone else hears it.
+    for (const e of before.filter((x) => x.closed === null)) {
       const reply = talk(r, e.id, 'stay');
       expect(reply.refused).toBeUndefined();
       const after = reply.contracts.expiring.find((x) => x.id === e.id)!;

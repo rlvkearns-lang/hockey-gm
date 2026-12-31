@@ -3,9 +3,10 @@
  * Auto contracts, signing a free agent at once, the check that his team may start the season, and turning the switch on. Each returns a new state, or throws `Error` with
  * a short plain-words message and changes nothing.
  */
-import { releaseWithDeadMoney, buyOutOf, cannotSign, signTo, askToday, upperFor, firstSeasonOf, capNext, gmStanding } from './market';
-import { groupOf } from './value';
-import { clampMood, moodOf, needOf, mayClause, putTalk, refusal, resignWorth } from './resign-talk';
+import { releaseWithDeadMoney, buyOutOf, cannotSign, signTo, askToday, upperFor, firstSeasonOf, capNext, gmStanding, early, mayExtend, resignStanding, resignUpper } from './market';
+import { without } from './offseason';
+import { askOf, groupOf } from './value';
+import { clampMood, moodOf, needOf, mayClause, putTalk, refusal, resignWorth, talkDay } from './resign-talk';
 import { TUNING } from './tuning';
 import type { ClubState, GivenClause, GmOffer, LeaguePlayer, LeagueState, MarketState, ResignTalk, Terms } from './types';
 
@@ -47,24 +48,25 @@ export function recap(st: LeagueState, clubId: string): LeagueState {
  */
 export function offerResign(st: LeagueState, playerId: string, terms: Terms, clause?: GivenClause): LeagueState {
   const m = marketOf(st);
-  if (m.step !== 'resign' && m.step !== 'fa') throw new Error('Not in the summer');
+  const ahead = early(st);
+  if (m.step !== 'resign' && m.step !== 'fa' && !ahead) throw new Error('Not in the summer');
   const club = userOf(st);
   const p = club.players.find((x) => x.id === playerId);
   if (p === undefined) throw new Error('Not your player');
-  if (p.expiring !== true) throw new Error('Not expiring');
+  if (ahead ? !mayExtend(st, p) : p.expiring !== true) throw new Error('Not expiring');
   const talks = m.talks;
   const talk = talks.find((t) => t.player === playerId);
-  const resign = m.step === 'resign';
-  const day = Math.max(1, m.day);
+  const resign = m.step === 'resign' || ahead;
+  const day = talkDay(st);
   const mood = moodOf(st, playerId);
   if (resign) {
-    if (talk?.broke === true || mood === -2) throw new Error('He will not talk until free agency');
+    if (talk?.broke === true || mood === -2) throw new Error(ahead ? 'He does not want to talk about it now' : 'He will not talk until free agency');
     if (talk?.off === day) throw new Error('He will not talk today');
     if (talk?.offered === day) throw new Error('Already offered today');
     if (talk?.thinking !== undefined) throw new Error('He is thinking');
   }
   if (clause !== undefined && !mayClause(st, p)) throw new Error('No clause for him');
-  const bad = cannotSign(st, club.id, p, terms, true, gmStanding(st, groupOf(p.position), p.id, true));
+  const bad = cannotSign(st, club.id, p, terms, true, resignStanding(st, p));
   if (bad !== null) throw new Error(bad);
 
   const need = needOf(st, p, clause);
@@ -94,6 +96,22 @@ export function setQualify(st: LeagueState, playerId: string, on: boolean): Leag
   if (!isRfa(p)) throw new Error('Not a restricted player');
   const rest = m.unqualified.filter((id) => id !== playerId);
   return withMarket(st, { unqualified: on ? rest : [...rest, playerId] });
+}
+
+/** Lets one of the GM's men whose deal is up go today: he is a free agent, and it costs nothing. */
+export function releaseExpiring(st: LeagueState, playerId: string): LeagueState {
+  const m = marketOf(st);
+  const p = userOf(st).players.find((x) => x.id === playerId);
+  if (p === undefined) throw new Error('Not your player');
+  if (st.offseason === null || p.expiring !== true) throw new Error('His deal is not up');
+  const r = without(userOf(st), new Set([playerId]), () => p.name, 'left');
+  const { expiring: _x, ...plain } = p;
+  const pool = [...(st.freeAgents ?? []), { player: plain, from: st.userClub, ask: askOf(plain, st, resignUpper(st), false), day: m.step === 'fa' ? m.day : 0 }];
+  return {
+    ...st, clubs: st.clubs.map((c) => (c.id === st.userClub ? r.club : c)), freeAgents: pool,
+    offseason: r.holes.length === 0 ? st.offseason : { ...st.offseason, holes: [...st.offseason.holes, ...r.holes] },
+    market: { ...m, talks: m.talks.filter((t) => t.player !== playerId), unqualified: m.unqualified.filter((x) => x !== playerId) },
+  };
 }
 
 function buyOutMan(st: LeagueState, playerId: string): LeaguePlayer {

@@ -223,6 +223,83 @@ export const GM_BITS = {
     even: ['Nothing on the block.', 'Nobody at the moment.'],
     warm: ['Honestly, nobody right now.', "We like what we've got, so nobody.", "Nobody I'd move at the moment, sorry."],
   },
+
+  // ---- the GM says something back to his offer
+  /** Asked for more, and he has more to give. */
+  better: {
+    any: ['Okay. How about this?', "I can do a little better. Here's what I'd do.", 'Try this one.', "Alright, I'll add to it."],
+    dry: ['Fine. This, then.', "That's the last of it."],
+    even: ["Let's see if this gets us there.", 'I went back to my guys. We can do this.'],
+    warm: ["You drive a hard one. Here's what I can do.", 'I want to get this done, so how about this?'],
+  },
+  /** Asked for more, and he has none. */
+  firm: {
+    any: ["That's my offer.", "I'm at my number.", "That's as far as we go on this.", "There's nothing more I can put in."],
+    dry: ["That's it.", 'No. Same offer.'],
+    even: ["I've stretched as far as I can on this one.", "We think it's fair as it is."],
+    warm: ["I'd love to, but that's all I've got.", "I hear you. I can't go higher, though."],
+  },
+  /** He puts in the piece the GM asked for. */
+  addYes: {
+    any: ['We can put that in.', 'Okay, I can live with that.', 'Alright. Added.', 'If that gets it done, sure.'],
+    dry: ['Fine. Added.', 'Okay.'],
+    even: ['That works on our side.', "I talked to my guys. We'd do that."],
+    warm: ['For you, sure.', "That stings a bit, but okay."],
+  },
+  /** He will not put it in. */
+  addNo: {
+    any: ["I can't put that in.", "That's too much for this.", 'Not in this deal.', "That's more than we'd give."],
+    dry: ['No.', 'Too much.'],
+    even: ["I looked at it. It doesn't work for us.", "We'd be giving up too much there."],
+    warm: ["I wish I could. It's too much for us.", 'Nice try. Not that one.'],
+  },
+  /** The GM wants a piece of his own left out: he can do it without. */
+  dropYes: {
+    any: ['Okay. We can do it without.', "Alright, we'll leave that out.", 'That changes my side a bit. Like this.', 'Fine. Then it looks like this.'],
+    dry: ['Out, then. This.', 'Okay. Without.'],
+    even: ["We can live without it. Here's how it looks.", "I'd still do it. Like this."],
+    warm: ["Fair enough, I'd want to hang on to that too.", "I get it. Let's do it this way."],
+  },
+  /** `{last}`: the man he will not do it without. */
+  dropNo: {
+    any: ["Then there's nothing here for us.", "Without that I don't have a reason to do it.", "That's the part we want.", "No, that's why I called."],
+    dry: ['Then no.', "That's the deal."],
+    even: ["We'd need that in there for this to work.", "That's what makes it work for us."],
+    warm: ["I figured you'd say that. I need it in there, though.", 'I hear you, but that one has to be in.'],
+  },
+  /** Why him (`{last}` the GM's man), from where his team stands: trying to win now, getting younger, or only liking the player. */
+  whyWin: {
+    any: ["We're trying to win now, and {last} helps us do that.", "We've got a real shot this year. {last} makes us better.", "My coach has been asking for somebody like {last}.", 'We think {last} plays big minutes for us.'],
+    dry: ['We want to win. {last} helps.', 'Coach likes him.'],
+    even: ["We've watched {last} a lot. He fits how we play.", 'We think {last} is the piece we need.'],
+    warm: ["Honestly, our room loves {last}.", "He's a pain to play against. I'd rather have {last} on our side."],
+  },
+  whyBuild: {
+    any: ['We think {last} still has more in him.', "{last}'s the right age for where we're going.", 'We want to see {last} with more ice than he gets there.', 'Our scouts liked {last} way back.'],
+    dry: ["Right age. That's most of it.", 'Our scouts like him.'],
+    even: ["We've got time, and {last} is worth some of it.", 'We have a spot he could grow into.'],
+    warm: ["We'd give {last} a real chance here.", "I've been a fan of {last} for a while."],
+  },
+  /** The GM's man is not available; he asks about another (`{last}`). */
+  otherMan: {
+    any: ['Okay. What about {last}, then?', 'Fair enough. Would you talk about {last}?', "Then I'd ask about {last}.", 'Alright. {last} would be the other one.'],
+    dry: ['{last}, then?', 'Okay. {last}.'],
+    even: ['Understood. Is {last} somebody you would move?', 'We also like {last}. Have a look.'],
+    warm: ["Can't blame me for asking. How about {last}?", "I figured. What if it's {last} instead?"],
+  },
+  otherNone: {
+    any: ["He's the one we wanted.", "Then we'll leave it there.", 'No, it was him or nobody.', "Okay. I'll look somewhere else."],
+    dry: ['Then no.', 'It was him.'],
+    even: ['Understood. We only had the one guy in mind.', 'Fair enough. Call me if that changes.'],
+    warm: ["I don't blame you. He's a good one.", 'Worth a try. Call me if you change your mind.'],
+  },
+  /** The GM wants to think: he keeps it open a bit longer. */
+  waitYes: {
+    any: ["It'll be there. Not forever, though.", 'Okay. Call me when you know.', "I'll keep it open for you.", 'Sure, talk to your people.'],
+    dry: ['Fine. Not too long.', "Okay. I've got other calls."],
+    even: ["Alright, I'll hold it a bit longer.", 'That works. Get back to me.'],
+    warm: ['Of course. Sleep on it.', "Sure thing. I'll hold off on the other guys."],
+  },
 } as const satisfies Record<string, Lines>;
 
 export type GmKey = keyof typeof GM_BITS;
@@ -237,4 +314,9 @@ export function gmLines(key: GmKey, tone: GmTone): string[] {
 export const ME_BITS = {
   ask: ['What would it take for {last}?', 'What would you want for {last}?', 'What would it cost me to get {last}?'],
   moving: ['Who are you moving?'],
+  /** Back to his offer. */
+  more: ['You’ll have to do better than that.', 'I’d need more than that.', 'We’re not there. What else have you got?'],
+  why: ['What do you like about {last}?', 'Why {last}?'],
+  other: ['{last} isn’t going anywhere. Who else do you like?', 'I’m keeping {last}. Is there anybody else?'],
+  wait: ['Give me a day to think about it.', 'Let me talk to my guys first.'],
 } as const;

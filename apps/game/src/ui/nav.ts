@@ -24,6 +24,7 @@ export const NAV: NavItem[] = [
   { route: 'lines', label: 'Lineup', group: 'TEAM' },
   { route: 'roster', label: 'Roster', group: 'TEAM' },
   { route: 'contracts', label: 'Contracts', group: 'TEAM' },
+  { route: 'people', label: 'People', group: 'TEAM' },
   { route: 'prospects', label: 'Prospects', group: 'TEAM' },
   { route: 'staff', label: 'Staff', group: 'TEAM' },
   { route: 'tactics', label: 'Tactics', group: 'TEAM' },
@@ -33,7 +34,7 @@ export const NAV: NavItem[] = [
   { route: 'standings', label: 'Standings', group: 'LEAGUE' },
   { route: 'stats', label: 'Stats', group: 'LEAGUE' },
   { route: 'playoffs', label: 'Playoffs', group: 'LEAGUE' },
-  { route: 'records', label: 'Records', group: 'LEAGUE' },
+  { route: 'history', label: 'History', group: 'LEAGUE' },
   { route: 'saves', label: 'Saves', group: 'MORE' },
   { route: 'settings', label: 'Settings', group: 'MORE' },
 ];
@@ -105,7 +106,7 @@ export function topBar(onSim: (stop: SimStop) => void, onStart: () => void): Top
 
   function drawRail(s: Summary | null, at: string): void {
     // The lottery page sits under the menu's Draft entry (it has no entry of its own).
-    const route = at === 'lottery' ? 'draft' : at === 'talk' ? 'inbox' : at;
+    const route = at === 'lottery' ? 'draft' : at === 'talk' ? 'inbox' : at === 'records' ? 'history' : at;
     railNav.replaceChildren(
       h('div', { class: 'rail-group' }, NAV.filter((n) => n.group === null).map((n) => navEntry(n, s, route, 'rail-top'))),
       ...GROUPS.map((g) => h('div', { class: 'rail-group', role: 'group', 'aria-label': g }, h('span', { class: 'rail-head', 'aria-hidden': 'true' }, g),

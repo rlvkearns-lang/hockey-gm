@@ -97,6 +97,13 @@ export function personalityOf(seed: number, id: string): Personality {
   return { lead: gauss(r), loyal: gauss(r), ego: gauss(r), team: gauss(r), temper: gauss(r), quiet: gauss(r) };
 }
 
+/** How he talks, on a stream of its own: `wry` jokes his way through it, `worry` has it on his mind before you ask. Heard in his words and nowhere else. */
+export type Manner = { wry: number; worry: number };
+export function mannerOf(seed: number, id: string): Manner {
+  const r = streamOf(seed, id, 'manner');
+  return { wry: gauss(r), worry: gauss(r) };
+}
+
 const NAMES: Record<Style, string> = {
   Sniper: 'Sniper',
   Playmaker: 'Playmaker',

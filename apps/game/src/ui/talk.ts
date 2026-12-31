@@ -5,7 +5,10 @@
  * line, a failed one not again, a refusal by the viewer for the whole page session) and its words are only ever set as text. Marks and dates only; the sentences are the people's.
  */
 import { askScout, failed, flying, isRefused, isWriting, sampleOf, setRefused, startClock, stopClock, timedOut } from '../ai-voice';
+import { capM, termsText } from '../format';
 import type { CardView, Face, KnownRow, PromiseRow, Summary, TalkLine } from '../protocol';
+import { clauseBadge, endBadge } from './badges';
+import { dealForm } from './deal-form';
 import { autosave } from '../store';
 import type { App } from './app';
 import { h, playerHref } from './dom';
@@ -54,9 +57,14 @@ export function knownItem(k: KnownRow, small = false): HTMLElement {
   return h(small ? 'span' : 'li', { class: `kn kn-${k.tone}` }, h('i', { role: word === '' ? null : 'img', 'aria-label': word === '' ? null : word, 'aria-hidden': word === '' ? 'true' : null }, mark), h('b', null, k.label), small ? null : h('span', null, `${k.by}, ${k.date}`));
 }
 const STATE = { open: ['', 'Still open'], kept: ['✓', 'Kept'], broke: ['✕', 'Broken'], off: ['–', 'Off'] } as const;
+/** The mark of a promise: kept, broken, off; an open one says how it is going. */
+export function promiseMark(p: PromiseRow): HTMLElement {
+  const [mark, word] = STATE[p.state], going = p.state !== 'open' || p.going === undefined || p.going === 'even' ? '' : p.going === 'good' ? ', on track' : ', not on track';
+  return h('i', { class: 'pr-mark', role: 'img', 'aria-label': word + going, title: word + going }, mark);
+}
+export const promiseClass = (p: PromiseRow): string => `pr-${p.state}${p.state === 'open' && p.going !== undefined ? ` pr-go-${p.going}` : ''}`;
 function promiseItem(p: PromiseRow): HTMLElement {
-  const [mark, word] = STATE[p.state];
-  return h('li', { class: `kn pr-${p.state}` }, h('i', { role: 'img', 'aria-label': word }, mark), h('b', null, p.label), h('span', null, p.left === undefined ? p.date : `${p.date}, ${p.left} GP left`));
+  return h('li', { class: `kn ${promiseClass(p)}` }, promiseMark(p), h('b', null, p.label), h('span', null, p.state === 'open' && p.note !== undefined ? p.note : p.date, p.left === undefined ? null : `, ${p.left} GP left`));
 }
 
 const msgKey = (l: { id: number; ai: { k: string } | null }): string => `msg|${l.id}|${l.ai?.k ?? ''}`;
@@ -117,7 +125,7 @@ export async function askLines<L extends { id: number; text: string; ai: TalkLin
 }
 
 /** One conversation, drawn in `root`. */
-export async function threadPage(app: App, root: HTMLElement, who: string, refreshList: () => void): Promise<void> {
+export async function threadPage(app: App, root: HTMLElement, who: string, refreshList: () => void, offering = false): Promise<void> {
   // His way back, as the page was asked for (the draw that follows moves on): the page he opened the thread from, else the list.
   const back = app.back ?? { hash: '#/inbox', label: 'Inbox' };
   let v = await app.client.get({ kind: 'talkThread', who });
@@ -161,27 +169,29 @@ export async function threadPage(app: App, root: HTMLElement, who: string, refre
       toEnd();
       void askLines(app, root, v.lines);
     };
+    const again = (): void => { app.go(`#/trades/${encodeURIComponent(carryDeal({ ...c, ...c.again! }, user))}`); };
     const load = (): void => { app.go(`#/trades/${encodeURIComponent(carryDeal(c, user))}`); };
     const state = offer && c.state === 'open' && gone.has(c.offer!) ? 'lapsed' : c.state;
     const loadable = l.kind === 'packages' || (l.kind === 'answer' && l.yes === false);
     return tradeCard(c, offer
-      ? { accept: () => { void reply(true); }, decline: () => { void reply(false); }, work: () => { app.go(`#/trades/offer/${c.offer}`); } }
+      ? { accept: () => { void reply(true); }, decline: () => { void reply(false); }, work: () => { app.go(`#/trades/offer/${c.offer}`); }, again }
       : loadable ? { load } : {}, { state, busy, status: offer && (state === 'open' || said.has(c.offer!)) ? status : null });
   };
   /** What he can say: a row each. Choosing a player puts their faces in the rows' place. */
-  let picking = false, saying = false;
-  const sayIt = async (key: string): Promise<void> => {
+  let picking = false, saying = false, note = '';
+  const sayIt = (key: string): Promise<void> => send(async () => { const x = await app.client.talkSay(who, key); app.setSummary(x.summary); return x.refused; });
+  const send = async (ask: () => Promise<string | undefined>): Promise<void> => {
     if (saying) return;
     saying = true;
     for (const b of rows.querySelectorAll('button')) b.disabled = true;
     try {
-      const r = await app.client.talkSay(who, key);
-      app.setSummary(r.summary);
-      if (r.refused === undefined && app.summary !== null) void autosave(app.summary);
+      const refused = await ask();
+      note = refused ?? '';
+      if (refused === undefined) { offering = false; if (app.summary !== null) void autosave(app.summary); }
       v = await app.client.get({ kind: 'talkThread', who });
       const read = await app.client.talkRead(who);
       app.setSummary(read.summary);
-      if (r.refused === undefined) app.onTalkRead?.(who);
+      if (refused === undefined) app.onTalkRead?.(who);
       if (app.summary !== null) void autosave(app.summary);
     } catch (e) { app.status(e instanceof Error ? e.message : 'Not sent'); }
     saying = false;
@@ -193,23 +203,39 @@ export async function threadPage(app: App, root: HTMLElement, who: string, refre
     rows.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
     void askLines(app, root, v.lines);
   };
+  const first = (): void => { rows.querySelector<HTMLElement>('button')?.focus({ preventScroll: true }); };
+  const never = (go: () => void): HTMLElement => h('button', { type: 'button', class: 'say-row say-back', onclick: () => { note = ''; go(); drawRows(); first(); } }, 'Never mind');
   const drawRows = (): void => {
-    if (picking && v.men !== undefined) {
-      rows.replaceChildren(h('div', { class: 'say-men' }, ...v.men.map((m) => h('button', { type: 'button', 'data-key': `man:${m.id}`, onclick: () => { void sayIt(`man:${m.id}`); } }, manFace(team, m, 'in-face'), h('span', null, m.name)))),
-        h('button', { type: 'button', class: 'say-row say-back', onclick: () => { picking = false; drawRows(); rows.querySelector<HTMLElement>('button')?.focus(); } }, 'Never mind'));
+    const deal = v.deal;
+    if (offering && deal !== undefined && deal.canOffer) {
+      rows.replaceChildren(dealForm(deal, note, (t, clause) => { void send(async () => { const x = await app.client.offerResign(who.slice(7), t, clause); app.setSummary(x.summary); return x.refused; }); }), never(() => { offering = false; }));
       return;
     }
-    rows.replaceChildren(...(v.say ?? []).map((s) => h('button', {
+    if (picking && v.pieces !== undefined) {
+      rows.replaceChildren(h('div', { class: 'say-men say-pieces' }, ...v.pieces.map((p) => h('button', { type: 'button', 'data-key': p.key, onclick: () => { void sayIt(p.key); } }, h('span', null, p.text)))), never(() => { picking = false; }));
+      return;
+    }
+    if (picking && v.men !== undefined) {
+      rows.replaceChildren(h('div', { class: 'say-men' }, ...v.men.map((m) => h('button', { type: 'button', 'data-key': `man:${m.id}`, onclick: () => { void sayIt(`man:${m.id}`); } }, manFace(team, m, 'in-face'), h('span', null, m.name)))),
+        never(() => { picking = false; }));
+      return;
+    }
+    rows.replaceChildren(...(note === '' ? [] : [h('p', { class: 'say-note', role: 'status' }, note)]), ...(v.say ?? []).map((s) => h('button', {
       type: 'button', class: `say-row${s.promise ? ' say-word' : ''}`, 'data-key': s.key, 'aria-description': s.promise ? 'A promise' : null,
-      onclick: () => { if (s.pick) { picking = true; drawRows(); toEnd(); rows.querySelector<HTMLElement>('button')?.focus({ preventScroll: true }); } else void sayIt(s.key); },
+      onclick: () => { if (s.pick || s.offer) { if (s.offer) offering = true; else picking = true; drawRows(); toEnd(); first(); } else void sayIt(s.key); },
     }, s.text)));
   };
   const drawSide = (): void => {
-    const m = v.man, any = m !== undefined && (m.known.length > 0 || m.promises.length > 0);
+    const m = v.man, d = v.deal, any = d !== undefined || (m !== undefined && (m.known.length > 0 || m.promises.length > 0));
     side.hidden = !any;
     side.replaceChildren(...(!any ? [] : [
-      m.known.length === 0 ? null : h('section', null, h('h2', null, 'What we know'), h('ul', null, ...m.known.map((k) => knownItem(k)))),
-      m.promises.length === 0 ? null : h('section', null, h('h2', null, 'Promises'), h('ul', null, ...m.promises.map(promiseItem))),
+      d === undefined ? null : h('section', { class: 'td-deal' }, h('h2', null, 'Next deal'), h('dl', null,
+        h('div', null, h('dt', null, 'Now'), h('dd', null, d.now === null ? '—' : capM(d.now), ' ', endBadge(d.status))),
+        h('div', null, h('dt', null, 'Asks'), h('dd', null, termsText(d.counter ?? d.ask))),
+        d.thinking === null ? null : h('div', null, h('dt', null, 'Thinking'), h('dd', null, termsText(d.thinking), d.thinking.clause === null ? null : clauseBadge(d.thinking.clause))),
+        h('div', null, h('dt', null, 'Your room'), h('dd', null, capM(d.room))))),
+      m === undefined || m.known.length === 0 ? null : h('section', null, h('h2', null, 'What we know'), h('ul', null, ...m.known.map((k) => knownItem(k)))),
+      m === undefined || m.promises.length === 0 ? null : h('section', null, h('h2', null, 'Promises'), h('ul', null, ...m.promises.map(promiseItem))),
     ].filter((x): x is HTMLElement => x !== null)));
   };
   const draw = (): void => {
@@ -251,6 +277,7 @@ export async function threadPage(app: App, root: HTMLElement, who: string, refre
               earlier.scrollIntoView?.({ block: 'center' });
             },
           }, 'Earlier message') : null),
+        l.word === undefined ? null : h('div', { class: `tl-word ${promiseClass(l.word)}` }, promiseMark(l.word), h('span', null, l.word.label), l.word.state === 'open' && l.word.note !== undefined ? h('small', null, l.word.note) : null),
         l.cards === undefined || l.cards.length === 0 ? null : h('div', { class: 'tl-cards' }, ...l.cards.map((c) => cardOf(l, c))),
         l.men === undefined || l.men.length === 0 ? null : h('ul', { class: 'tl-men' }, ...l.men.map((m) => h('li', null, h('b', null, m.name), h('span', { class: 'badge' }, m.wants)))),
         choices);

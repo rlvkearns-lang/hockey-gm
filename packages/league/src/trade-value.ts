@@ -6,10 +6,11 @@
  */
 import { draftYear } from './draft';
 import { streamOf } from './growth';
-import { injuryFor } from './injuries';
+import { careerOver, injuryFor } from './injuries';
 import { firstYear, nextSeasonLabel } from './labels';
-import { nextUpper, upperFor } from './market';
+import { nextUpper, raiseOf, upperFor } from './market';
 import { publicScore } from './prospects';
+import { formFactor } from './trade-form';
 import { TUNING } from './tuning';
 import { standings } from './standings';
 import { groupOf, marketShare, minimumHit, teamPays } from './value';
@@ -31,6 +32,11 @@ function pointsAt(slot: number): number {
   }
   return k[k.length - 1]![1];
 }
+
+/** For the parts of a value: `fair`: nothing for a price under or over his worth; `well`: his injury left out; `one`: his first season alone. */
+type Only = { fair?: true; well?: true; one?: true; /** What his scoring does to his worth (`formFactor`), fading in later seasons. */ form?: number };
+
+const surplusOf = (only: Only): number => (only.fair ? 0 : T.surplus);
 
 const summerOf = (st: LeagueState): boolean => st.offseason !== null;
 
@@ -93,9 +99,11 @@ function ageStep(age: number): number {
  * is worth a year now as a share of the upper limit. A season is `depth x max(0, q - replacement x min) + scarcity x max(0, q - star x min) + surplus x (q - cost)`; a control season is
  * at a fair price (cost = q, no surplus) times `control`. This season weighs `now x (playoffs + (1 - playoffs) x left)`, a later one `later x yearDiscount^y`. 0 with no season left.
  */
-function seasons(st: LeagueState, p: LeaguePlayer, keep: number, q0: number, now: number, later: number, playoffs: number): number {
+function seasons(st: LeagueState, p: LeaguePlayer, keep: number, q0: number, now: number, later: number, playoffs: number, only: Only = {}): number {
   const c = p.contract;
+  // A man whose career is over is only his cap hit, until the summer takes him off the books.
   if (c === null) return 0;
+  if (careerOver(st, p.id)) return -T.scale * surplusOf(only) * now * seasonShareLeft(st) * (c.capHit * (1 - keep)) / firstUpper(st);
   const summer = summerOf(st);
   const rfa = c.expiry === 'RFA';
   if (summer && p.expiring === true && !rfa) return 0;
@@ -106,19 +114,22 @@ function seasons(st: LeagueState, p: LeaguePlayer, keep: number, q0: number, now
   const age0 = p.age + (summer ? 1 : 0);
   const total = rfa ? Math.max(n, TUNING.resign.ufaAge - age0) : n;
   if (total <= 0) return 0;
+  const surplus = surplusOf(only);
   const upper = upperFor(st), minShare = minimumHit(upper) / upper;
   const base = firstUpper(st), left = seasonShareLeft(st);
-  let q = q0, sum = 0;
-  for (let y = 0; y < total; y++) {
-    if (y > 0) q *= ageStep(age0 + y);
+  const form = only.form ?? 1;
+  let rated = q0, sum = 0;
+  for (let y = 0; y < (only.one ? 1 : total); y++) {
+    if (y > 0) rated *= ageStep(age0 + y);
+    const q = rated * (1 + (form - 1) * Math.pow(T.form.fade, y));
     const worth = T.depth * Math.max(0, q - T.replacement * minShare) + T.scarcity * Math.max(0, q - T.star * minShare);
     let year: number;
     if (y < n) {
       if (y > 0) label = nextSeasonLabel(label);
       const hit = c.years.find((x) => x.season === label)?.capHit ?? c.capHit;
-      const cost = (hit * (1 - keep)) / (base * Math.pow(1 + TUNING.capLimits.raise, y));
-      year = worth + T.surplus * (q - cost);
-      if (y === 0 && !summer && st.health && left > 0) {
+      const cost = (hit * (1 - keep)) / (base * Math.pow(1 + raiseOf(st), y));
+      year = worth + surplus * (q - cost);
+      if (y === 0 && !summer && st.health && left > 0 && !only.well) {
         const out = injuryFor(st, p.id);
         if (out) {
           // Budget for a missed game initially, up to ten on a prolonged
@@ -214,12 +225,23 @@ export function directionIn(st: LeagueState, clubId: string): Direction {
   return d;
 }
 
+/** What makes up a man's value to a team, in points that add up to it: his rating over one season at a fair price, the seasons after it, his scoring, his price, an injury, the hole he fills. */
+export type ValueParts = { total: number; rating: number; years: number; scoring: number; price: number; injury: number; need: number };
+export function valueParts(st: LeagueState, clubId: string, p: LeaguePlayer): ValueParts {
+  const d = directionIn(st, clubId), upper = upperFor(st);
+  const rated = teamPays(st, clubId, d, p, upper) / upper, form = formFactor(st, p);
+  const v = (q: number, only: Only): number => seasons(st, p, 0, q, T.now[d], T.later[d], T.playoffs[d], only);
+  const rating = v(rated, { fair: true, well: true, one: true }), fair = v(rated, { fair: true, well: true }), scored = v(rated, { fair: true, well: true, form });
+  const priced = v(rated, { well: true, form }), whole = v(rated, { form }), total = playerValue(st, clubId, p);
+  return { total, rating, years: fair - rating, scoring: scored - fair, price: priced - scored, injury: whole - priced, need: total - whole };
+}
+
 /** What `keep` of his cap hit kept by the sender does is in the cost; a need he fills raises the whole for a contending or bubble team. */
 export function playerValue(st: LeagueState, clubId: string, p: LeaguePlayer, keep = 0): number {
   const d = directionIn(st, clubId);
   const upper = upperFor(st);
   const q0 = teamPays(st, clubId, d, p, upper) / upper;
-  const v = seasons(st, p, keep, q0, T.now[d], T.later[d], T.playoffs[d]);
+  const v = seasons(st, p, keep, q0, T.now[d], T.later[d], T.playoffs[d], { form: formFactor(st, p) });
   return (d === 'contending' || d === 'bubble') && fills(st, clubId, p) ? v * (1 + T.need) : v;
 }
 
@@ -377,7 +399,7 @@ export function assetValue(st: LeagueState, clubId: string, a: Asset): number {
 export function plainValue(st: LeagueState, a: Asset): number {
   if (a.kind === 'player') {
     const p = playerOf(st, a.id);
-    return seasons(st, p, a.keep ?? 0, marketShare(p, st), 1, 1, 0);
+    return seasons(st, p, a.keep ?? 0, marketShare(p, st), 1, 1, 0, { form: formFactor(st, p) });
   }
   if (a.kind === 'prospect') return pointsAt(prospectSlot(st, prospectOf(st, a.id)));
   return pickPoints(st, pickOf(st, a));
@@ -390,5 +412,5 @@ export function plainValue(st: LeagueState, a: Asset): number {
 export function springValue(st: LeagueState, clubId: string, a: Asset): number {
   if (a.kind !== 'player') return plainValue(st, a);
   const p = playerOf(st, a.id);
-  return seasons(st, p, a.keep ?? 0, marketShare(p, st), 1, 1, T.playoffs[directionIn(st, clubId)]);
+  return seasons(st, p, a.keep ?? 0, marketShare(p, st), 1, 1, T.playoffs[directionIn(st, clubId)], { form: formFactor(st, p) });
 }

@@ -11,6 +11,7 @@ import { positionLabel } from '../positions';
 import { money, termsText, yrs } from '../format';
 import type { PlayerCard, ProspectPanelView } from '../protocol';
 import { chip, h, handMark, isPlainClick, playerHref, potStars, trendMark } from './dom';
+import { hurtTag } from './medical-list';
 import { barWidth } from './player';
 import { sizeText } from './prospect-panel';
 
@@ -86,10 +87,10 @@ export function content(c: PlayerCard): Node[] {
     : `${c.season.gp} GP · ${c.season.g} G · ${c.season.a} A · ${c.season.p} P`;
   return [
     name,
+    c.medical ? hurtTag(c.medical) : null,
     h('div', { class: 'pc-id' },
       h('span', { class: 'pc-meta' }, c.freeAgent !== undefined ? 'Free agent' : chip(c.club), ` ${positionLabel(c)} · `, handMark(c.position, c.shoots), ` · ${c.age}y · #${c.number}`),
       h('span', { class: 'pc-ovr num' }, c.overall, trendMark(c.trend))),
-    c.medical ? sec('Out', h('div', { class: 'pc-val' }, c.medical)) : null,
     c.assignment ? sec('Assignment', h('div', { class: 'pc-val' }, c.assignment)) : null,
     p === null ? null : sec('Potential', h('div', { class: 'pc-pot' },
       potStars(p.stars, p, 'pc-stars'),

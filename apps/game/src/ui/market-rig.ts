@@ -25,6 +25,7 @@ export function market(at: 'resign' | 'fa' = 'resign', json: string = closedSeas
   const app = {
     client: {
       get: async (view: unknown) => r.call({ type: 'get', view } as never),
+      letGo: (player: string) => m({ type: 'letGo', player } as never),
       offerResign: (player: string, terms: unknown, clause?: string) => m({ type: 'offerResign', player, terms, ...(clause === undefined ? {} : { clause }) } as never),
       talkResign: (player: string, say: string) => m({ type: 'talkResign', player, say } as never),
       qualify: (player: string, on: boolean) => m({ type: 'qualify', player, on }),

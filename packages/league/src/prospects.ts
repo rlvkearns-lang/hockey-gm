@@ -14,6 +14,7 @@ import { makeupOf } from './makeup';
 import { drawNameFrom, poolFor } from './names';
 import { starsOf } from './potential';
 import { staffCeil } from './scouting';
+import { RULES, factorOf, ruleOf } from './rules';
 import { TUNING } from './tuning';
 import type { Alumnus, ClubState, Estimate, LeagueState, Prospect, ProspectFacts, ProspectLine, ProspectsFile } from './types';
 import { dayNumber, dateOf, hashString, mix32, rng } from './util';
@@ -258,13 +259,22 @@ function sizeByStyle(seed: number, p: { id: string; position: string; ceil: numb
   return { height: clamp(Math.max(Math.round(b.height + dh), fh), 64, 80), weight: clamp(Math.max(Math.round(b.weight + dw), fw), 140, 250) };
 }
 
+/** What a strong or a weak class adds at a rank: all of it in the first round, a quarter of it at the end. */
+const liftAt = (lift: number, rank: number): number => lift * (rank <= 32 ? 1 : Math.max(0.25, 1 - (0.75 * (rank - 32)) / 192));
+
+/** The points this league's rule puts on the class of `year` (rules.ts): its own number, or with a different class each year a draw for that year. */
+export function classLift(st: Pick<LeagueState, 'rules' | 'health' | 'seed'>, year: number): number {
+  const lift = RULES.draft[ruleOf(st, 'draft')];
+  return lift ?? clamp(1.7 * gauss(streamOf(st.seed, 'class', `prospect:strength:${year}`)), -3, 3);
+}
+
 /** The class of the draft of `year`: `classSize` generated players in the shares, none with a name in `taken`. */
-export function makeClass(seed: number, year: number, shares: Shares | undefined, taken: Set<string>): Prospect[] {
+export function makeClass(seed: number, year: number, shares: Shares | undefined, taken: Set<string>, lift = 0): Prospect[] {
   const n = P.classSize;
   const bodies = draw(seed, `class:${year}`, year, n, shares ?? (P.fallbackShares as unknown as Shares), new Set(taken));
   const r = rng(mix32(seed) ^ hashString(`classrank:${year}`));
   const ranks = shuffle(bodies.map((_, i) => i + 1), r);
-  const ceils = bodies.map((_, i) => round1(clamp(ceilAtRank(ranks[i]!) + P.ceilSd * gauss(r), 40, 99)));
+  const ceils = bodies.map((_, i) => round1(clamp(ceilAtRank(ranks[i]!) + liftAt(lift, ranks[i]!) + P.ceilSd * gauss(r), 40, 99)));
   // The ceilings are handed out best first by a weighted draw among the members left, by league grade and rank band (a stream of its own): the draws above are unchanged.
   const hand = rng(mix32(seed) ^ hashString(`classhand:${year}`));
   const left = bodies.map((_, i) => i);
@@ -429,14 +439,14 @@ export function withDraftSlots(clubs: ClubState[], file: ProspectsFile): ClubSta
  */
 export function growProspects(st: LeagueState): Prospect[] {
   const G = P.grow, T = TUNING.growth.timing;
-  const next = nextSeasonLabel(st.season);
+  const next = nextSeasonLabel(st.season), speed = factorOf(st, 'growth');
   const out: Prospect[] = [];
   for (const p of st.prospects ?? []) {
     if (p.club === null) { out.push(p); continue; }
     const age = prospectAge(p, st.season);
     const timing = clamp(Math.round(gauss(streamOf(st.seed, p.id, 'prospect-grow:timing')) * T.sd * 2) / 2, -T.limit, T.limit);
     const z = gauss(streamOf(st.seed, p.id, `prospect-grow:${st.season}`));
-    const share = Math.max(G.min, G.at18 - G.fall * (age - 18 - timing)) * Math.max(0, 1 + G.luckSd * z);
+    const share = speed * Math.max(G.min, G.at18 - G.fall * (age - 18 - timing)) * Math.max(0, 1 + G.luckSd * z);
     let ceil = z < -1 ? round1(Math.max(p.level, p.ceil - Math.min(G.slip.most, G.slip.per * (-z - 1)))) : p.ceil;
     // A late bloom (the one way a ceiling rises): a man who will be 19 to 22 next season, on a stream of its own.
     const nextAge0 = ageOn(p.born, firstYear(next));

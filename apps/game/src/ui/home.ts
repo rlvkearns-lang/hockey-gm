@@ -208,7 +208,7 @@ function scoring(v: HomeView, me: string): HTMLElement {
   const buttons: [typeof scoringMode, HTMLElement][] = [['season', pick('season', po ? 'Playoffs' : 'Season')], ['last5', pick('last5', 'Last 5')]];
   // Keep the same five rows as the division, even on opening day.
   const rows = (list: ScorerRow[]) => h('div', { class: 'rows' },
-    h('div', { class: 'r-pl labels' }, ...['Player','GP','G','A','PTS'].map(x => h('span', null, x))),
+    h('div', { class: 'r-pl labels' }, ...['Player','GP','G','A','P'].map(x => h('span', null, x))),
     ...Array.from({ length: 5 }, (_, i) => {
       const p = list[i];
       if (!p) return h('div', { class: 'r-pl scoring-empty', 'aria-hidden': i ? 'true' : null },

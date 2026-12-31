@@ -2,16 +2,18 @@
  * Roster (#/roster: the user's team) and a team page (#/club/<id>: any club, read-only):
  * the record, then skaters (goals, assists, points, the contract, the other stats) and goalies, each with position, age, overall, where he plays and the season line.
  */
-import { injuryHistory, medicalRow } from './medical-list';
+import { injuryHistory, medicalRow, medicalText } from './medical-list';
 import { positionLabel } from '../positions';
-import { dateShort, decimal, money, ord, pct3, record, signed, toi } from '../format';
+import { dateShort, money, ord, record } from '../format';
 import type { LineGroupKey, LinesView, RosterRow, RosterStats, RosterView } from '../protocol';
 import { typeAbbr } from '../type-abbr';
 import { capMeter } from './cap-meter';
 import type { App } from './app';
-import { clubHref, clubName, h, kv, playerLink, potStars, teamTabs, trendMark } from './dom';
+import { clubHref, clubName, h, kv, playerLink, potStars, teamArrows, teamTabs, trendMark } from './dom';
 import { logoMark } from './logos';
 import { boxHref, opponent, resultCell } from './games';
+import { goalieStats, skaterStats, type Stat } from '../stat-keys';
+import { statCol } from './stat-line';
 import { sortableTable, type Column } from './table';
 
 
@@ -34,12 +36,15 @@ export function shortBench(d: { skaters: number; goalies: number }): string | nu
 }
 
 function statusCell(r: RosterRow): HTMLElement {
-  if (r.medical) return h('span', { class: 'st st-out' }, 'Out · ', r.medical);
+  if (r.medical) return h('span', { class: 'st st-out' }, 'Out · ', medicalText(r.medical));
   if (r.recall) return h('span', { class: 'st' }, r.slot ?? 'Not dressed', ' · Recall');
   if (r.status === 'scratched') return h('span', { class: 'st st-out' }, 'Scratched');
   if (r.status === 'reserve') return h('span', { class: 'st st-res', title: 'Not in the line-up for the next game' }, 'Not dressed');
   return h('span', { class: 'st' }, r.slot ?? 'Dressed');
 }
+
+/** The column the team pages are sorted by, kept from one team to the next. */
+let clubSort: { key: string; desc: boolean } | undefined;
 
 export async function rosterPage(app: App, root: HTMLElement, args: string[], route = 'roster'): Promise<void> {
   const clubId = route === 'club' ? decodeURIComponent(args[0] ?? '') : undefined;
@@ -66,56 +71,27 @@ export async function rosterPage(app: App, root: HTMLElement, args: string[], ro
   const rowClass = (r: RosterRow) => (r.medical || r.status === 'scratched' ? 'out' : r.status === 'reserve' ? 'reserve' : '');
   const hasPlayoffs = v.hasPlayoffs;
   let phase: Phase = hasPlayoffs ? readPhase() : 'regular';
-  let sort: { key: string; desc: boolean } | undefined;
+  let sort = route === 'club' ? clubSort : undefined;
   /** The season line a stat column reads: the regular season's (on the row), or the playoffs' (null for a man with none). */
   const line = (r: RosterRow): RosterStats | null => (phase === 'playoffs' ? r.playoffs : r);
-  const stat = (key: string, label: string, title: string, value: (s: RosterStats) => number, render?: (s: RosterStats) => string, more: Partial<Column<RosterRow>> = {}): Column<RosterRow> => ({
-    key, label, title, value: (r) => { const s = line(r); return s === null ? 0 : value(s); },
-    render: (r) => { const s = line(r); return s === null ? '' : render ? render(s) : String(value(s)); },
-    ...(phase === 'playoffs' ? { last: (r: RosterRow) => r.playoffs === null } : {}), ...more,
+  const col = (st: Stat, value: (s: RosterStats) => number | null): Column<RosterRow> => statCol<RosterRow>(st, (r) => { const s = line(r); return s === null ? null : value(s); }, {
+    ...(phase === 'playoffs' ? { last: (r: RosterRow) => r.playoffs === null } : {}), ...(st.key === 'gp' || st.key === 'plusMinus' || st.key === 'sa' ? { class: 'sep' } : {}),
   });
+  const lineStats = (...keys: string[]) => skaterStats(...keys).map((st) => col(st, (s) => (st.key === 'shootingPct' && s.shots === 0) || (st.key === 'faceoffPct' && s.faceoffs === 0) || (st.as === 'toi' && s.gp === 0) ? null : (s as unknown as Record<string, number>)[st.key] ?? 0));
+  const netStats = (...keys: string[]) => goalieStats(...keys).map((st) => col(st, (s) => (st.key === 'savePct' && s.shotsAgainst === 0) || (st.key === 'gaa' && s.gp === 0) ? null : st.key === 'sa' ? s.shotsAgainst : (s as unknown as Record<string, number>)[st.key] ?? 0));
   const skaterCols = (): Column<RosterRow>[] => [
     num, name, pos, ovr, ...pot, age,
     { ...next, class: 'sep' },
-    stat('g', 'G', 'Goals', (s) => s.g),
-    stat('a', 'A', 'Assists', (s) => s.a),
-    stat('p', 'P', 'Points', (s) => s.p, undefined, { class: 'strong' }),
-    cap, until,
-    stat('gp', 'GP', 'Games played', (s) => s.gp, undefined, { class: 'sep' }),
-    stat('pm', '+/−', 'Plus-minus', (s) => s.plusMinus, (s) => signed(s.plusMinus)),
-    stat('s', 'S', 'Shots on goal', (s) => s.shots),
-    stat('sp', 'S%', 'Shooting percentage', (s) => s.shootingPct, (s) => (s.shots === 0 ? '' : decimal(100 * s.shootingPct, 1))),
-    stat('hit', 'HIT', 'Hits', (s) => s.hits),
-    stat('blk', 'BLK', 'Blocked shots', (s) => s.blocks),
-    stat('toi', 'TOI/GP', 'Ice time a game', (s) => s.toiPerGame, (s) => (s.gp > 0 ? toi(s.toiPerGame) : '')),
-    stat('toipp', 'PP/GP', 'Power-play ice time a game', (s) => s.toiPpPerGame, (s) => (s.gp > 0 ? toi(s.toiPpPerGame) : '')),
-    stat('toish', 'SH/GP', 'Short-handed ice time a game', (s) => s.toiShPerGame, (s) => (s.gp > 0 ? toi(s.toiShPerGame) : '')),
-    stat('ppg', 'PPG', 'Power-play goals', (s) => s.ppg),
-    stat('ppp', 'PPP', 'Power-play points', (s) => s.ppp),
-    stat('shg', 'SHG', 'Short-handed goals', (s) => s.shg),
-    stat('gwg', 'GWG', 'Game-winning goals', (s) => s.gwg),
-    stat('fo', 'FO%', 'Faceoffs won', (s) => s.faceoffPct, (s) => (s.faceoffs === 0 ? '' : decimal(100 * s.faceoffPct, 1))),
-    stat('tk', 'TK', 'Takeaways', (s) => s.takeaways),
-    stat('gv', 'GV', 'Giveaways', (s) => s.giveaways),
-    stat('pim', 'PIM', 'Penalty minutes', (s) => s.pim),
-    stat('fgt', 'FGT', 'Fights', (s) => s.fights),
+    ...lineStats('gp', 'g', 'a', 'p'), cap, until,
+    ...lineStats('plusMinus', 'shots', 'shootingPct', 'hits', 'blocks', 'toiPerGame', 'toiPpPerGame', 'toiShPerGame', 'ppg', 'ppp', 'shg', 'gwg', 'faceoffPct', 'takeaways', 'giveaways', 'pim', 'fights'),
     { key: 'style', label: 'Style', value: (r) => r.style ?? '', align: 'left', class: 'wrap', render: (r) => (r.style === null ? '' : h('span', { title: r.secondary ? `${r.style} · Secondary: ${r.secondary}` : r.style }, typeAbbr(r.style) ?? r.style)) },
     { key: 'badges', label: 'Badges', value: (r) => r.badges.length, align: 'left', class: 'wrap', render: (r) => h('span', { class: 'badges' }, ...r.badges.map((b) => h('span', { class: 'badge' }, b))) },
   ];
   const goalieCols = (): Column<RosterRow>[] => [
     num, name, { ...pos, key: 'gpos', label: 'Pos', value: () => 'G' }, ovr, ...pot, age,
     { ...next, class: 'sep' },
-    stat('gp', 'GP', 'Games played', (s) => s.gp, undefined, { class: 'sep' }),
-    stat('gs', 'GS', 'Games started', (s) => s.gs),
-    stat('w', 'W', 'Wins', (s) => s.w),
-    stat('l', 'L', 'Losses', (s) => s.l),
-    stat('otl', 'OT', 'Overtime and shootout losses', (s) => s.otl),
-    cap, until,
-    stat('sa', 'SA', 'Shots against', (s) => s.shotsAgainst),
-    stat('sv', 'SV', 'Saves', (s) => s.saves),
-    stat('svp', 'SV%', 'Save percentage', (s) => s.savePct, (s) => (s.shotsAgainst > 0 ? pct3(s.savePct) : '')),
-    stat('gaa', 'GAA', 'Goals against a game', (s) => s.gaa, (s) => (s.gp > 0 ? decimal(s.gaa, 2) : ''), { ascFirst: true }),
-    stat('so', 'SO', 'Shutouts', (s) => s.shutouts),
+    ...netStats('gp', 'gs', 'w', 'l', 'otl'), cap, until,
+    ...netStats('sa', 'saves', 'savePct', 'gaa', 'shutouts'),
   ];
   const lineBoard = lines ? h('section', { class: 'club-lines', 'aria-label': 'Lines' }) : null;
   const tableBox = h('div', { class: 'roster-tables' });
@@ -126,7 +102,7 @@ export async function rosterPage(app: App, root: HTMLElement, args: string[], ro
       target.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     }
   });
-  const keep = { onSorted: (key: string, desc: boolean) => { sort = { key, desc }; } };
+  const keep = { onSorted: (key: string, desc: boolean) => { sort = { key, desc }; if (route === 'club') clubSort = sort; } };
   const drawTables = () => {
     const opts = { class: 'compact roster', rowClass, scroll: true, ...keep };
     const sk = sortableTable<RosterRow>(skaterCols(), skaters, { ...opts, ...(sort ? { sort } : {}), group: (r) => (isD(r) ? 'DEFENCE' : 'FORWARDS'), groupLabel: (k, n) => `${k} · ${n}` });
@@ -141,8 +117,9 @@ export async function rosterPage(app: App, root: HTMLElement, args: string[], ro
   }, p === 'regular' ? 'Regular season' : 'Playoffs'));
   const phaseSwitch = hasPlayoffs ? h('div', { class: 'seg phase-switch', role: 'group', 'aria-label': 'Season or playoffs' }, ...phaseBtns) : null;
 
+  const [back, on] = editable ? [] : teamArrows(v.club, (id) => clubHref(id) + (args[1] === undefined ? '' : '/' + args[1]));
   const head = h('div', { class: 'page-head' },
-    h('h1', null, ...(editable ? ['Roster'] : [logoMark(v.club, 'm'), clubName(v.club)])),
+    back ?? null, h('h1', null, ...(editable ? ['Roster'] : [logoMark(v.club, 'm'), clubName(v.club)])), on ?? null,
     editable ? teamTabs('roster') : v.mine ? h('a', { href: '#/roster', class: 'btn' }, 'Your team') : null,
     editable ? app.statusEl : null,
     h('a', { href: `#/prospects/${encodeURIComponent(v.club)}`, class: 'btn small' }, 'Prospects'));
@@ -204,7 +181,7 @@ function clubLines(v: LinesView, phase: Phase, view?: string): HTMLElement[] {
       role ? h('span', { class: 'cl-role' }, role) : null,
       h('div', { class: 'cl-stats' }, ...(role
         ? [stat('GP', s?.gp ?? '—'), stat('SV%', s?.svPct || '—'), stat('GAA', s?.gaa || '—')]
-        : [stat('G', s?.g ?? '—'), stat('A', s?.a ?? '—'), stat('PTS', s ? s.g + s.a : '—')])));
+        : [stat('G', s?.g ?? '—'), stat('A', s?.a ?? '—'), stat('P', s ? s.g + s.a : '—')])));
   };
   const visible = (key: string) => selected === 'all' || selected === key;
   const units = (key: LineGroupKey) => {

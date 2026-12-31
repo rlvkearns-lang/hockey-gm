@@ -16,6 +16,8 @@ export const TUNING = {
   backupRotation: [{ gap: mapDiff(5), every: 3 }, { gap: mapDiff(12), every: 4 }],
   /** Default tactics: the ones the ratings were calibrated under (packages/data season.ts). */
   tactics: { forecheck: 'balanced', shiftSeconds: { forwards: 45, defence: 55 } } as const,
+  /** A goalie's good start (hockey-reference's quality start, on a flat .900 for today's league average; .885 with few shots) and his really bad one. */
+  stats: { start: { good: 0.9, fewShots: 20, goodFew: 0.885, bad: 0.85 } },
   /** Full box scores are kept for this many days back (and always for the user's club). */
   keepFullDays: 7,
   /** The news list's length. */
@@ -221,6 +223,8 @@ export const TUNING = {
      * of `clauseAge` or more in the deal's first season.
      */
     resign: { days: 5, think: 0.07, thinkYes: [0, 0.2, 0.45, 0.7, 0.85], low: 0.85, direction: 0.04, stay: 0.06, stayPlain: 0.02, last: 0.04, clause: { NTC: 0.03, NMC: 0.05 }, clauseAge: 27, termClause: 1.5 },
+    /** Before the summer (market.ts `extendDay`): days after which a talk that went nowhere starts over; the share of men another team would sign ahead, and the days of the season it does it on. */
+    early: { forget: 21, share: 0.35, from: 15, over: 170 },
     /** A restricted man's team keeps his rights (he stays `expiring` through free agency and signs one year at the end) when it would pay at least this share of his ask. */
     rights: 0.85,
     /** A buy-out: dead money for twice the remaining years, each year this share of the cap hit (`youngShare` for a man under `youngAge`). */
@@ -496,6 +500,11 @@ export const TUNING = {
     age: { riseTo: 25, rise: 1.05, levelTo: 29, fall: 0.94, oldFrom: 33, oldFall: 0.88 },
     now: { contending: 2.0, bubble: 1.3, retooling: 0.8, rebuilding: 0.5 },
     later: { contending: 0.8, bubble: 1.0, retooling: 1.1, rebuilding: 1.2 },
+    /**
+     * What his scoring does to it (trade-form.ts): `goal` a goal against an assist, last season at `last` of its games, `least` games before it is read, half weight at `half` games; `up` and `down`
+     * the most of the gap between his rating's price and his scoring's that is paid; in each later season of his deal `fade` of it is left.
+     */
+    form: { goal: 1.25, last: 0.5, least: 10, half: 20, up: 0.75, down: 0.35, fade: 0.7 },
     need: 0.15, ownProspect: 1.1, pickYear: 0.9, pull: 0.5, paceGames: 30,
     slots: [[1, 136], [3, 93.5], [5, 72.25], [10, 52.7], [16, 42.5], [24, 34], [32, 28.9], [48, 22], [64, 16], [80, 12], [112, 7], [144, 4.5], [176, 3], [208, 2], [224, 1.5]],
     prospectSlot: 0.45,
