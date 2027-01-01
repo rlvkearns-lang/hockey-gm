@@ -1,7 +1,7 @@
 import archive from '../profile-archive.json';
 import { positionLabel } from '../positions';
 import { showPhotos } from './settings';
-import { headshotSource } from './portrait';
+import { putHeadshot } from './portrait';
 /**
  * Player (#/player/<id>): position, age, overall, style, badges and contract; ratings by group; the Seasons table (real and
  * simulated, regular season and playoffs); his awards; the game log. A retired man gets the Seasons table and awards only.
@@ -35,7 +35,7 @@ function portrait(v: PlayerView): HTMLElement | null {
     photo.alt = '';
     photo.referrerPolicy = 'no-referrer';
     photo.onload = () => frame.replaceChildren(photo);
-    photo.src = headshotSource(v.nhlId);
+    putHeadshot(photo, v.nhlId);
   }
   return frame;
 }

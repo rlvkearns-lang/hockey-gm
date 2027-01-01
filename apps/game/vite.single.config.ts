@@ -1,10 +1,11 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 
-// A private standalone build can include portraits even when a file viewer
-// blocks remote images. Supply NHL_HEADSHOTS_DIR with <NHL ID>.webp files.
+// The page can carry portraits where a viewer blocks remote images: supply
+// NHL_HEADSHOTS_DIR with <NHL ID>.webp files, and the build writes them to
+// faces.json beside the page (a page with hundreds of pictures in it cannot be opened by everyone).
 // The usual build needs neither the directory nor a network connection.
 function headshots(dir: string | undefined): Record<string, string> {
   const photos: Record<string, string> = {};
@@ -16,13 +17,21 @@ function headshots(dir: string | undefined): Record<string, string> {
     if (bytes.toString('ascii', 0, 4) !== 'RIFF' || bytes.toString('ascii', 8, 12) !== 'WEBP') {
       throw new Error(`Invalid headshot: ${file}`);
     }
-    photos[id] = 'data:image/webp;base64,' + bytes.toString('base64');
+    photos[id] = bytes.toString('base64');
   }
   return photos;
 }
 
+const dir = process.env.NHL_HEADSHOTS_DIR;
+let out = '';
+const faces: Plugin = {
+  name: 'faces',
+  configResolved(c) { out = resolve(c.root, c.build.outDir); },
+  closeBundle() { if (dir) writeFileSync(join(out, 'faces.json'), JSON.stringify(headshots(dir))); },
+};
+
 export default defineConfig({
-  plugins: [viteSingleFile()],
-  define: { __NHL_HEADSHOTS__: JSON.stringify(headshots(process.env.NHL_HEADSHOTS_DIR)) },
+  plugins: [viteSingleFile(), faces],
+  define: { __NHL_FACES__: JSON.stringify(Boolean(dir)) },
   build: { outDir: 'dist-single', emptyOutDir: true, chunkSizeWarningLimit: 4000 },
 });
