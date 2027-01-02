@@ -120,13 +120,13 @@ function draftedFact(d: PlayerView['drafted']): HTMLElement | null {
 }
 
 /** His contract under Club / Next game: the headline numbers, then each season. Labels and numbers only. */
-function contractBlock(c: Contract | null, exempt = false): HTMLElement {
+function contractBlock(c: Contract | null, exempt = false, noTrade?: string[]): HTMLElement {
   if (c === null) return h('div', { class: 'contract' }, h('h2', null, 'Contract'), h('p', { class: 'empty small' }, 'Contract — not on file'));
   const cols: Column<ContractYear>[] = [
     { key: 'season', label: 'Season', value: (y) => y.season, align: 'left', sortable: false },
     { key: 'cap', label: 'Cap hit', value: (y) => y.capHit, render: (y) => exempt ? 'Exempt' : money(y.capHit), sortable: false },
     { key: 'salary', label: 'Salary', value: (y) => y.salary, render: (y) => money(y.salary), sortable: false },
-    { key: 'clause', label: 'Clause', value: (y) => y.clause ?? '', align: 'left', render: (y) => y.clause ?? '', sortable: false },
+    { key: 'clause', label: 'Clause', value: (y) => y.clause ?? '', align: 'left', render: (y) => clauseBadge(y.clause, y.clause?.startsWith('M-') ? y.list ?? 10 : undefined) ?? '', sortable: false },
   ];
   return h('div', { class: 'contract' },
     h('h2', null, 'Contract'),
@@ -134,7 +134,8 @@ function contractBlock(c: Contract | null, exempt = false): HTMLElement {
       kv('Cap hit', exempt ? 'Exempt' : money(c.capHit)),
       kv('Through', c.through),
       h('div', { class: 'kv kv-boxes' }, endBadge(c.expiry), clauseBadge(c.clause))),
-    sortableTable<ContractYear>(cols, c.years, { class: 'compact contract-years' }));
+    sortableTable<ContractYear>(cols, c.years, { class: 'compact contract-years' }),
+    noTrade === undefined ? null : h('div', { class: 'no-go' }, h('h2', null, 'No-trade list'), h('div', { class: 'no-go-teams' }, ...noTrade.map((id) => logoMark(id, 'm')))));
 }
 
 /** His trade value and what makes it: a bar to the right for what lifts it, to the left for what holds it down. */
@@ -461,7 +462,7 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
     h('p', { class: 'back' }, h('a', { href: app.from?.hash ?? (v.freeAgent !== undefined ? '#/free-agents' : v.mine ? '#/roster' : `#/club/${v.club}`) }, '‹ ', app.from?.label ?? (v.freeAgent !== undefined ? 'Free agents' : v.mine ? 'Your team' : clubName(v.club)))),
     h('div', { class: 'pl-id pl-profile' }, banner, roleLink(v), profileViews(app, root, id, args[1], seasonStrip(v, app.summary?.season), [
       ['Overview', overview(v, head)], ['In depth', depthTab(v)], ['Attributes', ratings], ['Development', development(v)], ['Game log', log],
-      ['Career', seasons], ['Contract', v.freeAgent ? null : h('div', { class: 'pl-deal' }, contractBlock(v.contract, !!v.assignment), valueBlock(v))],
+      ['Career', seasons], ['Contract', v.freeAgent ? null : h('div', { class: 'pl-deal' }, contractBlock(v.contract, !!v.assignment, v.noTrade), valueBlock(v))],
       ['Transactions', historyBlock(v)], ['Awards', awardsBlock(v)],
       ['Notes', playerNotes(v)],
     ], actions(app, v))));

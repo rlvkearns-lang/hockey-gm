@@ -219,10 +219,24 @@ export const TUNING = {
     /**
      * The re-signing window (market.ts, resign-talk.ts): `days` of it. An offer within `think` below what he would take makes him think until the next morning, when he says yes with
      * the share `thinkYes` gives for his mood (cold to keen); an offer under `low` of it cools him. What is said: `direction` and `stay` (a man who wants it) or `stayPlain` take that
-     * share off what he would take; `last` is how close a last offer must be. A clause is worth `clause` of his ask (`termClause` times as much to a man who wants term), only to a man
-     * of `clauseAge` or more in the deal's first season.
+     * share off what he would take; `last` is how close a last offer must be. A clause (`clause` below) only goes to a man of `clauseAge` or more in the
+     * deal's first season.
      */
-    resign: { days: 5, think: 0.07, thinkYes: [0, 0.2, 0.45, 0.7, 0.85], low: 0.85, direction: 0.04, stay: 0.06, stayPlain: 0.02, last: 0.04, clause: { NTC: 0.03, NMC: 0.05 }, clauseAge: 27, termClause: 1.5 },
+    resign: { days: 5, think: 0.07, thinkYes: [0, 0.2, 0.45, 0.7, 0.85], low: 0.85, direction: 0.04, stay: 0.06, stayPlain: 0.02, last: 0.04, clauseAge: 27 },
+    /**
+     * Clauses (clause.ts). A list is `least` to `most` teams, in a talk one of `sizes`. `worth`: the share of his price a full clause for the whole deal takes off, a list its teams over `listOf`
+     * of a full no-trade, a part of the deal its share of the seasons, all times what it means to him (1, moved by his loyalty, `old` from `oldAge`, wanting `term` or `staying`, having been
+     * `asked` to give one up; kept inside `cares`). `asks`: he brings one up himself from a price of `from`, for the years, to stay, or from `age`; a full one from that share of the cap.
+     * `usual`: what the real deals of men of 28 and up hold, by their share of the cap: `any` clause, and of those the full ones (packages/data/league.json); `oneYear` of it on a one-year deal; a full one
+     * on a deal of `fade.years` or more becomes a list halfway in this share of them.
+     */
+    clause: {
+      least: 3, most: 20, sizes: [5, 8, 10, 12, 15, 20], worth: { NTC: 0.05, NMC: 0.07 }, listOf: 24,
+      cares: [0.5, 1.8], loyal: 0.2, oldAge: 31, old: 0.2, term: 0.35, staying: 0.25, asked: 0.25,
+      asks: { from: 2_500_000, age: 30, NTC: 0.05, NMC: 0.075, bump: 0.015 },
+      usual: [{ under: 0.02, any: 0.1, NMC: 0.2, NTC: 0.3 }, { under: 0.04, any: 0.6, NMC: 0.18, NTC: 0.22 }, { under: 0.06, any: 0.85, NMC: 0.27, NTC: 0.19 }, { under: 0.08, any: 0.97, NMC: 0.48, NTC: 0.21 }, { under: Infinity, any: 0.98, NMC: 0.84, NTC: 0.07 }],
+      oneYear: 0.4, fade: { years: 4, chance: 0.5 },
+    },
     /** Before the summer (market.ts `extendDay`): days after which a talk that went nowhere starts over; the share of men another team would sign ahead, and the days of the season it does it on. */
     early: { forget: 21, share: 0.35, from: 15, over: 170 },
     /** A restricted man's team keeps his rights (he stays `expiring` through free agency and signs one year at the end) when it would pay at least this share of his ask. */
@@ -512,6 +526,11 @@ export const TUNING = {
     /** A deal: assets a side, kept contracts a team may carry, the largest share of a cap hit a team may keep (any whole percent up to it), the teams on a modified clause's list, the trades kept in the record. */
     deal: { pieces: 5, kept: 3, keepMost: 0.5, noGo: 10, record: 120 },
     /**
+     * Who a man puts on his list (trade-list.ts). He uses it to stay when `loyal` times his loyalty (less `lost` on a rebuilding team) is over `team` times how much winning means to him (and `ring` from
+     * `ringAge`). Each team's points: by where it is going, for a man who wants to `win` or to `stay`; a team of his own division `rival`; and up to `own` of his own.
+     */
+    list: { loyal: 0.6, lost: 0.4, team: 0.5, ring: 0.4, ringAge: 30, win: { rebuilding: 1.1, retooling: 0.7, bubble: 0.2, contending: 0 }, stay: { contending: 1, bubble: 0.6, retooling: 0.2, rebuilding: 0.1 }, rival: 0.75, own: 0.9 },
+    /**
      * A computer team's answer (trade-ai.ts): yes when what it gets, `fade`d by rank (best whole, the rest less; a burden counts as it is) less `spot` points for each man beyond those it sends,
      * is `margin` above what it gives, and by plain values (a man it gets with its own spring) it loses no more than `sanity` (a team at its limit counts a man it values below 0 at that value when it gives him). Not for sale: its `keepBest` men (a rebuilding team: its `youngBest` best of `youngAge` or under, and its
      * `bestProspects` best prospects), any team's man of `starAge` or under rated `starOverall` or more, a man it got within `holdDays` (a young star is not on offer by itself, but asked for he counts `starPrice` times what he is worth to his team, and is not refused). A refusal for value within `counterGap` of what it gives
@@ -543,10 +562,10 @@ export const TUNING = {
      */
     calls: { early: 0.16, late: 0.7, lastDays: 21, deadline: 2, draft: 0.5, summer: 0.15, block: 0.06, blockMen: 4, sell: 0.35, fair: 0.5, blockWeight: 6, starWeight: 0.3, again: 30, better: 2, tries: 5, kept: 60 },
     /**
-     * What a man says when his own GM asks him to waive (trade-waive.ts): the chance of a yes by where the other team is going (`to`) and where his own is (`from`); `list`: it is on his modified list;
+     * What a man says when his own GM asks him to waive (trade-waive.ts): the chance of a yes by where the other team is going (`to`) and where his own is (`from`); `list`: it is on his modified list; `gave`: this GM gave him the clause himself; `would`: the most teams he names that he would go to instead;
      * `loyal` a point of loyalty; `ring`: `ringAge` or older and the team is a contender; `again`: he was asked before this season. `mood`: what being asked does to his mood when his contract is up.
      */
-    waive: { to: { contending: 0.8, bubble: 0.45, retooling: 0.2, rebuilding: 0.08 }, from: { contending: -0.25, bubble: 0, retooling: 0.12, rebuilding: 0.2 }, list: -0.3, loyal: -0.12, ring: 0.12, ringAge: 31, again: 0.08, low: 0.03, high: 0.96, mood: -1, moodDays: 365 },
+    waive: { to: { contending: 0.8, bubble: 0.45, retooling: 0.2, rebuilding: 0.08 }, from: { contending: -0.25, bubble: 0, retooling: 0.12, rebuilding: 0.2 }, list: -0.3, loyal: -0.12, ring: 0.12, ringAge: 31, again: 0.08, low: 0.03, high: 0.96, mood: -1, moodDays: 365, gave: -0.1, would: 2 },
   },
   /** The draft clock (draft-wait.ts), in real seconds. */
   draftClock: {

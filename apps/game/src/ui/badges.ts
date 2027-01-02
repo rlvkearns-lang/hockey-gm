@@ -1,4 +1,5 @@
-/** The small boxes of the contract screens: how a deal ends (UFA red, RFA amber) and its clause (no-move red, no-trade amber, modified green). */
+/** The small boxes of the contract screens: how a deal ends (UFA red, RFA amber) and its clause (no-move red, no-trade amber, modified green, with the number of teams on the list). */
+import type { ClauseView } from '../protocol';
 import { h } from './dom';
 
 export type EndKind = 'UFA' | 'RFA';
@@ -13,8 +14,11 @@ export function endBadge(kind: EndKind): HTMLElement {
 }
 
 /** The box of a clause (none for no clause): a full no-move is red, a full no-trade amber, a modified one green. */
-export function clauseBadge(clause: ClauseKind | null): HTMLElement | null {
+export function clauseBadge(clause: ClauseKind | null, list?: number, years?: number): HTMLElement | null {
   if (clause === null) return null;
   const tone = clause === 'NMC' ? 'nmc' : clause === 'NTC' ? 'ntc' : 'mod';
-  return h('span', { class: `bx bx-${tone}`, title: CLAUSE_LABEL[clause] }, clause);
+  const title = [list === undefined ? CLAUSE_LABEL[clause] : `No-trade list of ${list} teams`, years === undefined ? '' : years === 1 ? 'first year' : `first ${years} years`].filter((t) => t !== '').join(' · ');
+  return h('span', { class: `bx bx-${tone}`, title }, [clause, list === undefined ? '' : ` ${list}`, years === undefined ? '' : ` · ${years} yr${years === 1 ? '' : 's'}`].join(''));
 }
+/** The same for a clause in an offer. */
+export const offeredBadge = (c: ClauseView | null): HTMLElement | null => (c === null ? null : clauseBadge(c.kind, c.list, c.years));

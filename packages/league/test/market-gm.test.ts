@@ -1,5 +1,6 @@
 /** The GM's own commands in the market: re-signing, qualifying, buy-outs, bids, Auto contracts, signing in the season, the start-of-season gate, the switch. */
 import prospectsJson from '@hockey/data/prospects.json';
+import { clauseHeWants } from '../src/index';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { advanceMarket, moodOf, skipResign, talkResign, closeSeason, draftSim, loadFromJson, marketSim, newLeague, openSummer, saveToJson, setDraftAuto, simUntil, startNextSeason, TUNING, type LeagueState, type LeaguePlayer, type ProspectsFile } from '../src/index';
 import { askToday, capNext, gmStanding, nextUpper } from '../src/market';
@@ -124,7 +125,7 @@ describe('re-signing', () => {
   });
 
   it('a year away is countered at the offered years with a higher hit', () => {
-    const p = bestExpiring(base, (x) => x.contract?.expiry === 'UFA');
+    const p = bestExpiring(base, (x) => x.contract?.expiry === 'UFA' && clauseHeWants(base, x) === null);
     const prefer = preferredYears(p, base);
     const years = prefer > 1 ? prefer - 1 : prefer + 1;
     const ask = askOf(p, base, upper, false);
@@ -525,7 +526,7 @@ describe('his own counter', () => {
           const next = advanceMarket(out);
           // A man this offer turned cold will not talk again until free agency (the new rule).
           if (moodOf(out, p.id) === -2) { expect(() => offerResign(next, p.id, talk.counter!)).toThrow('He will not talk until free agency'); continue; }
-          const again = offerResign(next, p.id, talk.counter);
+          const again = offerResign(next, p.id, talk.counter, talk.counterClause);
           expect(van(again).players.find((x) => x.id === p.id)!.expiring).toBeUndefined();
           n++;
         }

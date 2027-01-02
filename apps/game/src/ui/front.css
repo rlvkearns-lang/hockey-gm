@@ -494,6 +494,16 @@ li.kn:first-child {border-top:0}
 .df-seg {display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}
 .df-seg button {padding:0 8px}
 .df-seg button[aria-pressed="true"] {background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.df-minis {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.df-mini {display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;text-align:center}
+.df-mini output {font:600 15px/1.2 var(--sans);font-variant-numeric:tabular-nums}
+.df .df-mini .df-step {min-height:44px;padding:0;font-size:20px}
+.off {visibility:hidden}
+.no-go {margin-top:16px}
+.no-go-teams {display:flex;flex-wrap:wrap;gap:8px 12px}
+.no-go-teams .logo {width:44px;height:34px;object-fit:contain}
+.dl-would {display:flex;align-items:center;gap:8px;min-height:24px}
+.dl-would .logo {width:30px;height:23px;object-fit:contain}
 .df-foot {display:flex;justify-content:space-between;gap:12px;font-size:14px;color:var(--muted)}
 .df-foot .neg,.df-note {color:var(--bad)}
 .contracts-tbl .btn.mini {display:inline-flex;align-items:center;min-height:44px;box-sizing:border-box}

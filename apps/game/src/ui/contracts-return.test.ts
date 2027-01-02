@@ -44,7 +44,7 @@ it('keeps unsent years, raw cap hits and clauses with each expiring player on so
   expect(hit(row(root, other.id)).value).toBe('');
   expect(rig.sent).toEqual([]);
   await click(after.querySelector('[data-act="offer"]')!);
-  expect(rig.sent).toEqual([{ type: 'offerResign', player: player.id, terms: { years: 4, capHit: 6_500_000 }, clause: 'NTC' }]);
+  expect(rig.sent).toEqual([{ type: 'offerResign', player: player.id, terms: { years: 4, capHit: 6_500_000 }, clause: { kind: 'NTC' } }]);
   expect(hit(row(root, other.id)).value).not.toBe('');
 });
 

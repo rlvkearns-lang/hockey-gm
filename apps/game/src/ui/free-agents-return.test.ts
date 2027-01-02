@@ -12,7 +12,7 @@ async function pool(wide = false, canBid = true) {
   vi.stubGlobal('matchMedia', () => ({ matches: wide }));
   const row = (id: string, age: number, fits = true): FreeAgentRow => ({
     id, age, fits, name: id, position: 'G', type: null, overall: 80, potential: null, from: null,
-    ask: { years: 1, capHit: 2e6 }, offers: 0, mine: null, lost: null, barred: false, room: 8e6,
+    ask: { years: 1, capHit: 2e6 }, offers: 0, mine: null, clauses: [], lost: null, barred: false, room: 8e6,
   });
   const view: FreeAgentsView = {
     step: canBid ? 'fa' : 'season', canBid, canSign: !canBid, day: 1, days: 5, auto: false,

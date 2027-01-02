@@ -1089,6 +1089,7 @@ main:has(.page-free-agents) {padding-inline:var(--pad)}
 .fa-board .fa-offer {flex-wrap:wrap;gap:8px;max-width:520px}
 .fa-board .fa-offer :is(select,input) {font-size:16px;width:84px}
 .fa-board .fa-offer input {width:96px}
+.fa-board .fa-offer select[aria-label*="lause"] {flex:1 1 130px;width:130px}
 .fa-board .fa-offer .mini {flex:1 1 84px;font-size:14px}
 .fa-board .c-sign .mini {min-width:50px}
 .fa-board tr.fa-form-row .offer-form {padding:12px 16px;position:static;width:100%}
@@ -1218,6 +1219,7 @@ main:has(.page-free-agents) {padding-inline:var(--pad)}
 .renewals table.expiring .wants {max-width:130px}
 .renewals table.expiring td.c-name {white-space:normal;min-width:130px;overflow-wrap:anywhere}
 .renewals table.expiring .offer select {width:68px}
+.renewals table.expiring .offer select[aria-label*="lause"] {width:112px}
 .renewals table.expiring .offer-hit input {width:70px}
 .renewals table.expiring .offer {gap:5px}
 .renewals table.expiring .offer .mini {padding-inline:10px}
@@ -1249,6 +1251,7 @@ main:has(.page-free-agents) {padding-inline:var(--pad)}
   }
   .renewals table.expiring .talk button {white-space:normal}
   .renewals table.expiring .offer :is(input,select) {font-size:16px;width:76px}
+  .renewals table.expiring .offer select[aria-label*="lause"] {flex:1 1 130px;width:130px}
   .renewals table.expiring .offer .mini {flex:1 1 55px}
   .renewals table.expiring :is(.offer-cell,.offer-wrap) {width:100%}
 }

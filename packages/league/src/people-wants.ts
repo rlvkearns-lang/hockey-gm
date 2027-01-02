@@ -11,7 +11,8 @@ import { PLAYER, type BitKey } from './people-bits';
 import { dealOpen } from './people-deal';
 import { concernsOf, type Situation } from './people-read';
 import { askedLately, learn, line, memo, mine, setOpen, them, turnsOf, type Sayable } from './people';
-import { askAfterTalks, mayClause, wantsOf } from './resign-talk';
+import { clauseHeWants, clauseSaid } from './clause';
+import { askAfterTalks, wantsOf } from './resign-talk';
 import { todayOf } from './talk';
 import { TUNING } from './tuning';
 import type { LeaguePlayer, LeagueState } from './types';
@@ -122,9 +123,9 @@ export function wantAnswer(st: LeagueState, s: Situation, key: string, topic?: s
     const want = wantsOf(st, s.man)[0], open = dealOpen(st, s.man);
     const out = learn(stay(st), s.man.id, { key: 'want', label: { money: 'Wants to be paid', term: 'Wants years', winning: 'Wants to win', staying: 'Wants to stay' }[want], tone: 'even', by: s.man.name });
     if (!open) return them(out, s, 'q.deal.far', `His deal is not up yet. In the next one, what matters most to him: ${{ money: 'the money', term: 'years', winning: 'a team that can win', staying: 'staying here' }[want]}.`, {}, line(st, who, PLAYER[`want.${want}`], {}, 'far'));
-    const ask = askAfterTalks(st, s.man), clause = ask.capHit >= 2_500_000 && mayClause(st, s.man) && (wantsOf(st, s.man).includes('term') || s.man.age >= 30);
-    const slots = { years: YEARS[ask.years] ?? `${ask.years} years`, Years: ((y) => y.charAt(0).toUpperCase() + y.slice(1))(YEARS[ask.years] ?? `${ask.years} years`), money: money(ask.capHit) };
-    return them(out, s, clause ? 'q.deal.clause' : 'q.deal', `What he wants in his next deal: ${slots.years} at about ${slots.money} a year${clause ? ', with a no-trade clause' : ''}.`, slots);
+    const ask = askAfterTalks(st, s.man), asks = clauseHeWants(st, s.man), clause = asks === null ? '' : clauseSaid(asks, ask.years);
+    const slots = { years: YEARS[ask.years] ?? `${ask.years} years`, Years: ((y) => y.charAt(0).toUpperCase() + y.slice(1))(YEARS[ask.years] ?? `${ask.years} years`), money: money(ask.capHit), ...(clause === '' ? {} : { clause, Clause: clause.charAt(0).toUpperCase() + clause.slice(1) }) };
+    return them(out, s, clause !== '' ? 'q.deal.clause' : 'q.deal', `What he wants in his next deal: ${slots.years} at about ${slots.money} a year${clause === '' ? '' : `, with ${clause}`}.`, slots);
   }
   const kind = key.slice(2) as 'pp' | 'pk' | 'line';
   if (kind !== 'line' && on[kind] !== null) return them(stay(st), s, `q.${kind}.on`, kind === 'pp' ? 'He is on the power play now and likes it.' : 'He kills penalties now and is fine with it.');

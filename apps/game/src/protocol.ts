@@ -138,7 +138,7 @@ export type Request =
   /** Turn over the next place of the lottery (all of them with `all`). */
   | { type: 'lotteryReveal'; all?: boolean }
   /** Re-sign one of the GM's expiring men on these terms: he signs, or the reply's views carry his counter. */
-  | { type: 'offerResign'; player: string; terms: Terms; clause?: 'NTC' | 'NMC' }
+  | { type: 'offerResign'; player: string; terms: Terms; clause?: ClauseView }
   /** Say one thing to one of the GM's expiring men (the re-signing window): one talk a man a day, each thing once a summer. */
   | { type: 'talkResign'; player: string; say: Said }
   /** Let one of the GM's expiring men go today, in the summer: nothing is owed. */
@@ -176,7 +176,7 @@ export type Request =
   | { type: 'qualify'; player: string; on: boolean }
   | { type: 'buyOut'; player: string }
   /** Place or replace the GM's offer to a free agent (free agency). */
-  | { type: 'bid'; player: string; terms: Terms }
+  | { type: 'bid'; player: string; terms: Terms; clause?: ClauseView }
   | { type: 'withdrawBid'; player: string }
   | { type: 'autoContracts'; on: boolean }
   /** The next step of the summer's market (the window closes, or one day of free agency). */
@@ -550,6 +550,8 @@ export type PlayerView = {
   drafted?: { year: number; round: number; pick: number; club: string } | null;
   /** His real contract (display only), or null: not on file. */
   contract: Contract | null;
+  /** The teams on his no-trade list this season, for the GM's own men with one. */
+  noTrade?: string[];
   ratings: RatingGroup[];
   real: RealLine | null;
   /** His seasons: real and the save's, the Career row last; `cells` follow `columns` after Season and Team. */
@@ -732,12 +734,17 @@ export type Views = {
   buyOutCost: { hit: number; through: string; seasons: number };
 };
 
+/** A clause in an offer or a deal: `list` the teams on it (a list only), `years` the first seasons it covers (absent: every one). */
+export type ClauseView = { kind: ClauseKindOffered; list?: number; years?: number };
+export type ClauseKindOffered = 'M-NTC' | 'NTC' | 'NMC';
 /** The Contracts page: one row for each man signed for the coming season (an expiring man is in `expiring`, not here). `hits`: the cap hit in each of `seasons`, null where his deal does not cover it. `expiring` (row): his deal ends with the first season. */
 export type ContractRow = {
   medical?: string;
   id: string; name: string; age: number; position: string; overall: number; hits: (number | null)[]; expiry: 'UFA' | 'RFA'; expiring: boolean;
   /** This season's clause, else the deal's. */
   clause: 'NMC' | 'NTC' | 'M-NTC' | 'M-NMC' | null;
+  /** How many teams are on his list (a modified clause). */
+  list?: number;
   /** His potential as the player page shows it (null in a league without growth). */
   potential: { stars: number; tone: 'low' | 'mid' | 'high' | 'locked' } | null;
 };
@@ -748,14 +755,14 @@ export type ContractRow = {
 export type MoodWord = 'Cold' | 'Cool' | 'Open' | 'Warm' | 'Keen';
 export type ExpiringRow = {
   medical?: string;
-  id: string; name: string; age: number; position: string; overall: number; /** His last cap hit; null for a man re-signed this summer (the old deal is gone). */ lastHit: number | null; status: 'UFA' | 'RFA'; ask: Terms; qualified: boolean | null; refused: number; counter: Terms | null; short: 'money' | 'longer' | 'shorter' | null; talks: boolean; signed: Terms | null; /** The clause he signed with (null when none or not signed). */ signedClause: 'NTC' | 'NMC' | null; /** The highest cap hit the cap rule accepts for him now. */ room: number;
+  id: string; name: string; age: number; position: string; overall: number; /** His last cap hit; null for a man re-signed this summer (the old deal is gone). */ lastHit: number | null; status: 'UFA' | 'RFA'; ask: Terms; qualified: boolean | null; refused: number; counter: Terms | null; counterClause: ClauseView | null; short: 'money' | 'longer' | 'shorter' | 'clause' | null; talks: boolean; signed: Terms | null; /** The clause he signed with (null when none or not signed). */ signedClause: ClauseView | null; /** The highest cap hit the cap rule accepts for him now. */ room: number;
   mood: MoodWord;
   /** His two wants and the years he prefers: null until "What matters" was said to him. */
   wants: ('Money' | 'Term' | 'Winning' | 'Staying')[] | null; prefer: number | null;
   /** The whole percent his ask moved through the talks (-6, 0). */
   askMove: number;
   /** An offer he answers tomorrow. */
-  thinking: { years: number; capHit: number; clause: 'NTC' | 'NMC' | null } | null;
+  thinking: { years: number; capHit: number; clause: ClauseView | null } | null;
   canOffer: boolean; canTalk: boolean;
   /** Will not talk today / until free agency. */
   closed: 'today' | 'fa' | null;
@@ -763,7 +770,7 @@ export type ExpiringRow = {
   canRelease?: true;
   say: { key: Said; label: string; on: boolean }[];
   /** The clauses that may be offered with a deal ([] for a young man). */
-  clauses: ('NTC' | 'NMC')[];
+  clauses: ClauseKindOffered[];
 };
 /** `held`: what the team holds back in the two windows (kept restricted men and rookie hits for spots short); space = upper − hit − dead − offers − held. */
 export type CapView = { hit: number; dead: number; space: number; upper: number; lower: number; offers: number; held: number };
@@ -790,7 +797,7 @@ export type ContractsView = {
 };
 /** A man in the pool. `offers`: how many computer teams have an offer to him; `mine`: the GM's own offer and where it stands; `lost`: a man the GM bid for who signed elsewhere (he is not in the pool any more: `ask` is what he signed for). */
 export type FreeAgentRow = {
-  medical?: string; id: string; name: string; age: number; position: string; type: string | null; overall: number; potential: Potential | null; from: string | null; ask: Terms; offers: number; mine: { terms: Terms; stand: OfferStand | null } | null; lost: { to: string; terms: Terms; reason: LostReason } | null; fits: boolean; barred: boolean; /** The highest cap hit the cap rule accepts for him now. */ room: number };
+  medical?: string; id: string; name: string; age: number; position: string; type: string | null; overall: number; potential: Potential | null; from: string | null; ask: Terms; offers: number; mine: { terms: Terms; clause: ClauseView | null; stand: OfferStand | null } | null; clauses: ClauseKindOffered[]; lost: { to: string; terms: Terms; reason: LostReason } | null; fits: boolean; barred: boolean; /** The highest cap hit the cap rule accepts for him now. */ room: number };
 export type FreeAgentsView = { step: 'season' | 'resign' | 'fa' | 'done'; day: number; days: number; rows: FreeAgentRow[]; cap: CapView; auto: boolean; canBid: boolean; canSign: boolean };
 /** The reply to each market request: the fresh views, and the refusal's words when the league said no (the state is then unchanged). */
 export type MarketReply = { summary: Summary; contracts: ContractsView; freeAgents: FreeAgentsView; refused?: string };
@@ -968,7 +975,7 @@ export type PromiseRow = {
   going?: 'good' | 'bad' | 'even'; note?: string; bar?: { done: number; of: number };
 };
 /** A man's next deal as the talks have it: what he asks, his last answer, what the GM may offer. */
-export type DealView = { status: 'UFA' | 'RFA'; now: number | null; ask: Terms; counter: Terms | null; short: 'money' | 'longer' | 'shorter' | null; thinking: (Terms & { clause: 'NTC' | 'NMC' | null }) | null; refused: number; clauses: ('NTC' | 'NMC')[]; room: number; canOffer: boolean; maxYears: number };
+export type DealView = { status: 'UFA' | 'RFA'; now: number | null; ask: Terms; counter: Terms | null; counterClause: ClauseView | null; short: 'money' | 'longer' | 'shorter' | 'clause' | null; thinking: (Terms & { clause: ClauseView | null }) | null; refused: number; clauses: ClauseKindOffered[]; room: number; canOffer: boolean; maxYears: number };
 /** A promise on the board: whose, and where to go to do something about it. */
 export type BoardPromise = PromiseRow & { who: string; face: Face; act?: { label: string; href: string } };
 /** `mood`: how he has seemed lately (null: nobody has heard); `trust`: where the GM stands with him. Both -2 to 2, drawn as faces. `words`: the last thing he said to the GM. */
@@ -1021,7 +1028,7 @@ export type DealCheck = {
   problem: string | null;
   cap: { mine: [before: number, after: number]; other: [before: number, after: number] };
   /** The men with a clause. `ask`: the GM's own man, not asked yet; `yes`: whether he would go (his own man once asked, another team's as his GM reads him). */
-  clause: { id: string; name: string; text: string; ask?: true; yes?: boolean; mine?: true }[];
+  clause: { id: string; name: string; text: string; ask?: true; yes?: boolean; mine?: true; /** Teams he said he would go to. */ would?: string[] }[];
   /** Each piece of the deal in the order given: `gives` and `gets` as they stand (the share kept counted). */
   rows: { gives: RowMark[]; gets: RowMark[] };
 };

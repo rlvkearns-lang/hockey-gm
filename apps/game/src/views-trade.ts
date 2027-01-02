@@ -467,8 +467,8 @@ export function dealCheck(st: LeagueState, deal: Deal): DealCheck {
       if (p === undefined || c === null) continue;
       const word = c === 'NMC' ? 'No-move' : c === 'NTC' ? 'No-trade' : `No-trade list · ${to.name} ${noGo(st, p).includes(to.id) ? 'is' : 'is not'} on it`;
       if (owner.id === st.userClub) {
-        const stand = clauseStand(st, p, to.id);
-        clause.push({ id: p.id, name: p.name, text: word, mine: true, ...(stand === 'ask' ? { ask: true as const } : { yes: stand !== 'no' }) });
+        const stand = clauseStand(st, p, to.id), would = stand !== 'no' ? [] : [...new Set((st.trade?.asked ?? []).filter((a) => a.id === p.id && a.season === st.season).flatMap((a) => a.would ?? []))];
+        clause.push({ id: p.id, name: p.name, text: word, mine: true, ...(stand === 'ask' ? { ask: true as const } : { yes: stand !== 'no' }), ...(would.length === 0 ? {} : { would }) });
       } else clause.push({ id: p.id, name: p.name, text: word, yes: waives(st, p, to.id) });
     }
   }

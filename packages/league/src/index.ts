@@ -44,6 +44,8 @@ export { deadlineDay, tradeOpen, noGo, waives, shareOk, cannotTrade, makeTrade, 
 export { untouchable, wontSell, answer, cheaperPickOffer, whatItTakes, whatPickTakes, bestOffers, bestOffersFor, offerForAll, counterFor, blockOf, heldFor } from './trade-ai';
 export { attemptsToday, tradeDay } from './trade-day';
 export { callPlan, callStream, callsMean } from './trade-calls';
+export { LIST_SIZES, clauseHeWants, clauseSaid, clauseShare, clauseTerms, coveredOf } from './clause';
+export { clauseYear, handInLists, listSize, listWhy, type ListWhy } from './trade-list';
 export { askedOf, askWaive, clauseStand, supposeYes, toAsk, waiveChance } from './trade-waive';
 export { summerDays, calendarDate, type SummerDays } from './season-day';
 export { offersForPick, pickGone } from './draft-floor';

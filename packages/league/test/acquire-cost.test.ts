@@ -2,11 +2,11 @@ import { expect, it } from 'vitest';
 import { loadFromJson, newLeague, saveToJson, type Deal } from '../src/index';
 import { answer, cheaperPickOffer, counterFor, val } from '../src/trade-ai';
 import { proposeTrade } from '../src/trade-gm';
-import { leagueFile, picksFile } from './helpers';
+import { leagueFile, noClause, picksFile } from './helpers';
 
-const st = newLeague(leagueFile(), 'SJS', 3, {
+const st = noClause(newLeague(leagueFile(), 'SJS', 3, {
   growth: true, market: true, trades: true, picks: picksFile(), talk: true, injuries: true,
-});
+}), '8478366');
 const pick = (year: number, round: number, original = 'SJS') => ({ kind: 'pick', year, round, original } as const);
 const target: Deal = {
   from: 'SJS', to: 'ANA', gives: [],

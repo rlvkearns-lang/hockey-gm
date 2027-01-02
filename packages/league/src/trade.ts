@@ -2,7 +2,7 @@
  * A trade (leagues made with `trades`): when the window is open, whether a deal is legal (`cannotTrade`, the first rule it breaks in plain words, or null), and carrying one out
  * (`makeTrade`, a new state). Players move with their contracts (a share of the cap hit may stay with the old team as dead money), prospects change team, picks change owner;
  * the old team loses the man from every line, unit, lock, goalie choice and scratch list. Clauses: a no-move or no-trade man agrees to a contender (or a bubble team when his own
- * is retooling or rebuilding); a modified clause names ten teams he will not go to, drawn once for the contract from the stream `trade:list:<last season>`.
+ * is retooling or rebuilding); a modified clause names the teams he will not go to (trade-list.ts).
  * Nothing else draws from a stream. States are replaced, never edited.
  */
 import { calendarDate, seasonDay as tradeStamp } from './season-day';
@@ -10,7 +10,6 @@ import { prepareReserves } from './medical-roster';
 import { settleRoles } from './role-promise';
 import { settlePromises } from './people';
 import { ordinal } from './careers';
-import { streamOf } from './growth';
 import { firstYear } from './labels';
 import { capNext, firstSeasonOf, gmHeld, upperFor } from './market';
 import { recap } from './market-gm';
@@ -21,6 +20,7 @@ import { pushNews } from './season';
 import { TUNING } from './tuning';
 import { groupOf } from './value';
 import { assetValue, directionIn } from './trade-value';
+import { listOf as noTradeList } from './trade-list';
 import type { Asset, ClubState, Contract, Deal, LeaguePlayer, LeagueState, MovedAsset, OwnedPick, Prospect, TradeRecord } from './types';
 
 const D = TUNING.trade.deal;
@@ -106,18 +106,8 @@ export function clauseOf(st: LeagueState, p: LeaguePlayer): Contract['clause'] {
   return y !== undefined ? y.clause : c.clause;
 }
 
-/** The ten teams a man with a modified clause will not go to: none for any other man. The first ten of a seeded shuffle of all 32 teams (his own may be on it), stream `trade:list:<the contract's last season>`. */
-export function noGo(st: LeagueState, p: LeaguePlayer): string[] {
-  const c = p.contract;
-  const clause = clauseOf(st, p);
-  if (c === null || (clause !== 'M-NTC' && clause !== 'M-NMC')) return [];
-  const left = st.clubs.map((x) => x.id).sort();
-  const r = streamOf(st.seed, p.id, 'trade:list:' + c.through);
-  // The first ten of one shuffle of every team: the same wherever he plays (it may name his own team).
-  const order: string[] = [];
-  while (left.length > 0) order.push(left.splice(Math.floor(r() * left.length), 1)[0]!);
-  return order.slice(0, D.noGo).sort();
-}
+/** The teams a man with a modified clause will not go to, as he handed them in for the season (trade-list.ts): none for any other man. */
+export const noGo = (st: LeagueState, p: LeaguePlayer): string[] => noTradeList(st, p);
 
 /** Whether he accepts a move to `to`: no clause, yes; no-move or no-trade, a contender, or a bubble team when his own is retooling or rebuilding; modified, a team not on his list. */
 export function waives(st: LeagueState, p: LeaguePlayer, to: string): boolean {

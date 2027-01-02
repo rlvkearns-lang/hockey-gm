@@ -346,7 +346,7 @@ describe('the re-signing days and the talk on the Contracts page', () => {
     for (const e of rows) {
       const c = rowOf(root, e.id).querySelector<HTMLSelectElement>('select[aria-label="Clause"]');
       if (e.clauses.length === 0) expect(c).toBeNull();
-      else expect([...c!.options].map((o) => o.textContent)).toEqual(['—', ...e.clauses]);
+      else expect([...c!.options].map((o) => o.textContent)).toEqual(['No clause', ...[5, 8, 10, 12, 15, 20].map((n) => `${n}-team list`), 'No-trade', 'No-move']);
     }
     expect(rows.some((e) => e.clauses.length > 0)).toBe(true);
     expect(rows.some((e) => e.clauses.length === 0)).toBe(true);
@@ -360,13 +360,32 @@ describe('the re-signing days and the talk on the Contracts page', () => {
     const c = sel<HTMLSelectElement>(tr, 'select[aria-label="Clause"]');
     pick(c, 'NTC');
     await click(sel(tr, 'button[data-act="offer"]'));
-    expect(r.sent.at(-1)).toEqual({ type: 'offerResign', player: e.id, terms: e.ask, clause: 'NTC' });
+    expect(r.sent.at(-1)).toEqual({ type: 'offerResign', player: e.id, terms: e.ask, clause: { kind: 'NTC' } });
     expect(rowOf(root, e.id).textContent).toContain('Signed');
     // The clause is a box in the signed answer, not plain text.
     expect(sel(rowOf(root, e.id), '.answer.signed .bx.bx-ntc').textContent).toBe('NTC');
     expect(sel(rowOf(root, e.id), '.answer.signed').textContent).not.toContain('· NTC');
     const st = r.handler.state()!;
     expect(st.clubs.find((x) => x.id === st.userClub)!.players.find((p) => p.id === e.id)!.contract!.clause).toBe('NTC');
+  });
+
+  it('a list for part of the deal goes out as chosen; the seasons follow the length of the deal', async () => {
+    const r = market('resign');
+    const e = open0(r).find((x) => x.clauses.includes('M-NTC') && x.status === 'UFA')!;
+    const root = await page(contractsPage, r.app);
+    const tr = rowOf(root, e.id), clause = sel<HTMLSelectElement>(tr, 'select[aria-label="Clause"]'), cover = sel<HTMLSelectElement>(tr, 'select[aria-label="Seasons with the clause"]');
+    expect(cover.classList.contains('off')).toBe(true);
+    pick(clause, 'M-NTC:12');
+    expect(cover.classList.contains('off')).toBe(false);
+    pick(sel<HTMLSelectElement>(tr, 'select[aria-label="Years"]'), '4');
+    expect([...cover.options].map((o) => o.textContent)).toEqual(['All 4 years', 'First 3 years', 'First 2 years', 'First year']);
+    pick(cover, '3');
+    pick(sel<HTMLSelectElement>(tr, 'select[aria-label="Years"]'), '2');
+    expect(cover.value).toBe('');
+    pick(sel<HTMLSelectElement>(tr, 'select[aria-label="Years"]'), '4');
+    pick(cover, '2');
+    await click(sel(tr, 'button[data-act="offer"]'));
+    expect(r.sent.at(-1)).toMatchObject({ type: 'offerResign', player: e.id, clause: { kind: 'M-NTC', list: 12, years: 2 } });
   });
 
   it('a thinking offer with a clause shows the clause as a box', async () => {

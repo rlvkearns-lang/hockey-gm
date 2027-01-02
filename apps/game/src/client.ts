@@ -14,7 +14,7 @@ import type { InterviewVoice } from '@hockey/league';
 import { canSpeak, speak, withVoiceTime, type PrivateLine } from './people-voice';
 import { forgetTradeDraft } from './trade-draft';
 import type { Said } from '@hockey/league';
-import type { FrontReply, TalkAiReply, TalkReply, AutoScoutReply, SaidAiReply, DraftReply, FromWorker, MarketReply, Request, ScratchReply, SendScoutReply, SimReply, StarReply, Summary, ToWorker, TradeReply, ViewRequest, Views } from './protocol';
+import type { ClauseView, FrontReply, TalkAiReply, TalkReply, AutoScoutReply, SaidAiReply, DraftReply, FromWorker, MarketReply, Request, ScratchReply, SendScoutReply, SimReply, StarReply, Summary, ToWorker, TradeReply, ViewRequest, Views } from './protocol';
 
 type Pending = { req: ToWorker; resolve: (v: unknown) => void; reject: (e: Error) => void; progress?: (done: number, total: number) => void };
 export type Mode = 'starting' | 'worker' | 'local';
@@ -191,12 +191,12 @@ export class Client {
   draftAuto(on: boolean): Promise<DraftReply> { return this.send({ type: 'draftAuto', on }); }
   draftStaffPick(): Promise<DraftReply> { return this.send({ type: 'draftStaffPick' }); }
   lotteryReveal(all = false): Promise<DraftReply> { return this.send({ type: 'lotteryReveal', ...(all ? { all } : {}) }); }
-  offerResign(player: string, terms: Terms, clause?: 'NTC' | 'NMC'): Promise<MarketReply> { return this.send({ type: 'offerResign', player, terms, ...(clause === undefined ? {} : { clause }) }); }
+  offerResign(player: string, terms: Terms, clause?: ClauseView): Promise<MarketReply> { return this.send({ type: 'offerResign', player, terms, ...(clause === undefined ? {} : { clause }) }); }
   letGo(player: string): Promise<MarketReply> { return this.send({ type: 'letGo', player }); }
   talkResign(player: string, say: Said): Promise<MarketReply> { return this.send({ type: 'talkResign', player, say }); }
   qualify(player: string, on: boolean): Promise<MarketReply> { return this.send({ type: 'qualify', player, on }); }
   buyOut(player: string): Promise<MarketReply> { return this.send({ type: 'buyOut', player }); }
-  bid(player: string, terms: Terms): Promise<MarketReply> { return this.send({ type: 'bid', player, terms }); }
+  bid(player: string, terms: Terms, clause?: ClauseView): Promise<MarketReply> { return this.send({ type: 'bid', player, terms, ...(clause === undefined ? {} : { clause }) }); }
   withdrawBid(player: string): Promise<MarketReply> { return this.send({ type: 'withdrawBid', player }); }
   autoContracts(on: boolean): Promise<MarketReply> { return this.send({ type: 'autoContracts', on }); }
   marketNext(): Promise<MarketReply> { return this.send({ type: 'marketNext' }); }

@@ -564,7 +564,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       const said = answers.get(`${c.id}|${team}`);
       const first = c.name.slice(c.name.lastIndexOf(' ') + 1);
       return h('li', { class: c.yes === false ? 'blocks' : '', 'data-clause': c.id },
-        h('span', { class: 'dl-clause-who' }, playerLink(c.id, c.name), h('small', { class: 'muted' }, c.text)),
+        h('span', { class: 'dl-clause-who' }, playerLink(c.id, c.name), h('small', { class: 'muted' }, c.text), c.would === undefined ? null : h('span', { class: 'dl-would', role: 'img', 'aria-label': `Would go to ${c.would.join(', ')}` }, h('span', { class: 'tr-mark yes', 'aria-hidden': 'true' }, '\u2713'), ...c.would.map((id) => logoMark(id, 's')))),
         asking === c.id ? waitMark()
           : c.ask ? h('button', { type: 'button', class: 'dl-ask', 'data-act': 'ask-waive', 'data-id': c.id, disabled: busy || !v.open, onclick: () => { void askHim(c.id); } }, `Ask ${first} to waive`)
           : h('span', { class: `tr-mark ${c.yes ? 'yes' : 'no'}`, role: 'img', 'aria-label': c.yes ? 'Will go' : 'Will not go' }, c.yes ? '\u2713' : '\u2715'),

@@ -10,6 +10,7 @@ import { line, me, memo, peopleOf, settlePromises, setOpen, them, turnsOf, type 
 import { manOf, situationOf } from './people-read';
 import { moodOf, putTalk, talkDay, talkOf, talkResign } from './resign-talk';
 import { say, todayOf } from './talk';
+import { askedToGiveUp, clauseSaid } from './clause';
 import { TUNING } from './tuning';
 import type { GivenClause, LeaguePlayer, LeagueState, ResignTalk, Said, Terms } from './types';
 import { directionOf } from './value';
@@ -17,7 +18,8 @@ import { directionOf } from './value';
 const W = TUNING.people.weights;
 const YEARS = ['', 'One year', 'Two years', 'Three years', 'Four years', 'Five years', 'Six years', 'Seven years'];
 const money = (n: number): string => (n < 1_000_000 ? `$${n.toLocaleString('en-US')}` : `$${+(n / 1e6).toFixed(3)} million`);
-export const offerWords = (t: Terms, clause?: GivenClause): string => `${YEARS[t.years] ?? `${t.years} years`} at ${money(t.capHit)}.${clause === 'NMC' ? ' Full no-move.' : clause === 'NTC' ? ' No-trade in it.' : ''}`;
+const cap = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
+export const offerWords = (t: Terms, clause?: GivenClause): string => `${YEARS[t.years] ?? `${t.years} years`} at ${money(t.capHit)}.${clause === undefined ? '' : ` ${cap(clauseSaid(clause, t.years))}.`}`;
 
 /** Whether his next deal can be talked about now: his last year, any day of the season, or the summer until he is free. */
 export const dealOpen = (st: LeagueState, p: LeaguePlayer): boolean => st.market !== undefined && (mayExtend(st, p) || (p.expiring === true && (st.market.step === 'resign' || st.market.step === 'fa')));
@@ -58,9 +60,13 @@ const about = (terms: Terms, clause?: GivenClause): string => `The offer: ${offe
 const noBit = (before: LeagueState, after: LeagueState, id: string): BitKey => {
   const t = talkOf(after, id);
   if (moodOf(after, id) < moodOf(before, id)) return 'deal.low';
+  if (t?.short === 'clause') return askedToGiveUp(after, id) ? 'deal.clause.again' : 'deal.clause';
   return t?.short === 'longer' ? 'deal.longer' : t?.short === 'shorter' ? 'deal.shorter' : 'deal.money';
 };
-const NO: Partial<Record<BitKey, string>> = { 'deal.low': 'The offer is far too low and he takes it badly.', 'deal.money': 'The money is short of what he wants.', 'deal.longer': 'He wants more years.', 'deal.shorter': 'He wants fewer years.' };
+const NO: Partial<Record<BitKey, string>> = { 'deal.low': 'The offer is far too low and he takes it badly.', 'deal.money': 'The money is short of what he wants.', 'deal.longer': 'He wants more years.', 'deal.clause': 'The money is short, but he would take it with a clause in it.', 'deal.clause.again': 'The money is short. He would take it with a clause in it, and he has not forgotten being asked to give his last one up.', 'deal.shorter': 'He wants fewer years.' };
+
+/** The clause his answer asks for, in words (none: ''). */
+const wantsIn = (st: LeagueState, id: string, years: number): string => { const t = talkOf(st, id); return t?.short === 'clause' && t.counterClause !== undefined ? clauseSaid(t.counterClause, years) : ''; };
 
 /** The GM's offer, said, and what he makes of it. Throws what `offerResign` throws. */
 export function offerTo(st: LeagueState, id: string, terms: Terms, clause?: GivenClause): LeagueState {
@@ -71,9 +77,9 @@ export function offerTo(st: LeagueState, id: string, terms: Terms, clause?: Give
   const s = situationOf(out, id)!;
   if (signedNow(st, out, id)) { out = settlePromises(memo(on('done'), who, 'straight', W.kept, 0)); return them(out, s, 'deal.yes', `He takes it. ${about(terms, clause)}`); }
   if (talkOf(out, id)?.thinking !== undefined) return them(on('done'), s, 'deal.think', `It is close. He will answer tomorrow. ${about(terms, clause)}`);
-  const bit = noBit(st, out, id);
+  const bit = noBit(st, out, id), wants = wantsIn(out, id, terms.years);
   out = on('deal');
-  return them(bit === 'deal.low' ? memo(out, who, 'brushed', W.brushed) : out, s, bit, `${NO[bit]} ${about(terms, clause)}`);
+  return them(bit === 'deal.low' ? memo(out, who, 'brushed', W.brushed) : out, s, bit, `${NO[bit]}${wants === '' ? '' : ` What he wants in it: ${wants}.`} ${about(terms, clause)}`, wants === '' ? {} : { clause: wants, Clause: cap(wants) });
 }
 
 /** One of the other things said about a deal, and his answer. Throws what `talkResign` throws. */
@@ -95,7 +101,9 @@ export function sleptOn(before: LeagueState, after: LeagueState): LeagueState {
     if (t.thinking === undefined || talkOf(after, t.player)?.thinking !== undefined || manOf(after, t.player) === undefined) continue;
     const who = `player:${t.player}`, yes = signedNow(before, after, t.player), s = situationOf(out, t.player)!;
     out = setOpen(out, who, { topic: yes ? 'done' : 'deal', date: todayOf(out), turns: 0 });
-    out = them(yes ? memo(out, who, 'straight', W.kept, 0) : out, s, yes ? 'deal.yes.later' : 'deal.no.later', `He slept on the offer and ${yes ? 'takes it' : 'says no'}. ${about(t.thinking.terms, t.thinking.clause)}`);
+    const wants = yes ? '' : wantsIn(out, t.player, t.thinking.terms.years);
+    out = them(yes ? memo(out, who, 'straight', W.kept, 0) : out, s, yes ? 'deal.yes.later' : wants === '' ? 'deal.no.later' : noBit(out, out, t.player),
+      `He slept on the offer and ${yes ? 'takes it' : wants === '' ? 'says no' : `would take it with ${wants} in it`}. ${about(t.thinking.terms, t.thinking.clause)}`, wants === '' ? {} : { clause: wants, Clause: cap(wants) });
   }
   return out;
 }

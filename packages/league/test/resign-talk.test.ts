@@ -9,6 +9,7 @@ import { streamOf } from '../src/growth';
 import { personalityOf } from '../src/makeup';
 import { capNext, gmStanding, nextUpper } from '../src/market';
 import { flatContract, nextSeasonLabel } from '../src/labels';
+import { caresFor, clauseHeWants } from '../src/clause';
 import { resignWorth } from '../src/resign-talk';
 import { askOf, directionOf, groupOf, minimumHit, preferredYears } from '../src/value';
 import { fakeSim, leagueFile } from './helpers';
@@ -188,7 +189,8 @@ describe('talking', () => {
 describe('offers and thinking', () => {
   it('a near offer makes him think and he answers next morning', () => {
     const yes = find((s, x) => moodOf(s, x.id) >= 0 && saysYes(s, x, 1));
-    const no = find((s, x) => !saysYes(s, x, 1) && moodOf(s, x.id) >= 0 && s.userClub !== yes.st.userClub);
+    // One who would not ask for a clause instead (clause.test.ts has those).
+    const no = find((s, x) => !saysYes(s, x, 1) && moodOf(s, x.id) >= 0 && s.userClub !== yes.st.userClub && clauseHeWants(s, x) === null);
     for (const [h, said] of [[yes, true], [no, false]] as const) {
       const { st, p } = h;
       const terms = near(st, p);
@@ -395,14 +397,18 @@ describe('a cold man', () => {
 });
 
 describe('a clause', () => {
-  it('a clause is worth 3% or 5%, more to a man who wants term, and is on the signed deal for every season', () => {
+  it('a clause takes its share off what he needs, more the more it means to him, and is on the signed deal for every season', () => {
+    const C = TUNING.market.clause;
     const plain = find((s, x) => mayClause(s, x) && !wants(s, x).includes('term'));
     const term = find((s, x) => mayClause(s, x) && wants(s, x).includes('term'));
-    for (const [h, mult] of [[plain, 1], [term, R.termClause]] as const) {
+    for (const h of [plain, term]) {
       const { st, p } = h;
       const n0 = needOf(st, p);
-      expect(needOf(st, p, 'NTC')).toBeCloseTo(n0 * (1 - R.clause.NTC * mult), 6);
-      expect(needOf(st, p, 'NMC')).toBeCloseTo(n0 * (1 - R.clause.NMC * mult), 6);
+      const cares = caresFor(st, p);
+      expect(cares).toBeGreaterThanOrEqual(C.cares[0]!);
+      expect(cares).toBeLessThanOrEqual(C.cares[1]!);
+      expect(needOf(st, p, 'NTC')).toBeCloseTo(n0 * (1 - C.worth.NTC * cares), 6);
+      expect(needOf(st, p, 'NMC')).toBeCloseTo(n0 * (1 - C.worth.NMC * cares), 6);
       for (const clause of ['NTC', 'NMC'] as const) {
         const terms: Terms = { years: prefer(st, p), capHit: Math.ceil(needOf(st, p, clause) / step) * step };
         expect(terms.capHit).toBeLessThan(n0);

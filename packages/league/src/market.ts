@@ -14,9 +14,11 @@ import { answerThinking, moodOf, talkOf, teamResignDay } from './resign-talk';
 import { tradeDay } from './trade-day';
 import { careerOver } from './injuries';
 import { factorOf } from './rules';
+import { clauseShare, usualClause, withClause } from './clause';
+import { handInLists } from './trade-list';
 import { TUNING } from './tuning';
 import { addDays } from './util';
-import type { ClubState, FreeAgent, GivenClause, GmOffer, LeaguePlayer, LeagueState, LostReason, MarketBid, MarketState, OffseasonSummary, OfferStand, Signing, Terms } from './types';
+import type { ClauseTerms, ClubState, Contract, FreeAgent, GivenClause, GmOffer, LeaguePlayer, LeagueState, LostReason, MarketBid, MarketState, OffseasonSummary, OfferStand, Signing, Terms } from './types';
 
 const M = TUNING.market;
 const GROUPS = ['F', 'D', 'G'] as const;
@@ -137,9 +139,9 @@ export function capRoomOf(st: LeagueState, clubId: string, standing = 0): number
 
 /**
  * Puts a man on a team on a new flat deal for next season (or this season when `st.market.step` is 'season'), records the signing, takes him
- * out of the pool or clears his `expiring` mark. A `clause` is on the deal's `clause` and on every season of it.
+ * out of the pool or clears his `expiring` mark. A `clause` is on the seasons it covers; 'usual' is the one a computer team would put in (clause.ts).
  */
-export function signTo(st: LeagueState, clubId: string, playerId: string, terms: Terms, kind: Signing['kind'], clause?: GivenClause): LeagueState {
+export function signTo(st: LeagueState, clubId: string, playerId: string, terms: Terms, kind: Signing['kind'], clause?: GivenClause | 'usual'): LeagueState {
   const m = marketOf(st);
   const pool = st.freeAgents ?? [];
   const fa = pool.find((f) => f.player.id === playerId);
@@ -151,10 +153,11 @@ export function signTo(st: LeagueState, clubId: string, playerId: string, terms:
   const { expiring: _x, ...plain } = man;
   const ahead = own !== undefined && early(st), first = ahead ? nextSeasonLabel(st.season) : firstSeasonOf(st);
   const flat = flatContract(first, terms.years, terms.capHit, man.age + terms.years < 27 ? 'RFA' : 'UFA');
-  const deal = clause === undefined ? flat : { ...flat, clause, years: flat.years.map((y) => ({ ...y, clause })) };
+  const years = clause === undefined ? flat.years : clause === 'usual' ? usualClause(st, man, flat.years) : withClause(flat.years, clause);
+  const deal: Contract = years === flat.years ? flat : { ...flat, clause: years[0]!.clause, years, by: clubId };
   // Signed ahead: the year he is playing stays as it is, and the new deal follows it.
   const contract = ahead && man.expiring !== true && man.contract !== null
-    ? { ...man.contract, expiry: deal.expiry, through: deal.through, years: [...man.contract.years.filter((y) => y.season < first), ...deal.years], ext: first } : deal;
+    ? { ...man.contract, expiry: deal.expiry, through: deal.through, years: [...man.contract.years.filter((y) => y.season < first), ...deal.years], ...(deal.by === undefined ? {} : { by: deal.by }), ext: first } : deal;
   const signed: LeaguePlayer = { ...plain, contract };
   const clubs = st.clubs.map((c) => {
     if (c.id !== clubId) return c;
@@ -171,13 +174,13 @@ export function signTo(st: LeagueState, clubId: string, playerId: string, terms:
     const o: OffseasonSummary = { ...st.offseason, resigned: [...st.offseason.resigned, { id: man.id, name: man.name, club: clubId, years: terms.years, capHit: terms.capHit }] };
     out.offseason = o;
   }
-  return out;
+  return clause === undefined || ahead ? out : handInLists(out);
 }
 
 /** The draft is over (or there is none): the re-signing window opens. */
 export function openResign(st: LeagueState): LeagueState {
   const m = marketOf(st);
-  return { ...st, market: { ...m, step: 'resign', day: 1 } };
+  return handInLists({ ...st, market: { ...m, step: 'resign', day: 1 } });
 }
 
 /** His shown potential above his overall (the middle of the shown range, when he has one that is not locked). */
@@ -292,7 +295,7 @@ function resignTeam(state: LeagueState, id: string, upper: number, staff: boolea
     const club = st.clubs.find((c) => c.id === id)!;
     const others = [...held].reduce((a, [k, v]) => a + (k === p.id ? 0 : v), 0);
     const terms = acts && !closed.has(p.id) ? wantsToKeep(st, club, p, upper, others) : null;
-    if (terms !== null) { st = signTo(st, id, p.id, terms, 'resign'); held.delete(p.id); }
+    if (terms !== null) { st = signTo(st, id, p.id, terms, 'resign', 'usual'); held.delete(p.id); }
     else if (acts ? !held.has(p.id) : !isRfa(p)) gone.add(p.id);
   }
   return { st, gone };
@@ -626,11 +629,15 @@ export function playFaDay(state: LeagueState, acting: boolean): LeagueState {
   const deciders = (st.freeAgents ?? []).filter((f) => bids.some((b) => b.player === f.player.id) || offers.some((o) => o.player === f.player.id && o.lost === undefined))
     .map((f) => ({ f, hit: marketHit(f.player, st, upper) }))
     .sort((a, b) => b.hit - a.hit || (a.f.player.id < b.f.player.id ? -1 : 1));
-  const rank = (f: FreeAgent): { club: string; terms: Terms; worth: number }[] => {
+  const rank = (f: FreeAgent): { club: string; terms: Terms; worth: number; clause?: ClauseTerms }[] => {
     const prefer = preferredYears(f.player, st);
-    const list: { club: string; terms: Terms; worth: number }[] = [];
+    const list: { club: string; terms: Terms; worth: number; clause?: ClauseTerms }[] = [];
     for (const b of bids) if (b.player === f.player.id) list.push({ club: b.club, terms: b.terms, worth: worth(b.terms, prefer) * fitOf(st, b.club, f) });
-    for (const o of offers) if (o.player === f.player.id && o.lost === undefined) list.push({ club: user, terms: o.terms, worth: worth(o.terms, prefer) * fitOf(st, user, f) });
+    for (const o of offers) if (o.player === f.player.id && o.lost === undefined) {
+      // A clause the GM put in counts for him as money.
+      const clause = o.clause === undefined ? 1 : 1 + clauseShare(st, f.player, o.clause, o.terms.years);
+      list.push({ club: user, terms: o.terms, worth: worth(o.terms, prefer) * clause * fitOf(st, user, f), ...(o.clause === undefined ? {} : { clause: o.clause }) });
+    }
     return list.sort((a, b) => b.worth - a.worth || b.terms.capHit - a.terms.capHit || (a.club < b.club ? -1 : a.club > b.club ? 1 : 0));
   };
   for (const { f } of deciders) {
@@ -638,7 +645,7 @@ export function playFaDay(state: LeagueState, acting: boolean): LeagueState {
     const list = rank(f).filter((x) => cannot(x.club, f, x.terms) === null);
     const best = list[0];
     if (best === undefined || best.worth < bar(f)) continue;
-    st = signTo(st, best.club, f.player.id, best.terms, 'fa');
+    st = signTo(st, best.club, f.player.id, best.terms, 'fa', best.club === user && !acting ? best.clause : best.clause ?? 'usual');
     holds.delete(best.club);
     bids = bids.filter((b) => b.player !== f.player.id);
     offers = offers.flatMap((o) => {
@@ -672,7 +679,7 @@ function signTaken(st: LeagueState, clubId: string, f: FreeAgent, terms: Terms, 
     if (clubId === user) return [];
     return [{ ...o, lost: { to: clubId, terms, reason: reasonOf(st, f, { club: clubId, terms }, { club: user, terms: o.terms }) } }];
   });
-  return signTo({ ...st, market: { ...m, offers } }, clubId, f.player.id, terms, kind);
+  return signTo({ ...st, market: { ...m, offers } }, clubId, f.player.id, terms, kind, 'usual');
 }
 
 /**
@@ -818,7 +825,7 @@ export function extendDay(state: LeagueState): LeagueState {
       directed ??= { ...st, market: { ...marketOf(st), directions: directionsOf(st) } };
       const look: LeagueState = { ...st, market: { ...marketOf(st), directions: directed.market!.directions } };
       const terms = wantsToKeep(look, look.clubs.find((x) => x.id === c.id)!, p, nextUpper(st));
-      if (terms !== null) st = signTo(st, c.id, p.id, terms, 'resign');
+      if (terms !== null) st = signTo(st, c.id, p.id, terms, 'resign', 'usual');
     }
   }
   return st;

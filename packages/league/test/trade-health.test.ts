@@ -5,9 +5,9 @@ import { closeResign, openResign } from '../src/market';
 import { answer, coreOf, ownAssets } from '../src/trade-ai';
 import { directionIn, fills, needsOf, playerValue } from '../src/trade-value';
 import { worth } from '../src/value';
-import { leagueFile, picksFile } from './helpers';
+import { leagueFile, noClause, picksFile } from './helpers';
 
-const start = newLeague(leagueFile(), 'SJS', 3, { growth: true, market: true, trades: true, picks: picksFile() });
+const start = noClause(newLeague(leagueFile(), 'SJS', 3, { growth: true, market: true, trades: true, picks: picksFile() }), '8478366');
 const team = (s: LeagueState, id: string) => s.clubs.find(c => c.id === id)!;
 function missing(st: LeagueState, ids: string[], games: number, cleared = 55): LeagueState {
   const health = newHealth();

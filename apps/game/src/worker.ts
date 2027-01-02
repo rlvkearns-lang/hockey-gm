@@ -15,7 +15,7 @@ import { holdDay } from './today';
 import { privateLines } from './people-voice';
 import { isRepeatedInterviewReply } from '@hockey/league/src/interviews';
 import { isRepeatedRoleReply } from '@hockey/league/src/talk';
-import { setRules, askScoutFor, askScoutMore, peopleOf, setAssistant, talkTo, withPeople, askWaive, toAsk, offersForPick, whatPickTakes, clean, interviewVoice, reviewFilm, askFilm, askCoach, promiseRole, checkInterview, interviewOptions, interviewTurn, lotteryShown, answerOfferTalk, askTalk, bestOffersFor, enableTrades, gmId, movingTalk, offersNow, proposeTalk, setBlock, threadOf, draftVoices, isThinLine, answerLetter, askScoutAbout, keepAi, markRead, withTalk, keepSaid, saidFor, advanceMarket, bid, buyOut, cancelSend, closeSeason, enableMarket, marketProblems, marketSim, offerTo, dealSay, letGo, sayBack, setAutoContracts, setQualify, signFreeAgent, withdrawBid, draftPick, sendScout, setSendFocus, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setAutoScout, setDraftAuto, simUntil, nextGameDay, startNextSeason, type GameSlot, type CareersFile, type PicksFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
+import { handInLists, setRules, askScoutFor, askScoutMore, peopleOf, setAssistant, talkTo, withPeople, askWaive, toAsk, offersForPick, whatPickTakes, clean, interviewVoice, reviewFilm, askFilm, askCoach, promiseRole, checkInterview, interviewOptions, interviewTurn, lotteryShown, answerOfferTalk, askTalk, bestOffersFor, enableTrades, gmId, movingTalk, offersNow, proposeTalk, setBlock, threadOf, draftVoices, isThinLine, answerLetter, askScoutAbout, keepAi, markRead, withTalk, keepSaid, saidFor, advanceMarket, bid, buyOut, cancelSend, closeSeason, enableMarket, marketProblems, marketSim, offerTo, dealSay, letGo, sayBack, setAutoContracts, setQualify, signFreeAgent, withdrawBid, draftPick, sendScout, setSendFocus, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setAutoScout, setDraftAuto, simUntil, nextGameDay, startNextSeason, type GameSlot, type CareersFile, type PicksFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
 import { simulateQuick, type GameSimulator } from '@hockey/sim';
 import type { FrontReply, TalkAiReply, TalkReply, SaidAiReply, AutoScoutReply, DraftReply, FromWorker, MarketReply, Request, ScratchReply, SendScoutReply, SimReply, StarReply, ToWorker, TradeReply, ViewRequest } from './protocol';
 import { draftOver, boxView, clubScheduleView, clubTags, dayView, home, standingsView, summary, summerStep, tickersView } from './views';
@@ -191,7 +191,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       case 'load': {
         quoted.clear();
         // An old save with scouts gets an empty `talk` (the league does not add it on loading); one that has it keeps it.
-        state = speak(settle(withTrades(enableMarket(withPeople(withTalk(loadFromJson(msg.json, file ?? undefined, careers, prospects)))))));
+        state = speak(settle(handInLists(withTrades(enableMarket(withPeople(withTalk(loadFromJson(msg.json, file ?? undefined, careers, prospects))))))));
         return summary(state);
       }
       case 'nextSeason': {
@@ -387,7 +387,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
             case 'letGo': state = letGo(before, msg.player); break;
             case 'qualify': state = setQualify(before, msg.player, msg.on); break;
             case 'buyOut': state = buyOut(before, msg.player); break;
-            case 'bid': state = bid(before, msg.player, msg.terms); break;
+            case 'bid': state = bid(before, msg.player, msg.terms, msg.clause); break;
             case 'withdrawBid': state = withdrawBid(before, msg.player); break;
             case 'autoContracts': state = setAutoContracts(before, msg.on); break;
             case 'signFreeAgent': state = signFreeAgent(before, msg.player); break;

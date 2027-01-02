@@ -8,6 +8,7 @@ import { pickGone } from './draft-floor';
 import { recap } from './market-gm';
 import { startPicks } from './picks';
 import { draftYear } from './draft';
+import { handInLists } from './trade-list';
 import type { Answer, Deal, LeagueState, PicksFile, TradeOffer, TradeState } from './types';
 
 /** A refusal for value is remembered for the rest of the day: the same deal is `Not today` until the day changes. */
@@ -79,5 +80,5 @@ export function enableTrades(st: LeagueState, file?: PicksFile): LeagueState {
   const trade: TradeState = { picks, offers: [], block: [], done: [], refused: { day: -1, keys: [] }, got: {}, next: 1 };
   let out: LeagueState = { ...st, trade };
   for (const c of st.clubs) out = recap(out, c.id);
-  return out;
+  return handInLists(out);
 }

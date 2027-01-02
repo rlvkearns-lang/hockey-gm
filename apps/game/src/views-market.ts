@@ -3,11 +3,11 @@
  * with who signed and left, and the news lines of signings. Everything is made from the league state on each request: the page stores nothing of it.
  */
 import {
-  early, mayExtend, nextBooks, peopleOf, resignRoom, talkDay, summerDays,  medicalReport, askAfterTalks, askToday, mayClause, moodOf, preferredYears, wantsOf, buyOutCost, cannotSign, capNext, capRoomOf, gmHeld, gmStanding, firstSeasonOf, groupOf, lowerOf, marketHit, marketProblems, nextSeasonLabel, nextUpper, upperFor, TUNING,
-  type ClubState, type FreeAgent, type GmOffer, type LeaguePlayer, type LeagueState, type LostReason, type Mood, type OfferStand, type ResignTalk, type Said, type Want,
+  early, mayExtend, nextBooks, peopleOf, resignRoom, talkDay, summerDays,  medicalReport, askAfterTalks, askToday, clauseTerms, mayClause, moodOf, preferredYears, wantsOf, buyOutCost, cannotSign, capNext, capRoomOf, gmHeld, gmStanding, firstSeasonOf, groupOf, lowerOf, marketHit, marketProblems, nextSeasonLabel, nextUpper, upperFor, TUNING,
+  type ClubState, type ContractYear, type GivenClause, type FreeAgent, type GmOffer, type LeaguePlayer, type LeagueState, type LostReason, type Mood, type OfferStand, type ResignTalk, type Said, type Want,
 } from '@hockey/league';
 import { addDays } from './format';
-import type { CapView, ContractRow, Potential, ContractsView, ExpiringRow, MoodWord, FreeAgentRow, FreeAgentsView, NewsLine, OffseasonView } from './protocol';
+import type { CapView, ClauseView, ContractRow, Potential, ContractsView, ExpiringRow, MoodWord, FreeAgentRow, FreeAgentsView, NewsLine, OffseasonView } from './protocol';
 import { wholeRating } from './views';
 import { potentialOf } from './views-growth';
 
@@ -16,7 +16,21 @@ export const STAND_WORD: Record<OfferStand, string> = { leading: 'Leading', mix:
 export const LOST_WORD: Record<LostReason, string> = {
   money: 'More money', longer: 'Longer term', shorter: 'Shorter term', role: 'Bigger role', contender: 'A contender', home: 'Stayed home', close: 'Close call',
 };
-export const SHORT_WORD: Record<NonNullable<ResignTalk['short']>, string> = { money: 'More money', longer: 'Longer term', shorter: 'Shorter term' };
+export const SHORT_WORD: Record<NonNullable<ResignTalk['short']>, string> = { money: 'More money', longer: 'Longer term', shorter: 'Shorter term', clause: 'With a clause' };
+
+/** A clause as an offer holds it, for the page. */
+const clauseIn = (c: GivenClause | undefined): ClauseView | null => (c === undefined ? null : clauseTerms(c));
+/** The clause a deal was signed with: its first kind, the teams on it, and how many seasons have one when not all do. */
+const clauseOn = (years: readonly ContractYear[]): ClauseView | null => {
+  const has = years.filter((y) => y.clause !== null), y = has[0];
+  return y === undefined ? null : { kind: (y.clause === 'M-NMC' ? 'M-NTC' : y.clause) as ClauseView['kind'], ...(y.list === undefined ? {} : { list: y.list }), ...(has.length < years.length ? { years: has.length } : {}) };
+};
+/** His clause in a season, with the teams on his list. */
+const clauseNow = (p: LeaguePlayer, season: string): Pick<ContractRow, 'clause' | 'list'> => {
+  const y = p.contract?.years.find((x) => x.season === season), clause = y === undefined ? p.contract?.clause ?? null : y.clause;
+  return { clause, ...(clause?.startsWith('M-') ? { list: y?.list ?? TUNING.trade.deal.noGo } : {}) };
+};
+const KINDS: ClauseView['kind'][] = ['M-NTC', 'NTC', 'NMC'];
 
 type Step = ContractsView['step'];
 const stepOf = (st: LeagueState): Step => st.market?.step ?? 'season';
@@ -75,7 +89,7 @@ export function contractsView(st: LeagueState): ContractsView {
     hits: seasons.map((s) => p.contract?.years.find((y) => y.season === s)?.capHit ?? null),
     expiry: p.contract?.expiry ?? 'UFA',
     expiring: p.contract !== null && p.contract.through === first,
-    clause: p.contract?.years.find((y) => y.season === first)?.clause ?? p.contract?.clause ?? null,
+    ...clauseNow(p, first),
     potential: toneOf(potentialOf(st, p.id)),
   })).sort((a, b) => (b.hits[0] ?? 0) - (a.hits[0] ?? 0) || b.overall - a.overall || (a.id < b.id ? -1 : 1));
   const dead: ContractsView['dead'] = (c.deadMoney ?? []).filter((d) => d.through >= first).map((d) => ({ name: d.name, kept: d.kept === true, hits: seasons.map((s) => (s <= d.through ? d.hit : null)) }));
@@ -102,16 +116,16 @@ export function contractsView(st: LeagueState): ContractsView {
       expiring.push({
         id: p.id, name: p.name, medical: medicalReport(st, p.id), age: p.age, position: p.position, overall: wholeRating(p.overall), lastHit: p.contract?.capHit ?? 0,
         status: rfa ? 'RFA' : 'UFA', ask: askAfterTalks(st, p), qualified: rfa && !ahead ? !unq.has(p.id) : null,
-        refused: t?.refused ?? 0, counter: t?.counter ?? null, short: t?.short ?? null, talks: t !== undefined, signed: null, signedClause: null, room: roomOf(p),
+        refused: t?.refused ?? 0, counter: t?.counter ?? null, counterClause: clauseIn(t?.counterClause), short: t?.short ?? null, talks: t !== undefined, signed: null, signedClause: null, room: roomOf(p),
         mood: MOOD_WORD[moodOf(st, p.id)],
         wants: asked ? wantsOf(st, p).map((w) => WANT_WORD[w]) : null, prefer: asked ? preferredYears(p, st) : null,
         askMove: Math.round(((t?.ease ?? 1) - 1) * 100) + 0,
-        thinking: t?.thinking === undefined ? null : { years: t.thinking.terms.years, capHit: t.thinking.terms.capHit, clause: t.thinking.clause ?? null },
+        thinking: t?.thinking === undefined ? null : { years: t.thinking.terms.years, capHit: t.thinking.terms.capHit, clause: clauseIn(t.thinking.clause) },
         canOffer: resign ? closed === null && t?.offered !== day && t?.thinking === undefined : true,
         canTalk: resign && closed === null && t?.talked !== day,
         closed,
         say: resign ? SAY_LABEL.map(([key, label]) => ({ key, label, on: !said.includes(key) && (key !== 'last' || (t?.last !== undefined && t.thinking === undefined)) })) : [],
-        clauses: mayClause(st, p) ? ['NTC', 'NMC'] : [],
+        clauses: mayClause(st, p) ? KINDS : [],
         ...(st.offseason !== null && p.expiring === true ? { canRelease: true as const } : {}),
       });
     }
@@ -125,7 +139,7 @@ export function contractsView(st: LeagueState): ContractsView {
       const terms = { years: s.years, capHit: s.capHit };
       expiring.push({
         id: p.id, name: p.name, medical: medicalReport(st, p.id), age: p.age, position: p.position, overall: wholeRating(p.overall), lastHit: null,
-        status: p.contract?.expiry ?? 'UFA', ask: terms, qualified: null, refused: 0, counter: null, short: null, talks: false, signed: terms, signedClause: ((ahead ? p.contract?.years.at(-1)?.clause : p.contract?.clause) ?? null) as 'NTC' | 'NMC' | null, room: 0,
+        status: p.contract?.expiry ?? 'UFA', ask: terms, qualified: null, refused: 0, counter: null, counterClause: null, short: null, talks: false, signed: terms, signedClause: clauseOn((p.contract?.years ?? []).slice(-s.years)), room: 0,
         mood: MOOD_WORD[moodOf(st, p.id)], wants: null, prefer: null, askMove: 0, thinking: null, canOffer: false, canTalk: false, closed: null, say: [], clauses: [],
       });
     }
@@ -183,7 +197,7 @@ export function freeAgentsView(st: LeagueState): FreeAgentsView {
     return {
       id: p.id, name: p.name, medical: medicalReport(st, p.id), age: p.age, position: p.position, type: typeOf(p), overall: wholeRating(p.overall), potential: potentialOf(st, p.id),
       from: f.from, ask, offers: bids.get(p.id) ?? 0,
-      mine: o === undefined || o.lost !== undefined ? null : { terms: { ...o.terms }, stand: o.stand ?? null },
+      mine: o === undefined || o.lost !== undefined ? null : { terms: { ...o.terms }, clause: clauseIn(o.clause), stand: o.stand ?? null }, clauses: mayClause(st, p) ? KINDS : [],
       lost: null,
       fits: cannotSign(st, user, p, { years: 1, capHit: ask.capHit }, f.from === user, standing) === null,
       room: capRoomOf(st, user, standing),
@@ -200,7 +214,7 @@ export function freeAgentsView(st: LeagueState): FreeAgentsView {
     here.add(o.player);
     rows.push({
       id: p.id, name: p.name, medical: medicalReport(st, p.id), age: p.age, position: p.position, type: typeOf(p), overall: wholeRating(p.overall), potential: potentialOf(st, p.id), from: null,
-      ask: { ...o.lost.terms }, offers: 0, mine: null, lost: { to: o.lost.to, terms: { ...o.lost.terms }, reason: o.lost.reason }, fits: false, barred: false, room: 0,
+      ask: { ...o.lost.terms }, offers: 0, mine: null, clauses: [], lost: { to: o.lost.to, terms: { ...o.lost.terms }, reason: o.lost.reason }, fits: false, barred: false, room: 0,
     });
   }
   return {

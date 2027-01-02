@@ -36,6 +36,7 @@ import { dealsDay } from './people-deal';
 import { tradeDay } from './trade-day';
 import { scoutLetters } from './scout-letters';
 import { startPicks } from './picks';
+import { handInLists } from './trade-list';
 import { classLift, makeClass, prospectMonth, seedProspects, takenNames, withDraftSlots } from './prospects';
 import type { CareersFile, ClubState, GameRecord, GameSlot, LeagueFile, LeagueRules, LeagueState, NewsItem, PicksFile, ProspectsFile, StatBook } from './types';
 import { calendarDate } from './season-day';
@@ -88,7 +89,8 @@ export function newLeague(file: LeagueFile, userClub: string, seed: number, opts
     ...(trade !== undefined ? { trade } : {}),
   });
   if (made.health) for (const team of made.clubs) prepareReserves(made, team);
-  return opts?.talk === true ? (opts.people === true ? withPeople(withTalk(made)) : withTalk(made)) : made;
+  const ready = handInLists(made);
+  return opts?.talk === true ? (opts.people === true ? withPeople(withTalk(ready)) : withTalk(ready)) : ready;
 }
 
 /** A new league's prospects: the real pools (or generated ones) and the class of the draft that ends the season. */

@@ -16,7 +16,7 @@ function stub(over: Partial<FreeAgentsView> = {}) {
   const mk = (i: number, extra: Partial<FreeAgentRow>): FreeAgentRow => ({ ...real.rows[i]!, offers: 0, mine: null, lost: null, fits: true, barred: false, ...extra });
   const v: FreeAgentsView = {
     ...real,
-    rows: [mk(0, {}), mk(1, { fits: false }), mk(2, { mine: { terms: { years: 3, capHit: 2_000_000 }, stand: 'leading' }, offers: 2 }),
+    rows: [mk(0, {}), mk(1, { fits: false }), mk(2, { mine: { terms: { years: 3, capHit: 2_000_000 }, clause: null, stand: 'leading' }, offers: 2 }),
       mk(3, { lost: { to: 'EDM', terms: { years: 4, capHit: 6_500_000 }, reason: 'money' }, ask: { years: 4, capHit: 6_500_000 }, fits: false })],
     ...over,
   };

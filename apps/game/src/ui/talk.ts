@@ -7,7 +7,7 @@
 import { askScout, failed, flying, isRefused, isWriting, sampleOf, setRefused, startClock, stopClock, timedOut } from '../ai-voice';
 import { capM, termsText } from '../format';
 import type { CardView, Face, KnownRow, PromiseRow, Summary, TalkLine } from '../protocol';
-import { clauseBadge, endBadge } from './badges';
+import { endBadge, offeredBadge } from './badges';
 import { dealForm } from './deal-form';
 import { autosave } from '../store';
 import type { App } from './app';
@@ -231,8 +231,8 @@ export async function threadPage(app: App, root: HTMLElement, who: string, refre
     side.replaceChildren(...(!any ? [] : [
       d === undefined ? null : h('section', { class: 'td-deal' }, h('h2', null, 'Next deal'), h('dl', null,
         h('div', null, h('dt', null, 'Now'), h('dd', null, d.now === null ? '—' : capM(d.now), ' ', endBadge(d.status))),
-        h('div', null, h('dt', null, 'Asks'), h('dd', null, termsText(d.counter ?? d.ask))),
-        d.thinking === null ? null : h('div', null, h('dt', null, 'Thinking'), h('dd', null, termsText(d.thinking), d.thinking.clause === null ? null : clauseBadge(d.thinking.clause))),
+        h('div', null, h('dt', null, 'Asks'), h('dd', null, termsText(d.counter ?? d.ask), d.counterClause === null ? null : ' ', offeredBadge(d.counterClause))),
+        d.thinking === null ? null : h('div', null, h('dt', null, 'Thinking'), h('dd', null, termsText(d.thinking), d.thinking.clause === null ? null : ' ', offeredBadge(d.thinking.clause))),
         h('div', null, h('dt', null, 'Your room'), h('dd', null, capM(d.room))))),
       m === undefined || m.known.length === 0 ? null : h('section', null, h('h2', null, 'What we know'), h('ul', null, ...m.known.map((k) => knownItem(k)))),
       m === undefined || m.promises.length === 0 ? null : h('section', null, h('h2', null, 'Promises'), h('ul', null, ...m.promises.map(promiseItem))),

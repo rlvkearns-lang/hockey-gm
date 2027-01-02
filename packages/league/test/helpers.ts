@@ -69,3 +69,6 @@ export function unseen(st: LeagueState): LeagueState {
   const most = TUNING.scouting.findings.word.minViews - 1;
   return { ...st, viewings: Object.fromEntries(Object.entries(st.viewings).map(([id, v]) => [id, v.map((n) => Math.min(n, most))])) };
 }
+
+/** The same league with one man's clause gone, for a test about the price of a trade and not about where he would go. */
+export const noClause = (st: LeagueState, id: string): LeagueState => ({ ...st, clubs: st.clubs.map((c) => ({ ...c, players: c.players.map((p) => (p.id !== id || p.contract === null ? p : { ...p, contract: { ...p.contract, clause: null, years: p.contract.years.map((y) => ({ ...y, clause: null })) } })) })) });

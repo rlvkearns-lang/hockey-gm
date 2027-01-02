@@ -11,7 +11,8 @@ import { LOST_WORD, STAND_WORD } from '../views-market';
 import { capMeter } from './cap-meter';
 import { logoMark } from './logos';
 import type { App } from './app';
-import { endBadge } from './badges';
+import { endBadge, offeredBadge } from './badges';
+import { clauseLists } from './clause-pick';
 import { chip, h, potStars } from './dom';
 import { cell, heldCell, marketPlayer, marketVisits, offerForm, refusalLabel, runMarket, spaceCell } from './market';
 import { sortableTable, type Column } from './table';
@@ -24,7 +25,7 @@ const POSITIONS: ['All' | 'F' | 'D' | 'G', string][] = [['All', 'All positions']
 type Pick = { pos: 'All' | 'F' | 'D' | 'G'; fits: boolean; sel: string | null };
 type ReturnVisit = {
   pick: Pick; sort: { key: string; desc: boolean };
-  draft?: { years: string; hit: string };
+  draft?: { years: string; hit: string; clause?: { clause: string; cover: string } };
 };
 const profileReturns = marketVisits<ReturnVisit>();
 
@@ -39,13 +40,14 @@ export async function freeAgentsPage(app: App, root: HTMLElement): Promise<void>
   let busy = false;
   let sort = returning?.sort ?? { key: 'ovr', desc: true };
   let editor: HTMLElement | undefined;
+  let clauses: ReturnType<typeof clauseLists> | null = null;
   let observer: ResizeObserver | undefined;
   profileReturns.remember(app, root, () => {
     if (busy) return;
     const years = editor?.querySelector('select'), hit = editor?.querySelector('input');
     return {
       pick: { ...pick }, sort,
-      draft: years && hit ? { years: years.value, hit: hit.value } : undefined,
+      draft: years && hit ? { years: years.value, hit: hit.value, ...(clauses === null ? {} : { clause: clauses.value() }) } : undefined,
     };
   });
 
@@ -56,10 +58,13 @@ export async function freeAgentsPage(app: App, root: HTMLElement): Promise<void>
     const own = r.from !== null && r.from === mineTeam();
     const start = r.mine?.terms ?? r.ask;
     const left = h('span', { class: 'offer-left num' });
+    const clause = r.clauses.length === 0 ? null : clauseLists(r.clauses, Math.min(own ? 7 : 6, start.years));
+    clause?.set(r.mine?.clause ?? null);
+    clauses = clause;
     const form = offerForm({
-      maxYears: own ? 7 : 6, start, cls: 'fa-offer',
+      maxYears: own ? 7 : 6, start, cls: 'fa-offer', extra: clause?.el ?? [],
       buttons: (f) => [
-        h('button', { type: 'button', class: 'mini primary', 'data-act': 'offer', disabled: !view.canBid || r.barred, onclick: () => { const t = f.check(); if (t !== null) act(() => app.client.bid(r.id, t)); } }, 'Offer'),
+        h('button', { type: 'button', class: 'mini primary', 'data-act': 'offer', disabled: !view.canBid || r.barred, onclick: () => { const t = f.check(); if (t !== null) act(() => app.client.bid(r.id, t, clause?.get(t.years))); } }, 'Offer'),
         r.mine === null ? null : h('button', { type: 'button', class: 'mini', 'data-act': 'withdraw', onclick: () => act(() => app.client.withdrawBid(r.id)) }, 'Withdraw'),
       ].filter((x): x is HTMLButtonElement => x !== null),
     });
@@ -67,7 +72,10 @@ export async function freeAgentsPage(app: App, root: HTMLElement): Promise<void>
     if (draft && selected === r.id) {
       form.years.value = draft.years;
       form.hit.value = draft.hit;
+      clause?.years(Number(draft.years));
+      if (draft.clause) clause?.restore(draft.clause);
     }
+    form.years.addEventListener('change', () => clause?.years(Number(form.years.value)));
     const space = (): void => {
       const after = r.room - form.terms().capHit;
       left.textContent = `Space after ${capM(after, 1)}`;
@@ -136,7 +144,7 @@ export async function freeAgentsPage(app: App, root: HTMLElement): Promise<void>
       {
         key: 'mine', label: 'Mine', value: (r) => r.mine?.terms.capHit ?? (r.lost === null ? 0 : -1), align: 'left', class: 'c-mine',
         render: (r) => (r.lost !== null ? h('span', { class: 'lost' }, `${r.lost.to} · ${termsText(r.lost.terms)} · ${LOST_WORD[r.lost.reason]}`)
-          : r.mine === null ? '' : h('span', null, termsText(r.mine.terms), r.mine.stand === null ? '' : ` · ${STAND_WORD[r.mine.stand]}`)),
+          : r.mine === null ? '' : h('span', null, termsText(r.mine.terms), r.mine.clause === null ? null : ' ', offeredBadge(r.mine.clause), r.mine.stand === null ? '' : ` · ${STAND_WORD[r.mine.stand]}`)),
       },
       ...(v.canSign ? [{
         key: 'sign', class: 'c-sign', label: '', value: () => 0, sortable: false, align: 'left' as const,

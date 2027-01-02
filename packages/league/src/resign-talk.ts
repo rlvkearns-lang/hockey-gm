@@ -10,6 +10,7 @@ import { streamOf } from './growth';
 import { personalityOf } from './makeup';
 import { cannotSign, early, mayExtend, resignStanding, resignUpper, signTo } from './market';
 import { askOf, directionOf, maxHitOf, preferredYears, worth } from './value';
+import { buysYear, clauseCounter, clauseShare, clauseTerms } from './clause';
 import { TUNING } from './tuning';
 import type { GivenClause, LeaguePlayer, LeagueState, MarketState, Mood, ResignTalk, Said, Terms, Want } from './types';
 
@@ -61,32 +62,33 @@ export function mayClause(st: LeagueState, p: LeaguePlayer): boolean {
 }
 
 /** What an offer is worth to him: as `worth`, but a man who wants term counts each year short of his preferred years twice. */
-export function resignWorth(st: LeagueState, p: LeaguePlayer, terms: Terms): number {
-  const prefer = preferredYears(p, st);
+export function resignWorth(st: LeagueState, p: LeaguePlayer, terms: Terms, clause?: GivenClause): number {
+  // With a full clause he can live with a year less than he wanted.
+  const wanted = preferredYears(p, st), prefer = clause !== undefined && terms.years === wanted - 1 && buysYear(st, p, clause, terms.years) ? terms.years : wanted;
   if (terms.years >= prefer || !wantsTerm(st, p)) return worth(terms, prefer);
   return Math.round(terms.capHit * Math.max(0, 1 - 2 * M.yearCost * (prefer - terms.years)));
 }
 
 /**
- * The worth he says yes to today: his ask after the talks, times the reservation, less what a clause is worth to him (a man who wants term values it more).
+ * The worth he says yes to today: his ask after the talks, times the reservation, less what a clause in a deal of `years` (left out: one it covers whole) is worth to him (clause.ts).
  * With no talk and no clause it is the reservation times his ask, as `offerResign` always compared against.
  */
-export function needOf(st: LeagueState, p: LeaguePlayer, clause?: GivenClause): number {
+export function needOf(st: LeagueState, p: LeaguePlayer, clause?: GivenClause, years?: number): number {
   const rfa = isRfa(p);
   const ask = askOf(p, st, resignUpper(st), rfa);
   const ease = talkOf(st, p.id)?.ease ?? 1;
-  const share = clause === undefined ? 0 : R.clause[clause] * (wantsTerm(st, p) ? R.termClause : 1);
+  const share = clause === undefined ? 0 : clauseShare(st, p, clause, years ?? clauseTerms(clause).years ?? 1);
   return (rfa ? M.reservation.rfa : M.reservation.ufa) * ask.capHit * ease * (1 - share);
 }
 
 /**
- * His ask after the talks: his ask's cap hit times the ease the talks gave, in the league's money steps (his years as they are). The figure the Contracts page shows as his ask
+ * His ask after the talks: his ask's cap hit times the ease the talks gave, in the league's money steps (his years as they are; with a `clause` in it, what that takes off). The figure the Contracts page shows as his ask
  * and the one he counters at; the reservation (`needOf`) stays hidden.
  */
-export function askAfterTalks(st: LeagueState, p: LeaguePlayer): Terms {
+export function askAfterTalks(st: LeagueState, p: LeaguePlayer, clause?: GivenClause): Terms {
   const ask = askOf(p, st, resignUpper(st), isRfa(p));
-  const ease = talkOf(st, p.id)?.ease;
-  return ease === undefined || ease === 1 ? ask : { years: ask.years, capHit: Math.round((ask.capHit * ease) / M.round) * M.round };
+  const ease = (talkOf(st, p.id)?.ease ?? 1) * (clause === undefined ? 1 : 1 - clauseShare(st, p, clause, ask.years));
+  return ease === 1 ? ask : { years: ask.years, capHit: Math.round((ask.capHit * ease) / M.round) * M.round };
 }
 
 /** The day of the re-signing window a computer team signs the men it keeps (1 to `days`; the same every time asked). */
@@ -103,7 +105,7 @@ const userOf = (st: LeagueState) => {
 /** The state with this talk stored (replacing his old one). */
 export function putTalk(st: LeagueState, t: ResignTalk): LeagueState {
   // A man gone cold or broken off names no terms.
-  const talk = t.broke === true || t.mood === -2 ? withoutKeys(t, ['counter', 'short']) : t;
+  const talk = t.broke === true || t.mood === -2 ? withoutKeys(t, ['counter', 'counterClause', 'short']) : t;
   const m = marketOf(st);
   const has = m.talks.some((t) => t.player === talk.player);
   return { ...st, market: { ...m, talks: has ? m.talks.map((t) => (t.player === talk.player ? talk : t)) : [...m.talks, talk] } };
@@ -116,9 +118,13 @@ const withoutKeys = (t: ResignTalk, keys: (keyof ResignTalk)[]): ResignTalk => {
 };
 
 /** His no to `terms`: his counter and what was short, one more refusal, his thinking over; `patch` is merged last. */
-export function refusal(st: LeagueState, p: LeaguePlayer, terms: Terms, talk: ResignTalk, patch: Partial<ResignTalk>): ResignTalk {
+export function refusal(st: LeagueState, p: LeaguePlayer, terms: Terms, talk: ResignTalk, patch: Partial<ResignTalk>, clause?: GivenClause): ResignTalk {
+  // Short on money, and a clause (or a bigger one) would settle it: he asks for that instead.
+  const settles = clauseCounter(st, p, terms, clause);
+  if (settles !== null) return { ...withoutKeys(talk, ['thinking']), refused: talk.refused + 1, counter: terms, counterClause: settles, short: 'clause', ...patch };
   const upper = resignUpper(st);
-  const ask = askAfterTalks(st, p);
+  // The clause that was offered stays in what he would take.
+  const ask = askAfterTalks(st, p, clause);
   const prefer = preferredYears(p, st);
   const gap = Math.abs(terms.years - prefer);
   const twice = terms.years < prefer && wantsTerm(st, p) ? 2 : 1;
@@ -132,7 +138,10 @@ export function refusal(st: LeagueState, p: LeaguePlayer, terms: Terms, talk: Re
     // Past the league's maximum he asks for his own years instead, so he never refuses his own counter.
     if (raised <= maxHitOf(upper)) counter = { years: terms.years, capHit: raised };
   } else short = prefer > terms.years ? 'longer' : 'shorter';
-  return { ...withoutKeys(talk, ['thinking']), refused: talk.refused + 1, counter, short, ...patch };
+  const kept = clause === undefined ? undefined : { ...clauseTerms(clause) };
+  // Said for the years that were offered: the whole of his own deal, or as many of its seasons.
+  if (kept?.years !== undefined && kept.years >= counter.years) delete kept.years;
+  return { ...withoutKeys(talk, ['thinking', 'counterClause']), refused: talk.refused + 1, counter, ...(kept === undefined ? {} : { counterClause: kept }), short, ...patch };
 }
 
 /** Standing in the GM's thinking: the offers he made to men who answer tomorrow (their dollars are held in `gmStanding`). */
@@ -159,7 +168,7 @@ export function answerThinking(state: LeagueState): LeagueState {
       const mm = marketOf(signed);
       st = { ...signed, market: { ...mm, day: m.day, talks: mm.talks.filter((t) => t.player !== id), unqualified: mm.unqualified.filter((x) => x !== id) } };
     } else {
-      st = putTalk(st, refusal(st, p, th.terms, talk, {}));
+      st = putTalk(st, refusal(st, p, th.terms, talk, {}, th.clause));
     }
   }
   return st;
@@ -207,8 +216,8 @@ export function talkResign(st: LeagueState, playerId: string, say: Said): League
   }
   // Last offer: on his standing offer. Open or warmer and within `last` of what he would take, he signs; otherwise he breaks off.
   const last = talk.last!;
-  const need = needOf(st, p, last.clause);
-  const ok = mood >= 0 && resignWorth(st, p, last.terms) >= (1 - R.last) * need - 1e-6
+  const need = needOf(st, p, last.clause, last.terms.years);
+  const ok = mood >= 0 && resignWorth(st, p, last.terms, last.clause) >= (1 - R.last) * need - 1e-6
     && cannotSign(st, club.id, p, last.terms, true, resignStanding(st, p)) === null;
   if (ok) {
     const signed = signTo(st, club.id, playerId, last.terms, 'resign', last.clause);

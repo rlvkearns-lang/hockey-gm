@@ -7,6 +7,7 @@ import { releaseWithDeadMoney, buyOutOf, cannotSign, signTo, askToday, upperFor,
 import { without } from './offseason';
 import { askOf, groupOf } from './value';
 import { clampMood, moodOf, needOf, mayClause, putTalk, refusal, resignWorth, talkDay } from './resign-talk';
+import { checkClause, clauseCounter, clauseTerms } from './clause';
 import { TUNING } from './tuning';
 import type { ClubState, GivenClause, GmOffer, LeaguePlayer, LeagueState, MarketState, ResignTalk, Terms } from './types';
 
@@ -65,12 +66,12 @@ export function offerResign(st: LeagueState, playerId: string, terms: Terms, cla
     if (talk?.offered === day) throw new Error('Already offered today');
     if (talk?.thinking !== undefined) throw new Error('He is thinking');
   }
-  if (clause !== undefined && !mayClause(st, p)) throw new Error('No clause for him');
+  if (clause !== undefined) { if (!mayClause(st, p)) throw new Error('No clause for him'); checkClause(clause, terms.years); }
   const bad = cannotSign(st, club.id, p, terms, true, resignStanding(st, p));
   if (bad !== null) throw new Error(bad);
 
-  const need = needOf(st, p, clause);
-  const got = resignWorth(st, p, terms);
+  const need = needOf(st, p, clause, terms.years);
+  const got = resignWorth(st, p, terms, clause);
   if (got >= need - 1e-6) {
     const signed = signTo(st, club.id, playerId, terms, 'resign', clause);
     return withMarket(signed, { talks: talks.filter((t) => t.player !== playerId), unqualified: m.unqualified.filter((id) => id !== playerId) });
@@ -79,11 +80,11 @@ export function offerResign(st: LeagueState, playerId: string, terms: Terms, cla
   const offer = clause === undefined ? { terms } : { terms, clause };
   const mark: Partial<ResignTalk> = resign ? { last: offer, offered: day } : { last: offer };
   if (resign && got >= (1 - M.resign.think) * need - 1e-6) {
-    const { counter: _c, short: _s, ...rest } = base;
+    const { counter: _c, counterClause: _k, short: _s, ...rest } = base;
     return putTalk(st, { ...rest, ...mark, thinking: offer });
   }
-  const cooled = resign && got < M.resign.low * need ? { mood: clampMood(mood - 1) } : {};
-  return putTalk(st, refusal(st, p, terms, base, { ...mark, ...cooled }));
+  const cooled = resign && got < M.resign.low * need && clauseCounter(st, p, terms, clause) === null ? { mood: clampMood(mood - 1) } : {};
+  return putTalk(st, refusal(st, p, terms, base, { ...mark, ...cooled }, clause));
 }
 
 /** Keeps or gives up the rights to one of the GM's expiring restricted men (the re-signing window only). */
@@ -151,7 +152,7 @@ export function buyOut(st: LeagueState, playerId: string): LeagueState {
 }
 
 /** Places or replaces the GM's offer to a free agent (free agency only). */
-export function bid(st: LeagueState, playerId: string, terms: Terms): LeagueState {
+export function bid(st: LeagueState, playerId: string, terms: Terms, clause?: GivenClause): LeagueState {
   const m = marketOf(st);
   if (m.step !== 'fa') throw new Error('Free agency is not open');
   const f = (st.freeAgents ?? []).find((x) => x.player.id === playerId);
@@ -159,7 +160,8 @@ export function bid(st: LeagueState, playerId: string, terms: Terms): LeagueStat
   if (f.barred === st.userClub) throw new Error('He cannot sign with the team that bought him out');
   const bad = cannotSign(st, st.userClub, f.player, terms, f.from === st.userClub, gmStanding(st, groupOf(f.player.position), playerId, true));
   if (bad !== null) throw new Error(bad);
-  const offer: GmOffer = { player: playerId, name: f.player.name, terms };
+  if (clause !== undefined) { if (!mayClause(st, f.player)) throw new Error('No clause for him'); checkClause(clause, terms.years); }
+  const offer: GmOffer = { player: playerId, name: f.player.name, terms, ...(clause === undefined ? {} : { clause: clauseTerms(clause) }) };
   const rest = m.offers.filter((o) => o.player !== playerId);
   return withMarket(st, { offers: [...rest, offer] });
 }

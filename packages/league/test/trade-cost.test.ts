@@ -3,14 +3,14 @@ import { loadFromJson, newLeague, saveToJson, type Deal } from '../src/index';
 import { answer, whatItTakes } from '../src/trade-ai';
 import { proposeTrade } from '../src/trade-gm';
 import { askTalk } from '../src/trade-talk';
-import { leagueFile, picksFile } from './helpers';
+import { leagueFile, noClause, picksFile } from './helpers';
 
 describe('asking the seller for a price on a cap dump', () => {
   const game = (team = 'SJS') => newLeague(leagueFile(), team, 3, {
     growth: true, market: true, trades: true, picks: picksFile(), talk: true,
   });
-  const st = game();
   const player = { kind: 'player', id: '8478366' } as const;
+  const st = noClause(game(), player.id);
   const full: Deal = { from: 'SJS', to: 'ANA', gives: [], gets: [player] };
 
   it('quotes the same salary-only deal that Anaheim accepts, including after reload', () => {
@@ -58,7 +58,7 @@ describe('asking the seller for a price on a cap dump', () => {
   });
 
   it('respects a blocked destination and rejects malformed shares without making a call', () => {
-    expect(whatItTakes(game('CAR'), player.id)).toBe('He will not waive');
+    expect(whatItTakes(game('SJS'), player.id)).toBe('He will not waive');
     for (const keep of [-1, 0.105, 0.51, 1, NaN]) {
       const result = askTalk(st, player.id, keep);
       expect(result.state).toBe(st);

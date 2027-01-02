@@ -67,9 +67,9 @@ export type RecordsFile = {
 
 /** One season of a contract (whole dollars): cap hit, salary paid, the clause that season (null when none). */
 export type Clause = 'NMC' | 'M-NMC' | 'NTC' | 'M-NTC';
-export type ContractYear = { season: string; capHit: number; salary: number; clause: Clause | null };
+export type ContractYear = { season: string; capHit: number; salary: number; clause: Clause | null; /** How many teams are on his list that season (a modified clause; absent: ten). */ list?: number };
 /** A real contract, display only (the sim never reads it): this season's cap hit, UFA or RFA after it, the last season, the clause now, every season from now on. */
-export type Contract = { capHit: number; expiry: 'UFA' | 'RFA'; through: string; clause: Clause | null; years: ContractYear[]; /** The share of the cap hit another team keeps, set by a trade (his `capHit` is already the reduced hit). */ kept?: number; /** The season his next deal starts in, when he signed it ahead (the years before it are the old deal's). */ ext?: string };
+export type Contract = { capHit: number; expiry: 'UFA' | 'RFA'; through: string; clause: Clause | null; years: ContractYear[]; /** The share of the cap hit another team keeps, set by a trade (his `capHit` is already the reduced hit). */ kept?: number; /** The team that gave him the clause in this deal, when it was signed in the game. */ by?: string; /** The season his next deal starts in, when he signed it ahead (the years before it are the old deal's). */ ext?: string };
 /** What a deal asks or offers: years and the yearly cap hit in whole dollars. */
 export type Terms = { years: number; capHit: number };
 /** Where a team stands for a summer's market (value.ts `directionOf`). */
@@ -454,7 +454,7 @@ export type Answer = { yes: true } | { yes: false; reason: Refusal | string; cou
 export type BlockEntry = { id: string; wants: string };
 
 /** One man asked to go to one team: his answer stands for the season. */
-export type WaiveAsk = { id: string; to: string; season: string; date: string; yes: boolean };
+export type WaiveAsk = { id: string; to: string; season: string; date: string; yes: boolean; /** Teams he said he would go to instead. */ would?: string[] };
 
 export type TradeState = {
   /** Every pick of the next three drafts (3 x 7 x 32 = 672), sorted by year, round, original. */
@@ -465,6 +465,8 @@ export type TradeState = {
   refused: { day: number; keys: string[] };
   /** The GM's men who were asked to waive a clause for a team, and what they said (trade-waive.ts). */
   asked?: WaiveAsk[];
+  /** The no-trade lists handed in for `season` (trade-list.ts), by man; `through` the last season of the deal it is for. */
+  lists?: { season: string; by: Record<string, { through: string; teams: string[] }> };
   /** The latest calls other teams made about a man (trade-calls.ts): who, about whom, when (`tradeStamp`), and whether it was a fair offer. */
   calls?: { team: string; id: string; season: string; stamp: number; fair: boolean }[];
   got: Record<string, { from: string; day: number; season: string }>;
@@ -487,7 +489,7 @@ export type OfferStand = 'leading' | 'mix' | 'behind';
 /** The largest gap between the offer that won and the GM's: more money, longer or shorter term, a bigger role, a contender, his old team, or no gap over 2%. */
 export type LostReason = 'money' | 'longer' | 'shorter' | 'role' | 'contender' | 'home' | 'close';
 /** The GM's offer to a free agent and where it stands; `lost` once the man signed elsewhere. Kept until the next season starts. */
-export type GmOffer = { player: string; name: string; terms: Terms; stand?: OfferStand; lost?: { to: string; terms: Terms; reason: LostReason } };
+export type GmOffer = { player: string; name: string; terms: Terms; clause?: ClauseTerms; stand?: OfferStand; lost?: { to: string; terms: Terms; reason: LostReason } };
 export type MarketState = {
   /** 'season': outside the summer's market (also the summer before the draft ends). 'resign', 'fa': the two windows. 'done': the summer is finished. */
   step: 'season' | 'resign' | 'fa' | 'done';
@@ -517,10 +519,12 @@ export type Want = 'money' | 'term' | 'winning' | 'staying';
 export type Mood = -2 | -1 | 0 | 1 | 2;
 /** What the GM can say to an expiring man (each once a summer). */
 export type Said = 'wants' | 'direction' | 'stay' | 'last';
-/** A clause given as a sweetener on a re-signing. */
-export type GivenClause = 'NTC' | 'NMC';
+/** A clause in an offer: a full one, or a list of `list` teams he can turn down; `years` the first seasons of the deal it covers (absent: all of them). */
+export type ClauseTerms = { kind: 'NTC' | 'NMC' | 'M-NTC'; list?: number; years?: number };
+/** As it is offered and kept in a talk; an older save holds only the kind of a full one. */
+export type GivenClause = 'NTC' | 'NMC' | ClauseTerms;
 export type ResignTalk = {
-  player: string; refused: number; counter?: Terms; short?: 'money' | 'longer' | 'shorter';
+  player: string; refused: number; counter?: Terms; /** The clause his counter has in it. */ counterClause?: ClauseTerms; short?: 'money' | 'longer' | 'shorter' | 'clause';
   mood?: Mood;            // absent = his starting mood
   said?: Said[];          // what was said this summer
   talked?: number;        // the re-signing day of the last talk

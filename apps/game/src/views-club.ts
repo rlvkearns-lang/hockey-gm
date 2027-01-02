@@ -5,7 +5,7 @@
  */
 import { deepView } from './views-stats';
 import { positionLabel } from './positions';
-import { valueParts, pastDepth, dealOpen, peopleOf, coachRoster, recallsFor, injuryFor, medicalReport, filmReport, roleOffer, roleStatus, interviewFor, backupEvery, clubUnits, lockKey, coachPlan, goalieTotals, setClub, skaterTotals, standings, startsBackup, TUNING,
+import { listSize, noGo, valueParts, pastDepth, dealOpen, peopleOf, coachRoster, recallsFor, injuryFor, medicalReport, filmReport, roleOffer, roleStatus, interviewFor, backupEvery, clubUnits, lockKey, coachPlan, goalieTotals, setClub, skaterTotals, standings, startsBackup, TUNING,
   type ClubPatch, type ClubState, type GoalieTotal, type CareersFile, type RecordsFile, type OffseasonPlayer, type LeaguePlayer, type LeagueState, type RealLine, type SkaterTotal,
 } from '@hockey/league';
 import { STYLES, styleLabel as engineStyleLabel, type Style } from '@hockey/engine';
@@ -661,7 +661,7 @@ function profileOf(st: LeagueState, id: string, real?: CareersFile, records?: Re
     status: info.medical ? 'injured' : info.assignment === 'Minors' ? 'reserve' : projected.scratches.includes(p.id) ? 'scratched' : dep.reserve.has(p.id) ? 'reserve' : 'dressed',
     slot: dep.slot.get(p.id) ?? null,
     deployment: profileUnit(projected, dep, id),
-    contract: p.contract ?? null,
+    contract: p.contract ?? null, ...(club.id === st.userClub && listSize(st, p) > 0 ? { noTrade: noGo(st, p) } : {}),
     ...draftedOf(p.drafted, p.id),
     potential: potentialOf(st, p.id), trend: trendOf(st, p.id),
     ratings: ratingGroups(st, p, attributePotentials(st, p), attributeWas(st, p), ratingsBefore(st, p)),

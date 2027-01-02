@@ -29,6 +29,7 @@ import { TUNING } from './tuning';
 import { dropGone } from './scouting';
 import { nextUpper, openResign, marketSim, raiseOf } from './market';
 import { tradeDay } from './trade-day';
+import { handInLists } from './trade-list';
 import { marketProblems } from './market-gm';
 import { rollPicks } from './picks';
 import { askOf, directionsOf, lowerOf, minimumHit } from './value';
@@ -723,5 +724,5 @@ export function startNextSeason(input: LeagueState): LeagueState {
   }
   // The viewings of a class member nobody picked (gone with the class) are dropped; this season's month-by-month marks start empty.
   dropGone(next);
-  return peopleNewSeason(next);
+  return handInLists(peopleNewSeason(next));
 }

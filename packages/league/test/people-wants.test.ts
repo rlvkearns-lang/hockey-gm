@@ -80,8 +80,8 @@ describe('telling him he will have it', () => {
     expect(promiseStands(st, promisesTo(st, id)[0]!)).toMatchObject({ going: 'bad', on: false });
     const kept = games(onUnit(st, id), 11), p = promisesTo(kept, id)[0]!;
     expect(p.outcome).toBe('kept');
-    // Left alone, he is not on it, and says so or remembers.
-    const plain = games(st, 14), q = promisesTo(plain, id)[0]!;
+    // Left alone (the games he is hurt for do not count), he is not on it, and says so or remembers.
+    const plain = games(st, 18), q = promisesTo(plain, id)[0]!;
     expect(q.had).toBeLessThan(6);
     expect(q.outcome).toBe('broke');
   }, 60_000);

@@ -12,7 +12,8 @@ import { capMeter } from './cap-meter';
 import { logoMark } from './logos';
 import type { App } from './app';
 import { chip, h, potStars } from './dom';
-import { clauseBadge, endBadge } from './badges';
+import { clauseBadge, endBadge, offeredBadge } from './badges';
+import { clauseLists } from './clause-pick';
 import { cell, heldCell, marketPlayer, marketVisits, offerForm, problemLabels, refusalLabel, runMarket, spaceCell } from './market';
 import { sortableTable, type Column } from './table';
 import { playerTalkHref } from './talk';
@@ -23,7 +24,7 @@ type SheetState = {
   expiring?: { key: string; desc: boolean };
 };
 
-type OfferDraft = { years: string; hit: string; clause?: string };
+type OfferDraft = { years: string; hit: string; clause?: { clause: string; cover: string } };
 type ReturnVisit = {
   state: SheetState; talking: Talking;
   drafts: Map<string, OfferDraft>;
@@ -61,12 +62,12 @@ const yearsText = (n: number): string => (n === 1 ? '1 yr' : `${n} yrs`);
 
 /** His answer in the row: the new deal, that he will not talk, the terms he is thinking over, the counter (with a button that takes it into the form), or that he refused. */
 function answer(r: ExpiringRow, take: (from: HTMLElement) => void): HTMLElement | string {
-  if (r.signed !== null) return h('span', { class: 'answer signed' }, 'Signed · ', termsText(r.signed), ...(r.signedClause === null ? [] : [' ', clauseBadge(r.signedClause)!]));
+  if (r.signed !== null) return h('span', { class: 'answer signed' }, 'Signed · ', termsText(r.signed), ...(r.signedClause === null ? [] : [' ', offeredBadge(r.signedClause)!]));
   if (r.closed === 'fa') return h('span', { class: 'answer' }, 'Will not talk');
   if (r.closed === 'today') return h('span', { class: 'answer' }, 'Will not talk today');
-  if (r.thinking !== null) return h('span', { class: 'answer thinking' }, `Thinking · ${termsText(r.thinking)}`, ...(r.thinking.clause === null ? [] : [' ', clauseBadge(r.thinking.clause)!]));
+  if (r.thinking !== null) return h('span', { class: 'answer thinking' }, `Thinking · ${termsText(r.thinking)}`, ...(r.thinking.clause === null ? [] : [' ', offeredBadge(r.thinking.clause)!]));
   if (r.counter === null) return r.talks ? h('span', { class: 'answer' }, 'Refused') : '';
-  return h('span', { class: 'answer counter' }, `${termsText(r.counter)}${r.short === null ? '' : ` · ${SHORT_WORD[r.short]}`}`,
+  return h('span', { class: 'answer counter' }, `${termsText(r.counter)}${r.short === null ? '' : r.counterClause !== null ? ' ' : ` · ${SHORT_WORD[r.short]}`}`, offeredBadge(r.counterClause),
     h('button', { type: 'button', class: 'mini', 'data-act': 'take-counter', onclick: (e: Event) => take(e.currentTarget as HTMLElement) }, 'Use'));
 }
 
@@ -76,7 +77,7 @@ type Talking = Set<string>;
 function expiringTable(v: ContractsView, act: (ask: () => Promise<MarketReply>) => void, app: App, talking: Talking, state: SheetState, drafts?: Map<string, OfferDraft>): HTMLElement {
   const open = v.step === 'resign' || v.early !== undefined, people = v.people === true;
   // Sorting rebuilds the rows. Move the original controls, including any applied counter or validation message.
-  const editors = new Map<string, HTMLElement>();
+  const editors = new Map<string, HTMLElement>(), picks = new Map<string, ReturnType<typeof clauseLists>>();
   // In free agency the men still listed are the restricted men he kept: they can be offered a deal until the window closes.
   const offers = open || v.step === 'fa';
   const off = v.auto && v.step === 'resign';
@@ -87,6 +88,9 @@ function expiringTable(v: ContractsView, act: (ask: () => Promise<MarketReply>) 
     const hit = tr?.querySelector<HTMLInputElement>('input[aria-label="Cap hit in millions"]');
     if (years !== null && years !== undefined && r.counter !== null) years.value = String(r.counter.years);
     if (hit !== null && hit !== undefined && r.counter !== null) hit.value = String(+(r.counter.capHit / 1e6).toFixed(3));
+    const clause = picks.get(r.id);
+    if (r.counter !== null) clause?.years(r.counter.years);
+    clause?.set(r.counterClause);
   });
   const cols: Column<ExpiringRow>[] = [
     { key: 'name', label: 'Player', value: (r) => r.name, align: 'left', class: 'c-name', render: (r) => marketPlayer(r) },
@@ -122,21 +126,23 @@ function expiringTable(v: ContractsView, act: (ask: () => Promise<MarketReply>) 
         if (editor) return editor;
         const said = answerOf(r);
         if (r.signed !== null || (open && r.closed !== null)) return said === '' ? '' : h('div', { class: 'offer-cell' }, said);
-        const clause = r.clauses.length === 0 ? null
-          : h('select', { 'aria-label': 'Clause' }, h('option', { value: '' }, '—'), ...r.clauses.map((c) => h('option', { value: c }, c)));
+        const clause = r.clauses.length === 0 ? null : clauseLists(r.clauses, r.ask.years);
         const form = offerForm({
-          maxYears: MAX_YEARS, start: r.ask, extra: clause === null ? [] : [clause], unit: false,
+          maxYears: MAX_YEARS, start: r.ask, extra: clause?.el ?? [], unit: false,
           buttons: (f) => [h('button', { type: 'button', class: 'mini', 'data-act': 'offer', 'aria-label': `Offer ${r.name}`, disabled: off || !r.canOffer, onclick: () => {
             const t = f.check();
-            if (t !== null) act(() => app.client.offerResign(r.id, t, clause === null || clause.value === '' ? undefined : (clause.value as 'NTC' | 'NMC')));
+            if (t !== null) act(() => app.client.offerResign(r.id, t, clause?.get(t.years)));
           } }, 'Offer')],
         });
         const draft = drafts?.get(r.id);
         if (draft) {
           form.years.value = draft.years;
           form.hit.value = draft.hit;
-          if (clause && draft.clause && r.clauses.some(c => c === draft.clause)) clause.value = draft.clause;
+          clause?.years(Number(draft.years));
+          if (draft.clause) clause?.restore(draft.clause);
         }
+        form.years.addEventListener('change', () => clause?.years(Number(form.years.value)));
+        if (clause !== null) picks.set(r.id, clause);
         const cell = h('div', { class: 'offer-cell' }, h('div', { class: 'offer-wrap' }, form.el), said);
         editors.set(r.id, cell);
         return cell;
@@ -240,7 +246,7 @@ function contractsTable(v: ContractsView, app: App, state: SheetState, act: (ask
     { key: 'pot', class: 'pay-detail', label: 'POT', title: 'Potential', align: 'left', value: (r) => r.potential?.stars ?? 0, render: (r) => (r.potential === null ? '' : potStars(r.potential.stars, { locked: r.potential.tone === 'locked', sure: SURE_OF[r.potential.tone] })) },
     { key: 'ovr', class: 'pay-detail strong', label: 'OVR', title: 'Overall rating', value: (r) => r.overall },
     { key: 'age', class: 'pay-detail', label: 'AGE', value: (r) => r.age },
-    { key: 'clause', class: 'pay-detail', label: 'CLAUSE', value: (r) => r.clause ?? '', align: 'left', last: (r) => r.clause === null, render: (r) => clauseBadge(r.clause) ?? '' },
+    { key: 'clause', class: 'pay-detail', label: 'CLAUSE', value: (r) => r.clause ?? '', align: 'left', last: (r) => r.clause === null, render: (r) => clauseBadge(r.clause, r.list) ?? '' },
     ...v.seasons.map((s, i): Column<ContractRow> => ({
       key: `s${i}`, class: 'pay-year', label: s, value: (r) => r.hits[i] ?? 0, last: (r) => r.hits[i] === null,
       render: (r) => (r.hits[i] !== null ? capM(r.hits[i]!) : endAt(r) === i ? endBadge(r.expiry) : ''),
@@ -313,8 +319,8 @@ export async function contractsPage(app: App, root: HTMLElement): Promise<void> 
     for (const tr of root.querySelectorAll<HTMLElement>('.expiring tr[data-id]')) {
       const years = tr.querySelector<HTMLSelectElement>('select[aria-label="Years"]');
       const hit = tr.querySelector<HTMLInputElement>('input[aria-label="Cap hit in millions"]');
-      const clause = tr.querySelector<HTMLSelectElement>('select[aria-label="Clause"]');
-      if (tr.dataset.id && years && hit) drafts.set(tr.dataset.id, { years: years.value, hit: hit.value, clause: clause?.value });
+      const clause = tr.querySelector<HTMLSelectElement>('select[aria-label="Clause"]'), cover = tr.querySelector<HTMLSelectElement>('select[aria-label="Seasons with the clause"]');
+      if (tr.dataset.id && years && hit) drafts.set(tr.dataset.id, { years: years.value, hit: hit.value, ...(clause && cover ? { clause: { clause: clause.value, cover: cover.value } } : {}) });
     }
     return { state: { ...state }, talking: new Set(talking), drafts };
   });

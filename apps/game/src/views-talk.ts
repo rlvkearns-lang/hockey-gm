@@ -285,7 +285,7 @@ export function boardView(st: LeagueState): BoardView {
 /** The man's next deal, while it can be talked about. */
 function dealView(st: LeagueState, id: string): DealView | undefined {
   const r = contractsView(st).expiring.find((x) => x.id === id && x.signed === null);
-  return r === undefined ? undefined : { status: r.status, now: r.lastHit, ask: r.ask, counter: r.counter, short: r.short, thinking: r.thinking, refused: r.refused, clauses: r.clauses, room: r.room, canOffer: r.canOffer, maxYears: 7 };
+  return r === undefined ? undefined : { status: r.status, now: r.lastHit, ask: r.ask, counter: r.counter, counterClause: r.counterClause, short: r.short, thinking: r.thinking, refused: r.refused, clauses: r.clauses, room: r.room, canOffer: r.canOffer, maxYears: 7 };
 }
 
 /** What the GM can say in this thread now, and what is known of the man in it. */

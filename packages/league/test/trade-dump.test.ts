@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { assetValue, capNext, loadFromJson, newLeague, saveToJson, upperFor, type Deal } from '../src/index';
 import { answer } from '../src/trade-ai';
 import { proposeTalk } from '../src/trade-talk';
-import { leagueFile, picksFile } from './helpers';
+import { leagueFile, noClause, picksFile } from './helpers';
 
 describe('the team taking the contract', () => {
-  const st = newLeague(leagueFile(), 'ANA', 3, {
+  const st = noClause(newLeague(leagueFile(), 'ANA', 3, {
     growth: true, market: true, trades: true, picks: picksFile(), talk: true,
-  });
+  }), '8478366');
   const player = { kind: 'player', id: '8478366' } as const;
   const dump: Deal = { from: 'ANA', to: 'SJS', gives: [player], gets: [] };
 
