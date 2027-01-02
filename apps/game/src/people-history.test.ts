@@ -289,6 +289,30 @@ it('lets a player mention his last goal without moving it to a game he sat out',
   expect(await withVoiceTime(s => speak(end, s))).toBe(good);
 });
 
+it.each([
+  ['His two shots against Colorado looked good. I’m keeping Lake in.', true],
+  ['He played 9:07 against Colorado. I still want Lake.', true],
+  ['He had an assist against Colorado. I still prefer Lake.', true],
+  ['He scored against Colorado.', false],
+  ['Lake had an assist against Colorado.', false],
+  ['He had two assists against Colorado.', false],
+  ['He had an assist against Utah.', false],
+  ['He played 7:09 against Colorado.', false],
+  ['He had an assist last night.', false],
+  ['You went over my head with Bell before.', false],
+  ['You overruled me on this guy.', false],
+] as const)('keeps a recent appearance distinct from the coming game and unrelated bench history — %s', async (line, ok) => {
+  const record: PrivateLine['context'] = { event: 'coachRequest', date: '2028-10-14', speaker: 'Head coach',
+    history: [], manner: [], intent: 'Decline', facts: {
+      player: 'Pat Bell', incumbent: 'Phil Lake', accepted: false, gameDate: '2028-10-16', opponent: 'the Utah Mammoth',
+      priorBenchExperience: 'GM overrode a refusal', lastShiftDate: '2028-10-11', lastShiftOpponent: 'the Colorado Avalanche',
+      lastShiftTOI: '9:07', lastShiftShots: 2, lastShiftGoals: 0, lastShiftAssists: 1, lastShiftGiveaways: 0, lastShiftTakeaways: 0,
+    } };
+  const sample = host(line, 'YES');
+  expect(await withVoiceTime(s => speak(record, s))).toBe(ok ? line : undefined);
+  expect(sample).toHaveBeenCalledTimes(ok ? 2 : 1);
+});
+
 it('keeps the earlier override separate from the new choice or an unrelated bench memory', async () => {
   const bench = { ...role, event: 'coachRequest', speaker: 'Head coach', history: [], draftConversation: undefined,
     facts: { accepted: false, player: 'Pat Bell', incumbent: 'Phil Lake', priorBenchExperience: 'GM overrode a refusal' } };
@@ -301,6 +325,23 @@ it('keeps the earlier override separate from the new choice or an unrelated benc
   for (const wrong of ['I agreed last time against the Ducks.', 'You overruled me last time. I’ll play him.']) {
     host(wrong, 'YES');
     expect(await withVoiceTime(s => speak(override, s))).toBeUndefined();
+  }
+});
+
+it('keeps two games against the same team apart when weighing an earlier dispute', async () => {
+  const record: PrivateLine['context'] = { event: 'coachRequest', date: '2028-10-14', speaker: 'Head coach',
+    history: [], manner: [], intent: 'Decline', facts: {
+      player: 'Pat Bell', incumbent: 'Phil Lake', accepted: false, gameDate: '2028-10-16', opponent: 'the Utah Mammoth',
+      priorOverrideOpponent: 'the New York Rangers', priorOverrideDate: '2028-04-02',
+      priorOverrideIceTime: '11:52', priorOverrideShots: 1, priorOverrideGoals: 1,
+      lastShiftDate: '2028-10-14', lastShiftOpponent: 'the New York Rangers',
+      lastShiftTOI: '9:07', lastShiftShots: 2, lastShiftGoals: 0, lastShiftAssists: 1, lastShiftGiveaways: 0, lastShiftTakeaways: 0,
+    } };
+  const good = 'He scored against the Rangers last spring. I liked his assist today. Lake stays in.';
+  for (const line of [good, 'He scored today.', 'He had two shots last spring.', 'He played 11:52 today.',
+    'He had two shots against New Jersey.', 'He had two shots against the New York Islanders.']) {
+    host(line, 'YES');
+    expect(await withVoiceTime(s => speak(record, s))).toBe(line === good ? good : undefined);
   }
 });
 
@@ -646,6 +687,21 @@ it('distinguishes asking a coach on a day off from asking on game day', async ()
   ] as const) {
     host(reply, 'YES');
     expect(await withVoiceTime(s => speak({ ...bench, date }, s))).toBe(ok ? reply : undefined);
+  }
+});
+
+it('distinguishes tonight’s outing from the next lineup in a back-to-back', async () => {
+  const bench: PrivateLine['context'] = {
+    event: 'coachRequest', speaker: 'Head coach', date: '2027-11-11', history: [], manner: [], intent: 'Approve',
+    facts: { accepted: true, player: 'Joel Lindgren', incumbent: 'Andre Lee', gameDate: '2027-11-12',
+      opponent: 'the Seattle Kraken', lastShiftDate: '2027-11-11', lastShiftOpponent: 'the Philadelphia Flyers',
+      lastShiftTOI: '7:27', lastShiftGiveaways: 1, lastShiftTakeaways: 0, lastShiftShots: 1, lastShiftGoals: 0, lastShiftAssists: 0 },
+  };
+  const full = 'That giveaway against the Flyers tonight worried me. I’ll give him a shot against Seattle tomorrow.';
+  for (const reply of [full, full.replace('tomorrow', 'tonight'), full.replace('Seattle', 'Philadelphia'),
+    full.replace('Flyers', 'Kraken'), full.replace('tonight', 'last night'), full.replace('giveaway', 'assist')]) {
+    host(reply, 'YES');
+    expect(await withVoiceTime(s => speak(bench, s))).toBe(reply === full ? full : undefined);
   }
 });
 

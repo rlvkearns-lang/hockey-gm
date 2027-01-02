@@ -121,6 +121,42 @@ it('isolates the coach from private promises and other players, preserving only 
   expect(c.facts).toEqual({ ...request.facts, priorBenchExperience: 'concerning trial' });
 });
 
+it('limits a pregame coach to the requested player’s dated appearance on both voice calls', async () => {
+  const st = { ...initial, season: '2028-29', start: '2028-10-07', day: 7 };
+  const sheet = { lastShiftDate: '2028-10-11', lastShiftOpponent: 'the Colorado Avalanche', lastShiftTOI: '9:07',
+    lastShiftShots: 2, lastShiftGoals: 0, lastShiftAssists: 1, lastShiftGiveaways: 0, lastShiftTakeaways: 0 };
+  const bench = { ...request.facts, opponent: 'the Utah Mammoth', gameDate: '2028-10-16', priorBenchExperience: 'GM overrode a refusal' };
+  const read = (fields: Record<string, string | number>) => {
+    const saved = line(ask(st, 'Could we try Rookie there?', coach), { who: coach,
+      voice: { ...request, facts: { ...bench, ...fields, lastShiftScout: 'Hidden', lastShiftRating: 98 } } });
+    return privateLines(loadFromJson(saveToJson(saved)), coach);
+  };
+  const current = read(sheet)[0]!.context;
+  expect(current.facts).toEqual({ ...bench, ...sheet });
+  expect(read({})[0]!.context.facts).toEqual(bench);
+  expect(read({ ...sheet, lastShiftDate: '2028-10-14' })[0]!.context.facts.lastShiftDate).toBe('2028-10-14');
+  for (const invalid of [{ lastShiftTOI: '9:07' }, { ...sheet, lastShiftDate: '2028-10-15' },
+    { ...sheet, lastShiftOpponent: 'the New York Islanders' }, { ...sheet, lastShiftOpponent: 'Rival scout report' },
+    { ...sheet, lastShiftDate: '2028-10-14', gameDate: '2028-10-14' }, { ...sheet, lastShiftTOI: '65:01' },
+    { ...sheet, lastShiftDate: '2027-10-11' }, { ...sheet, lastShiftDate: '2028-09-31' },
+    { ...sheet, lastShiftTOI: '9:60' }, { ...sheet, lastShiftGoals: 3 }, { ...sheet, lastShiftAssists: -1 }]) {
+    expect(read(invalid)).toEqual([]);
+  }
+  const text = 'I liked his assist against Colorado. I’m keeping Veteran in.';
+  const sample = vi.fn().mockResolvedValueOnce({ text }).mockResolvedValueOnce({ text: 'YES' });
+  vi.stubGlobal('claude', { use: async () => sample });
+  expect(await withVoiceTime(s => speak(current, s))).toBe(text);
+  expect(sample).toHaveBeenCalledTimes(2);
+  for (const [prompt] of sample.mock.calls) {
+    const payload = JSON.parse(prompt.split('\n').at(-1)!);
+    const record = payload.record ?? payload;
+    expect(record.facts).toMatchObject(sheet);
+    expect(record.facts).not.toHaveProperty('priorBenchExperience');
+    expect(prompt).not.toMatch(/GM overrode a refusal|Hidden|lastShiftRating/);
+  }
+  expect(current.facts).toEqual({ ...bench, ...sheet });
+});
+
 it('keeps an October review but drops the approval exchange when the spring trade can no longer be verified', () => {
   const start = { ...initial, season: '2028-29', start: '2028-10-07', day: 0, trade: undefined };
   const ai = 'You traded him before the Utah game. I’ll dress him against Colorado.';

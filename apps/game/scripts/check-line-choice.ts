@@ -54,6 +54,58 @@ advance('2027-11-10');
 assert.equal(profile().name, 'Joel Lindgren');
 call({ type: 'promiseRole', player: rookie, key: profile().roleOffer!.key });
 lock('forwards:3:2');
+// After the first game, leave the next lineup to the coach. Ask for
+// Lindgren or say nothing. The two branches start from the same save.
+const locked = save();
+const next = () => call({ type: 'sim', stop: 'nextUserGame', archiveSpecialTeams: true });
+next();
+reload();
+call({ type: 'setClub', club: 'NYI', patch: { locks: {} } });
+const role = () => state().talk!.roles!.find(r => r.id === rookie)!;
+const first = state().results[role().games[0]!]!;
+assert.ok(!first.trimmed);
+const shift = first.result.skaters.find(p => p.id === rookie)!;
+assert.equal(Math.round(shift.toi), 447);
+const ask = save();
+const coach = () => privateLines(state(), 'coach:NYI')[0]?.context;
+for (const consult of [true, false]) {
+  reload(ask);
+  if (consult) call({ type: 'askCoach', player: rookie, key: thread(rookie).coachOffer!.key });
+  reload();
+  const decision = coach();
+  if (consult) {
+    assert.equal(decision!.event, 'coachRequest');
+    assert.equal(decision!.date, '2027-11-11');
+    const { facts } = decision!;
+    assert.equal(facts.accepted, true);
+    assert.equal(facts.opponent, 'the Seattle Kraken');
+    assert.equal(facts.gameDate, '2027-11-12');
+    assert.equal(facts.lastShiftDate, '2027-11-11');
+    assert.equal(facts.lastShiftOpponent, 'the Philadelphia Flyers');
+    assert.equal(facts.lastShiftTOI, '7:27');
+    assert.deepEqual([facts.lastShiftShots, facts.lastShiftGoals, facts.lastShiftAssists, facts.lastShiftGiveaways,
+      facts.lastShiftTakeaways], [shift.shots, shift.goals, shift.assists, shift.giveaways, shift.takeaways]);
+    assert.deepEqual([facts.recentFiveOnFiveAttemptsFor, facts.recentFiveOnFiveAttemptsAgainst], [21, 35]);
+    assert.doesNotMatch(JSON.stringify(decision), /draftConversation|promise|interview/i);
+  } else assert.equal(decision, undefined);
+  for (let i = 1; i < 10; i++) next();
+  reload();
+  assert.deepEqual(coach(), decision);
+  assert.equal(role().settled, '2027-11-29');
+  assert.equal(role().outcome, 'broken');
+  assert.equal(role().dressed, consult ? 2 : 1);
+  const game = state().results[role().games[1]!]!;
+  assert.ok(!game.trimmed);
+  assert.equal(game.result.skaters.some(p => p.id === rookie && p.toi > 0), consult);
+  const player = JSON.stringify(privateLines(state(), 'player:' + rookie));
+  const feed = JSON.stringify(socialPosts(state(), 100));
+  assert.doesNotMatch(player, /coachRequest|recentFiveOnFive|lastShiftTOI/);
+  for (const m of state().talk!.messages.filter(m => m.who === 'coach:NYI')) {
+    assert.ok(!feed.includes(m.text) && !player.includes(m.text));
+  }
+  console.log('Seattle', { consult, dressed: role().dressed, outcome: role().outcome });
+}
+reload(locked);
 advance('2027-12-10');
 reload();
 const invitation = thread(rookie).filmOffer!;

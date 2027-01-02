@@ -8,9 +8,10 @@ import { personalityOf } from './makeup';
 import { plannedTeam } from './people-coach';
 import { privateVoiceKey, remember, say, standingWith, todayOf, type Message } from './talk';
 import { TUNING } from './tuning';
-import { addDays } from './util';
+import { addDays, gameSeed } from './util';
 import { currentRole } from './role-history';
-import { transfers } from './role-transfers';
+import { arrivalDay, transfers } from './role-transfers';
+import { teamParts } from './stats';
 import type { RolePromise } from './role-promise';
 import type { ClubState, GameSlot, LeagueState } from './types';
 
@@ -103,6 +104,54 @@ function recent(st: LeagueState, unit: string[]) {
 function opponentName(st: LeagueState, id: string): string {
   const team = st.clubs.find(c => c.id === id);
   return team ? 'the ' + team.name : id;
+}
+
+// The coach saw the reserve's own last game here, independently of any
+// promise. Stop at a gap rather than calling an older performance his last.
+function lastShift(st: LeagueState, role: RolePromise, gameDate?: string) {
+  if (!gameDate) return;
+  const { id, team, season } = role;
+  const book = st.stats.regular.skaters[id];
+  if (!book || book.club !== team || st.clubs.flatMap(c => c.players).filter(p => p.id === id).length !== 1) return;
+  const arrived = arrivalDay(st, role);
+  // A split season without a dated arrival can't distinguish an earlier stint.
+  const current = book.teams?.length ? teamParts(book).at(-1) : book;
+  if (!current || !Number.isSafeInteger(current.gp) || current.gp < 1 || !Number.isFinite(current.toi)
+    || (book.teams?.length && arrived < 0)) return;
+  const year = firstYear(season);
+  const games = st.schedule.filter(g => g.round === undefined && (g.home === team || g.away === team));
+  if (games.some(g => !Number.isSafeInteger(g.day) || g.day < 0 || (g.day > st.day && st.results[g.id]))) return;
+  // nextUserGame can stop on the game day itself with the box already final.
+  const past = games.filter(g => g.day < st.day || st.results[g.id]).sort((a, b) => b.day - a.day);
+  if (st.records[team]?.gp !== past.length || current.gp > past.length) return;
+  for (const g of past.slice(0, 5)) {
+    const box = st.results[g.id];
+    const opponent = g.home === team ? g.away : g.home;
+    if (g.day <= arrived || g.date >= gameDate || g.date !== addDays(st.start, g.day)
+      || g.date < `${year}-07-01` || g.date >= `${year + 1}-07-01`
+      || opponent === team || !st.clubs.some(c => c.id === opponent)
+      || past.some(other => other !== g && other.day === g.day) || st.schedule.filter(x => x.id === g.id).length !== 1
+      || !box || box.trimmed || box.id !== g.id || box.result?.seed !== gameSeed(st.seed, g.id)) return;
+    const skaters = box.result.skaters;
+    if (!Array.isArray(skaters) || skaters.some(p => !p?.id || (p.side !== 'home' && p.side !== 'away'))
+      || new Set(skaters.map(p => p.id)).size !== skaters.length) return;
+    const ours = skaters.filter(p => g[p.side] === team);
+    // A short or incomplete sheet does not rule out a more recent game.
+    if (ours.length !== 18 || skaters.length !== 36) return;
+    const line = skaters.find(p => p.id === id);
+    if (!line) continue;
+    if (g[line.side] !== team || !Number.isFinite(line.toi) || Math.round(line.toi) < 1
+      || line.toi > 3900 || Math.round(line.toi) > Math.round(current.toi)
+      || st.health?.cases.some(c => c.id === id && c.missed.includes(g.id))) return;
+    const stats = [line.shots, line.goals, line.assists, line.giveaways, line.takeaways];
+    const totals = [current.s, current.g, current.a, current.gv, current.tk];
+    if (line.goals > line.shots || stats.some((n, i) => !Number.isSafeInteger(n) || n < 0 || !(n <= totals[i]!))) return;
+    return {
+      lastShiftDate: g.date, lastShiftOpponent: opponentName(st, opponent), lastShiftTOI: iceTime(line.toi),
+      lastShiftShots: line.shots, lastShiftGoals: line.goals, lastShiftAssists: line.assists,
+      lastShiftGiveaways: line.giveaways, lastShiftTakeaways: line.takeaways,
+    };
+  }
 }
 
 // Trust already affects the decision. For tone, only use an experience the
@@ -299,6 +348,7 @@ export function askCoach(st: LeagueState, id: string, key: string): LeagueState 
         requestedPosition: kid.position, incumbentPosition: out.position,
         ...(priorBenchExperience ? { priorBenchExperience } : {}),
         ...prior,
+        ...lastShift(st, role, gameDate),
         // The GM can hear a counterargument too. These are the incumbent
         // unit's shifts, never the reserve's individual results.
         ...(evidence ? {
