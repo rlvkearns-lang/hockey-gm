@@ -434,6 +434,8 @@ export const TUNING = {
    */
   scouting: {
     perMonth: 14, sentViews: 3,
+    /** A quick look at a man some team has drafted (scout-look.ts): `days` away in the season for `games` viewings; in the summer the tape the same day, worth `tape`. `gap`: points between the scout's ceiling and the public's before he says so. */
+    look: { days: 2, games: 3, tape: 2, gap: 2 },
     /** The viewings (all scouts together) from which each part of a report is known; a trip with a focus gives a part at once. A `potential` trip is owed `potentialViews` games (never more than he plays that month) and the per-player cap does not hold it back. */
     reveal: { traits: 2, type: 3, likes: 3, worries: 3, comp: 4, character: 5 },
     focus: { potentialViews: 5 }, starBoost: 2, own: 2, maxPerPlayerMonth: 4,

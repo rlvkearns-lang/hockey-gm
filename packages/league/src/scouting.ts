@@ -262,6 +262,10 @@ export function dropGone(st: LeagueState): void {
   };
   const set = <K extends 'viewings' | 'seenIn' | 'learned'>(k: K, v: LeagueState[K]): void => { if (v === undefined) delete st[k]; else st[k] = v; };
   set('viewings', prune(st.viewings)); set('seenIn', prune(st.seenIn)); set('learned', prune(st.learned));
+  if (st.looks !== undefined) {
+    const looks = st.looks.filter((x) => held.has(x.id));
+    if (looks.length === 0) delete st.looks; else st.looks = looks;
+  }
   if (st.sent !== undefined) {
     const sent = st.sent.filter((id) => { const p = held.get(id); return p !== undefined && (p.club === null || p.club === st.userClub); });
     if (sent.length === 0) delete st.sent; else st.sent = sent;

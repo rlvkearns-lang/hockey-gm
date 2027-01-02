@@ -13,6 +13,7 @@ import { autosave } from '../store';
 import type { App } from './app';
 import { h, playerHref } from './dom';
 import { logoMark } from './logos';
+import { sendLook } from './look';
 import { carryDeal, isGone, tradeCard } from './trade-card';
 import { playerThumbnail } from './portrait';
 import { hasMark, waitMark } from './voice-wait';
@@ -169,12 +170,18 @@ export async function threadPage(app: App, root: HTMLElement, who: string, refre
       toEnd();
       void askLines(app, root, v.lines);
     };
+    const look = (id: string): void => {
+      if (busy) return;
+      busy = true;
+      draw();
+      void sendLook(app, id).then(async () => { busy = false; v = await app.client.get({ kind: 'talkThread', who }); draw(); refreshList(); });
+    };
     const again = (): void => { app.go(`#/trades/${encodeURIComponent(carryDeal({ ...c, ...c.again! }, user))}`); };
     const load = (): void => { app.go(`#/trades/${encodeURIComponent(carryDeal(c, user))}`); };
     const state = offer && c.state === 'open' && gone.has(c.offer!) ? 'lapsed' : c.state;
     const loadable = l.kind === 'packages' || (l.kind === 'answer' && l.yes === false);
     return tradeCard(c, offer
-      ? { accept: () => { void reply(true); }, decline: () => { void reply(false); }, work: () => { app.go(`#/trades/offer/${c.offer}`); }, again }
+      ? { accept: () => { void reply(true); }, decline: () => { void reply(false); }, work: () => { app.go(`#/trades/offer/${c.offer}`); }, again, look }
       : loadable ? { load } : {}, { state, busy, status: offer && (state === 'open' || said.has(c.offer!)) ? status : null });
   };
   /** What he can say: a row each. Choosing a player puts their faces in the rows' place. */

@@ -16,6 +16,7 @@ import { canMeetClass, closeInterviews, interviewLink } from './draft-interview'
 import { askLines, writing } from './talk';
 import { waitMark } from './voice-wait';
 import { logoMark } from './logos';
+import { sendLook } from './look';
 import { carryDeal, tradeCard } from './trade-card';
 import { closePickSheet, pickSheet, type PickRow } from './pick-trade';
 import { newBoardState, prospectBoard, prospectHref } from './prospects';
@@ -88,7 +89,7 @@ function callsBand(app: App, d: DraftDayView, again: () => Promise<void>): HTMLE
       await again();
     };
     const line = o.said === null ? null : { id: o.said.id, ai: o.said.ask };
-    const card = tradeCard(o.card, { accept: () => { void reply(true); }, decline: () => { void reply(false); }, work: () => app.go(`#/trades/${encodeURIComponent(carryDeal(o.card, user))}`) });
+    const card = tradeCard(o.card, { accept: () => { void reply(true); }, decline: () => { void reply(false); }, work: () => app.go(`#/trades/${encodeURIComponent(carryDeal(o.card, user))}`), look: (id) => { void sendLook(app, id).then(again); } });
     return h('section', { class: 'pick-call panel', 'data-offer-id': o.id }, h('div', { class: 'pick-call-who' }, logoMark(o.from, 'm'), h('b', null, o.gm), h('span', { class: 'muted' }, o.fromName)),
       o.said === null ? null : h('p', { class: 'pick-call-said', 'data-msg': o.said.id }, h('span', null, writing(line!) ? waitMark() : o.said.text)), card);
   }));

@@ -20,7 +20,8 @@ import { bannerColour, clubHref, h, isPlainClick, markOn, playerLink, potStars, 
 import { askLines, playerTalkHref, wordsOf } from './talk';
 import { waitMark } from './voice-wait';
 import { goalieStat, shown as stat } from '../stat-keys';
-import { assetName, offerLines, isGone, stateMark, takeCarried, teamHead, tradeCard } from './trade-card';
+import { kidRow, sendLook } from './look';
+import { assetName, kidRows, offerLines, isGone, stateMark, takeCarried, teamHead, tradeCard } from './trade-card';
 
 function playerPositions(row: AssetRow): readonly string[] {
   return row.asset.kind === 'player' && row.player ? positionsOf(row.asset.id, row.player.pos) : [];
@@ -357,6 +358,14 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   }
 
   /** One command: its button is off until the reply; the view of the reply is the page's new state. */
+  /** Sends a scout to see a man in the deal; the page is drawn again with what is known then. */
+  async function look(id: string): Promise<void> {
+    if (busy) return;
+    busy = true;
+    await sendLook(app, id);
+    try { await refetch(team); } finally { busy = false; paint(); }
+  }
+
   async function run(ask: () => Promise<TradeReply>, after: (r: TradeReply) => void | Promise<void>, keepOther = false): Promise<void> {
     if (busy) return;
     busy = true;
@@ -497,6 +506,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
         p?.clause ? h('span', { class: 'badge tr-clause-badge' }, p.clause) : null,
         worth === undefined ? null : h('span', { class: `dl-worth num${worth < 0 ? ' loss' : ''}` }, h('b', null, overMark(over), String(worth)), h('small', null, 'Value')),
         h('button', { type: 'button', class: 'dl-sq quiet', 'data-act': 'remove', 'data-side': side, 'data-id': key, 'aria-label': `Remove ${text || sub}`, disabled: busy, onclick: () => { keepOpen.delete(key); edit(null); } }, '\u00d7')),
+      row?.kid === undefined ? null : kidRow(row.kid, (id) => { void look(id); }, { busy }),
       !canKeep ? null : open
         ? keepRow({ key, name: text, hit, share: keep, commit: (share) => { keepOpen.add(key); edit(withKeep(a, share ?? 0)); },
           note: side === 'mine' ? h('span', { class: 'dl-kept muted num', 'data-kept': '' }, `${v.kept.used} of ${v.kept.max} used`) : null })
@@ -714,6 +724,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
         h('header', null, logoMark(o.from, 'l'), h('div', { class: 'of-who' }, h('strong', null, o.gm), h('span', { class: 'muted num' }, `${o.fromName} \u00b7 ${standingOf(o.from)}`)), offerStatus(o.card, lapsed)),
         o.said === null ? null : h('p', { class: 'tr-line voice-text' }, wordsOf(live(o.said))),
         h('div', { class: 'of-sides' }, side('You get', o.from, o.card, 'gives'), side('You send', user, o.card, 'gets')),
+        dead ? null : kidRows(o.card, (id) => { void look(id); }, busy),
         diff === undefined ? null : h('div', { class: 'of-net' }, h('span', { class: 'muted' }, 'Difference'), h('b', { class: `num ${diff > 0 ? 'win' : diff < 0 ? 'loss' : ''}` }, signed(diff))),
         h('div', { class: 'of-acts' },
           h('button', { type: 'button', class: 'primary', 'data-act': 'accept', 'data-offer': o.id, disabled: busy || dead || !v.open,

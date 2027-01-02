@@ -94,7 +94,9 @@ describe('the Trades view', () => {
       expect(Number.isInteger(row.value)).toBe(true);
       expect(row.value).toBe(Math.round(assetValue(st, 'VAN', row.asset)));
       expect(typeof row.text).toBe('string');
-      expect(Object.keys(row).every((k) => ['asset', 'text', 'sub', 'value', 'blocked', 'over', 'player'].includes(k))).toBe(true);
+      expect(Object.keys(row).every((k) => ['asset', 'text', 'sub', 'value', 'blocked', 'over', 'player', 'kid'].includes(k))).toBe(true);
+      // Of a prospect: our staff's stars and how sure it is in a word, never his own numbers.
+      if (row.kid !== undefined) { expect(Object.keys(row.kid).sort()).toEqual(['id', 'look', 'name', 'stars', 'sure']); expect(typeof row.kid.sure).not.toBe('number'); }
     }
     // They are my staff's values, not his: some of his men are worth something else to his own team.
     expect(v.other!.players.some((x) => Math.round(assetValue(st, 'TOR', x.asset)) !== x.value)).toBe(true);

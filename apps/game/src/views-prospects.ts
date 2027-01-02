@@ -4,6 +4,8 @@
  * `level`, `ceil` and make-up, the staff's `value` and a scout's `ability`, `leaning` and `sure` never reach a view.
  */
 import { checkOption, interviewFor, interviewView, isThinLine, draftYear, earlier, extraStats, personasOf, saidFor, saidKey, lastGames, leagueGrade, isRealProspect, monthSteps, prospectFacts, publicRank, report, scoutsWhoSaw, shownAge, staffView, type CompPlayer, type Focus, type LeagueState, type Message, type Prospect, type ProspectFacts, type Region } from '@hockey/league';
+import { assetValue } from '@hockey/league';
+import { lookOf } from './views-look';
 import { promptFor } from './ai-voice';
 import { latelyOf, promptOf } from './views-talk';
 import { draftDayView } from './views-draft';
@@ -188,6 +190,7 @@ export function prospectPanelView(st: LeagueState, id: string, past?: readonly C
     games: lastGames(st, p), season,
     league: { name: f.league, grade: leagueGrade(f.league), ppg: goalie || gp === 0 ? '—' : (row.p / gp).toFixed(2) },
     canSend: !row.sent && (p.club === null || p.club === st.userClub) && stepLeft(st),
+    look: lookOf(st, p.id), worth: p.club === null || st.trade === undefined ? null : Math.round(assetValue(st, st.userClub, { kind: 'prospect', id: p.id })),
     canDraft, sendMenu: sendMenu(real, v.scouted ? report(st, p, past) : null),
   };
 }

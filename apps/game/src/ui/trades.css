@@ -146,7 +146,8 @@ a.dl-sq {text-decoration:none}
 .of-side li > :first-child {min-width:0;overflow-wrap:anywhere}
 .of-net {display:flex;justify-content:space-between;font-size:15px}
 .of-net b {font-size:18px}
-.of-acts {display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:auto}
+.of-acts {display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:auto}
+@media (max-width:560px) {.of-acts {grid-template-columns:repeat(2,1fr)}}
 
 /* The tables: pick from here, and what is picked in the tray */
 .page-trades .tr-selection {display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:0 0 14px}
@@ -249,3 +250,28 @@ a.dl-sq {text-decoration:none}
 .page-trades .of-side li a {padding:0;margin:0}
 .page-trades .tr-pick-origin .tr-pick-team {min-width:0;padding:0}
 .page-trades .dl-his:hover {color:var(--text)}
+
+/* A prospect in a deal: what our scouts see in him, and the button that sends one */
+.lk {display:flex;align-items:center;gap:10px;min-height:44px}
+.lk .stars {font-size:17px}
+.lk-q {display:inline-grid;place-items:center;width:34px;height:34px;border:1px dashed var(--line-strong);border-radius:var(--r-control);color:var(--muted);font:600 17px/1 var(--sans)}
+.lk-name {min-width:0;font:600 15px/1.25 var(--sans);overflow-wrap:anywhere}
+.lk .lk-btn,.pp .lk-btn {display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:172px;min-height:44px;padding:0 14px;border-radius:var(--r-control);font:600 14px/1 var(--sans);letter-spacing:0;text-transform:none;white-space:nowrap}
+.lk .lk-btn {margin-left:auto}
+.lk-btn svg {width:18px;height:18px;flex:none}
+.lk-btn.away {opacity:1;border-style:dashed;color:var(--muted);background:none}
+.dl-piece > .lk {padding:8px 14px;border-top:1px solid var(--line)}
+.lk-list {display:grid;gap:8px;margin-top:12px}
+.of-card .lk-list {margin-top:0}
+.lk-list .lk {padding:8px 8px 8px 12px;border:1px solid var(--line);border-radius:var(--r-card)}
+.tc-lines li:has(.tc-worth) {display:flex;justify-content:space-between;gap:10px}
+.tc-worth {flex:none;color:var(--muted);font-weight:600}
+.tc-worth.loss {color:var(--loss)}
+.pp-stars .pp-worth {display:grid;justify-items:end;margin-left:auto}
+.pp-worth b {font:600 24px/1 var(--sans)}
+.pp-worth small {font-size:12px;color:var(--muted)}
+@container trade-card (max-width:420px) {.lk-list .lk {flex-wrap:wrap}.lk-list .lk-name {flex:1 1 60%}.lk-list .lk-btn {flex:1 1 100%;margin-left:0}}
+@media (max-width:480px) {.of-card .lk-list .lk {flex-wrap:wrap}.of-card .lk-list .lk-name {flex:1 1 60%}.of-card .lk-list .lk-btn {flex:1 1 100%;margin-left:0}}
+.loud-kid {display:flex;align-items:center;justify-content:center;gap:18px;margin:0;font-size:20px}
+.loud-kid b {font-size:24px}
+.loud-kid small {font-size:13px}

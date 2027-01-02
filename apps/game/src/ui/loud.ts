@@ -6,12 +6,13 @@ import type { LoudAlert } from '../protocol';
 import { h, isPlainClick, shortName } from './dom';
 import { icon } from './icons';
 import { logoMark } from './logos';
+import { kidStars } from './look';
 import { medicalText } from './medical-list';
 import { playerThumbnail } from './portrait';
 import { showsAlert } from './settings';
 
-const WHAT: Record<LoudAlert['kind'], string> = { over: 'Injury', hurt: 'Injury', star: 'Around the league', talk: 'At your door', trade: 'Blockbuster', mark: 'Milestone', clinch: 'Playoffs', eliminated: 'Playoffs' };
-const ICON: Record<LoudAlert['kind'], Parameters<typeof icon>[0]> = { over: 'hurt', hurt: 'hurt', star: 'hurt', talk: 'people', trade: 'trades', mark: 'history', clinch: 'playoffs', eliminated: 'playoffs' };
+const WHAT: Record<LoudAlert['kind'], string> = { over: 'Injury', hurt: 'Injury', star: 'Around the league', talk: 'At your door', scout: 'Scouting', trade: 'Blockbuster', mark: 'Milestone', clinch: 'Playoffs', eliminated: 'Playoffs' };
+const ICON: Record<LoudAlert['kind'], Parameters<typeof icon>[0]> = { over: 'hurt', hurt: 'hurt', star: 'hurt', talk: 'people', scout: 'prospects', trade: 'trades', mark: 'history', clinch: 'playoffs', eliminated: 'playoffs' };
 /** The ones that are always about another team. */
 const AWAY = new Set<LoudAlert['kind']>(['trade', 'star']);
 /** What of them he wants to see on this device. */
@@ -40,6 +41,7 @@ export function loudBox() {
       a.face === undefined ? h('span', { class: 'loud-face' }, logoMark(a.team, 'm')) : playerThumbnail(a.team, a.face.nhlId, 'loud-face'),
       title,
       a.kind === 'trade' || (a.face === undefined) ? null : h('p', { class: 'loud-sub' }, ...(AWAY.has(a.kind) || a.kind === 'over' ? [logoMark(a.team), ' ', shortName(a.team), ' · '] : []), a.sub ?? a.face.position),
+      a.kid === undefined ? null : h('p', { class: 'loud-kid' }, kidStars(a.kid), a.value === undefined ? null : h('span', { class: 'num' }, h('b', null, String(a.value)), h('small', { class: 'muted' }, ' Value'))),
       a.medical === undefined ? null : h('p', { class: 'loud-medical' }, medicalText(a.medical)),
       a.quote === undefined ? null : h('blockquote', { class: 'loud-quote' }, a.quote),
       a.trade === undefined ? null : h('div', { class: 'loud-trade' }, ...a.trade.map((s) => h('div', null, h('h3', null, logoMark(s.team), shortName(s.team), ' get'), h('ul', null, ...s.gets.map((x) => h('li', null, x)))))),

@@ -74,3 +74,4 @@ export { DIALS, RULES, dialOf, ruleOf, setRules, type DialKey, type RuleKey } fr
 export type { LeagueRules } from './types';
 export { careerOver } from './injuries';
 export { classLift } from './prospects';
+export { lookAt, looksHome, sendLook } from './scout-look';

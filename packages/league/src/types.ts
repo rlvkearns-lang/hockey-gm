@@ -415,6 +415,8 @@ export type LeagueState = {
   sent?: string[];
   /** The focus of each pending trip, by prospect id (a prospect in `sent` with no entry has a plain trip). Absent reads as none. */
   sentFor?: Record<string, Focus>;
+  /** Quick looks at men already drafted (scout-look.ts): who went, and the date he is back (that day he is still spoken for). Absent reads as none. */
+  looks?: { id: string; scout: string; back: string; done?: true }[];
   /** What trips have taught, by prospect id: letters `t` type, `g` game (traits, likes, worries), `c` comp, `h` character, in that order, each once. Absent reads as none. */
   learned?: Record<string, string>;
   /** Auto scouting: the staff spread their viewings over the class. Absent reads as on. */

@@ -14,7 +14,7 @@ import type { InterviewVoice } from '@hockey/league';
 import { canSpeak, speak, withVoiceTime, type PrivateLine } from './people-voice';
 import { forgetTradeDraft } from './trade-draft';
 import type { Said } from '@hockey/league';
-import type { ClauseView, FrontReply, TalkAiReply, TalkReply, AutoScoutReply, SaidAiReply, DraftReply, FromWorker, MarketReply, Request, ScratchReply, SendScoutReply, SimReply, StarReply, Summary, ToWorker, TradeReply, ViewRequest, Views } from './protocol';
+import type { ClauseView, FrontReply, TalkAiReply, TalkReply, AutoScoutReply, SaidAiReply, DraftReply, FromWorker, MarketReply, Request, ScratchReply, SendScoutReply, LookReply, SimReply, StarReply, Summary, ToWorker, TradeReply, ViewRequest, Views } from './protocol';
 
 type Pending = { req: ToWorker; resolve: (v: unknown) => void; reject: (e: Error) => void; progress?: (done: number, total: number) => void };
 export type Mode = 'starting' | 'worker' | 'local';
@@ -174,6 +174,7 @@ export class Client {
   star(prospect: string): Promise<StarReply> { return this.send({ type: 'star', prospect }); }
   sendScout(prospect: string, focus?: Focus): Promise<SendScoutReply> { return this.send({ type: 'sendScout', prospect, ...(focus === undefined ? {} : { focus }) }); }
   setSendFocus(prospect: string, focus: Focus | null): Promise<SendScoutReply> { return this.send({ type: 'setSendFocus', prospect, focus }); }
+  look(prospect: string): Promise<LookReply> { return this.send({ type: 'look', prospect }); }
   cancelSend(prospect: string): Promise<SendScoutReply> { return this.send({ type: 'cancelSend', prospect }); }
   autoScout(on: boolean): Promise<AutoScoutReply> { return this.send({ type: 'autoScout', on }); }
   saidAi(id: string, k: string, text: string): Promise<SaidAiReply> { return this.send({ type: 'saidAi', prospect: id, k, text }); }

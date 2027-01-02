@@ -11,6 +11,7 @@ import { askScout, failed, flying, forgetAsked, isRefused, isWriting, sampleOf, 
 import { hasMark, waitMark } from './voice-wait';
 import { canInterview, draftInterview, type InterviewOptions } from './draft-interview';
 import { h, stars } from './dom';
+import { lookButton } from './look';
 
 const DASH = '—';
 const MONTH = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
@@ -62,6 +63,8 @@ export type PanelOptions = InterviewOptions & {
   onStar: () => Promise<void>;
   /** Send a scout for what he chose to learn. */
   onSend: (focus: Focus) => Promise<void>;
+  /** Send a scout for a quick look at another team's man; absent: no button. */
+  onLook?: (id: string) => void;
   /** Change what a pending trip is for. */
   onFocus?: (focus: Focus) => Promise<void>;
   /** Take a pending trip off the list. */
@@ -97,7 +100,7 @@ function reportPart(v: ProspectPanelView, opts: PanelOptions): HTMLElement[] {
   const r = v.row;
   if (!r.scouted || r.range === null || r.sure === null) return [];
   const out: (HTMLElement | null)[] = [
-    h('div', { class: 'pp-nums' }, num(v.ourRank ?? DASH, 'OUR RANK'), num(v.consensus ?? DASH, 'CONSENSUS'), num(`${r.range[0]}–${r.range[1]}`, `RANGE · ${SURE_WORD[r.sure]}`)),
+    h('div', { class: 'pp-nums' }, ...(r.club !== null && v.ourRank === null && v.consensus === null ? [] : [num(v.ourRank ?? DASH, 'OUR RANK'), num(v.consensus ?? DASH, 'CONSENSUS')]), num(`${r.range[0]}–${r.range[1]}`, `RANGE · ${SURE_WORD[r.sure]}`)),
   ];
   const rep = v.report;
   if (rep === null) return out as HTMLElement[];
@@ -225,6 +228,7 @@ export function prospectPanel(v: ProspectPanelView, opts: PanelOptions): HTMLEle
   };
   /** The trip: "Send a scout" with its menu of what to learn; once sent, "Scout sent · focus" with a menu to change it or cancel the trip. */
   const trip = (): HTMLElement[] => {
+    if (v.look !== null && opts.onLook !== undefined) return [h('div', { class: 'pp-trip' }, lookButton(r.id, r.name, v.look, opts.onLook))];
     if (!r.sent && !v.canSend) return [];
     const menu = h('div', { class: 'pp-menu', role: 'menu', hidden: true });
     const busy = (b: HTMLButtonElement, go: () => Promise<void>): void => { b.disabled = true; void go().finally(() => { b.disabled = false; }); };
@@ -264,7 +268,8 @@ export function prospectPanel(v: ProspectPanelView, opts: PanelOptions): HTMLEle
       star),
     h('div', { class: 'pp-stars' },
       r.stars === null ? h('span', { class: 'pp-q', title: 'Not scouted' }, '?') : stars(r.stars, { cls: `pot pot-${r.sure ?? 'medium'}` }),
-      r.role === null ? null : h('span', { class: `tg tier-${r.stars === null ? 2 : r.stars >= 5 ? 5 : r.stars >= 4 ? 4 : r.stars >= 3 ? 3 : 2}` }, r.role)),
+      r.role === null ? null : h('span', { class: `tg tier-${r.stars === null ? 2 : r.stars >= 5 ? 5 : r.stars >= 4 ? 4 : r.stars >= 3 ? 3 : 2}` }, r.role),
+      v.worth === null ? null : h('span', { class: 'pp-worth num' }, h('b', null, String(v.worth)), h('small', null, 'Value'))),
     bio ? h('div', { class: 'pp-bio muted' }, bio) : null,
     tabs, body,
     v.canDraft && opts.onDraft !== undefined

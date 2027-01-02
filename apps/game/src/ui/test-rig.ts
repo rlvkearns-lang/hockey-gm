@@ -78,6 +78,7 @@ export function open(json: string) {
       star: async (id: string) => ask({ type: 'star', prospect: id } as never),
       sendScout: async (id: string, focus?: string) => ask({ type: 'sendScout', prospect: id, ...(focus === undefined ? {} : { focus }) } as never),
       setSendFocus: async (id: string, focus: string | null) => ask({ type: 'setSendFocus', prospect: id, focus } as never),
+      look: async (id: string) => ask({ type: 'look', prospect: id } as never),
       cancelSend: async (id: string) => ask({ type: 'cancelSend', prospect: id } as never),
       saidAi: async (id: string, k: string, text: string) => ask({ type: 'saidAi', prospect: id, k, text } as never),
       autoScout: async (on: boolean) => ask({ type: 'autoScout', on } as never),

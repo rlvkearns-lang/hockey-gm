@@ -16,6 +16,7 @@ import type { AssetRow, CardView, DealCheck, RowMark, OfferRow, SaidLine, TradeT
 import { todayOf } from './today';
 import { wholeRating } from './views';
 import { contractShape } from './views-club';
+import { kidMark, kidsOf } from './views-look';
 
 export { GM_KINDS };
 
@@ -78,7 +79,8 @@ export function assetRow(st: LeagueState, a: Asset, team: string): AssetRow {
   else if (a.kind === 'prospect') { const p = st.prospects?.find((x) => x.id === a.id); sub = p === undefined ? '' : [p.position, String(shownAge(p, st.season)), p.team].join(' · '); }
   else { const p = clubOf(st, team).players.find((x) => x.id === a.id) ?? st.clubs.flatMap((c) => c.players).find((x) => x.id === a.id); sub = p === undefined ? '' : manLine(p); }
   const medical = a.kind === 'player' ? medicalReport(st, a.id) : undefined;
-  return { asset: a, text: assetText(st, a), sub, ...markOf(st, a, team), ...(medical ? { medical } : {}) };
+  const kid = kidMark(st, a);
+  return { asset: a, text: assetText(st, a), sub, ...markOf(st, a, team), ...(medical ? { medical } : {}), ...(kid === undefined ? {} : { kid }) };
 }
 
 type Season = { gp: number; g?: number; a?: number; p?: number; w?: number; savePct?: number | null; gaa?: number | null };
@@ -238,10 +240,14 @@ function again(st: LeagueState, card: TradeCard): CardView['again'] {
   return gives.length + gets.length === 0 ? undefined : { gives: gives.map((x) => x.text), gets: gets.map((x) => x.text), deal: { from: deal.from, to: deal.to, gives: gives.map((x) => ({ ...x.a })), gets: gets.map((x) => ({ ...x.a })) } };
 }
 
+const worthOf = (st: LeagueState, d: Deal): NonNullable<CardView['values']> => ({ gives: d.gives.map((a) => valueOf(st, a)), gets: d.gets.map((a) => valueOf(st, a)) });
+
 /** A card of a message: its lines as said, the deal, the offer's id and where the offer stands (for an offer's own card). */
 export function cardView(st: LeagueState, card: TradeCard, state: CardView['state'] = null): CardView {
   const back = state === 'lapsed' || state === 'declined' ? again(st, card) : undefined;
-  return { ...(back === undefined ? {} : { again: back }), ...(state === null && stale(st, card.deal) ? { stale: true as const } : {}), gives: card.gives.slice(), gets: card.gets.slice(), deal: { from: card.deal.from, to: card.deal.to, gives: card.deal.gives.map((a) => ({ ...a })), gets: card.deal.gets.map((a) => ({ ...a })) }, ...(card.offer === undefined ? {} : { offer: card.offer }), state };
+  // An offer on the table says what each piece is worth and what we know of the prospects in it.
+  const kids = state === 'open' ? kidsOf(st, [...card.deal.gives, ...card.deal.gets]) : [], priced = state === 'open' && !stale(st, card.deal);
+  return { ...(priced ? { values: worthOf(st, card.deal) } : {}), ...(kids.length === 0 ? {} : { kids }), ...(back === undefined ? {} : { again: back }), ...(state === null && stale(st, card.deal) ? { stale: true as const } : {}), gives: card.gives.slice(), gets: card.gets.slice(), deal: { from: card.deal.from, to: card.deal.to, gives: card.deal.gives.map((a) => ({ ...a })), gets: card.deal.gets.map((a) => ({ ...a })) }, ...(card.offer === undefined ? {} : { offer: card.offer }), state };
 }
 
 /** A piece's words; a pick of the draft in hand says its number once the lottery is known ("Pick 22 · 2027 1st (DAL)"). */
@@ -256,9 +262,7 @@ function pieceText(st: LeagueState, a: Asset): string {
 export function cardOfDeal(st: LeagueState, deal: Deal, state: CardView['state'] = null): CardView {
   const card = cardView(st, { deal, gives: deal.gives.map((a) => pieceText(st, a)), gets: deal.gets.map((a) => pieceText(st, a)) }, state);
   if (state === 'open' && stale(st, deal)) card.stale = true;
-  if (!card.stale && (state === null || state === 'open')) {
-    card.values = { gives: deal.gives.map(a => valueOf(st, a)), gets: deal.gets.map(a => valueOf(st, a)) };
-  }
+  if (!card.stale && state === null) card.values = worthOf(st, deal);
   return card;
 }
 

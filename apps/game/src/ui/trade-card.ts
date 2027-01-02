@@ -7,9 +7,10 @@ import type { Asset, Deal } from '@hockey/league';
 import type { CardView } from '../protocol';
 import { chip, h, isPlainClick, playerLink, shortName } from './dom';
 import { logoMark } from './logos';
+import { kidRow } from './look';
 import { prospectHref } from './prospects';
 
-export type CardActs = { accept?: () => void; decline?: () => void; work?: () => void; load?: () => void; again?: () => void; team?: (id: string) => void };
+export type CardActs = { accept?: () => void; decline?: () => void; work?: () => void; load?: () => void; again?: () => void; team?: (id: string) => void; look?: (id: string) => void };
 
 /** How long an open offer still waits, as a person reads it. */
 export const leftWord = (left: number): string => (left <= 0 ? 'Today' : left === 1 ? '1 day' : `${left} days`);
@@ -55,6 +56,10 @@ export function stateMark(state: NonNullable<CardView['state']>, left?: number):
   return h('span', { class: `badge tc-state tc-${state}`, 'data-state': state }, state === 'open' && left !== undefined ? leftWord(left) : STATE_WORD[state]);
 }
 
+/** The prospects in an offer, a row each. */
+export const kidRows = (card: CardView, send: (id: string) => void, busy = false): HTMLElement | null =>
+  ((card.kids ?? []).length === 0 ? null : h('div', { class: 'lk-list' }, ...card.kids!.map((k) => kidRow(k, send, { named: true, busy }))));
+
 /**
  * One card. `state` overrides the card's own (a page that learned an offer is gone says so before the next view); the buttons show for an open offer (`accept`, `decline`, `work`), for a card of
  * packages or a counter (`load`) and for an offer that ran out or was declined (`again`: the same deal on the Trades page). A button is a real button; `busy` turns them off while a command is out.
@@ -62,9 +67,13 @@ export function stateMark(state: NonNullable<CardView['state']>, left?: number):
 export function tradeCard(card: CardView, acts: CardActs = {}, opts: { compare?: boolean; state?: CardView['state']; busy?: boolean; status?: HTMLElement | null } = {}): HTMLElement {
   const state = opts.state === undefined ? card.state : opts.state;
   // A line is the words of the piece at the same place in the deal; a card whose lines and pieces do not match names nobody.
-  const side = (team: string, lines: string[], pieces: Asset[]): HTMLElement => h('div', { class: 'tc-col' }, teamHead(team),
+  const worth = (key: 'gives' | 'gets', i: number): HTMLElement | null => {
+    const n = state === 'open' && card.values?.[key].length === card.deal[key].length ? card.values[key][i] : undefined;
+    return n === undefined ? null : h('span', { class: `tc-worth num${n < 0 ? ' loss' : ''}`, 'aria-label': `Value ${n}` }, String(n));
+  };
+  const side = (team: string, key: 'gives' | 'gets', lines: string[], pieces: Asset[]): HTMLElement => h('div', { class: 'tc-col' }, teamHead(team),
     h('div', { class: 'tc-sends' }, opts.compare ? `Sends · ${lines.length}` : 'Sends'),
-    h('ul', { class: 'tc-lines', 'aria-label': shortName(team) + ' sends' }, ...(lines.length === 0 ? [h('li', { class: 'faint' }, 'Future considerations')] : lines.map((l, i) => h('li', null, assetName(pieces.length === lines.length ? pieces[i] : undefined, l, acts.team))))));
+    h('ul', { class: 'tc-lines', 'aria-label': shortName(team) + ' sends' }, ...(lines.length === 0 ? [h('li', { class: 'faint' }, 'Future considerations')] : lines.map((l, i) => h('li', null, assetName(pieces.length === lines.length ? pieces[i] : undefined, l, acts.team), worth(key, i))))));
   const open = state === 'open';
   const btn = (act: string, label: string, run: (() => void) | undefined, primary = false): HTMLElement | null => (run === undefined ? null
     : h('button', { type: 'button', class: primary ? 'primary' : '', 'data-act': act, disabled: opts.busy === true || (act === 'accept' && card.shut === true), onclick: run }, label));
@@ -76,7 +85,8 @@ export function tradeCard(card: CardView, acts: CardActs = {}, opts: { compare?:
   return h('div', { class: `tc${state === null ? '' : ` tc-${state}`}`, ...(state === null ? {} : { 'data-state': state }), ...(card.offer === undefined ? {} : { 'data-offer': card.offer }) },
     state === null ? null : h('div', { class: 'tc-top' }, stateMark(state, card.left)),
     h('div', { class: 'tc-cols', ...(opts.compare ? { tabindex: '0', role: 'group', 'aria-label': 'Trade packages' } : {}) },
-      side(card.deal.from, offerLines(card, 'gives'), card.deal.gives), side(card.deal.to, offerLines(card, 'gets'), card.deal.gets)),
+      side(card.deal.from, 'gives', offerLines(card, 'gives'), card.deal.gives), side(card.deal.to, 'gets', offerLines(card, 'gets'), card.deal.gets)),
+    open && acts.look !== undefined ? kidRows(card, acts.look, opts.busy) : null,
     live.length === 0 && (opts.status ?? null) === null ? null : h('div', { class: 'tc-foot' }, ...live, open && card.shut === true ? h('span', { class: 'tc-shut faint' }, 'Window closed') : null, opts.status ?? null));
 }
 

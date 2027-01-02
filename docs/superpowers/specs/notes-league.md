@@ -356,3 +356,14 @@ What that means for the build **[my call]**:
 - Owner: "and settings should be more in depth, should be able to change a few things. injury occurance, carrer ending injury occurance, draft class quality etc". `rules.ts`: injuries, career-ending injuries, draft classes, growth, aging, trades between other teams, the cap. Changeable in a running league; a draft class changes from the next one made, the cap from the next summer. **[my call]** Normal has one to three careers ended a season.
 - "also player comps should be a little less niche". A comparison weighs how well known the man is (points, awards of a career, years) against how well he fits. Unknown past players fell from about one in four to one in fourteen.
 - "also wondering about trade value, like what effects it, ive got a player here thats on a great deal, and is practially a g/pg, and a not as high trade value". This season's scoring now counts in what teams pay (`trade-form.ts`), and the Contract tab shows what makes up his value.
+
+## Looking at another team's prospect (2027-01-02)
+
+Owner: "When getting offered a trade for an unsigned player or unscouted guy, theres no way to scout him or see what hes worth".
+
+- A scout can be sent to see a prospect another team holds: from the offer, the deal, the Inbox card or the man's own page (`scout-look.ts`). The class and our own men keep the monthly trips.
+- [my call] Two days there and back in the season, worth three games of watching. In the summer he goes through the tape the same day, worth two. One look at a time a scout: his region's scout goes, or the head scout.
+- [my call] An offer that would run out first waits until the day after he is back, and never past the deadline. Its GM is asked for the time.
+- He says what he saw and whether he would want the man. Of a real prospect he gives numbers only, no verdict.
+- [my call] The man's worth stays the market's. Our stars beside it show whether the market has him wrong.
+- Worth is shown on the Inbox card and the prospect's page as well. "?" is a man nobody of ours has seen.

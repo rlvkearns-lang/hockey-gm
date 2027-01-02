@@ -15,15 +15,15 @@ import { holdDay } from './today';
 import { privateLines } from './people-voice';
 import { isRepeatedInterviewReply } from '@hockey/league/src/interviews';
 import { isRepeatedRoleReply } from '@hockey/league/src/talk';
-import { handInLists, setRules, askScoutFor, askScoutMore, peopleOf, setAssistant, talkTo, withPeople, askWaive, toAsk, offersForPick, whatPickTakes, clean, interviewVoice, reviewFilm, askFilm, askCoach, promiseRole, checkInterview, interviewOptions, interviewTurn, lotteryShown, answerOfferTalk, askTalk, bestOffersFor, enableTrades, gmId, movingTalk, offersNow, proposeTalk, setBlock, threadOf, draftVoices, isThinLine, answerLetter, askScoutAbout, keepAi, markRead, withTalk, keepSaid, saidFor, advanceMarket, bid, buyOut, cancelSend, closeSeason, enableMarket, marketProblems, marketSim, offerTo, dealSay, letGo, sayBack, setAutoContracts, setQualify, signFreeAgent, withdrawBid, draftPick, sendScout, setSendFocus, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setAutoScout, setDraftAuto, simUntil, nextGameDay, startNextSeason, type GameSlot, type CareersFile, type PicksFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
+import { sendLook, handInLists, setRules, askScoutFor, askScoutMore, peopleOf, setAssistant, talkTo, withPeople, askWaive, toAsk, offersForPick, whatPickTakes, clean, interviewVoice, reviewFilm, askFilm, askCoach, promiseRole, checkInterview, interviewOptions, interviewTurn, lotteryShown, answerOfferTalk, askTalk, bestOffersFor, enableTrades, gmId, movingTalk, offersNow, proposeTalk, setBlock, threadOf, draftVoices, isThinLine, answerLetter, askScoutAbout, keepAi, markRead, withTalk, keepSaid, saidFor, advanceMarket, bid, buyOut, cancelSend, closeSeason, enableMarket, marketProblems, marketSim, offerTo, dealSay, letGo, sayBack, setAutoContracts, setQualify, signFreeAgent, withdrawBid, draftPick, sendScout, setSendFocus, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setAutoScout, setDraftAuto, simUntil, nextGameDay, startNextSeason, type GameSlot, type CareersFile, type PicksFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
 import { simulateQuick, type GameSimulator } from '@hockey/sim';
-import type { FrontReply, TalkAiReply, TalkReply, SaidAiReply, AutoScoutReply, DraftReply, FromWorker, MarketReply, Request, ScratchReply, SendScoutReply, SimReply, StarReply, ToWorker, TradeReply, ViewRequest } from './protocol';
+import type { FrontReply, TalkAiReply, TalkReply, SaidAiReply, AutoScoutReply, DraftReply, FromWorker, MarketReply, Request, ScratchReply, SendScoutReply, LookReply, SimReply, StarReply, ToWorker, TradeReply, ViewRequest } from './protocol';
 import { draftOver, boxView, clubScheduleView, clubTags, dayView, home, standingsView, summary, summerStep, tickersView } from './views';
 import { recordsView } from './views-records';
 import { draftDayView } from './views-draft';
 import { draftBoardView, prospectPanelView, prospectView, prospectsView, toggleStar } from './views-prospects';
 import { chatFits } from './chat-voice';
-import { loudAlerts } from './loud';
+import { loudAlerts, scoutsBack } from './loud';
 import { peopleView, boardView, simAlerts, talkListView, talkThreadView } from './views-talk';
 import { assetRow, cardOfDeal, dealCheck, saidLine, tradeTargets, tradesView } from './views-trade';
 import { staffPageView, staffPickerView } from './views-staff';
@@ -142,7 +142,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
     return m === undefined ? undefined : saidLine(after, m);
   }
 
-  /** A week is the same days one at a time (the state is the one a single call gives), stopping after the day that leaves a new offer to the GM, so it is not gone before he sees it. */
+  /** A week is the same days one at a time (the state is the one a single call gives), stopping after the day that leaves a new offer to the GM or brings a scout back from a look, so an offer is not gone before he sees it. */
   function simWeek(before: LeagueState, progress: (done: number, total: number) => void, archiveSpecialTeams: boolean): LeagueState {
     const first = nextGameDay(before);
     if (first === null) return before;
@@ -158,7 +158,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       const next = simUntil(cur, sim, 'day', (n) => { done = base + n; progress(done, Math.max(done, total)); }, { archiveSpecialTeams });
       if (next === cur) break;
       cur = next;
-      if (offersNow(cur).some((o) => !known.has(o.id))) break;
+      if (offersNow(cur).some((o) => !known.has(o.id)) || scoutsBack(before, cur).length > 0) break;
     }
     return cur;
   }
@@ -266,6 +266,12 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
         // A man already on the list stays there; any other refusal (no such prospect) is a real error.
         try { state = sendScout(held, msg.prospect, msg.focus); } catch (e) { if (!(e instanceof Error) || e.message !== 'already sent') throw e; }
         const reply: SendScoutReply = { sent: state!.sent?.includes(msg.prospect) === true };
+        return reply;
+      }
+      case 'look': {
+        let refused: string | undefined;
+        try { state = speak(sendLook(need(), msg.prospect)); } catch (e) { refused = e instanceof Error ? e.message : 'Not done'; }
+        const reply: LookReply = { summary: summary(need()), ...(refused === undefined ? {} : { refused }) };
         return reply;
       }
       case 'setSendFocus': case 'cancelSend': {

@@ -568,3 +568,12 @@ export function note(input: NoteInput): string | null {
   const pieces = parts.pieces.map((p) => ({ ...p, weight: 0 }));
   return joinParts(parts.lead, pieces, parts.saw, parts.push, input, hashString(`join|${key}`), stand !== null && pieces.length > 0 && pieces[0]!.key === stand);
 }
+
+/** What he says of the man himself and nothing of a pick: the pieces and a night he watched, without a lead or a push, and without a word on where a list has him. Null with no piece. */
+export function plainNote(input: NoteInput): string | null {
+  const parts = noteParts(input);
+  const pieces = parts.pieces.filter((p) => !/\{(board|ours)\}/.test(p.text)).map((p) => ({ ...p, weight: 0 }));
+  if (pieces.length === 0) return null;
+  const stand = standoutOf(input);
+  return joinParts(null, pieces, parts.saw, null, input, hashString(`plain|${input.seed}|${input.scout.id}|${input.prospectId}`), stand !== null && pieces[0]!.key === stand);
+}

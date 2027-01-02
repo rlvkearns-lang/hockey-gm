@@ -12,6 +12,7 @@ import type { App } from './app';
 import { bannerColour, clubHref, clubLink, h, kv, section } from './dom';
 import { logoMark } from './logos';
 import { feet, prospectPanel } from './prospect-panel';
+import { sendLook } from './look';
 import { sortableTable, type Column } from './table';
 
 const POS: Record<string, string> = { C: 'Centre', LW: 'Left wing', RW: 'Right wing', LD: 'Defence (left)', RD: 'Defence (right)', G: 'Goalie' };
@@ -48,6 +49,7 @@ export async function prospectPage(app: App, root: HTMLElement, args: string[]):
       ...interviewActions(app, id),
       onSaid: async (k, text) => { await app.client.saidAi(v.id, k, text); if (app.summary !== null) void autosave(app.summary); },
       onAsk: askAbout(app, v.id),
+      onLook: (k) => { void sendLook(app, k).then(async () => { if (side.isConnected) paint(await app.client.get({ kind: 'prospectPanel', id: v.id })); }); },
       onStar: async () => {
         try {
           const r = await app.client.star(v.id);

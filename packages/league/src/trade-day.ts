@@ -5,6 +5,7 @@
  * two teams is the GM's and nobody asked for a staff, the deal becomes an offer to him instead. Draws come from the stream `trade:day:<season>:<day>` (a summer step adds its name), and
  * `tradeDay` runs once for each (season, day, step): the key is kept in `trade.ran`. States are replaced, never edited.
  */
+import { looksHome } from './scout-look';
 import { streamOf } from './growth';
 import { capNext, upperFor } from './market';
 import { places } from './standings';
@@ -356,8 +357,10 @@ function phone(st: LeagueState): LeagueState {
  * The day's step: offers that ran out (their `until` is past) or are no longer legal lapse; then, when the window is open and this (season, day, step) has not been run, the day's attempts are
  * made (and an offer the day's trades made illegal lapses). Returns the same state when there is nothing to do. `opts.staff`: the GM's team trades as a computer team (no offers to him).
  */
-export function tradeDay(state: LeagueState, opts?: { staff?: boolean }): LeagueState {
-  if (state.trade === undefined) return state;
+export function tradeDay(before: LeagueState, opts?: { staff?: boolean }): LeagueState {
+  if (before.trade === undefined) return before;
+  // Scouts sent for a quick look come home in the morning, before the phones.
+  const state = looksHome(before) as LeagueState & { trade: NonNullable<LeagueState['trade']> };
   const staff = opts?.staff === true;
   const stamp = tradeStamp(state);
   const offers = state.trade.offers.filter((o) => o.until >= stamp && cannotTrade(state, o.deal) === null);

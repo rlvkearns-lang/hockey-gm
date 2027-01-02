@@ -117,6 +117,8 @@ export type Request =
   | { type: 'star'; prospect: string }
   /** Send a scout to see a prospect next month, to learn one part of him (`focus`; none: a plain trip); replies with whether he is on the list now. */
   | { type: 'sendScout'; prospect: string; focus?: Focus }
+  /** A quick look at another team's prospect. */
+  | { type: 'look'; prospect: string }
   /** Change what a pending trip is for (null: a plain trip). */
   | { type: 'setSendFocus'; prospect: string; focus: Focus | null }
   /** Take a pending trip off the list. */
@@ -248,12 +250,12 @@ export type Summary = {
 
 /**
  * Something that happened in the days just played and is worth stopping for (loud.ts): `over` a career ended by an injury, `hurt` one of the GM's men out for a while, `star` another
- * team's star the same, `talk` a man who has come to see him (`message` is what he said), `trade` a big one between two other teams, `mark` a career mark, and his playoff place.
+ * team's star the same, `talk` a man who has come to see him and `scout` one back from a quick look (`message` is what he said), `trade` a big one between two other teams, `mark` a career mark, and his playoff place.
  */
 export type LoudAlert = {
-  kind: 'over' | 'hurt' | 'star' | 'talk' | 'trade' | 'mark' | 'clinch' | 'eliminated';
+  kind: 'over' | 'hurt' | 'star' | 'talk' | 'scout' | 'trade' | 'mark' | 'clinch' | 'eliminated';
   team: string; title: string; go: { href: string; label: string };
-  face?: Face; sub?: string; medical?: string; quote?: string; message?: number;
+  face?: Face; sub?: string; medical?: string; quote?: string; message?: number; /** What a scout's look found: the man's stars and what he is worth in a trade. */ kid?: KidMark; value?: number;
   trade?: { team: string; gets: string[] }[];
 };
 /** `game`: after Play next game, the id of the user's game it just played (the page opens its box score). */
@@ -269,6 +271,11 @@ export type SimAlerts = {
 export type DraftReply = { summary: Summary; board: DraftBoardView; refused?: string; /** `draftStaffPick`: the name of the man the staff took. */ staffPick?: string };
 /** After a send: whether a scout is sent for him now. */
 export type SendScoutReply = { sent: boolean };
+export type LookReply = { summary: Summary; refused?: string };
+/** A quick look at another team's prospect: a scout can go; one is out, `back` that day; or the ones who could go are out (`back` absent: for the day, in the summer). */
+export type LookView = { state: 'can' | 'out' | 'busy'; back?: string };
+/** A prospect in a deal: our staff's stars (null: nobody has seen him) and the look; null for one of ours. */
+export type KidMark = { id: string; name: string; stars: number | null; sure: ProspectRow['sure']; look: LookView | null };
 /** After the Auto scouting switch: whether it is on now. */
 export type AutoScoutReply = { auto: boolean };
 /** After the AI wrote a paragraph: whether it was kept. */
@@ -861,6 +868,8 @@ export type ProspectPanelView = {
   games: PanelGame[]; season: { k: string; v: string }[]; league: { name: string; grade: string; ppg: string };
   /** A trip can be sent (or, once sent, changed or cancelled): a monthly step is left and he is a class member or one of ours. */
   canSend: boolean; canDraft: boolean;
+  /** Another team's prospect: where a quick look at him stands. What a man with a team is worth in a trade, as the trade screens have it. */
+  look: LookView | null; worth: number | null;
   /** What a trip for him can be for, by what the staff does not know yet: Potential is always there. */
   sendMenu: Focus[];
   /** The AI's note: null when the man has no note; else `k` (what the text was written for), the text kept for it (null: not written yet) and the prompt that asks for it. */
@@ -999,7 +1008,7 @@ export type AssetRow = {
   player?: { pos: string; age: number; ovr: number; pot: string; gp: number; /** A goalie's season; the skater's numbers beside it are 0. */ net?: { w: number; svPct: number | null; gaa: number | null }; g: number; a: number; pts: number; salary: number; years: number; photo: number | null;
     /** His potential as the player page draws it (stars, certainty, locked); null when none is shown. His clause now, and the last season of his contract. */
     potential: Potential | null; clause: string | null; until: string | null };
- asset: Asset; text: string; sub: string; value: number; blocked?: string; over?: true };
+ asset: Asset; text: string; sub: string; value: number; blocked?: string; over?: true; /** A prospect's stars and the look at him. */ kid?: KidMark };
 /** A piece of a deal as it stands: its value (with the share kept that is chosen for him) and the `over` flag. */
 export type RowMark = { value: number; over?: true };
 export type TradeTeam = {
@@ -1009,7 +1018,7 @@ export type TradeTeam = {
 };
 /** A trade as it was said: the lines as said (`gives`: what the sender's side gives), the deal, the offer's id when it is an offer, and where an offer stands (null for a card that is not an offer). */
 /** `left`: the days an open offer still waits (0: today), set on an open offer's card only. */
-export type CardView = { gives: string[]; gets: string[]; deal: Deal; /** An offer that ran out or was declined: what both teams still have of it, to propose again. */ again?: { gives: string[]; gets: string[]; deal: Deal }; /** Current values from our staff, in the order of the pieces, including retained salary. */ values?: { gives: number[]; gets: number[] }; offer?: number; state: 'open' | 'done' | 'declined' | 'lapsed' | null; left?: number; /** A package, counter or found deal that cannot be made as it stands (a piece is no longer where the card has it): no Load. */ stale?: true; /** An open offer while the window is shut: it cannot be accepted. */ shut?: true };
+export type CardView = { gives: string[]; gets: string[]; deal: Deal; /** An offer that ran out or was declined: what both teams still have of it, to propose again. */ again?: { gives: string[]; gets: string[]; deal: Deal }; /** Current values from our staff, in the order of the pieces, including retained salary. */ values?: { gives: number[]; gets: number[] }; /** The prospects in an open offer. */ kids?: KidMark[]; offer?: number; state: 'open' | 'done' | 'declined' | 'lapsed' | null; left?: number; /** A package, counter or found deal that cannot be made as it stands (a piece is no longer where the card has it): no Load. */ stale?: true; /** An open offer while the window is shut: it cannot be accepted. */ shut?: true };
 /** A GM's message: the built-in or kept AI words; `ask` while the AI has not written it yet (its key and the prompt). */
 export type SaidLine = { id: number; who: string; text: string; ask: { k: string; prompt: string } | null };
 export type OfferRow = { id: number; from: string; fromName: string; gm: string; card: CardView; until: string; said: SaidLine | null; /** A man of his in it has a clause and has not been asked yet. */ ask?: true };

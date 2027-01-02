@@ -29,7 +29,8 @@ const TEXT = {
 
 const OUT = 'He has told the GM everything he has on this kid.';
 type Key = 'worry' | 'like' | 'night' | 'comp' | 'here' | 'other' | 'watch';
-const lineOf = (st: LeagueState, scout: string, list: readonly string[], slots: Record<string, string>, salt: string): string => {
+/** A line of a bank he has not used lately, its slots filled. */
+export const lineOf = (st: LeagueState, scout: string, list: readonly string[], slots: Record<string, string>, salt: string): string => {
   const heard = threadOf(st, scout).slice(-20).filter((m) => m.from === 'them').map((m) => m.text);
   const said = (t: string): boolean => { const part = t.split(/\{\w+\}/).sort((a, b) => b.length - a.length)[0]!; return part.length > 4 && heard.some((h) => h.includes(part)); };
   const fresh = list.filter((t) => !said(t)), pool = fresh.length > 0 ? fresh : list;
