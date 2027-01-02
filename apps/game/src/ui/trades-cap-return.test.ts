@@ -2,7 +2,7 @@ import { answer, assetValue, capNext } from '@hockey/league';
 import { afterEach, expect, it } from 'vitest';
 import type { TradeReply, Views } from '../protocol';
 import { forgetTradeDraft } from '../trade-draft';
-import { click, flush, open, page, rig } from './test-rig';
+import { click, flush, noClause, open, page, rig } from './test-rig';
 import { tradesPage } from './trades';
 
 afterEach(() => {
@@ -13,7 +13,7 @@ afterEach(() => {
 it('leads Find and Compare with the picks both teams accept for taking the whole contract', async () => {
   const start = rig();
   start.call({ type: 'new', club: 'SJS', seed: 3 });
-  const o = open(start.call<string>({ type: 'get', view: { kind: 'save' } }));
+  const o = open(noClause(start.call<string>({ type: 'get', view: { kind: 'save' } }), '8478366'));
   const before = o.handler.state()!;
   const player = { kind: 'player', id: '8478366' } as const;
   const preview = o.call<Views['tradeTargets']>({ type: 'get', view: { kind: 'tradeTargets', team: 'ANA', assets: [player] } });
@@ -61,7 +61,7 @@ it('keeps a rival’s injury private while showing his public status in Find', a
     id: man.id, team: 'ANA', name: man.name, season: st.season, game: 'fixture', day: st.day - 1, period: 1,
     elapsed: 72, other: 'fixture', kind: 'hit', region: 'Upper body', diagnosis: 'Private diagnosis', cleared: st.day + 10, missed: [],
   });
-  const o = open(start.call<string>({ type: 'get', view: { kind: 'save' } }));
+  const o = open(noClause(start.call<string>({ type: 'get', view: { kind: 'save' } }), '8478366'));
   const root = await page(tradesPage, o.app, ['find']);
   await click(root.querySelector('[data-act="find-team"]')!);
   await click(root.querySelector('.tr-sheet [data-team="ANA"]')!);

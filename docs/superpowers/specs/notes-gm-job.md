@@ -93,3 +93,19 @@ Designed in `2026-12-13-resign-days-and-talks-design.md`, plan `plans/2026-12-13
 Version 66 made every player of 23 or under rated 88+ a flat "Not for sale" on other teams. He asked: "What do you mean players under 23 are not for sale? Like no player under 23 will ever be traded". Told it was only the eleven young stars and offered a price in place of the flat no, he said: "Yes make them cost a fortune."
 
 **[my call]** The price is one and a half times what the man is worth to his team. Computer teams still do not offer their young stars or trade them among themselves. Each team's three best men are still a flat "Not for sale" (asked of him separately).
+
+## Clauses (2027-01-02)
+
+The owner, asked what was next: "Contract clauses? More cohesion?", then "Start contract clauses". While it was being built: "and make sure things dont move around too much if i open a header or something".
+
+Built: a partial list of 5 to 20 teams beside the full no-trade and no-move; any of them for the whole deal or its first seasons; a man short on money asks for the clause that would settle it, and a smaller one can still do it; other teams hand theirs out about as often as the real contracts do.
+
+His list is his own. Men who want to win keep off losing teams, settled men block the teams that would come for them, most name a rival or two, and the rest is their own business. He hands it in once a season. Asked to waive, he may name teams he would go to, and he means it. He minds more when this GM gave him the clause, and he brings it up in the next contract talk.
+
+**[my calls]** A full no-trade is worth about 5% of his price and a no-move about 7%, up to twice that for a man it means a lot to; only a full one for the whole deal buys a year. Nobody gets one for a season before he is 27. A real contract's partial list is ten teams, as the file does not say. The GM sees his own men's lists on the player page; for other teams he sees whether the team in the deal is on it.
+
+Left for later: lists a man rewrites when he is asked, agents, bonuses.
+
+## Nothing jumps (2027-01-02)
+
+Measured on every page by pressing each section, header and toggle and comparing where things stood. Fixed: the name and team columns on Stats and Standings when the other stats open, and the short message after an action, which took a line at the top of the page and now floats. The clause controls hold their room before they are used.

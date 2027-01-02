@@ -3,7 +3,7 @@ import leagueJson from '@hockey/data/league.json';
 import prospectsJson from '@hockey/data/prospects.json';
 import compsJson from '@hockey/data/comps.json';
 import type { CompsFile } from '@hockey/data';
-import { publicRank, TUNING, type LeagueFile, type ProspectsFile } from '@hockey/league';
+import { publicRank, TUNING, type LeagueFile, type LeagueState, type ProspectsFile } from '@hockey/league';
 import type { DraftReply, FromWorker, Request } from '../protocol';
 import { createHandler } from '../worker';
 import type { App } from './app';
@@ -113,3 +113,10 @@ export const pick = (s: HTMLSelectElement, v: string) => { s.value = v; s.dispat
 export const click = async (el: Element) => { (el as HTMLElement).click(); await flush(); };
 /** The column heads as a person reads them: a drawn head by its sort button's name. */
 export const heads = (root: HTMLElement) => [...root.querySelectorAll('thead th')].map((t) => t.querySelector('button.sort')?.getAttribute('aria-label') ?? t.textContent);
+
+/** A save with one man's clause gone, for a test about the price of a trade and not about where he would go. */
+export function noClause(json: string, id: string): string {
+  const file = JSON.parse(json) as LeagueState & { state?: LeagueState };
+  for (const c of (file.state ?? file).clubs) for (const p of c.players) if (p.id === id && p.contract) { p.contract.clause = null; for (const y of p.contract.years) y.clause = null; }
+  return JSON.stringify(file);
+}

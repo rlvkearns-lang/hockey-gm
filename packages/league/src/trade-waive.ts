@@ -108,6 +108,7 @@ export function askWaive(st: LeagueState, id: string, to: string): { state: Leag
   const nick = nickOf(team.name), who = 'player:' + id, prospect = { id, name: p.name };
   const pick = (bank: readonly string[], what: string): string => bank[hashString(`${st.seed}|${who}|${to}|${st.season}${what}`) % bank.length]!;
   const would = yes || why === 'stay' || why === 'settled' ? [] : wouldGo(st, p, to), gave = !yes && before === 0 && gaveIt(st, p);
+  const first = pick(LINES[why], '').replace('{t}', nick);
   const names = would.map((t) => `the ${nickOf(st.clubs.find((c) => c.id === t)!.name)}`).join(' or ');
   const ask: WaiveAsk = { id, to, season: st.season, date: todayOf(st), yes, ...(would.length === 0 ? {} : { would }) };
   let out: LeagueState = { ...st, trade: { ...st.trade, asked: [...(st.trade.asked ?? []).filter((a) => dayNumber(ask.date) - dayNumber(a.date) <= W.moodDays), ask] } };
@@ -116,7 +117,7 @@ export function askWaive(st: LeagueState, id: string, to: string): { state: Leag
   return {
     yes,
     state: say(out, {
-      who, from: 'them', kind: 'role', prospect, text: [pick(LINES[why], '').replace('{t}', nick), gave ? pick(GAVE, '|gave') : '', would.length === 0 ? '' : pick(WOULD, '|would').replace('{w}', names)].filter((t) => t !== '').join(' '),
+      who, from: 'them', kind: 'role', prospect, text: [would.length === 0 ? first : first.replace(' Come back to me with a team that’s trying to win.', ''), gave ? pick(GAVE, '|gave') : '', would.length === 0 ? '' : pick(WOULD, '|would').replace('{w}', names)].filter((t) => t !== '').join(' '),
       voice: {
         event: 'waive-asked',
         facts: { accepted: yes, destination: team.name, destinationRecord: rec(to), ownRecord: rec(st.userClub), age: p.age, timesAskedBefore: before, ...(gave ? { clauseFromThisGM: true } : {}), ...(would.length === 0 ? {} : { wouldGoTo: names }) },

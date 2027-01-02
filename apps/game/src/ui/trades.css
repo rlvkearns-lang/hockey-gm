@@ -96,7 +96,7 @@ a.dl-sq {text-decoration:none}
 .dl-scale .tr-bar {display:flex;height:8px;border-radius:4px;overflow:hidden;background:var(--line)}
 .dl-scale .tr-bar .give {background:var(--dim)}
 .dl-scale .tr-bar .get {background:var(--accent)}
-.dl-bar .tr-problem {margin:0;color:var(--bad);font-weight:600}
+.dl-bar .tr-problem {margin:0;border-radius:var(--r-control);color:var(--bad);font-weight:600}
 .page-trades .dl-bar .primary {min-height:52px;min-width:190px;font-size:17px}
 .dl-more {display:flex;flex-wrap:wrap;gap:10px}
 .dl-more [data-act=clear] {margin-left:auto}

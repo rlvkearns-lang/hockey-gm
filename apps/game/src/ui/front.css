@@ -104,8 +104,11 @@ a[data-draft-link] {justify-content:flex-start;gap:12px}
 .gm-notice a > b {color:var(--muted);font-size:18px}
 .gm-notice .icon {color:var(--bad)}
 .gm-notice button {width:44px;height:44px;padding:0;border:0;color:var(--muted);font-size:20px}
-.status-home {padding:8px 40px}
-@media (max-width:1150px) {.status-home {padding-inline:var(--pad)}}
+/* A short word about what was just done floats over the page, so nothing moves when it comes and goes. */
+.status-home {position:fixed;z-index:50;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);max-width:min(520px,calc(100vw - 32px));box-sizing:border-box;padding:12px 18px;border:1px solid var(--line);border-radius:var(--r-card);background:var(--raised);box-shadow:0 8px 28px rgb(0 0 0/.35);pointer-events:none}
+.status-home:has(> .sr-only) {padding:0;border:0;background:none;box-shadow:none}
+.status-home .status {white-space:normal}
+@media (max-width:900px) {.status-home {bottom:calc(84px + env(safe-area-inset-bottom,0px))}}
 
 /* Front page */
 .page-home {display:grid;gap:26px}

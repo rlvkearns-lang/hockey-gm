@@ -238,7 +238,7 @@ describe('offers', () => {
     const o2 = trades(s, null).offers[0]!;
     const wanted = o2.card.deal.gets.find((a) => a.kind === 'player');
     expect(wanted).toBeDefined();
-    const gone = s.call<TradeReply>({ type: 'findTrade', assets: [{ kind: 'player', id: idOf(wanted) }] }).found![0]!;
+    const gone = s.call<TradeReply>({ type: 'findTrade', assets: [{ kind: 'player', id: idOf(wanted) }] }).found!.find((f) => f.card.deal.to !== o2.card.deal.from)!;
     expect(s.call<TradeReply>({ type: 'proposeTrade', deal: gone.card.deal }).yes).toBe(true);
     const held = s.handler.state()!;
     const stale = s.call<TradeReply>({ type: 'answerOffer', offer: o2.id, accept: true });

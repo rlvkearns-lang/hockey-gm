@@ -2,12 +2,13 @@ import { answer, assetValue, capNext, newLeague, saveToJson } from '@hockey/leag
 import { expect, it } from 'vitest';
 import type { TradeReply, Views } from './protocol';
 import { picksFile } from './picks-file';
-import { FILE, PROS, rig } from './ui/test-rig';
+import { FILE, noClause, PROS, rig } from './ui/test-rig';
 import { gmFactsOf, tradeTargets, tradesView } from './views-trade';
 
 it.each([0, 0.25, 0.5] as const)('keeps Anaheim’s share of Vatrano’s contract (%s) from preview to the signed deal', keep => {
   const r = rig();
   r.call({ type: 'new', club: 'SJS', seed: 3 });
+  r.call({ type: 'load', json: noClause(r.call<string>({ type: 'get', view: { kind: 'save' } }), '8478366') });
   const save = () => r.call<string>({ type: 'get', view: { kind: 'save' } });
   const reload = () => r.call({ type: 'load', json: save() });
   const thread = () => r.call<Views['talkThread']>({ type: 'get', view: { kind: 'talkThread', who: 'gm:ANA' } });
@@ -57,6 +58,7 @@ it.each([0, 0.25, 0.5] as const)('keeps Anaheim’s share of Vatrano’s contrac
 it('prices the chosen share on the same player when a pick joins the request', () => {
   const r = rig();
   r.call({ type: 'new', club: 'SJS', seed: 3 });
+  r.call({ type: 'load', json: noClause(r.call<string>({ type: 'get', view: { kind: 'save' } }), '8478366') });
   const st = r.handler.state()!;
   const team = tradesView(st, 'ANA').other!;
   const player = team.players.find(row => row.text === 'Frank Vatrano')!.asset;
@@ -78,7 +80,7 @@ function sharks() {
   const st = newLeague(FILE, 'SJS', 3, {
     growth: true, market: true, trades: true, prospects: PROS, picks: picksFile, talk: true, injuries: true,
   });
-  r.call({ type: 'load', json: saveToJson(st) });
+  r.call({ type: 'load', json: noClause(saveToJson(st), '8478366') });
   return r;
 }
 

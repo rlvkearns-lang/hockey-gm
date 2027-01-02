@@ -625,8 +625,10 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 .page-standings .standings .has-logo .logo {width:50px;height:36px;object-fit:contain}
 .standings:not(.expanded) :is(.st-full,.extra-stat),.standings.expanded .st-city {display:none}
 @media (width > 700px) {
-  .standings:not(.expanded) .club-col .has-logo {font-size:0;gap:0}
-  .standings:not(.expanded) .club-col a {gap:clamp(10px,1.8vw,26px)}
+  .standings .club-col .has-logo {font-size:0;gap:0}
+  .standings.expanded .st-full {display:none}
+  .standings.expanded .st-city {display:inline}
+  .standings .club-col a {gap:clamp(10px,1.8vw,26px)}
   .standings:not(.expanded) .club-col {width:23%}
   .page-standings .standings:not(.expanded) table.data td {font-size:16px}
 }
@@ -635,20 +637,22 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .page-standings .standings:not(.expanded) table.data td {font-size:18px}
   .standings:not(.expanded) table.data :is(td,th):first-child {width:4%;text-align:center}
   .standings:not(.expanded) table.data :is(td,th):not(.extra-stat):has(+ .extra-stat) {padding-right:2%}
-  .page-standings .standings:not(.expanded) th.club-col button.sort {padding-left:calc(60px + min(1.8vw,26px))}
-  .page-standings .standings:not(.expanded) th.club-col button.sort::after {left:calc(60px + min(1.8vw,26px))}
-  .standings:not(.expanded) .club-col {box-shadow:none}
-  .standings:not(.expanded) .club-name {font:700 20px/1.2 var(--serif)}
+  .page-standings .standings th.club-col button.sort {padding-left:calc(60px + min(1.8vw,26px))}
+  .page-standings .standings th.club-col button.sort::after {left:calc(60px + min(1.8vw,26px))}
+  .standings .club-col {box-shadow:none}
+  .standings .club-name {font:700 20px/1.2 var(--serif)}
   .standings:not(.expanded) table.data tbody tr:not(.mine) td.num:not(.strong,:has(+ .extra-stat)) {color:var(--muted)}
   .page-standings .standings table.data td.club-col {padding-block:5px}
   .page-standings .standings .has-logo .logo {height:54px}
-  .page-standings .standings:not(.expanded) .has-logo .logo {width:68px;margin-inline:-9px}
+  .page-standings .standings .has-logo .logo {width:68px;margin-inline:-9px}
   :is(.page-standings,.page-stats,.page-schedule,.page-trades,.page-lines,.page-menu,.page-history) .page-team-date {gap:clamp(30px,6vw,100px);font:700 17px var(--serif)}
   :is(.page-standings,.page-stats,.page-schedule,.page-trades,.page-lines,.page-menu,.page-history) .page-team-date .logo {width:72px;height:48px}
 }
 @media (min-width:1200px) {
-  .standings:not(.expanded) table.data {table-layout:fixed}
-  .standings:not(.expanded) th.club-col {width:24%}
+  .standings table.data {table-layout:fixed}
+  .standings.expanded table.data :is(td,th):first-child {width:4%;text-align:center}
+  .standings.expanded th:is([data-key=l10],[data-key=home],[data-key=road],[data-key=away]) {width:6.3%}
+  .standings th.club-col {width:24%}
   .standings:not(.expanded) th[data-key=pts] {width:8%}
   .standings:not(.expanded) th[data-key=l10] {width:10%}
   .standings:not(.expanded) th[data-key=strk] {width:8%}
@@ -1062,6 +1066,8 @@ main:has(.page-free-agents) {padding-inline:var(--pad)}
   box-sizing:border-box;min-height:44px;scroll-margin-block:84px
 }
 .fa-board .filters .check,.fa-board .plink {display:inline-flex;align-items:center}
+.fa-board .filters .check {padding-bottom:0}
+.page-free-agents .draft-actions a.btn {display:inline-flex;align-items:center;justify-content:center}
 .fa-board .pb-table {min-width:0;container-type:inline-size}
 .fa-board .table-wrap {background:none;border-radius:0}
 .fa-board table.fa {width:100%;font-variant-numeric:tabular-nums}
@@ -1885,10 +1891,8 @@ main:has(.page-free-agents) {padding-inline:var(--pad)}
 .stats-out.st-short:not(:has(th.st-retained)) table.stats .stick-name {border-right:0;box-shadow:none}
 [data-density="compact"] .stats-out {--row:44px}
 @media(min-width:1100px){
-  .stats-out.st-short {--name:28%;--team-col:14%;--rank:5%;--pad:12px;--row:64px}
+  /* The name, the team and the rows stay where they are when the other stats open. */
   .stats-out.st-short table.data.stats td:not(.rank) {font-size:18px}
-  .stats-out.st-short table.stats .plink {font-size:20px}
-  .stats-out.st-short table.stats .has-logo .logo {width:56px;height:48px}
   .stats-out.st-short table.stats th.st-retained {width:auto}
 }
 @media(max-width:800px){
@@ -2640,7 +2644,7 @@ html:has(.page-playoffs,.page-history) {scroll-padding-block:86px}
 .rule-dial {display:grid;grid-template-columns:minmax(0,1fr) 72px;align-items:center;gap:14px;width:min(420px,46vw);position:relative}
 .rule-dial input[type=range] {width:100%;height:44px;margin:0;padding:0;border:0;background:none;accent-color:var(--accent)}
 .rule-dial output {font:600 16px/1 var(--sans);text-align:right}
-.rule-dial::before {content:"";position:absolute;bottom:3px;left:calc(8px + (100% - 86px - 16px) * var(--normal) / 100);width:2px;height:8px;margin-left:-1px;border-radius:1px;background:var(--muted)}
+.rule-dial::before {content:"";position:absolute;bottom:3px;left:calc(8px + (100% - 86px - 16px) * var(--normal));width:2px;height:8px;margin-left:-1px;border-radius:1px;background:var(--muted)}
 .new-rules {margin:14px 0}
 .new-rules > summary {display:inline-flex;align-items:center;min-height:44px;font:600 16px var(--sans);cursor:pointer}
 @media(max-width:700px) {

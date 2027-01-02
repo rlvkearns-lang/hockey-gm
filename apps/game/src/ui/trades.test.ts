@@ -121,7 +121,7 @@ const slide = (range: HTMLInputElement, to: number): void => { range.value = Str
 /** A man of the GM's own with a clause has to be asked before this deal can go. */
 const needsAsk = (r: { call: R['call'] }, deal: Deal): boolean => check(r, deal).clause.some((c) => c.ask);
 /** The first offer found that needs no man asked. */
-const ready = (r: { call: R['call'] }, asset: Asset): Deal => r.call<TradeReply>({ type: 'findTrade', assets: [asset] }).found!.map((f) => f.card.deal).find((d) => !needsAsk(r, d))!;
+const ready = (r: { call: R['call'] }, asset: Asset, not?: string): Deal => r.call<TradeReply>({ type: 'findTrade', assets: [asset] }).found!.map((f) => f.card.deal).find((d) => d.to !== not && !needsAsk(r, d))!;
 
 /** The first package any team would make for a man of its that can be asked for. */
 function package1(r: { call: R['call'] }, where: (id: string) => boolean = () => true): { team: string; deal: Deal; asked: string } {
@@ -783,7 +783,7 @@ describe('offers', () => {
     const root = await tradesAt(o, ['offer', String(offer.id)]);
     // The man it asks for is traded away after the page was drawn.
     const wanted = offer.card.deal.gets.find((a) => a.kind === 'player')!;
-    const gone = ready(o, { kind: 'player', id: idOf(wanted) });
+    const gone = ready(o, { kind: 'player', id: idOf(wanted) }, offer.from);
     expect(o.call<TradeReply>({ type: 'proposeTrade', deal: gone }).yes).toBe(true);
     await click(onDeal(root, 'accept')[0]!);
     expect(text($(root, '[data-rule]'))).toBe('Not his');
@@ -911,7 +911,7 @@ describe('Talk', () => {
     const offer = trades(o, null).offers[0]!;
     const root = await page(talkPage, o.app, [`gm:${offer.from}`]);
     const wanted = offer.card.deal.gets.find((a) => a.kind === 'player')!;
-    const gone = ready(o, { kind: 'player', id: idOf(wanted) });
+    const gone = ready(o, { kind: 'player', id: idOf(wanted) }, offer.from);
     expect(o.call<TradeReply>({ type: 'proposeTrade', deal: gone }).yes).toBe(true);
     await click($(root, '.tc[data-offer] [data-act="accept"]'));
     const card = $(root, '.tc[data-offer]');
@@ -1212,7 +1212,7 @@ describe('fix round 1', () => {
     const root = await tradesAt(o, ['offer', String(offer.id)]);
     expect(onDeal<HTMLButtonElement>(root, 'accept')[0]!.disabled).toBe(false);
     const wanted = offer.card.deal.gets.find((a) => a.kind === 'player')!;
-    const gone = ready(o, { kind: 'player', id: idOf(wanted) });
+    const gone = ready(o, { kind: 'player', id: idOf(wanted) }, offer.from);
     expect(o.call<TradeReply>({ type: 'proposeTrade', deal: gone }).yes).toBe(true);
     await click($(root, '.of-card [data-act=\"offer-open\"]'));
     expect(text($(root, '[data-problem]'))).toBe('Not his');
