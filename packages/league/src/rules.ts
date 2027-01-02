@@ -18,21 +18,30 @@ export const RULES = {
   cap: { flat: 0, normal: 1, fast: 2 },
 } as const;
 export type RuleKey = keyof typeof RULES;
+/** The rules set on a slider: a percentage of normal, in steps of 10 up to this. */
+export const DIALS = { injuries: 200, ending: 300 } as const;
+export type DialKey = keyof typeof DIALS;
+const dialled = (key: string, v: unknown): boolean => key in DIALS && typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= DIALS[key as DialKey];
 
-/** What a rule stands at in this game. Injuries read as off in a game that was started without them. */
+/** What a rule stands at in this game, as it was set. Injuries read as off in a game that was started without them. */
 export function ruleOf<K extends RuleKey>(st: Pick<LeagueState, 'rules' | 'health'>, key: K): keyof (typeof RULES)[K] {
   if (key === 'injuries' && st.health === undefined) return 'off' as keyof (typeof RULES)[K];
   return ((st.rules as Record<string, string> | undefined)?.[key] ?? 'normal') as keyof (typeof RULES)[K];
 }
 /** The factor a rule stands at. */
 export const factorOf = (st: Pick<LeagueState, 'rules' | 'health'>, key: Exclude<RuleKey, 'draft'>): number =>
-  (RULES[key] as Record<string, number>)[(st.rules as Record<string, string> | undefined)?.[key] ?? 'normal'] ?? 1;
+{
+  const at = (st.rules as Record<string, string | number> | undefined)?.[key] ?? 'normal';
+  return typeof at === 'number' ? at / 100 : (RULES[key] as Record<string, number>)[at] ?? 1;
+};
+/** Where a slider stands, as a percentage of normal: an older save's word is the number it always meant. */
+export const dialOf = (st: Pick<LeagueState, 'rules' | 'health'>, key: DialKey): number => (key === 'injuries' && st.health === undefined ? 0 : Math.round(factorOf(st, key) * 100));
 
 /** The game with some rules changed; a word a rule does not have is refused. */
 export function setRules(st: LeagueState, change: LeagueRules): LeagueState {
-  for (const [k, v] of Object.entries(change)) if (!(k in RULES) || !(v in RULES[k as RuleKey])) throw new Error(`No such rule: ${k} ${v}`);
+  for (const [k, v] of Object.entries(change)) if (!dialled(k, v) && (!(k in RULES) || !(v in RULES[k as RuleKey]))) throw new Error(`No such rule: ${k} ${v}`);
   let next: LeagueState = { ...st, rules: { ...st.rules, ...change } };
-  if (change.injuries !== undefined && change.injuries !== 'off' && st.health === undefined) {
+  if (change.injuries !== undefined && change.injuries !== 'off' && change.injuries !== 0 && st.health === undefined) {
     next = { ...next, health: newHealth() };
     for (const club of next.clubs) prepareReserves(next, club);
   }

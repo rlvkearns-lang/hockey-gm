@@ -68,7 +68,7 @@ export { roleOffer, roleStatus, promiseRole, type RolePromise } from './role-pro
 
 export { injuryFor, medicalReport } from './injuries';
 export { recallsFor } from './medical-roster';
-export { RULES, ruleOf, setRules, type RuleKey } from './rules';
+export { DIALS, RULES, dialOf, ruleOf, setRules, type DialKey, type RuleKey } from './rules';
 export type { LeagueRules } from './types';
 export { careerOver } from './injuries';
 export { classLift } from './prospects';

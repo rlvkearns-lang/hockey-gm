@@ -4,7 +4,7 @@ import { simulateQuick } from '@hockey/sim';
 import leagueJson from '@hockey/data/league.json';
 import picksJson from '@hockey/data/picks.json';
 import prospectsJson from '@hockey/data/prospects.json';
-import { careerOver, medicalReport, newLeague, ruleOf, openSummer, setRules, simUntil, type LeagueFile, type LeagueRules, type LeagueState, type PicksFile, type ProspectsFile } from '../src/index';
+import { careerOver, dialOf, medicalReport, newLeague, ruleOf, openSummer, setRules, simUntil, type LeagueFile, type LeagueRules, type LeagueState, type PicksFile, type ProspectsFile } from '../src/index';
 import { nextUpper } from '../src/market';
 import { mayExtend } from '../src/market';
 import { classLift, makeClass } from '../src/prospects';
@@ -43,6 +43,18 @@ describe('the rules of the league', () => {
     const on = month(setRules(without, { injuries: 'normal' }));
     expect(on.health!.cases.length).toBeGreaterThan(0);
     expect(() => setRules(on, { injuries: 'lots' as never })).toThrow('No such rule');
+  });
+
+  it('injuries on a slider: a percentage of normal, and an older save\u2019s word means what it did', () => {
+    const at = (rules: LeagueRules) => dialOf(start(rules), 'injuries');
+    expect([at({}), at({ injuries: 'rare' }), at({ injuries: 'often' }), at({ injuries: 140 }), at({ injuries: 'off' })]).toEqual([100, 50, 180, 140, 0]);
+    const cases = (injuries: number) => month(start({ injuries })).health!.cases.length;
+    expect(cases(100)).toBe(month(start()).health!.cases.length);
+    expect(cases(200)).toBeGreaterThan(cases(50));
+    expect(cases(0)).toBe(0);
+    const st = start();
+    for (const bad of [-10, 210, 55.5, NaN]) expect(() => setRules(st, { injuries: bad })).toThrow('No such rule');
+    expect(() => setRules(st, { growth: 100 as never })).toThrow('No such rule');
   });
 
   it('draft classes: strong above normal above weak, and a different one each year', () => {

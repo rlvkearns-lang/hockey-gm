@@ -328,7 +328,8 @@ export type Health = {
 
 /** The rules the GM can set (rules.ts); one left out plays as normal. */
 export type LeagueRules = {
-  injuries?: 'off' | 'rare' | 'normal' | 'often'; ending?: 'off' | 'rare' | 'normal' | 'often'; draft?: 'weak' | 'normal' | 'strong' | 'mixed';
+  /** A percentage of normal (0 off, 100 normal), or the word an older save holds. */
+  injuries?: number | 'off' | 'rare' | 'normal' | 'often'; ending?: number | 'off' | 'rare' | 'normal' | 'often'; draft?: 'weak' | 'normal' | 'strong' | 'mixed';
   growth?: 'slow' | 'normal' | 'fast'; aging?: 'gentle' | 'normal' | 'harsh'; trades?: 'quiet' | 'normal' | 'busy'; cap?: 'flat' | 'normal' | 'fast';
 };
 

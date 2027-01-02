@@ -60,15 +60,21 @@ describe('the big alert', () => {
   });
 
   it('the setting on this device decides which', async () => {
-    const root = document.createElement('div'), all = [hurt, talk, trade];
+    const root = document.createElement('div'), star: LoudAlert = { ...hurt, kind: 'star', team: 'BOS' }, done: LoudAlert = { ...hurt, kind: 'over', team: 'BOS' }, all = [hurt, talk, trade, star, done];
     await settingsPage({ summary: null, client: {} } as unknown as App, root, []);
     const pick = (v: string) => root.querySelector<HTMLInputElement>(`.alerts input[value="${v}"]`)!;
-    expect(pick('all').checked).toBe(true);
+    const set = (v: string, on: boolean) => { pick(v).checked = on; pick(v).dispatchEvent(new Event('change')); };
+    expect(['mine', 'trades', 'injuries'].map((v) => pick(v).checked)).toEqual([true, true, true]);
     expect(wanted(all, 'VAN')).toEqual(all);
-    pick('mine').checked = true; pick('mine').dispatchEvent(new Event('change'));
+    // Other teams' trades and other teams' injuries are two switches.
+    set('trades', false);
+    expect(wanted(all, 'VAN')).toEqual([hurt, talk, star, done]);
+    set('trades', true); set('injuries', false);
+    expect(wanted(all, 'VAN')).toEqual([hurt, talk, trade]);
+    set('trades', false);
     expect(wanted(all, 'VAN')).toEqual([hurt, talk]);
-    pick('off').checked = true; pick('off').dispatchEvent(new Event('change'));
+    set('mine', false);
     expect(wanted(all, 'VAN')).toEqual([]);
-    pick('all').checked = true; pick('all').dispatchEvent(new Event('change'));
+    for (const v of ['mine', 'trades', 'injuries']) set(v, true);
   });
 });

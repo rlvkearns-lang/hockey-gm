@@ -8,14 +8,15 @@ import { icon } from './icons';
 import { logoMark } from './logos';
 import { medicalText } from './medical-list';
 import { playerThumbnail } from './portrait';
-import { alertLevel } from './settings';
+import { showsAlert } from './settings';
 
 const WHAT: Record<LoudAlert['kind'], string> = { over: 'Injury', hurt: 'Injury', star: 'Around the league', talk: 'At your door', trade: 'Blockbuster', mark: 'Milestone', clinch: 'Playoffs', eliminated: 'Playoffs' };
 const ICON: Record<LoudAlert['kind'], Parameters<typeof icon>[0]> = { over: 'hurt', hurt: 'hurt', star: 'hurt', talk: 'people', trade: 'trades', mark: 'history', clinch: 'playoffs', eliminated: 'playoffs' };
-/** The ones about another team. */
+/** The ones that are always about another team. */
 const AWAY = new Set<LoudAlert['kind']>(['trade', 'star']);
 /** What of them he wants to see on this device. */
-export const wanted = (list: readonly LoudAlert[], mine: string): LoudAlert[] => { const level = alertLevel(); return level === 'off' ? [] : list.filter((a) => level === 'all' || (!AWAY.has(a.kind) && a.team === mine)); };
+export const wanted = (list: readonly LoudAlert[], mine: string): LoudAlert[] =>
+  list.filter((a) => showsAlert(a.kind === 'trade' ? 'trades' : a.kind === 'star' || a.team !== mine ? 'injuries' : 'mine'));
 
 export function loudBox() {
   const el = h('div', { class: 'loud', hidden: true });

@@ -63,7 +63,7 @@ export async function newGamePage(app: App, root: HTMLElement): Promise<void> {
     const picked = (form.querySelector('input[name=club]:checked') as HTMLInputElement | null)?.value ?? preset;
     start.disabled = true;
     try {
-      const s = await app.client.newGame(picked, Math.max(0, Math.floor(Number(seed.value) || 0)), false, rules.injuries !== 'off', rules);
+      const s = await app.client.newGame(picked, Math.max(0, Math.floor(Number(seed.value) || 0)), false, rules.injuries !== 0, rules);
       app.setSummary(s);
       await autosave(s);
       app.go('#/home');

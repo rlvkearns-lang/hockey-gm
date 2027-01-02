@@ -7,11 +7,12 @@ import { ruleRows } from './rules';
 
 type Theme = 'dark' | 'light' | 'system';
 type Density = 'regular' | 'compact';
-/** The big alerts over the page: all of them, only those about his own team, or none. */
-export type AlertLevel = 'all' | 'mine' | 'off';
-type Preferences = { theme: Theme; density: Density; photos: boolean; alerts: AlertLevel };
+/** The big alerts over the page he wants to see: his own team's, other teams' trades, other teams' injuries. Each on its own. */
+export type AlertKind = 'mine' | 'trades' | 'injuries';
+type Alerts = Record<AlertKind, boolean>;
+type Preferences = { theme: Theme; density: Density; photos: boolean; alerts: Alerts };
 const key = 'hockey-gm.appearance';
-const defaults: Preferences = { theme: 'dark', density: 'regular', photos: true, alerts: 'all' };
+const defaults: Preferences = { theme: 'dark', density: 'regular', photos: true, alerts: { mine: true, trades: true, injuries: true } };
 
 function read(): Preferences {
   try {
@@ -20,15 +21,17 @@ function read(): Preferences {
       theme: value.theme === 'light' || value.theme === 'system' ? value.theme : 'dark',
       density: value.density === 'compact' ? 'compact' : 'regular',
       photos: value.photos !== false,
-      alerts: value.alerts === 'mine' || value.alerts === 'off' ? value.alerts : 'all',
+      // An earlier version kept one choice for all of them: the whole league, only his team ('mine'), or 'off'.
+      alerts: value.alerts !== null && typeof value.alerts === 'object' ? { mine: value.alerts.mine !== false, trades: value.alerts.trades !== false, injuries: value.alerts.injuries !== false }
+        : { mine: value.alerts !== 'off', trades: value.alerts !== 'off' && value.alerts !== 'mine', injuries: value.alerts !== 'off' && value.alerts !== 'mine' },
     };
-  } catch { return { ...defaults }; }
+  } catch { return { ...defaults, alerts: { ...defaults.alerts } }; }
 }
 
 let prefs = read();
 let media: MediaQueryList | undefined;
 export const showPhotos = (): boolean => prefs.photos;
-export const alertLevel = (): AlertLevel => prefs.alerts;
+export const showsAlert = (kind: AlertKind): boolean => prefs.alerts[kind];
 
 function apply(): void {
   const root = document.documentElement;
@@ -82,8 +85,11 @@ export const settingsPage: Page = (app, root) => {
       density => { prefs.density = density; save(); }),
     options('portraits', 'Player portraits', [['photos', 'Headshots'], ['logos', 'Team logos']], prefs.photos ? 'photos' : 'logos',
       value => { prefs.photos = value === 'photos'; save(); }),
-    options<AlertLevel>('alerts', 'Pop-up alerts', [['all', 'Whole league'], ['mine', 'My team'], ['off', 'Off']], prefs.alerts,
-      alerts => { prefs.alerts = alerts; save(); }),
+    h('fieldset', { class: 'setting alerts' }, h('legend', null, 'Pop-up alerts'),
+      h('div', { class: 'setting-options' }, ...([['mine', 'My team'], ['trades', 'Other teams’ trades'], ['injuries', 'Other teams’ injuries']] as const).map(([kind, label]) =>
+        h('label', { class: 'setting-option' },
+          h('input', { type: 'checkbox', name: 'alerts', value: kind, checked: prefs.alerts[kind], onchange: (e: Event) => { prefs.alerts = { ...prefs.alerts, [kind]: (e.currentTarget as HTMLInputElement).checked }; save(); } }),
+          h('span', null, label))))),
     options('pace', 'Draft pace', PACES.map(p => [p.pace, p.label]), pace(), setPace),
     note));
 };

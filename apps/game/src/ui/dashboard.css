@@ -2622,7 +2622,7 @@ html:has(.page-playoffs,.page-history) {scroll-padding-block:86px}
   .page-new .selected-team strong {overflow-wrap:anywhere}
 }
 
-/* The league's rules: one row each, the choices side by side. */
+/* The league's rules: one row each, the choices side by side, or a slider with a mark where normal is. */
 .setting-league,.setting-device {grid-column:1/-1}
 .preferences h2 {margin:0 0 6px;font:600 24px/1.2 var(--serif);text-transform:none;letter-spacing:0;color:var(--text)}
 .preferences .setting-device {margin:14px 0 12px;padding-top:22px;border-top:1px solid var(--line-strong)}
@@ -2633,13 +2633,18 @@ html:has(.page-playoffs,.page-history) {scroll-padding-block:86px}
 .rule-label small {display:block;margin-top:2px;font:500 13px var(--sans);color:var(--muted)}
 .rule .seg {display:grid;grid-auto-flow:column;grid-auto-columns:minmax(104px,1fr)}
 .rule .seg button {min-height:44px;padding:0 10px}
-.rule.mute .rule-label {color:var(--muted)}
+.rule.mute .rule-label,.rule.mute .rule-dial {color:var(--muted)}
+.rule-dial {display:grid;grid-template-columns:minmax(0,1fr) 72px;align-items:center;gap:14px;width:min(420px,46vw);position:relative}
+.rule-dial input[type=range] {width:100%;height:44px;margin:0;padding:0;border:0;background:none;accent-color:var(--accent)}
+.rule-dial output {font:600 16px/1 var(--sans);text-align:right}
+.rule-dial::before {content:"";position:absolute;bottom:3px;left:calc(8px + (100% - 86px - 16px) * var(--normal) / 100);width:2px;height:8px;margin-left:-1px;border-radius:1px;background:var(--muted)}
 .new-rules {margin:14px 0}
 .new-rules > summary {display:inline-flex;align-items:center;min-height:44px;font:600 16px var(--sans);cursor:pointer}
 @media(max-width:700px) {
   .rule {grid-template-columns:minmax(0,1fr)}
   .rule .seg {grid-auto-columns:minmax(0,1fr)}
   .rule .seg button {padding:0 4px;white-space:normal;line-height:1.15}
+  .rule-dial {width:100%}
 }
 
 /* Opponent lines, pairs and goaltenders */
